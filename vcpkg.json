@@ -1,0 +1,6 @@
+{
+  "name": "quaked3",
+  "version-string": "3.2",
+  "builtin-baseline": "bb795748a0f7b473f4c3748b6aafe4b92d2e6937",
+  "dependencies": ["glew", "glm"]
+}

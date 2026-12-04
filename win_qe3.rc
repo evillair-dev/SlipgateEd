@@ -1,0 +1,2000 @@
+// Microsoft Visual C++ generated resource script.
+//
+#include "resource.h"
+
+#define APSTUDIO_READONLY_SYMBOLS
+/////////////////////////////////////////////////////////////////////////////
+//
+// Generated from the TEXTINCLUDE 2 resource.
+//
+#include "winres.h"
+
+/////////////////////////////////////////////////////////////////////////////
+#undef APSTUDIO_READONLY_SYMBOLS
+
+/////////////////////////////////////////////////////////////////////////////
+// English (United States) resources
+
+#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENU)
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+#pragma code_page(1252)
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Menu
+//
+
+IDR_MENU1 MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New\tCtrl+N",                ID_FILE_NEW
+        MENUITEM "&Open...\tCtrl+O",            ID_FILE_OPEN
+        MENUITEM "&Save\tCtrl+S",               ID_FILE_SAVE
+        MENUITEM "Save &As...\tCtrl+Shift+S",   ID_FILE_SAVEAS
+        MENUITEM SEPARATOR
+        MENUITEM "&Import...",                  ID_FILE_IMPORTMAP
+        MENUITEM "E&xport Selection...",        ID_SELECTION_EXPORTMAP
+        MENUITEM SEPARATOR
+        MENUITEM "&Pointfile",                  ID_FILE_POINTFILE
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",                       ID_FILE_EXIT
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z",               ID_EDIT_UNDO
+        MENUITEM "&Redo\tCtrl+Y",               ID_EDIT_REDO
+        MENUITEM SEPARATOR
+        MENUITEM "&Cut\tCtrl+X",                ID_EDIT_CUT
+        MENUITEM "C&opy\tCtrl+C",               ID_EDIT_COPY
+        MENUITEM "&Paste\tCtrl+V",              ID_EDIT_PASTE
+        MENUITEM SEPARATOR
+        MENUITEM "&Clone\tSpace",               ID_SELECTION_CLONE
+        MENUITEM "&Delete\tBackspace",          ID_SELECTION_DELETE
+        MENUITEM SEPARATOR
+        MENUITEM "&Find...\tCtrl+F",            ID_EDIT_FINDBRUSH
+        MENUITEM "&Map Info...\tF2",            ID_EDIT_MAPINFO
+        MENUITEM "&Entity Info...\tF3",         ID_EDIT_ENTITYINFO
+        MENUITEM SEPARATOR
+        MENUITEM "Prefere&nces...\tF4",         ID_EDIT_PREFERENCES
+    END
+    POPUP "&View"
+    BEGIN
+        POPUP "&Filter"
+        BEGIN
+            MENUITEM "Show &Clip",                  ID_VIEW_SHOWCLIP, CHECKED
+            MENUITEM "Show &Hint",                  40422, CHECKED
+            MENUITEM "Show &Sky",                   ID_VIEW_SHOWSKY, CHECKED
+            MENUITEM "Show Li&quid",                ID_VIEW_SHOWWATER, CHECKED
+            MENUITEM SEPARATOR
+            MENUITEM "Show &Detail",                40421, CHECKED
+            MENUITEM "Show &Func Wall",             ID_VIEW_SHOWFUNCWALL, CHECKED
+            MENUITEM "Show &Lights",                ID_VIEW_SHOWLIGHTS, CHECKED
+            MENUITEM "Show &Monsters",              ID_VIEW_SHOWMONSTERS, CHECKED
+            MENUITEM "Show &Triggers",              ID_VIEW_SHOWTRIGGERS, CHECKED
+            MENUITEM SEPARATOR
+            MENUITEM "Show Wo&rld",                 ID_VIEW_SHOWWORLD, CHECKED
+            MENUITEM "Show &Brush Entities",        ID_VIEW_SHOWBRUSHENTS, CHECKED
+            MENUITEM "Show &Point Entities",        ID_VIEW_SHOWPOINTENTS, CHECKED
+            MENUITEM SEPARATOR
+            MENUITEM "Show All Skills",             ID_FILTER_SHOWALLSKILLS, CHECKED
+            MENUITEM "Show Easy Skill",             ID_FILTER_SHOWEASYSKILL
+            MENUITEM "Show Medium Skill",           ID_FILTER_SHOWMEDIUMSKILL
+            MENUITEM "Show Hard Skill",             ID_FILTER_SHOWHARDSKILL
+            MENUITEM "Show Deathmatch",             ID_FILTER_SHOWDEATHMATCH
+        END
+        POPUP "&Hide/Show"
+        BEGIN
+            MENUITEM "&Hide Selected\tH",           ID_VIEW_HIDESHOW_HIDESELECTED
+            MENUITEM "Hide &Unselected\tShift+H",   ID_VIEW_HIDESHOW_HIDEUNSELECTED
+            MENUITEM "&Show Hidden\tCtrl+H",        ID_VIEW_HIDESHOW_SHOWHIDDEN
+        END
+        POPUP "Toggle"
+        BEGIN
+            MENUITEM "Show A&xis",                  ID_VIEW_SHOWAXIS, CHECKED
+            MENUITEM "Show &Angles",                ID_VIEW_SHOWANGLES, CHECKED
+            MENUITEM "Show &Blocks",                ID_VIEW_SHOWBLOCKS
+            MENUITEM "Show Camera &Grid",           ID_VIEW_SHOWCAMERAGRID, CHECKED
+            MENUITEM "Show C&oordinates",           ID_VIEW_SHOWCOORDINATES, CHECKED
+            MENUITEM "Show L&ight Radius",          ID_VIEW_SHOWLIGHTRADIUS
+            MENUITEM "Show &Map Boundary",          ID_VIEW_SHOWMAPBOUNDARY, CHECKED
+            MENUITEM "Show &Names",                 ID_VIEW_SHOWNAMES, CHECKED
+            MENUITEM "Show Sizing Info",            ID_VIEW_SHOWSIZEINFO, CHECKED
+            MENUITEM "Show &View Name",             ID_VIEW_SHOWVIEWNAME, CHECKED
+            MENUITEM "Show Work&zone",              ID_VIEW_SHOWWORKZONE
+        END
+        POPUP "Target Lines"
+        BEGIN
+            MENUITEM "All",                         ID_TARGETLINES_ALL
+            MENUITEM "Selection",                   ID_TARGETLINES_SEL
+            MENUITEM "Selection + Paths",           ID_TARGETLINES_SELPATH
+            MENUITEM "None",                        ID_TARGETLINES_NONE
+        END
+        MENUITEM SEPARATOR
+        MENUITEM "&Center\tEnd",                ID_VIEW_CENTER
+        MENUITEM "&Up Floor\tPage Up",          ID_VIEW_UPFLOOR
+        MENUITEM "&Down Floor\tPage Down",      ID_VIEW_DOWNFLOOR
+        MENUITEM SEPARATOR
+        MENUITEM "Ne&xt (XY->XZ->YZ)\tTab",     ID_VIEW_NEXTVIEW
+        MENUITEM "Swap Grid/Cam\tShift-Tab",    ID_VIEW_SWAPGRIDCAM
+        POPUP "&Layout"
+        BEGIN
+            MENUITEM "&XY (Top)",                   ID_VIEW_XY
+            MENUITEM "X&Z (Front)",                 ID_VIEW_XZ
+            MENUITEM "&YZ (Side)",                  ID_VIEW_YZ
+        END
+        POPUP "&Zoom"
+        BEGIN
+            MENUITEM "&XY 100%\tHome",              ID_VIEW_100
+            MENUITEM "XY Zoom &In\tInsert",         ID_VIEW_ZOOMIN
+            MENUITEM "XY Zoom &Out\tDelete",        ID_VIEW_ZOOMOUT
+            MENUITEM SEPARATOR
+            MENUITEM "&Z 100%\tCtrl+Home",          ID_VIEW_Z100
+            MENUITEM "Z Zoom I&n\tCtrl+Insert",     ID_VIEW_ZZOOMIN
+            MENUITEM "Z Zoom O&ut\tCtrl+Delete",    ID_VIEW_ZZOOMOUT
+        END
+        MENUITEM SEPARATOR
+        MENUITEM "Center On &Selection\t\\",    ID_VIEW_CENTERONSELECTION
+        MENUITEM "&Next Leak Spot\tCtrl+>",     ID_MISC_NEXTLEAKSPOT
+        MENUITEM "&Previous Leak Spot\tCtrl+<", ID_MISC_PREVIOUSLEAKSPOT
+        MENUITEM SEPARATOR
+        POPUP "Cu&bic Clipping"
+        BEGIN
+            MENUITEM "&Cubic Clip\tCtrl+\\",        ID_VIEW_CUBICCLIP
+            MENUITEM SEPARATOR
+            MENUITEM "Cubic Clip &Nearer\tCtrl+[",  ID_VIEW_CUBICCLIPNEARER
+            MENUITEM "Cubic Clip &Farther\tCtrl+]", ID_VIEW_CUBICCLIPFARTHER
+        END
+        POPUP "Draw &Mode"
+        BEGIN
+            MENUITEM "&Wireframe",                  ID_DRAWMODE_WIREFRAME
+            MENUITEM "&Flat Color",                 ID_DRAWMODE_FLATSHADE
+            MENUITEM "&Textured",                   ID_DRAWMODE_TEXTURED
+        END
+    END
+    POPUP "&Selection"
+    BEGIN
+        MENUITEM "&Complete Tall\tAlt+C",       ID_SELECTION_SELECTCOMPLETETALL
+        MENUITEM "&Touching\tAlt+T",            ID_SELECTION_SELECTTOUCHING
+        MENUITEM "&Partial Tall\tAlt+P",        ID_SELECTION_SELECTPARTIALTALL
+        MENUITEM "&Inside\tAlt+I",              ID_SELECTION_SELECTINSIDE
+        MENUITEM SEPARATOR
+        MENUITEM "Select &All\tCtrl+A",         ID_SELECTION_SELECTALL
+        MENUITEM "Dese&lect/Cancel\tEsc",       ID_SELECTION_DESELECT
+        MENUITEM "&Invert\tI",                  ID_SELECTION_INVERT
+        MENUITEM "&Next Brush In Group\tCtrl+Tab", ID_SELECTION_GROUPNEXTBRUSH
+        MENUITEM SEPARATOR
+        MENUITEM "Select All of T&ype\tCtrl+Shift+A", ID_SELECTION_SELECTALLTYPE
+        MENUITEM "Select Matching Textures\tCtrl+T", ID_SELECTION_SELECTMATCHINGTEXTURES
+        MENUITEM "Select by Key/Value\tCtrl+E", ID_SELECTION_SELECTMATCHINGKEYVALUE
+        MENUITEM SEPARATOR
+        POPUP "Convert"
+        BEGIN
+            MENUITEM "Brushes to Faces",            ID_SELECTION_BRUSHESTOFACES
+            MENUITEM "Faces to Brushes (Complete)", ID_SELECTION_FACESTOBRUSHESCOMPLETE
+            MENUITEM "Faces to Brushes (Partial)",  ID_SELECTION_FACESTOBRUSHESPARTIAL
+        END
+    END
+    POPUP "&Tools"
+    BEGIN
+        MENUITEM "Draw &Brushes Tool\tB",       ID_TOOLS_DRAWBRUSHESTOOL
+        POPUP "&Clipper"
+        BEGIN
+            MENUITEM "&Toggle Clipper\tX",          ID_SELECTION_CLIPPER
+            MENUITEM SEPARATOR
+            MENUITEM "&Clip Selection\tEnter",      ID_SELECTION_CLIPSELECTED
+            MENUITEM "&Split Selection\tShift+Enter", ID_SELECTION_SPLITSELECTED
+            MENUITEM "&Flip Clip Orientation\tCtrl+Enter", ID_SELECTION_FLIPCLIP
+        END
+        MENUITEM SEPARATOR
+        MENUITEM "Drag &Edges\tE",              ID_SELECTION_DRAGEDGES
+        MENUITEM "Drag &Vertices\tV",           ID_SELECTION_DRAGVERTICES
+        MENUITEM "Drag &Faces\tF",              ID_SELECTION_DRAGFACES
+        MENUITEM SEPARATOR
+        MENUITEM "&Select Entity Color...\tK",  ID_MISC_SELECTENTITYCOLOR
+        MENUITEM "Se&t Entity Key/Values...",   ID_TOOLS_SETENTITYKEYS
+        MENUITEM "C&onnect Entities\tCtrl+K",   ID_SELECTION_CONNECT
+        MENUITEM "Move to &World\tCtrl+U",      ID_SELECTION_UNGROUPENTITY
+        MENUITEM "Move to E&ntity\tCtrl+I",     ID_SELECTION_INSERTBRUSH
+        MENUITEM SEPARATOR
+        POPUP "F&lip"
+        BEGIN
+            MENUITEM "Flip &X",                     ID_SELECTION_FLIPX
+            MENUITEM "Flip &Y",                     ID_SELECTION_FLIPY
+            MENUITEM "Flip &Z",                     ID_SELECTION_FLIPZ
+        END
+        POPUP "&Rotate"
+        BEGIN
+            MENUITEM "Rotate &X",                   ID_SELECTION_ROTATEX
+            MENUITEM "Rotate &Y",                   ID_SELECTION_ROTATEY
+            MENUITEM "Rotate &Z",                   ID_SELECTION_ROTATEZ
+            MENUITEM SEPARATOR
+            MENUITEM "Arbitrary &Rotation...\tR",   ID_SELECTION_ARBITRARYROTATION
+        END
+        POPUP "Sc&ale"
+        BEGIN
+            MENUITEM "Scale Lock &X",               ID_SELECTION_SCALELOCKX
+            MENUITEM "Scale Lock &Y",               ID_SELECTION_SCALELOCKY
+            MENUITEM "Scale Lock &Z",               ID_SELECTION_SCALELOCKZ
+            MENUITEM SEPARATOR
+            MENUITEM "&Scale...",                   ID_SELECTION_SCALE
+        END
+        MENUITEM SEPARATOR
+        POPUP "CS&G"
+        BEGIN
+            MENUITEM "CSG &Hollow\tAlt+H",          ID_SELECTION_CSGHOLLOW
+            MENUITEM "CSG &Subtract\tAlt+S",        ID_SELECTION_CSGSUBTRACT
+            MENUITEM "CSG &Merge\tM",               ID_SELECTION_CSGMERGE
+        END
+        MENUITEM SEPARATOR
+        POPUP "&Primitives"
+        BEGIN
+            MENUITEM "Czg Cylinder (&12)",          ID_PRIMITIVES_CZGCYLINDER1
+            MENUITEM "Czg Cylinder (&24)",          ID_PRIMITIVES_CZGCYLINDER2
+            MENUITEM SEPARATOR
+            MENUITEM "&Cylinder...",                ID_BRUSH_CYLINDER
+            MENUITEM "C&one...",                    ID_BRUSH_CONE
+            MENUITEM "&Sphere...",                  ID_BRUSH_SPHERE
+        END
+    END
+    POPUP "&Grid"
+    BEGIN
+        MENUITEM "Grid 1\t&1",                  ID_GRID_1
+        MENUITEM "Grid 2\t&2",                  ID_GRID_2
+        MENUITEM "Grid 4\t&3",                  ID_GRID_4
+        MENUITEM "Grid 8\t&4",                  ID_GRID_8, CHECKED
+        MENUITEM "Grid 16\t&5",                 ID_GRID_16
+        MENUITEM "Grid 32\t&6",                 ID_GRID_32
+        MENUITEM "Grid 64\t&7",                 ID_GRID_64
+        MENUITEM "Grid 128\t&8",                ID_GRID_128
+        MENUITEM "Grid 256\t&9",                ID_GRID_256
+        MENUITEM SEPARATOR
+        MENUITEM "Show Grid\t&0",               ID_GRID_TOGGLE, CHECKED
+        MENUITEM SEPARATOR
+        MENUITEM "&Snap To Grid",               ID_GRID_SNAPTOGRID, CHECKED
+    END
+    POPUP "Te&xtures"
+    BEGIN
+        MENUITEM "&Surface Inspector...\tS",    ID_TEXTURES_INSPECTOR
+        MENUITEM "Texture &Lock\tL",            ID_TEXTURES_LOCK
+        MENUITEM "&Find / Replace...\tCtrl+R",  ID_TEXTURES_REPLACEALL
+        MENUITEM SEPARATOR
+        MENUITEM "&Default Texture Scale...",   ID_TEXTURES_DEFAULTSCALE
+        MENUITEM SEPARATOR
+        MENUITEM "Hide &Unused\tU",             ID_TEXTURES_HIDEUNUSED
+        MENUITEM "&Reload Wads",                ID_TEXTURES_RELOAD
+        MENUITEM SEPARATOR
+        MENUITEM "Reset &Window Scale",         ID_TEXTURES_RESETSCALE
+        MENUITEM SEPARATOR
+        MENUITEM "Load/&Add Wad...",            ID_TEXTURES_ADDWAD
+    END
+    POPUP "&Region"
+    BEGIN
+        MENUITEM "&Off\tAlt+O",                 ID_REGION_OFF
+        MENUITEM SEPARATOR
+        MENUITEM "Set &Selection",              ID_REGION_SETSELECTION
+        MENUITEM "Set &XY\tAlt+X",              ID_REGION_SETXY
+        MENUITEM "Set XZ\tAlt+Z",               ID_REGION_SETXZ
+        MENUITEM "Set YZ\tAlt+Y",               ID_REGION_SETYZ
+        MENUITEM "Set &Brush\tAlt+B",           ID_REGION_SETBRUSH
+        MENUITEM "Set Brush &Tall",             ID_REGION_SETTALLBRUSH
+    END
+    POPUP "&Window"
+    BEGIN
+        MENUITEM "Camera &View",                ID_VIEW_CAMERA
+        MENUITEM "C&onsole View\tO",            ID_VIEW_CONSOLE
+        MENUITEM "E&ntity View\tN",             ID_VIEW_ENTITY
+        MENUITEM "&Texture View\tT",            ID_VIEW_TEXTURE
+        MENUITEM "XY View (Top)\tAlt+1",        ID_VIEW_TOGGLE_XY
+        MENUITEM "XZ View (Front)\tAlt+2",      ID_VIEW_TOGGLE_XZ
+        MENUITEM "&YZ View (Side)\tAlt+3",      ID_VIEW_TOGGLE_YZ
+        MENUITEM "Z View\tAlt+4",               ID_VIEW_TOGGLE_Z
+        MENUITEM SEPARATOR
+        POPUP "Tool B&ar"
+        BEGIN
+            MENUITEM "&File Band",                  ID_VIEW_TOOLBAR_FILEBAND, CHECKED
+            MENUITEM "&Edit Band",                  ID_VIEW_TOOLBAR_EDITBAND, CHECKED
+            MENUITEM "&Window Band",                ID_VIEW_TOOLBAR_WINDOWBAND, CHECKED
+            MENUITEM "T&ransform Band",             ID_VIEW_TOOLBAR_EDIT2BAND, CHECKED
+            MENUITEM "&Select Band",                ID_VIEW_TOOLBAR_SELECTBAND, CHECKED
+            MENUITEM "&CSG Band",                   ID_VIEW_TOOLBAR_CSGBAND, CHECKED
+            MENUITEM "T&ool Band",                  ID_VIEW_TOOLBAR_MODEBAND, CHECKED
+            MENUITEM "&Entity Band",                ID_VIEW_TOOLBAR_ENTITYBAND, CHECKED
+            MENUITEM "&Brush Band",                 ID_VIEW_TOOLBAR_BRUSHBAND, CHECKED
+            MENUITEM "&Texture Band",               ID_VIEW_TOOLBAR_TEXTUREBAND, CHECKED
+            MENUITEM "&View Band",                  ID_VIEW_TOOLBAR_VIEWBAND, CHECKED
+            MENUITEM "&Misc Band",                  ID_VIEW_TOOLBAR_MISCBAND, CHECKED
+        END
+        MENUITEM "Status Ba&r",                 ID_VIEW_STATUSBAR, CHECKED
+        MENUITEM SEPARATOR
+        POPUP "Presets"
+        BEGIN
+            MENUITEM "QE3 &Default",                ID_WINDOW_QE3DEFAULT
+            MENUITEM "QE3 &Reverse",                ID_WINDOW_QE3REVERSE
+            MENUITEM SEPARATOR
+            MENUITEM "4 View w/ Z (Cam Left)",      ID_WINDOW_4WINDOWZCAMLEFT
+            MENUITEM "4 View w/ Z (Cam Right)",     ID_WINDOW_4WINDOWZCAMRIGHT
+            MENUITEM "4 View w/o Z (Cam Left)",     ID_WINDOW_4WINDOWNOZCAMLEFT
+            MENUITEM "4 View w/o Z (Cam Right)",    ID_WINDOW_4WINDOWNOZCAMRIGHT
+            MENUITEM SEPARATOR
+            MENUITEM "4 View Reverse w/ Z (Cam Left)", ID_WINDOW_4REVERSEZCAMLEFT
+            MENUITEM "4 View Reverse w/ Z (Cam Right)", ID_WINDOW_4REVERSEZCAMRIGHT
+            MENUITEM "4 View Reverse w/o Z (Cam Left)", ID_WINDOW_4REVERSENOZCAMLEFT
+            MENUITEM "4 View Reverse w/o Z (Cam Right)", ID_WINDOW_4REVERSENOZCAMRIGHT
+        END
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Help Topics...\tF1",         ID_HELP_HELP
+        MENUITEM SEPARATOR
+        MENUITEM "&Key Commands...",            ID_HELP_KEYLIST
+        MENUITEM "&Mouse Commands...",          ID_HELP_MOUSELIST
+        MENUITEM SEPARATOR
+        MENUITEM "&About...",                   ID_HELP_ABOUT
+    END
+END
+
+IDR_POPUP_TEXTURE MENU
+BEGIN
+    POPUP "Popup"
+    BEGIN
+        MENUITEM "&Wireframe",                  ID_TEXTURES_WIREFRAME
+        MENUITEM SEPARATOR
+        MENUITEM "&Flat Shade",                 ID_TEXTURES_FLATSHADE
+        MENUITEM SEPARATOR
+        MENUITEM "&Nearest",                    ID_TEXTURES_NEAREST
+        MENUITEM "Nearest &Mipmap",             ID_TEXTURES_NEARESTMIPMAP
+        MENUITEM "&Linear",                     ID_TEXTURES_LINEAR
+        MENUITEM "&Bilinear",                   ID_TEXTURES_BILINEAR
+        MENUITEM "Bilinear Mi&pmap",            ID_TEXTURES_BILINEARMIPMAP
+        MENUITEM "&Trilinear",                  ID_TEXTURES_TRILINEAR
+    END
+END
+
+IDR_CONTEXT MENU
+BEGIN
+    POPUP "Context"
+    BEGIN
+        MENUITEM "Cut",                         ID_EDIT_CUT
+        MENUITEM "Copy",                        ID_EDIT_COPY
+        MENUITEM "Paste",                       ID_EDIT_PASTE
+        MENUITEM SEPARATOR
+        MENUITEM "Clone",                       ID_SELECTION_CLONE
+        MENUITEM "Deselect",                    ID_SELECTION_DESELECT
+        MENUITEM "Invert",                      ID_SELECTION_INVERT
+        MENUITEM "Delete",                      ID_SELECTION_DELETE
+        MENUITEM SEPARATOR
+        POPUP "CSG"
+        BEGIN
+            MENUITEM "CSG Hollow",                  ID_SELECTION_CSGHOLLOW
+            MENUITEM "CSG Subtract",                ID_SELECTION_CSGSUBTRACT
+            MENUITEM "CSG Merge",                   ID_SELECTION_CSGMERGE
+        END
+        MENUITEM SEPARATOR
+        POPUP "&Selection"
+        BEGIN
+            MENUITEM "&Complete Tall",              ID_SELECTION_SELECTCOMPLETETALL
+            MENUITEM "&Touching",                   ID_SELECTION_SELECTTOUCHING
+            MENUITEM "&Partial Tall",               ID_SELECTION_SELECTPARTIALTALL
+            MENUITEM "&Inside",                     ID_SELECTION_SELECTINSIDE
+            MENUITEM SEPARATOR
+            MENUITEM "Select &All",                 ID_SELECTION_SELECTALL
+            MENUITEM "Dese&lect",                   ID_SELECTION_DESELECT
+            MENUITEM "&Invert",                     ID_SELECTION_INVERT
+            MENUITEM "&Next Brush In Group",        ID_SELECTION_GROUPNEXTBRUSH
+            MENUITEM SEPARATOR
+            MENUITEM "Select All of T&ype",         ID_SELECTION_SELECTALLTYPE
+            MENUITEM "Select Matching Textures",    ID_SELECTION_SELECTMATCHINGTEXTURES
+            MENUITEM "Select by Key/Value",         ID_SELECTION_SELECTMATCHINGKEYVALUE
+            MENUITEM SEPARATOR
+            POPUP "Convert"
+            BEGIN
+                MENUITEM "Brushes to Faces",            ID_SELECTION_BRUSHESTOFACES
+                MENUITEM "Faces to Brushes (Complete)", ID_SELECTION_FACESTOBRUSHESCOMPLETE
+                MENUITEM "Faces to Brushes (Partial)",  ID_SELECTION_FACESTOBRUSHESPARTIAL
+            END
+        END
+        MENUITEM SEPARATOR
+        POPUP "&Region"
+        BEGIN
+            MENUITEM "&Off",                        ID_REGION_OFF
+            MENUITEM SEPARATOR
+            MENUITEM "Set &Selection",              ID_REGION_SETSELECTION
+            MENUITEM "Set &XY",                     ID_REGION_SETXY
+            MENUITEM "Set XZ",                      ID_REGION_SETXZ
+            MENUITEM "Set YZ",                      ID_REGION_SETYZ
+            MENUITEM "Set &Brush",                  ID_REGION_SETBRUSH
+            MENUITEM "Set Brush &Tall",             ID_REGION_SETTALLBRUSH
+        END
+        MENUITEM SEPARATOR
+        MENUITEM "Create Brush Entity",         ID_MENU_CREATEBRUSHENTITY
+        MENUITEM "Create Point Entity",         ID_MENU_CREATEPOINTENTITY
+        MENUITEM SEPARATOR
+        MENUITEM "Connect Entities",            ID_SELECTION_CONNECT
+        MENUITEM "Ungroup Entity",              ID_SELECTION_UNGROUPENTITY
+        MENUITEM "Insert Brush",                ID_SELECTION_INSERTBRUSH
+        MENUITEM SEPARATOR
+        MENUITEM "Select Entity Color",         ID_MISC_SELECTENTITYCOLOR
+    END
+END
+
+IDR_CONTEXT_TEXGRP MENU
+BEGIN
+    POPUP "Default"
+    BEGIN
+        MENUITEM "Hide &Unused\tU",             ID_TEXTURES_HIDEUNUSED
+        MENUITEM "Load/&Add Wad...",            ID_TEXTURES_ADDWAD
+        MENUITEM SEPARATOR
+        MENUITEM "Reset &Window Scale",         ID_TEXTURES_RESETSCALE
+    END
+    POPUP "Wad"
+    BEGIN
+        MENUITEM "Hide &Unused\tU",             ID_TEXTURES_HIDEUNUSED
+        MENUITEM "Load/&Add Wad...",            ID_TEXTURES_ADDWAD
+        MENUITEM "&Reload Wad",                 ID_TEXTURES_RELOADWAD
+        MENUITEM SEPARATOR
+        MENUITEM "Reset &Window Scale",         ID_TEXTURES_RESETSCALE
+    END
+    POPUP "Texture"
+    BEGIN
+        MENUITEM "Hide &Unused\tU",             ID_TEXTURES_HIDEUNUSED
+        MENUITEM "Load/&Add Wad...",            ID_TEXTURES_ADDWAD
+        MENUITEM "&Reload Wad",                 ID_TEXTURES_RELOADWAD
+        MENUITEM SEPARATOR
+        MENUITEM "&Select Matching",            ID_TEXTURES_SELECTMATCHINGCTX
+        MENUITEM "Replace &Matching...",        ID_TEXTURES_REPLACEMATCHINGCTX
+        MENUITEM SEPARATOR
+        MENUITEM "Reset &Window Scale",         ID_TEXTURES_RESETSCALE
+    END
+END
+
+IDR_POPUP_FILTER MENU
+BEGIN
+    POPUP "&Filter"
+    BEGIN
+        MENUITEM "Show &Clip",                  ID_VIEW_SHOWCLIP, CHECKED
+        MENUITEM "Show &Hint",                  40422, CHECKED
+        MENUITEM "Show &Sky",                   ID_VIEW_SHOWSKY, CHECKED
+        MENUITEM "Show Li&quid",                ID_VIEW_SHOWWATER, CHECKED
+        MENUITEM SEPARATOR
+        MENUITEM "Show &Detail",                40421, CHECKED
+        MENUITEM "Show &Func Wall",             ID_VIEW_SHOWFUNCWALL, CHECKED
+        MENUITEM "Show &Lights",                ID_VIEW_SHOWLIGHTS, CHECKED
+        MENUITEM "Show &Monsters",              ID_VIEW_SHOWMONSTERS, CHECKED
+        MENUITEM "Show &Triggers",              ID_VIEW_SHOWTRIGGERS, CHECKED
+        MENUITEM SEPARATOR
+        MENUITEM "Show Wo&rld",                 ID_VIEW_SHOWWORLD, CHECKED
+        MENUITEM "Show &Brush Entities",        ID_VIEW_SHOWBRUSHENTS, CHECKED
+        MENUITEM "Show &Point Entities",        ID_VIEW_SHOWPOINTENTS, CHECKED
+        MENUITEM SEPARATOR
+        MENUITEM "Show All Skills",             ID_FILTER_SHOWALLSKILLS, CHECKED
+        MENUITEM "Show Easy Skill",             ID_FILTER_SHOWEASYSKILL
+        MENUITEM "Show Medium Skill",           ID_FILTER_SHOWMEDIUMSKILL
+        MENUITEM "Show Hard Skill",             ID_FILTER_SHOWHARDSKILL
+        MENUITEM "Show Deathmatch",             ID_FILTER_SHOWDEATHMATCH
+    END
+END
+
+
+#ifdef APSTUDIO_INVOKED
+/////////////////////////////////////////////////////////////////////////////
+//
+// TEXTINCLUDE
+//
+
+1 TEXTINCLUDE 
+BEGIN
+    "resource.h\0"
+END
+
+2 TEXTINCLUDE 
+BEGIN
+    "#include ""winres.h""\r\n"
+    "\0"
+END
+
+3 TEXTINCLUDE 
+BEGIN
+    "\r\n"
+    "\0"
+END
+
+#endif    // APSTUDIO_INVOKED
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Dialog
+//
+
+IDD_FINDREPLACE DIALOGEX 0, 0, 239, 71
+STYLE DS_SETFONT | DS_SETFOREGROUND | DS_CENTER | WS_POPUP | WS_CLIPSIBLINGS | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Find/Replace Texture"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    COMBOBOX        IDC_COMBO_TEXFIND,46,11,108,73,CBS_DROPDOWN | CBS_SORT | WS_VSCROLL | WS_TABSTOP
+    COMBOBOX        IDC_COMBO_TEXREPLACE,46,29,108,79,CBS_DROPDOWN | CBS_SORT | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "Replace within Selected Brushes Only",IDC_CHECK_SELECTED,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,49,140,10
+    DEFPUSHBUTTON   "Apply",IDAPPLY,189,4,45,15
+    PUSHBUTTON      "Close",IDCLOSE,189,23,45,15
+    GROUPBOX        "",IDC_STATIC,5,0,179,66
+    RTEXT           "Find:",IDC_STATIC,12,12,30,12,SS_CENTERIMAGE
+    RTEXT           "Replace:",IDC_STATIC,12,30,30,12,SS_CENTERIMAGE
+    PUSHBUTTON      "...",IDC_TEXFIND_SAMPLE,157,11,17,14,BS_BITMAP
+    PUSHBUTTON      "...",IDC_TEXREPLACE_SAMPLE,157,28,17,14,BS_BITMAP
+END
+
+IDD_ENTITY DIALOGEX 0, 0, 202, 346
+STYLE DS_SETFONT | DS_CONTROL | DS_CENTER | WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    LISTBOX         IDC_E_LIST,1,5,199,100,LBS_SORT | LBS_USETABSTOPS | LBS_NOINTEGRALHEIGHT | LBS_WANTKEYBOARDINPUT | WS_VSCROLL | WS_TABSTOP,WS_EX_CLIENTEDGE
+    EDITTEXT        IDC_E_COMMENT,1,105,199,50,ES_MULTILINE | ES_READONLY | WS_VSCROLL,WS_EX_CLIENTEDGE
+    CONTROL         "",IDC_E_FLAG1,"Button",BS_3STATE | WS_DISABLED | WS_TABSTOP,2,157,42,8
+    CONTROL         "",IDC_E_FLAG2,"Button",BS_3STATE | WS_DISABLED | WS_TABSTOP,2,169,42,8
+    CONTROL         "",IDC_E_FLAG3,"Button",BS_3STATE | WS_DISABLED | WS_TABSTOP,2,181,42,8
+    CONTROL         "",IDC_E_FLAG4,"Button",BS_3STATE | WS_DISABLED | WS_TABSTOP,2,193,42,8
+    CONTROL         "",IDC_E_FLAG5,"Button",BS_3STATE | WS_DISABLED | WS_TABSTOP,50,157,48,8
+    CONTROL         "",IDC_E_FLAG6,"Button",BS_3STATE | WS_DISABLED | WS_TABSTOP,50,169,48,8
+    CONTROL         "",IDC_E_FLAG7,"Button",BS_3STATE | WS_DISABLED | WS_TABSTOP,50,181,48,8
+    CONTROL         "",IDC_E_FLAG8,"Button",BS_3STATE | WS_DISABLED | WS_TABSTOP,50,193,48,8
+    CONTROL         "!Easy",IDC_E_FLAG9,"Button",BS_3STATE | WS_TABSTOP,98,157,48,8
+    CONTROL         "!Medium",IDC_E_FLAG10,"Button",BS_3STATE | WS_TABSTOP,98,169,48,8
+    CONTROL         "!Hard",IDC_E_FLAG11,"Button",BS_3STATE | WS_TABSTOP,98,181,48,8
+    CONTROL         "!DeathMatch",IDC_E_FLAG12,"Button",BS_3STATE | WS_TABSTOP,98,193,48,8
+    LISTBOX         IDC_E_PROPS,1,205,199,50,LBS_SORT | LBS_USETABSTOPS | LBS_NOINTEGRALHEIGHT | LBS_WANTKEYBOARDINPUT | WS_VSCROLL | WS_TABSTOP,WS_EX_CLIENTEDGE
+    EDITTEXT        IDC_E_KEY_FIELD,43,260,145,12,ES_AUTOHSCROLL
+    EDITTEXT        IDC_E_VALUE_FIELD,43,275,145,12,ES_AUTOHSCROLL
+    PUSHBUTTON      "0",IDC_E_0,35,310,15,15
+    PUSHBUTTON      "45",IDC_E_45,35,295,15,15
+    PUSHBUTTON      "90",IDC_E_90,20,295,15,15
+    PUSHBUTTON      "135",IDC_E_135,5,295,15,15
+    PUSHBUTTON      "180",IDC_E_180,5,310,15,15
+    PUSHBUTTON      "225",IDC_E_225,5,325,15,15
+    PUSHBUTTON      "270",IDC_E_270,20,325,15,15
+    PUSHBUTTON      "315",IDC_E_315,35,325,15,15
+    PUSHBUTTON      "Up",IDC_E_UP,60,305,15,15
+    PUSHBUTTON      "Dn",IDC_E_DOWN,60,320,15,15
+    DEFPUSHBUTTON   "Add Key",IDC_E_ADDPROP,90,295,35,15
+    PUSHBUTTON      "Del Key",IDC_E_DELPROP,90,310,35,15
+    PUSHBUTTON      "Sel Color",IDC_E_COLOR,90,325,35,15
+    PUSHBUTTON      "Create Entity",IDC_E_CREATE,150,305,50,20
+    CTEXT           "Key:",IDC_STATIC_KEY,5,260,30,12,SS_CENTERIMAGE
+    CTEXT           "Value:",IDC_STATIC_VALUE,5,275,30,12,SS_CENTERIMAGE
+    CONTROL         "",IDC_E_FLAG13,"Button",BS_3STATE | WS_DISABLED | WS_TABSTOP,152,157,48,8
+    CONTROL         "",IDC_E_FLAG14,"Button",BS_3STATE | WS_DISABLED | WS_TABSTOP,152,169,48,8
+    CONTROL         "",IDC_E_FLAG15,"Button",BS_3STATE | WS_DISABLED | WS_TABSTOP,152,181,48,8
+    CONTROL         "",IDC_E_FLAG16,"Button",BS_3STATE | WS_DISABLED | WS_TABSTOP,152,193,48,8
+END
+
+IDD_FINDBRUSH DIALOGEX 0, 0, 172, 57
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Find Brush/Entity"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,125,5,40,15
+    PUSHBUTTON      "Cancel",IDCANCEL,125,25,40,15
+    EDITTEXT        IDC_EDIT_FINDBRUSH,65,10,40,12,ES_AUTOHSCROLL | ES_NUMBER,WS_EX_CLIENTEDGE
+    EDITTEXT        IDC_EDIT_FINDENTITY,65,30,40,12,ES_AUTOHSCROLL | ES_NUMBER,WS_EX_CLIENTEDGE
+    GROUPBOX        "",IDC_STATIC,5,0,110,50
+    RTEXT           "Brush Number:",IDC_STATIC,10,10,50,12,SS_CENTERIMAGE
+    RTEXT           "Entity Number:",IDC_STATIC,10,30,50,12,SS_CENTERIMAGE
+END
+
+IDD_ROTATE DIALOGEX 0, 0, 147, 97
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Arbitrary Rotation"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,100,5,40,15
+    PUSHBUTTON      "Apply",IDAPPLY,100,25,40,15
+    PUSHBUTTON      "Cancel",IDCANCEL,100,45,40,15
+    EDITTEXT        IDC_EDIT_ROTX,30,10,40,12,ES_AUTOHSCROLL
+    CONTROL         "Spin1",IDC_SPIN_ROTX,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,70,10,8,14
+    EDITTEXT        IDC_EDIT_ROTY,30,30,40,12,ES_AUTOHSCROLL
+    CONTROL         "Spin2",IDC_SPIN_ROTY,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,70,30,8,14
+    EDITTEXT        IDC_EDIT_ROTZ,30,50,40,12,ES_AUTOHSCROLL
+    CONTROL         "Spin3",IDC_SPIN_ROTZ,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,70,50,8,14
+    GROUPBOX        "",IDC_STATIC,5,0,85,70
+    CTEXT           "X:",IDC_STATIC,10,10,20,12,SS_CENTERIMAGE
+    CTEXT           "Y:",IDC_STATIC,10,30,20,12,SS_CENTERIMAGE
+    CTEXT           "Z:",IDC_STATIC,10,50,20,12,SS_CENTERIMAGE
+    CTEXT           "Note: Use Ctrl/Shift to change increment amount ",IDC_STATIC,5,75,135,18,0,WS_EX_STATICEDGE
+END
+
+IDD_SIDES DIALOGEX 0, 0, 147, 47
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Arbitrary Sided Cylinder"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,100,5,40,15
+    PUSHBUTTON      "Cancel",IDCANCEL,100,25,40,15
+    EDITTEXT        IDC_EDIT_SIDES,35,15,40,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "Spin1",IDC_SPIN_SIDES,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,75,15,8,14
+    GROUPBOX        "",IDC_STATIC,5,0,85,40
+    CTEXT           "Sides:",IDC_STATIC,10,15,25,12,SS_CENTERIMAGE
+END
+
+IDD_ABOUT DIALOGEX 0, 0, 297, 235
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "About QuakeEd"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,243,5,50,14
+    CONTROL         IDB_ABOUT,IDC_STATIC,"Static",SS_BITMAP | SS_SUNKEN | WS_BORDER,4,3,88,64
+    CONTROL         "Copyright (C) 1997-2019 id Software, Inc.",IDC_STATIC,
+                    "Static",SS_LEFTNOWORDWRAP | WS_GROUP,96,21,190,11
+    GROUPBOX        "OpenGL Properties",IDC_STATIC,4,72,289,45
+    LTEXT           "Vendor:\t\tWHOEVER",IDC_ABOUT_GLVENDOR,13,83,270,10
+    LTEXT           "Version:\t\t1.1",IDC_ABOUT_GLVERSION,13,93,270,10
+    LTEXT           "Renderer:\tWHATEVER",IDC_ABOUT_GLRENDERER,13,103,270,10
+    GROUPBOX        "OpenGL Extensions",IDC_STATIC,4,123,289,107
+    EDITTEXT        IDC_ABOUT_GLEXTENSIONS,10,132,276,94,ES_MULTILINE | ES_READONLY | WS_VSCROLL
+    CONTROL         "Original QE4 Code by id Software\nModifications by Lunaran, sikkpin, eerie && others",IDC_STATIC,
+                    "Static",SS_LEFTNOWORDWRAP | WS_GROUP,96,35,190,18
+    CONTROL         "Released under the GNU General Public License (v3)",IDC_STATIC,
+                    "Static",SS_LEFTNOWORDWRAP | WS_GROUP,96,57,190,11
+    CONTROL         "QuakeEd Three Version A Million",IDC_ABOUT_APPNAME,
+                    "Static",SS_LEFTNOWORDWRAP | WS_GROUP,96,6,141,11
+END
+
+IDD_SURFACE DIALOGEX 0, 0, 141, 227
+STYLE DS_SETFONT | DS_SETFOREGROUND | DS_CENTER | WS_POPUP | WS_CLIPSIBLINGS | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW | WS_EX_WINDOWEDGE
+CAPTION "Surface Inspector"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    EDITTEXT        IDC_EDIT_TEXTURE,35,6,102,12,ES_AUTOHSCROLL | WS_GROUP
+    EDITTEXT        IDC_EDIT_HSHIFT,70,48,54,12,ES_AUTOHSCROLL
+    CONTROL         "Spin1",IDC_SPIN_HSHIFT,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,124,48,10,14
+    EDITTEXT        IDC_EDIT_VSHIFT,70,63,54,12,ES_AUTOHSCROLL
+    CONTROL         "Spin2",IDC_SPIN_VSHIFT,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,124,63,10,14
+    EDITTEXT        IDC_EDIT_HSCALE,70,83,54,12,ES_AUTOHSCROLL
+    CONTROL         "Spin3",IDC_SPIN_HSCALE,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,124,83,10,14
+    EDITTEXT        IDC_EDIT_VSCALE,70,98,54,12,ES_AUTOHSCROLL
+    CONTROL         "Spin4",IDC_SPIN_VSCALE,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,124,98,10,14
+    EDITTEXT        IDC_EDIT_ROTATE,70,118,54,12,ES_AUTOHSCROLL
+    CONTROL         "Spin5",IDC_SPIN_ROTATE,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,124,118,10,14
+    CONTROL         "Axial",IDC_RADIO_TEXAXIAL,"Button",BS_AUTORADIOBUTTON | WS_GROUP,6,149,38,10
+    CONTROL         "Face",IDC_RADIO_TEXFACE,"Button",BS_AUTORADIOBUTTON,6,161,38,10
+    EDITTEXT        IDC_EDIT_WFIT,85,151,40,12,ES_AUTOHSCROLL
+    CONTROL         "Spin6",IDC_SPIN_WFIT,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,124,151,11,14
+    EDITTEXT        IDC_EDIT_HFIT,85,168,40,12,ES_AUTOHSCROLL
+    CONTROL         "Spin7",IDC_SPIN_HFIT,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,124,168,11,14
+    PUSHBUTTON      "Fit",IDC_BUTTON_FIT,90,185,42,13
+    PUSHBUTTON      "Reset",IDC_BUTTON_FITRESET,54,186,30,13
+    DEFPUSHBUTTON   "Apply",IDAPPLY,49,208,41,15
+    PUSHBUTTON      "Close",IDCLOSE,97,208,40,15
+    LTEXT           "Texture:",IDC_STATIC,6,6,25,12,SS_CENTERIMAGE
+    GROUPBOX        "Texture Adjustments",IDC_STATIC,3,24,134,114
+    CTEXT           "Ctrl/Shift: minor/major increment",IDC_STATIC,18,35,106,10,0,WS_EX_TRANSPARENT
+    RTEXT           "Horizontal Shift:",IDC_STATIC,10,48,58,15,SS_CENTERIMAGE
+    RTEXT           "Vertical Shift:",IDC_STATIC,10,63,58,15,SS_CENTERIMAGE
+    RTEXT           "Horizontal Scale:",IDC_STATIC,10,83,58,15,SS_CENTERIMAGE
+    RTEXT           "Vertical Scale:",IDC_STATIC,10,98,58,15,SS_CENTERIMAGE
+    RTEXT           "Rotate:",IDC_STATIC,12,119,56,11,SS_CENTERIMAGE
+    GROUPBOX        "Fit",IDC_STATIC,48,140,89,64
+    RTEXT           "Width:",IDC_STATIC,53,153,28,10,0,WS_EX_TRANSPARENT
+    RTEXT           "Height:",IDC_STATIC,53,170,29,10,0,WS_EX_TRANSPARENT
+    GROUPBOX        "Wrap",IDC_STATIC,3,140,42,64
+END
+
+IDD_KEYLIST DIALOGEX 0, 0, 243, 296
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Key Commands"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "&Close",IDCLOSE,187,276,50,14
+    EDITTEXT        IDC_EDIT_KEYLIST,4,4,233,267,ES_MULTILINE | ES_READONLY | NOT WS_BORDER | WS_VSCROLL,WS_EX_CLIENTEDGE
+END
+
+IDD_PROJECT DIALOGEX 0, 0, 292, 332
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Project Settings"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,240,291,45,15
+    PUSHBUTTON      "Cancel",IDCANCEL,240,310,45,15
+    EDITTEXT        IDC_EDIT_PROJECTDIRECTORY,75,20,185,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_PROJECTDIRECTORY,265,20,13,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_REMOTEBASEPATH,75,40,185,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_REMOTEBASEPATH,265,40,13,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_MAPSDIRECTORY,75,60,185,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_MAPSDIRECTORY,265,60,14,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_AUTOSAVEMAP,75,81,185,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_AUTOSAVEMAP,265,81,14,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_ENTITYFILES,75,100,185,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_ENTITYFILES,265,100,13,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_TEXTUREDIRECTORY,75,120,185,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_TEXTUREDIRECTORY,265,120,14,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_DEFAULTWADS,75,140,185,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_DEFAULTWADS,265,140,14,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_TOOLSDIRECTORY,75,161,185,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_TOOLSDIRECTORY,265,161,13,12,BS_BITMAP
+    COMBOBOX        IDC_COMBO_BSPNAME,11,206,170,75,CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP
+    EDITTEXT        IDC_EDIT_BSPCOMMAND,11,235,170,40,ES_MULTILINE | ES_AUTOVSCROLL | ES_AUTOHSCROLL | ES_WANTRETURN
+    PUSHBUTTON      "New",IDC_BUTTON_BSPNEW,185,206,44,15
+    PUSHBUTTON      "Accept",IDC_BUTTON_BSPACCEPT,185,225,44,15
+    PUSHBUTTON      "Delete",IDC_BUTTON_BSPDELETE,185,246,44,15
+    GROUPBOX        "Project Settings",IDC_STATIC,5,5,280,175
+    RTEXT           "Project Directory:",IDC_STATIC,10,20,60,12,SS_CENTERIMAGE
+    RTEXT           "Remote Basepath:",IDC_STATIC,10,40,60,12,SS_CENTERIMAGE
+    RTEXT           "Maps Directory:",IDC_STATIC,10,60,60,12,SS_CENTERIMAGE
+    RTEXT           "Autosave Map:",IDC_STATIC,10,80,60,12,SS_CENTERIMAGE
+    RTEXT           "Entity File(s):",IDC_STATIC,10,100,60,12,SS_CENTERIMAGE
+    RTEXT           "Texture Directory:",IDC_STATIC,10,120,60,12,SS_CENTERIMAGE
+    RTEXT           "Default Wad(s):",IDC_STATIC,10,140,60,12,SS_CENTERIMAGE
+    RTEXT           "Tools Directory:",IDC_STATIC,10,160,60,12,SS_CENTERIMAGE
+    GROUPBOX        "BSP Menu",IDC_STATIC,5,185,230,140
+    LTEXT           "Name:",IDC_STATIC,11,195,24,10
+    LTEXT           "Commands:",IDC_STATIC,11,225,39,10
+    GROUPBOX        "Legend",IDC_STATIC,10,281,170,40
+    LTEXT           "       !\t=  <toolsdirectory>\n      $\t=  <remotebasepath>/maps/<currentmap>\n     @\t=  <""> (quotation mark)",IDC_STATIC,15,291,160,25,0,WS_EX_TRANSPARENT
+END
+
+IDD_CREATEENTITY DIALOGEX 0, 0, 187, 150
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Entity List"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "Create",IDOK,135,5,45,14
+    PUSHBUTTON      "Cancel",IDCANCEL,135,25,45,14
+    LISTBOX         IDC_LIST_CREATEENTITY,5,5,120,140,LBS_SORT | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
+END
+
+IDD_SPLASH DIALOGEX 0, 0, 341, 236
+STYLE DS_SYSMODAL | DS_SETFONT | DS_CENTER | WS_POPUP | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN
+EXSTYLE WS_EX_TOPMOST
+FONT 8, "MS Sans Serif", 0, 0, 0x0
+BEGIN
+    CONTROL         IDB_SPLASH,IDC_STATIC,"Static",SS_BITMAP | SS_CENTERIMAGE | SS_RIGHTJUST | SS_REALSIZEIMAGE,0,0,341,236
+END
+
+IDD_MAPINFO DIALOGEX 0, 0, 352, 167
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Map Info"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "Close",IDOK,295,10,50,15
+    EDITTEXT        IDC_EDIT_TOTALBRUSHES,70,15,40,12,ES_AUTOHSCROLL | ES_READONLY | ES_NUMBER
+    EDITTEXT        IDC_EDIT_TOTALBRUSHENTS,70,30,40,12,ES_AUTOHSCROLL | ES_READONLY | ES_NUMBER
+    EDITTEXT        IDC_EDIT_TOTALPOINTENTS,70,45,40,12,ES_AUTOHSCROLL | ES_READONLY | ES_NUMBER
+    EDITTEXT        IDC_EDIT_TOTALFACES,70,60,40,12,ES_AUTOHSCROLL | ES_READONLY | ES_NUMBER
+    EDITTEXT        IDC_EDIT_TOTALTEXTURES,70,75,40,12,ES_AUTOHSCROLL | ES_READONLY | ES_NUMBER
+    EDITTEXT        IDC_EDIT_SKYBRUSHES,70,110,40,12,ES_AUTOHSCROLL | ES_READONLY | ES_NUMBER
+    EDITTEXT        IDC_EDIT_WATERBRUSHES,70,125,40,12,ES_AUTOHSCROLL | ES_READONLY | ES_NUMBER
+    EDITTEXT        IDC_EDIT_CLIPBRUSHES,70,140,40,12,ES_AUTOHSCROLL | ES_READONLY | ES_NUMBER
+    LISTBOX         IDC_LIST_ENTITYBREAKDOWN,125,15,160,140,LBS_SORT | LBS_USETABSTOPS | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
+    GROUPBOX        "Totals",IDC_STATIC,5,5,110,90
+    RTEXT           "Brushes:",IDC_STATIC,10,15,55,12,SS_CENTERIMAGE
+    RTEXT           "Brush Entities:",IDC_STATIC,10,30,55,12,SS_CENTERIMAGE
+    RTEXT           "Point Entites:",IDC_STATIC,10,45,55,12,SS_CENTERIMAGE
+    RTEXT           "Faces:",IDC_STATIC,10,60,55,12,SS_CENTERIMAGE
+    RTEXT           "Textures:",IDC_STATIC,10,75,55,12,SS_CENTERIMAGE
+    GROUPBOX        "Special Brushes",IDC_STATIC,5,95,110,65
+    RTEXT           "Sky Brushes:",IDC_STATIC,10,110,55,12,SS_CENTERIMAGE
+    RTEXT           "Water Brushes:",IDC_STATIC,10,125,55,12,SS_CENTERIMAGE
+    RTEXT           "Clip Brushes:",IDC_STATIC,10,140,55,12,SS_CENTERIMAGE
+    GROUPBOX        "Entity Breakdown",IDC_STATIC,120,5,170,155
+END
+
+IDD_ENTITYINFO DIALOGEX 0, 0, 347, 185
+STYLE DS_SETFONT | DS_SETFOREGROUND | DS_CENTER | WS_POPUP | WS_CLIPSIBLINGS | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOPMOST | WS_EX_TOOLWINDOW
+CAPTION "Entity Info"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,295,5,45,14
+    PUSHBUTTON      "Select",IDC_BUTTON_SELECT,295,25,45,15
+    PUSHBUTTON      "Delete",IDC_BUTTON_DELETE,295,45,45,14
+    CONTROL         "Tree1",IDC_TREE_ENTITY,"SysTreeView32",TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT | TVS_DISABLEDRAGDROP | TVS_INFOTIP | WS_BORDER | WS_HSCROLL | WS_TABSTOP,5,5,140,175,WS_EX_CLIENTEDGE
+    CONTROL         "List1",IDC_LIST_ENTITY,"SysListView32",LVS_REPORT | LVS_SINGLESEL | LVS_EDITLABELS | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP,150,5,135,175,WS_EX_CLIENTEDGE
+END
+
+IDD_PREFERENCES DIALOGEX 0, 0, 287, 267
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Preferences"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,230,10,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,230,30,50,14
+    PUSHBUTTON      "Reset Registry",IDC_BUTTON_RESETREGISTRY,230,60,50,14
+    EDITTEXT        IDC_EDIT_GAMEPATH,15,25,180,12,ES_AUTOHSCROLL
+    PUSHBUTTON      "",IDC_BUTTON_GAMEPATH,200,25,13,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_PREFABPATH,15,55,180,12,ES_AUTOHSCROLL
+    PUSHBUTTON      "",IDC_BUTTON_PREFABPATH,200,55,13,12,BS_BITMAP
+    COMBOBOX        IDC_COMBO_MAPSIZE,51,95,60,55,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "Autosave Every",IDC_CHECK_AUTOSAVE,"Button",BS_AUTOCHECKBOX | BS_VCENTER | WS_TABSTOP,15,127,65,12
+    EDITTEXT        IDC_EDIT_AUTOSAVE,80,127,25,12,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "Spin1",IDC_SPIN_AUTOSAVE,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,100,127,8,14
+    CONTROL         "Log Console to qe3.log",IDC_CHECK_LOGCONSOLE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,142,130,10
+    CONTROL         "Solid Selection Boxes",IDC_CHECK_NOSTIPPLE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,157,130,10
+    CONTROL         "Radiant-style Lights",IDC_CHECK_RADIANTLIGHTS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,171,130,10
+    CONTROL         "Exclusive Component Edit Modes",IDC_CHECK_VFEEXCLUSIVE,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,185,130,10
+    CONTROL         "Test Map after BSP",IDC_CHECK_TESTAFTERBSP,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,213,130,10
+    CONTROL         "Load Last Project on Start",IDC_CHECK_LOADLASTPROJECT,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,227,130,10
+    CONTROL         "Load Last Map on Start",IDC_CHECK_LOADLASTMAP,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,242,130,10
+    CONTROL         "Slider1",IDC_SLIDER_GAMMA,"msctls_trackbar32",TBS_AUTOTICKS | TBS_TOP | WS_TABSTOP,170,100,105,20
+    CONTROL         "-game",IDC_CHECK_PARAMGAME,"Button",BS_AUTOCHECKBOX | BS_VCENTER | WS_TABSTOP,175,140,35,12
+    EDITTEXT        IDC_EDIT_PARAMGAME,210,140,60,12,ES_AUTOHSCROLL
+    CONTROL         "-heapsize",IDC_CHECK_PARAMHEAPSIZE,"Button",BS_AUTOCHECKBOX | BS_VCENTER | WS_TABSTOP,175,160,45,12
+    COMBOBOX        IDC_COMBO_PARAMHEAPSIZE,221,160,50,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "+skill",IDC_CHECK_PARAMSKILL,"Button",BS_AUTOCHECKBOX | BS_VCENTER | WS_TABSTOP,175,180,30,12
+    COMBOBOX        IDC_COMBO_PARAMSKILL,205,180,25,50,CBS_DROPDOWNLIST | CBS_OEMCONVERT | WS_VSCROLL | WS_TABSTOP
+    CONTROL         "+deathmatch 1",IDC_CHECK_PARAMDEATHMATCH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,175,200,95,10
+    CONTROL         "+developer 1",IDC_CHECK_PARAMDEVELOPER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,175,215,95,10
+    CONTROL         "+r_speeds 1",IDC_CHECK_PARAMRSPEEDS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,175,230,95,10
+    CONTROL         "+pointfile 1",IDC_CHECK_PARAMPOINTFILE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,175,245,95,10
+    GROUPBOX        "Paths",IDC_STATIC,5,5,215,70
+    LTEXT           "Game Path:",IDC_STATIC,15,15,38,8
+    LTEXT           "Prefab Path:",IDC_STATIC,15,45,40,8
+    GROUPBOX        "Settings",IDC_STATIC,5,80,150,180
+    LTEXT           "Map Size:",IDC_STATIC,15,95,35,12,SS_CENTERIMAGE
+    LTEXT           "Units",IDC_STATIC,115,95,17,13,SS_CENTERIMAGE
+    LTEXT           "Minutes",IDC_STATIC,110,127,26,12,SS_CENTERIMAGE
+    GROUPBOX        "Gamma",IDC_STATIC,165,80,115,40
+    CTEXT           "0.0",IDC_STATIC,170,90,14,8,SS_CENTERIMAGE
+    CTEXT           "<--Light  |  Dark-->",IDC_STATIC,190,90,65,8
+    CTEXT           "2.0",IDC_STATIC,260,90,15,8,SS_CENTERIMAGE
+    GROUPBOX        "Quake Parameters",IDC_STATIC,165,125,115,135
+    LTEXT           "Undo Levels:",IDC_STATIC,15,112,43,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_EDIT_UNDOLEVELS,60,112,33,12,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "Spin1",IDC_SPIN_UNDOLEVELS,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,93,112,10,14
+    CONTROL         "Use Brush Float Precision",IDC_CHECK_BRUSHPRECISION,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,199,130,10
+END
+
+IDD_SCALE DIALOGEX 0, 0, 147, 97
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Scale Brush"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,100,5,40,15
+    PUSHBUTTON      "Apply",IDAPPLY,100,25,40,15
+    PUSHBUTTON      "Cancel",IDCANCEL,100,45,40,15
+    EDITTEXT        IDC_EDIT_SCALEX,30,10,40,12,ES_AUTOHSCROLL
+    CONTROL         "Spin1",IDC_SPIN_SCALEX,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,70,10,8,14
+    EDITTEXT        IDC_EDIT_SCALEY,30,30,40,12,ES_AUTOHSCROLL
+    CONTROL         "Spin2",IDC_SPIN_SCALEY,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,70,30,8,14
+    EDITTEXT        IDC_EDIT_SCALEZ,30,50,40,12,ES_AUTOHSCROLL
+    CONTROL         "Spin3",IDC_SPIN_SCALEZ,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,70,50,8,14
+    GROUPBOX        "",IDC_STATIC,5,0,85,70
+    CTEXT           "X:",IDC_STATIC,10,10,20,12,SS_CENTERIMAGE
+    CTEXT           "Y:",IDC_STATIC,10,30,20,12,SS_CENTERIMAGE
+    CTEXT           "Z:",IDC_STATIC,10,50,20,12,SS_CENTERIMAGE
+    CTEXT           "Note: Use Ctrl/Shift to change increment amount ",IDC_STATIC,5,75,135,18,0,WS_EX_STATICEDGE
+END
+
+IDD_CAMSPEED DIALOG 0, 0, 25, 78
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP
+FONT 8, "MS Sans Serif"
+BEGIN
+    PUSHBUTTON      "Cancel",IDCANCEL,0,30,25,16,NOT WS_VISIBLE
+    CONTROL         "Slider1",IDC_SLIDER_CAMSPEED,"msctls_trackbar32",TBS_AUTOTICKS | TBS_VERT | TBS_BOTH | WS_TABSTOP,0,5,25,65
+    CTEXT           "Slow",IDC_STATIC,0,0,25,8
+    CTEXT           "Fast",IDC_STATIC,0,70,25,8
+END
+
+IDD_TEXTURESCALE DIALOGEX 0, 0, 167, 82
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Default Textue Scale"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,120,10,40,15
+    PUSHBUTTON      "Cancel",IDCANCEL,120,30,40,15
+    EDITTEXT        IDC_EDIT_TEXSCALE,60,20,35,12,ES_AUTOHSCROLL | ES_NUMBER,WS_EX_RIGHT
+    CONTROL         "Spin1",IDC_SPIN_TEXSCALE,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,95,20,8,14
+    GROUPBOX        "",IDC_STATIC,5,5,105,40
+    CTEXT           "Texture Scale:",IDC_STATIC,10,20,50,12,SS_CENTERIMAGE
+    CTEXT           "This changes the default texture scale when creating new brushes or applying textures.",IDC_STATIC,5,55,155,20,SS_SUNKEN
+END
+
+IDD_FINDKEYVALUE DIALOGEX 0, 0, 207, 87
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Select Matching Key/Value Pairs"
+FONT 8, "MS Sans Serif", 0, 0, 0x0
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,155,5,45,14
+    PUSHBUTTON      "Cancel",IDCANCEL,155,25,45,14
+    LTEXT           "Key:",IDC_STATIC,15,10,15,8
+    LTEXT           "Value:",IDC_STATIC,15,40,21,8
+    EDITTEXT        IDC_EDIT_FINDKEY,15,20,120,12,ES_AUTOHSCROLL
+    EDITTEXT        IDC_EDIT_FINDVALUE,15,50,120,12,ES_AUTOHSCROLL
+    GROUPBOX        "",IDC_STATIC,5,0,140,80
+END
+
+IDD_CONSOLE DIALOGEX 0, 0, 333, 201
+STYLE DS_SETFONT | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CLIPSIBLINGS | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Console"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    EDITTEXT        IDC_E_STATUS,0,0,332,200,ES_MULTILINE | ES_AUTOVSCROLL | ES_AUTOHSCROLL | ES_NOHIDESEL | ES_READONLY | WS_VSCROLL
+END
+
+IDD_CONFIG DIALOGEX 0, 0, 439, 238
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT
+CAPTION "Preferences"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "Apply",IDAPPLY,326,218,50,14
+    PUSHBUTTON      "Close",IDCLOSE,384,218,50,14
+    LISTBOX         IDC_CONFIG_LIST,9,8,87,201,LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT | NOT WS_BORDER | WS_VSCROLL | WS_TABSTOP,WS_EX_STATICEDGE
+    GROUPBOX        "",IDC_STATIC,4,0,430,214
+END
+
+IDD_CONFIG_EDITOR DIALOGEX 0, 0, 322, 201
+STYLE DS_SETFONT | DS_CONTROL | WS_CHILD | WS_CLIPCHILDREN
+EXSTYLE WS_EX_TRANSPARENT
+FONT 8, "MS Sans Serif", 400, 0, 0x0
+BEGIN
+    EDITTEXT        IDC_EDIT_GAMEPATH,6,12,174,12,ES_AUTOHSCROLL
+    PUSHBUTTON      "...",IDC_BUTTON_GAMEPATH,186,12,13,12,BS_BITMAP
+    COMBOBOX        IDC_COMBO_MAPSIZE,48,36,60,55,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    EDITTEXT        IDC_EDIT_UNDOLEVELS,48,90,36,12,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_SPIN_UNDOLEVELS,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,84,90,11,14
+    CONTROL         "Autosave",IDC_CHECK_AUTOSAVE,"Button",BS_AUTOCHECKBOX | BS_VCENTER | WS_TABSTOP,0,108,42,12
+    EDITTEXT        IDC_EDIT_AUTOSAVE,48,108,30,12,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_SPIN_AUTOSAVE,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,78,108,11,14
+    CONTROL         "Log Console to qe3.log",IDC_CHECK_LOGCONSOLE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,126,132,12
+    CONTROL         "Exclusive Component Edit Modes",IDC_CHECK_VFEEXCLUSIVE,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,138,132,12
+    CONTROL         "Use Brush Float Precision",IDC_CHECK_BRUSHPRECISION,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,150,132,12
+    CONTROL         "Load Last Map on Start",IDC_CHECK_LOADLASTMAP,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,162,132,12
+    LTEXT           "Map Size:",IDC_STATIC,0,35,42,13,SS_CENTERIMAGE
+    LTEXT           " Units",IDC_STATIC,108,36,24,12,SS_CENTERIMAGE
+    LTEXT           " Minutes",IDC_STATIC,78,109,30,12,SS_CENTERIMAGE
+    LTEXT           "Undo Levels:",IDC_STATIC,0,90,42,12,SS_CENTERIMAGE
+    GROUPBOX        "Quake Path (location of quake.exe):",IDC_STATIC,0,0,204,30
+    LTEXT           "Clone Style:",IDC_STATIC,0,54,42,13,SS_CENTERIMAGE
+    COMBOBOX        IDC_COMBO_CLONESTYLE,48,54,90,55,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Camera Style:",IDC_STATIC,0,72,42,13,SS_CENTERIMAGE
+    COMBOBOX        IDC_COMBO_CAMSTYLE,48,72,90,55,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+END
+
+IDD_CONFIG_PROJECT DIALOGEX 0, 0, 323, 200
+STYLE DS_SETFONT | DS_CONTROL | WS_CHILD | WS_CLIPCHILDREN
+EXSTYLE WS_EX_TRANSPARENT
+FONT 8, "MS Sans Serif", 400, 0, 0x0
+BEGIN
+    COMBOBOX        IDC_COMBO_PROJECT,0,12,102,108,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON      "New ...",IDC_BUTTON_NEWPROJ,0,30,48,12
+    PUSHBUTTON      "Delete",IDC_BUTTON_DELPROJ,54,30,48,12
+    EDITTEXT        IDC_EDIT_GAMEBASEPATH,114,19,180,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_GAMEBASEPATH,294,19,18,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_MAPSDIRECTORY,114,46,180,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_MAPSDIRECTORY,294,46,18,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_AUTOSAVEMAP,114,73,180,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_AUTOSAVEMAP,294,73,18,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_ENTITYFILES,114,100,180,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_ENTITYFILES,294,100,18,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_TEXTUREDIRECTORY,114,127,180,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_TEXTUREDIRECTORY,294,127,18,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_DEFAULTWADS,114,154,180,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_DEFAULTWADS,294,154,18,12,BS_BITMAP
+    EDITTEXT        IDC_EDIT_PALETTEFILE,114,180,180,12,ES_AUTOHSCROLL | NOT WS_BORDER,WS_EX_CLIENTEDGE
+    PUSHBUTTON      "Find...",IDC_BUTTON_PALETTEFILE,294,180,18,12,BS_BITMAP
+    LTEXT           "Game Basepath (ie ""$QUAKE/id1/""):",IDC_STATIC,114,6,180,12,SS_CENTERIMAGE
+    LTEXT           "Maps Directory (ie ""$QUAKE/id1/maps/""):",IDC_STATIC,114,33,180,12,SS_CENTERIMAGE
+    LTEXT           "Autosave Map:",IDC_STATIC,114,60,180,12,SS_CENTERIMAGE
+    LTEXT           "Entity Def File(s) or Progs Source:",IDC_STATIC,114,87,180,12,SS_CENTERIMAGE
+    LTEXT           "Texture Wad Directory:",IDC_STATIC,114,114,180,12,SS_CENTERIMAGE
+    LTEXT           "Default Wad(s) (blank for none):",IDC_STATIC,114,141,180,12,SS_CENTERIMAGE
+    LTEXT           "Current Project:",IDC_STATIC,0,0,96,12,SS_CENTERIMAGE
+    GROUPBOX        "",IDC_STATIC,108,0,210,198
+    LTEXT           "$QUAKE: Path to quake.exe\n   from Editor preferences",IDC_STATIC,5,144,94,18
+    LTEXT           "$QE3: Current working path\n   (directory QuakeEd3 is run\n   from)",IDC_STATIC,5,162,94,27
+    GROUPBOX        "Macro Expansion",IDC_STATIC,0,132,102,66
+    LTEXT           "Color Palette (blank for Quake default):",IDC_STATIC,114,168,180,12,SS_CENTERIMAGE
+    CONTROL         "Use Extended Targetnames",IDC_CHECK_EXTTARGETS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,114,102,12
+END
+
+IDD_CONFIG_UI DIALOGEX 0, 0, 322, 201
+STYLE DS_SETFONT | DS_CONTROL | WS_CHILD | WS_CLIPCHILDREN
+EXSTYLE WS_EX_TRANSPARENT
+FONT 8, "MS Sans Serif", 400, 0, 0x0
+BEGIN
+    CONTROL         "Dotted Selection Lines",IDC_CHECK_NOSTIPPLE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,108,114,12
+    CONTROL         "Radiant-Style (Diamond) Lights",IDC_CHECK_RADIANTLIGHTS,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,120,114,12
+    CONTROL         "",IDC_SLIDER_GAMMA,"msctls_trackbar32",TBS_TOP | TBS_NOTICKS | WS_TABSTOP,6,48,102,15
+    GROUPBOX        "Gamma",IDC_STATIC,0,30,114,36
+    CTEXT           "0.0",IDC_STATIC,6,39,14,8,SS_CENTERIMAGE
+    CTEXT           "< Light  |  Dark >",IDC_STATIC,25,39,66,8
+    CTEXT           "2.0",IDC_STATIC,90,39,18,8,SS_CENTERIMAGE
+    COMBOBOX        IDC_COMBO_RENDERMODE,0,12,114,65,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Texture Filtering",IDC_STATIC,0,0,114,12,SS_CENTERIMAGE
+    GROUPBOX        "Brightness",IDC_STATIC,0,66,114,36
+    CONTROL         "",IDC_SLIDER_BRIGHTNESS,"msctls_trackbar32",TBS_TOP | TBS_NOTICKS | WS_TABSTOP,6,84,102,15
+    CTEXT           "0.0",IDC_STATIC,6,76,14,8,SS_CENTERIMAGE
+    CTEXT           "2.0",IDC_STATIC,90,76,18,8,SS_CENTERIMAGE
+END
+
+IDD_NEWNAME DIALOGEX 0, 0, 203, 57
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "New"
+FONT 8, "MS Sans Serif", 0, 0, 0x0
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,151,6,45,14
+    PUSHBUTTON      "Cancel",IDCANCEL,151,27,45,14
+    LTEXT           "Enter A Name:",-1,13,13,78,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_EDIT_NEWNAME,13,26,126,12,ES_AUTOHSCROLL | ES_WANTRETURN
+    GROUPBOX        "",-1,7,3,138,46
+END
+
+IDD_CONFIG_COLOR DIALOGEX 0, 0, 322, 201
+STYLE DS_SETFONT | DS_CONTROL | WS_CHILD | WS_CLIPCHILDREN
+EXSTYLE WS_EX_TRANSPARENT
+FONT 8, "MS Sans Serif", 400, 0, 0x0
+BEGIN
+    CONTROL         "",IDC_BUTTON_COLOR1,"Button",BS_OWNERDRAW | BS_FLAT | WS_TABSTOP,102,6,24,12,WS_EX_STATICEDGE
+    LTEXT           "Brushes",IDC_STATIC,129,6,81,12,SS_CENTERIMAGE
+    CONTROL         "",IDC_BUTTON_COLOR2,"Button",BS_OWNERDRAW | BS_FLAT | WS_TABSTOP,102,19,24,12,WS_EX_STATICEDGE
+    LTEXT           "Selection",IDC_STATIC,129,20,81,12,SS_CENTERIMAGE
+    CONTROL         "",IDC_BUTTON_COLOR3,"Button",BS_OWNERDRAW | BS_FLAT | WS_TABSTOP,102,32,24,12,WS_EX_STATICEDGE
+    LTEXT           "Tools",IDC_STATIC,129,32,81,12,SS_CENTERIMAGE
+    CONTROL         "",IDC_BUTTON_COLOR4,"Button",BS_OWNERDRAW | BS_FLAT | WS_TABSTOP,102,48,24,12,WS_EX_STATICEDGE
+    LTEXT           "Camera Background",IDC_STATIC,129,48,81,12,SS_CENTERIMAGE
+    CONTROL         "",IDC_BUTTON_COLOR5,"Button",BS_OWNERDRAW | BS_FLAT | WS_TABSTOP,102,61,24,12,WS_EX_STATICEDGE
+    LTEXT           "Camera Grid",IDC_STATIC,129,61,81,12,SS_CENTERIMAGE
+    CONTROL         "",IDC_BUTTON_COLOR6,"Button",BS_OWNERDRAW | BS_FLAT | WS_TABSTOP,102,78,24,12,WS_EX_STATICEDGE
+    LTEXT           "Grid Background",IDC_STATIC,129,78,81,12,SS_CENTERIMAGE
+    CONTROL         "",IDC_BUTTON_COLOR7,"Button",BS_OWNERDRAW | BS_FLAT | WS_TABSTOP,102,92,24,12,WS_EX_STATICEDGE
+    LTEXT           "Grid Minor",IDC_STATIC,129,92,81,12,SS_CENTERIMAGE
+    CONTROL         "",IDC_BUTTON_COLOR8,"Button",BS_OWNERDRAW | BS_FLAT | WS_TABSTOP,102,105,24,12,WS_EX_STATICEDGE
+    LTEXT           "Grid Major",IDC_STATIC,129,105,81,12,SS_CENTERIMAGE
+    CONTROL         "",IDC_BUTTON_COLOR9,"Button",BS_OWNERDRAW | BS_FLAT | WS_TABSTOP,102,118,24,12,WS_EX_STATICEDGE
+    LTEXT           "Grid Block",IDC_STATIC,129,118,81,12,SS_CENTERIMAGE
+    CONTROL         "",IDC_BUTTON_COLOR10,"Button",BS_OWNERDRAW | BS_FLAT | WS_TABSTOP,102,131,24,12,WS_EX_STATICEDGE
+    LTEXT           "Grid Text",IDC_STATIC,129,131,81,12,SS_CENTERIMAGE
+    COMBOBOX        IDC_COMBO_COLOR,0,12,90,108,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Color Presets:",IDC_STATIC,0,0,60,12,SS_CENTERIMAGE
+    PUSHBUTTON      "Save as Preset",IDC_BUTTON_COLORSAVE,102,180,72,12
+    CONTROL         "",IDC_BUTTON_COLOR11,"Button",BS_OWNERDRAW | BS_FLAT | WS_TABSTOP,102,150,24,12,WS_EX_STATICEDGE
+    LTEXT           "Texture Background",IDC_STATIC,130,150,81,12,SS_CENTERIMAGE
+    CONTROL         "",IDC_BUTTON_COLOR12,"Button",BS_OWNERDRAW | BS_FLAT | WS_TABSTOP,102,163,24,12,WS_EX_STATICEDGE
+    LTEXT           "Texture Text",IDC_STATIC,130,163,81,12,SS_CENTERIMAGE
+    PUSHBUTTON      "Delete",IDC_BUTTON_COLORDELETE,48,30,42,12
+END
+
+IDD_MOUSELIST DIALOGEX 0, 0, 243, 296
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOOLWINDOW
+CAPTION "Mouse Commands"
+FONT 8, "MS Sans Serif", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "&Close",IDCLOSE,187,276,50,14
+    EDITTEXT        IDC_EDIT_MOUSELIST,4,4,233,267,ES_MULTILINE | ES_READONLY | NOT WS_BORDER | WS_VSCROLL,WS_EX_CLIENTEDGE
+END
+
+IDD_SETKEYVALUES DIALOGEX 0, 0, 239, 90
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Set Key/Value Pairs"
+FONT 8, "MS Sans Serif", 0, 0, 0x0
+BEGIN
+    EDITTEXT        IDC_EDIT_SETKVKEY,42,12,132,12,ES_AUTOHSCROLL
+    EDITTEXT        IDC_EDIT_SETKVVALUE,42,30,132,12,ES_AUTOHSCROLL
+    EDITTEXT        IDC_EDIT_SETKVSTART,129,52,27,12,ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "Apply",IDAPPLY,186,6,48,14
+    PUSHBUTTON      "Close",IDCLOSE,186,24,48,14
+    RTEXT           "Key:",IDC_STATIC,12,12,24,12,SS_CENTERIMAGE
+    RTEXT           "Value:",IDC_STATIC,12,30,27,12,SS_CENTERIMAGE
+    GROUPBOX        "",IDC_STATIC,5,0,175,84
+    CONTROL         "Incremental suffix, starting at:",IDC_CHECK_SETKVINCR,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,24,52,102,12
+    CTEXT           "(integer or single character)",IDC_STATIC,30,66,96,12,SS_CENTERIMAGE
+END
+
+IDD_IMPORT DIALOGEX 0, 0, 181, 118
+STYLE DS_SETFONT | DS_MODALFRAME | DS_SETFOREGROUND | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_CAPTION
+CAPTION "Import Options"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    CONTROL         "Import worldspawn keyvalues",IDC_CHECK_WKV,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,6,6,111,10
+    CONTROL         "Keep the value from the current map",IDC_RADIO_WKM_ADD,
+                    "Button",BS_AUTORADIOBUTTON | WS_DISABLED | WS_GROUP | WS_TABSTOP,18,28,134,10
+    CONTROL         "Use the value from the imported map",IDC_RADIO_WKM_OVERWRITE,
+                    "Button",BS_AUTORADIOBUTTON | WS_DISABLED | WS_TABSTOP,18,40,135,10
+    CONTROL         "Merge wad keyvalues from both worldspawns",IDC_CHECK_WAD,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,6,62,162,10
+    CONTROL         "Auto-increment conflicting targets/targetnames",IDC_CHECK_TARGETS,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,6,76,168,10
+    DEFPUSHBUTTON   "OK",IDOK,70,97,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,124,97,50,14
+    GROUPBOX        "Conflict Resolution",IDC_STATIC,10,18,161,38
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Version
+//
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 3,2,54,0
+ PRODUCTVERSION 3,2,54,0
+ FILEFLAGSMASK 0x3fL
+#ifdef _DEBUG
+ FILEFLAGS 0x1L
+#else
+ FILEFLAGS 0x0L
+#endif
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "Comments", "Level Editing Software for id Software's Quake™"
+            VALUE "CompanyName", "id Software"
+            VALUE "FileDescription", "QuakeEd 3.2 (build 54)"
+            VALUE "FileVersion", "3.2.54.0"
+            VALUE "InternalName", "QuakeEd 3.2 (build 54)"
+            VALUE "LegalCopyright", "Copyright © 1997-2020"
+            VALUE "LegalTrademarks", "Quake™ 1996-2020"
+            VALUE "OriginalFilename", "qe3.exe"
+            VALUE "ProductName", "id Software QuakeEd 3"
+            VALUE "ProductVersion", "3.2.54.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Accelerator
+//
+
+IDR_ACCELERATOR1 ACCELERATORS
+BEGIN
+    "3",            ID_BRUSH_3SIDED,        VIRTKEY, CONTROL, NOINVERT
+    "4",            ID_BRUSH_4SIDED,        VIRTKEY, CONTROL, NOINVERT
+    "5",            ID_BRUSH_5SIDED,        VIRTKEY, CONTROL, NOINVERT
+    "6",            ID_BRUSH_6SIDED,        VIRTKEY, CONTROL, NOINVERT
+    "7",            ID_BRUSH_7SIDED,        VIRTKEY, CONTROL, NOINVERT
+    "8",            ID_BRUSH_8SIDED,        VIRTKEY, CONTROL, NOINVERT
+    "9",            ID_BRUSH_9SIDED,        VIRTKEY, CONTROL, NOINVERT
+    "B",            ID_BRUSH_CONE,          VIRTKEY, CONTROL, NOINVERT
+    "B",            ID_BRUSH_SPHERE,        VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL, NOINVERT
+    "X",            ID_EDIT_CUT,            VIRTKEY, CONTROL, NOINVERT
+    "V",            ID_EDIT_PASTE,          VIRTKEY, CONTROL, NOINVERT
+    "Y",            ID_EDIT_REDO,           VIRTKEY, CONTROL, NOINVERT
+    "Z",            ID_EDIT_UNDO,           VIRTKEY, CONTROL, NOINVERT
+    "L",            ID_FILE_LOADPROJECT,    VIRTKEY, CONTROL, NOINVERT
+    "N",            ID_FILE_NEW,            VIRTKEY, CONTROL, NOINVERT
+    "N",            ID_FILE_NEWPROJECT,     VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "O",            ID_FILE_OPEN,           VIRTKEY, CONTROL, NOINVERT
+    "S",            ID_FILE_SAVE,           VIRTKEY, CONTROL, NOINVERT
+    "S",            ID_FILE_SAVEAS,         VIRTKEY, SHIFT, CONTROL, NOINVERT
+    VK_OEM_PERIOD,  ID_MISC_NEXTLEAKSPOT,   VIRTKEY, CONTROL, NOINVERT
+    VK_OEM_COMMA,   ID_MISC_PREVIOUSLEAKSPOT, VIRTKEY, CONTROL, NOINVERT
+    VK_DOWN,        ID_NUDGE_DOWN,          VIRTKEY, ALT, NOINVERT
+    VK_LEFT,        ID_NUDGE_LEFT,          VIRTKEY, ALT, NOINVERT
+    VK_RIGHT,       ID_NUDGE_RIGHT,         VIRTKEY, ALT, NOINVERT
+    VK_UP,          ID_NUDGE_UP,            VIRTKEY, ALT, NOINVERT
+    "O",            ID_REGION_OFF,          VIRTKEY, ALT, NOINVERT
+    "B",            ID_REGION_SETBRUSH,     VIRTKEY, ALT, NOINVERT
+    "X",            ID_REGION_SETXY,        VIRTKEY, ALT, NOINVERT
+    "Z",            ID_REGION_SETXZ,        VIRTKEY, ALT, NOINVERT
+    "Y",            ID_REGION_SETYZ,        VIRTKEY, ALT, NOINVERT
+    "R",            ID_SELECTION_ARBITRARYROTATION, VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "K",            ID_SELECTION_CONNECT,   VIRTKEY, CONTROL, NOINVERT
+    "H",            ID_SELECTION_CSGHOLLOW, VIRTKEY, ALT, NOINVERT
+    "M",            ID_SELECTION_CSGMERGE,  VIRTKEY, ALT, NOINVERT
+    "S",            ID_SELECTION_CSGSUBTRACT, VIRTKEY, ALT, NOINVERT
+    "M",            ID_SELECTION_EXPORTMAP, VIRTKEY, SHIFT, CONTROL, NOINVERT
+    VK_RETURN,      ID_SELECTION_FLIPCLIP,  VIRTKEY, CONTROL, NOINVERT
+    VK_TAB,         ID_SELECTION_GROUPNEXTBRUSH, VIRTKEY, CONTROL, NOINVERT
+    "I",            ID_SELECTION_INSERTBRUSH, VIRTKEY, CONTROL, NOINVERT
+    "A",            ID_SELECTION_SELECTALL, VIRTKEY, CONTROL, NOINVERT
+    "A",            ID_SELECTION_SELECTALLTYPE, VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "C",            ID_SELECTION_SELECTCOMPLETETALL, VIRTKEY, ALT, NOINVERT
+    "I",            ID_SELECTION_SELECTINSIDE, VIRTKEY, ALT, NOINVERT
+    "E",            ID_SELECTION_SELECTMATCHINGKEYVALUE, VIRTKEY, CONTROL, NOINVERT
+    "T",            ID_SELECTION_SELECTMATCHINGTEXTURES, VIRTKEY, CONTROL, NOINVERT
+    "P",            ID_SELECTION_SELECTPARTIALTALL, VIRTKEY, ALT, NOINVERT
+    "T",            ID_SELECTION_SELECTTOUCHING, VIRTKEY, ALT, NOINVERT
+    VK_RETURN,      ID_SELECTION_SPLITSELECTED, VIRTKEY, SHIFT, NOINVERT
+    "U",            ID_SELECTION_UNGROUPENTITY, VIRTKEY, CONTROL, NOINVERT
+    VK_OEM_5,       ID_VIEW_CUBICCLIP,      VIRTKEY, CONTROL, NOINVERT
+    VK_OEM_6,       ID_VIEW_CUBICCLIPFARTHER, VIRTKEY, CONTROL, NOINVERT
+    VK_OEM_4,       ID_VIEW_CUBICCLIPNEARER, VIRTKEY, CONTROL, NOINVERT
+    "H",            ID_VIEW_HIDESHOW_SHOWHIDDEN, VIRTKEY, CONTROL, NOINVERT
+    "1",            ID_VIEW_TOGGLE_XY,      VIRTKEY, ALT, NOINVERT
+    "2",            ID_VIEW_TOGGLE_XZ,      VIRTKEY, ALT, NOINVERT
+    "3",            ID_VIEW_TOGGLE_YZ,      VIRTKEY, ALT, NOINVERT
+    "4",            ID_VIEW_TOGGLE_Z,       VIRTKEY, ALT, NOINVERT
+    VK_HOME,        ID_VIEW_Z100,           VIRTKEY, CONTROL, NOINVERT
+    VK_INSERT,      ID_VIEW_ZZOOMIN,        VIRTKEY, CONTROL, NOINVERT
+    VK_DELETE,      ID_VIEW_ZZOOMOUT,       VIRTKEY, CONTROL, NOINVERT
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Toolbar
+//
+
+IDR_TOOLBAR1 TOOLBAR 16, 16
+BEGIN
+    BUTTON      ID_FILE_NEW
+    BUTTON      ID_FILE_OPEN
+    BUTTON      ID_FILE_SAVE
+    BUTTON      ID_FILE_PRINTXY
+    BUTTON      ID_HELP_ABOUT
+    SEPARATOR
+    BUTTON      ID_SELECTION_CLONE
+    BUTTON      ID_SELECTION_INVERT
+    BUTTON      ID_SELECTION_DELETE
+    BUTTON      ID_EDIT_UNDO
+    BUTTON      ID_EDIT_REDO
+    SEPARATOR
+    BUTTON      ID_SELECTION_FLIPX
+    BUTTON      ID_SELECTION_ROTATEX
+    BUTTON      ID_SELECTION_FLIPY
+    BUTTON      ID_SELECTION_ROTATEY
+    BUTTON      ID_SELECTION_FLIPZ
+    BUTTON      ID_SELECTION_ROTATEZ
+    SEPARATOR
+    BUTTON      ID_SELECTION_SELECTCOMPLETETALL
+    BUTTON      ID_SELECTION_SELECTTOUCHING
+    BUTTON      ID_SELECTION_SELECTPARTIALTALL
+    BUTTON      ID_SELECTION_SELECTINSIDE
+    SEPARATOR
+    BUTTON      ID_SELECTION_CSGHOLLOW
+    BUTTON      ID_SELECTION_CSGSUBTRACT
+    BUTTON      ID_SELECTION_CSGMERGE
+    SEPARATOR
+    BUTTON      ID_SELECTION_CLIPPER
+    BUTTON      ID_SELECTION_DRAGEDGES
+    BUTTON      ID_SELECTION_DRAGVERTICES
+    BUTTON      ID_SELECTION_SCALELOCKX
+    BUTTON      ID_SELECTION_SCALELOCKY
+    BUTTON      ID_SELECTION_SCALELOCKZ
+    SEPARATOR
+    BUTTON      ID_VIEW_NEXTVIEW
+    BUTTON      ID_VIEW_CENTERONSELECTION
+    BUTTON      ID_TEXTURES_POPUP
+    BUTTON      ID_VIEW_CAMSPEED
+    BUTTON      ID_VIEW_CUBICCLIP
+    BUTTON      ID_VIEW_CUBICCLIPFARTHER
+    BUTTON      ID_VIEW_CUBICCLIPNEARER
+    SEPARATOR
+    BUTTON      ID_MISC_TESTMAP
+END
+
+IDR_TOOLBAR2 TOOLBAR 16, 16
+BEGIN
+    BUTTON      ID_FILE_NEW
+    BUTTON      ID_FILE_OPEN
+    BUTTON      ID_FILE_SAVE
+    BUTTON      ID_FILE_SAVEAS
+    BUTTON      ID_FILE_PRINTXY
+    BUTTON      ID_HELP_ABOUT
+    SEPARATOR
+    BUTTON      ID_EDIT_CUT
+    BUTTON      ID_EDIT_COPY
+    BUTTON      ID_EDIT_PASTE
+    BUTTON      ID_SELECTION_CLONE
+    BUTTON      ID_SELECTION_INVERT
+    BUTTON      ID_SELECTION_DELETE
+    BUTTON      ID_EDIT_UNDO
+    BUTTON      ID_EDIT_REDO
+    BUTTON      ID_EDIT_FINDBRUSH
+    BUTTON      ID_EDIT_PREFERENCES
+    BUTTON      ID_EDIT_MAPINFO
+    BUTTON      ID_EDIT_ENTITYINFO
+    SEPARATOR
+    BUTTON      ID_SELECTION_FLIPX
+    BUTTON      ID_SELECTION_ROTATEX
+    BUTTON      ID_SELECTION_FLIPY
+    BUTTON      ID_SELECTION_ROTATEY
+    BUTTON      ID_SELECTION_FLIPZ
+    BUTTON      ID_SELECTION_ROTATEZ
+    SEPARATOR
+    BUTTON      ID_SELECTION_SELECTCOMPLETETALL
+    BUTTON      ID_SELECTION_SELECTTOUCHING
+    BUTTON      ID_SELECTION_SELECTPARTIALTALL
+    BUTTON      ID_SELECTION_SELECTINSIDE
+    SEPARATOR
+    BUTTON      ID_SELECTION_CSGHOLLOW
+    BUTTON      ID_SELECTION_CSGSUBTRACT
+    BUTTON      ID_SELECTION_CSGMERGE
+    SEPARATOR
+    BUTTON      ID_SELECTION_CLIPPER
+    BUTTON      ID_SELECTION_DRAGEDGES
+    BUTTON      ID_SELECTION_DRAGVERTICES
+    BUTTON      ID_SELECTION_SCALELOCKX
+    BUTTON      ID_SELECTION_SCALELOCKY
+    BUTTON      ID_SELECTION_SCALELOCKZ
+    SEPARATOR
+    BUTTON      ID_SELECTION_UNGROUPENTITY
+    BUTTON      ID_SELECTION_CONNECT
+    BUTTON      ID_SELECTION_GROUPNEXTBRUSH
+    SEPARATOR
+    BUTTON      ID_PRIMITIVES_CZGCYLINDER1
+    BUTTON      ID_PRIMITIVES_CZGCYLINDER2
+    BUTTON      ID_BRUSH_SPHERE
+    SEPARATOR
+    BUTTON      ID_TEXTURES_REPLACEALL
+    BUTTON      ID_TEXTURES_INSPECTOR
+    SEPARATOR
+    BUTTON      ID_VIEW_CONSOLE
+    BUTTON      ID_VIEW_ENTITY
+    BUTTON      ID_VIEW_TEXTURE
+    BUTTON      ID_VIEW_NEXTVIEW
+    BUTTON      ID_VIEW_CENTERONSELECTION
+    BUTTON      ID_TEXTURES_POPUP
+    BUTTON      ID_VIEW_CAMSPEED
+    BUTTON      ID_VIEW_CUBICCLIP
+    BUTTON      ID_VIEW_CUBICCLIPNEARER
+    BUTTON      ID_VIEW_CUBICCLIPFARTHER
+    SEPARATOR
+    BUTTON      ID_MISC_TESTMAP
+    BUTTON      ID_HELP_HELP
+    SEPARATOR
+    BUTTON      ID_SELECTION_DRAGFACES
+    BUTTON      ID_TOOLS_DRAWBRUSHESTOOL
+    BUTTON      ID_VIEW_FILTER_POPUP
+    BUTTON      ID_SELECTION_ARBITRARYROTATION
+    BUTTON      ID_SELECTION_ARBITRARYROTATION
+    BUTTON      ID_SELECTION_SCALE
+    BUTTON      ID_CONTEXT_HELP
+    BUTTON      ID_SELECTION_UNGROUPENTITY
+    BUTTON      ID_SELECTION_CONNECT
+    BUTTON      ID_VIEW_CAMERA
+    BUTTON      ID_FILE_SAVE_AS
+    BUTTON      ID_EDIT_PREFERENCES
+    BUTTON      ID_FILE_NEW
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Bitmap
+//
+
+IDR_TOOLBAR1            BITMAP                  "toolbar1.bmp"
+
+IDB_ABOUT               BITMAP                  "about.bmp"
+
+IDB_FIND                BITMAP                  "find.bmp"
+
+IDB_CAMSPEED            BITMAP                  "camspeed.bmp"
+
+IDB_CAMSPEEDMASK        BITMAP                  "camspeedmask.bmp"
+
+IDB_SPLASH              BITMAP                  "splash.bmp"
+
+IDR_TOOLBAR2            BITMAP                  "toolbar2.bmp"
+
+IDB_SAMPLE              BITMAP                  "sample.bmp"
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// DESIGNINFO
+//
+
+#ifdef APSTUDIO_INVOKED
+GUIDELINES DESIGNINFO
+BEGIN
+    IDD_FINDREPLACE, DIALOG
+    BEGIN
+        LEFTMARGIN, 5
+        RIGHTMARGIN, 234
+        BOTTOMMARGIN, 66
+    END
+
+    IDD_ENTITY, DIALOG
+    BEGIN
+        LEFTMARGIN, 1
+        RIGHTMARGIN, 200
+        BOTTOMMARGIN, 344
+    END
+
+    IDD_FINDBRUSH, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 165
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 49
+    END
+
+    IDD_ROTATE, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 140
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 90
+    END
+
+    IDD_SIDES, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 140
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 40
+    END
+
+    IDD_ABOUT, DIALOG
+    BEGIN
+        LEFTMARGIN, 4
+        RIGHTMARGIN, 293
+        TOPMARGIN, 3
+        BOTTOMMARGIN, 230
+    END
+
+    IDD_SURFACE, DIALOG
+    BEGIN
+        LEFTMARGIN, 3
+        RIGHTMARGIN, 137
+        VERTGUIDE, 18
+        VERTGUIDE, 70
+        VERTGUIDE, 124
+        TOPMARGIN, 6
+        BOTTOMMARGIN, 223
+    END
+
+    IDD_KEYLIST, DIALOG
+    BEGIN
+        LEFTMARGIN, 4
+        RIGHTMARGIN, 237
+        TOPMARGIN, 4
+        BOTTOMMARGIN, 290
+    END
+
+    IDD_PROJECT, DIALOG
+    BEGIN
+        LEFTMARGIN, 5
+        RIGHTMARGIN, 285
+        VERTGUIDE, 10
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 325
+    END
+
+    IDD_CREATEENTITY, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 180
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 143
+    END
+
+    IDD_SPLASH, DIALOG
+    BEGIN
+    END
+
+    IDD_MAPINFO, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 345
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 160
+    END
+
+    IDD_ENTITYINFO, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 340
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 178
+    END
+
+    IDD_PREFERENCES, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 280
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 260
+    END
+
+    IDD_SCALE, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 140
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 90
+    END
+
+    IDD_CAMSPEED, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 18
+        TOPMARGIN, 7
+    END
+
+    IDD_TEXTURESCALE, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 160
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 75
+    END
+
+    IDD_FINDKEYVALUE, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 200
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 80
+    END
+
+    IDD_CONSOLE, DIALOG
+    BEGIN
+        RIGHTMARGIN, 332
+        BOTTOMMARGIN, 200
+    END
+
+    IDD_CONFIG, DIALOG
+    BEGIN
+        LEFTMARGIN, 4
+        RIGHTMARGIN, 434
+        BOTTOMMARGIN, 232
+    END
+
+    IDD_CONFIG_EDITOR, DIALOG
+    BEGIN
+        RIGHTMARGIN, 321
+        BOTTOMMARGIN, 200
+    END
+
+    IDD_CONFIG_PROJECT, DIALOG
+    BEGIN
+        RIGHTMARGIN, 322
+        VERTGUIDE, 160
+        BOTTOMMARGIN, 199
+    END
+
+    IDD_CONFIG_UI, DIALOG
+    BEGIN
+        RIGHTMARGIN, 321
+        VERTGUIDE, 160
+        BOTTOMMARGIN, 200
+    END
+
+    IDD_NEWNAME, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 196
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 50
+    END
+
+    IDD_CONFIG_COLOR, DIALOG
+    BEGIN
+        RIGHTMARGIN, 321
+        VERTGUIDE, 160
+        BOTTOMMARGIN, 200
+    END
+
+    IDD_MOUSELIST, DIALOG
+    BEGIN
+        LEFTMARGIN, 4
+        RIGHTMARGIN, 237
+        TOPMARGIN, 4
+        BOTTOMMARGIN, 290
+    END
+
+    IDD_SETKEYVALUES, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 232
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 84
+    END
+
+    IDD_IMPORT, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 174
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 111
+    END
+END
+#endif    // APSTUDIO_INVOKED
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Dialog Info
+//
+
+IDD_PREFERENCES DLGINIT
+BEGIN
+    IDC_COMBO_MAPSIZE, 0x403, 15, 0
+0x3138, 0x3239, 0x2820, 0x6564, 0x6166, 0x6c75, 0x2974, "\000" 
+    IDC_COMBO_MAPSIZE, 0x403, 6, 0
+0x3631, 0x3833, 0x0034, 
+    IDC_COMBO_MAPSIZE, 0x403, 6, 0
+0x3233, 0x3637, 0x0038, 
+    IDC_COMBO_MAPSIZE, 0x403, 6, 0
+0x3536, 0x3335, 0x0036, 
+    IDC_COMBO_PARAMHEAPSIZE, 0x403, 6, 0
+0x3631, 0x3833, 0x0034, 
+    IDC_COMBO_PARAMHEAPSIZE, 0x403, 6, 0
+0x3233, 0x3637, 0x0038, 
+    IDC_COMBO_PARAMHEAPSIZE, 0x403, 6, 0
+0x3536, 0x3335, 0x0036, 
+    IDC_COMBO_PARAMHEAPSIZE, 0x403, 7, 0
+0x3331, 0x3031, 0x3237, "\000" 
+    IDC_COMBO_PARAMHEAPSIZE, 0x403, 7, 0
+0x3632, 0x3132, 0x3434, "\000" 
+    IDC_COMBO_PARAMSKILL, 0x403, 2, 0
+0x0030, 
+    IDC_COMBO_PARAMSKILL, 0x403, 2, 0
+0x0031, 
+    IDC_COMBO_PARAMSKILL, 0x403, 2, 0
+0x0032, 
+    IDC_COMBO_PARAMSKILL, 0x403, 2, 0
+0x0033, 
+    0
+END
+
+IDD_CONFIG_EDITOR DLGINIT
+BEGIN
+    IDC_COMBO_MAPSIZE, 0x403, 15, 0
+0x3138, 0x3239, 0x2820, 0x6564, 0x6166, 0x6c75, 0x2974, "\000" 
+    IDC_COMBO_MAPSIZE, 0x403, 6, 0
+0x3631, 0x3833, 0x0034, 
+    IDC_COMBO_MAPSIZE, 0x403, 6, 0
+0x3233, 0x3637, 0x0038, 
+    IDC_COMBO_MAPSIZE, 0x403, 6, 0
+0x3536, 0x3335, 0x0036, 
+    IDC_COMBO_CLONESTYLE, 0x403, 24, 0
+0x7250, 0x7365, 0x2073, 0x6f74, 0x6320, 0x6f6c, 0x656e, 0x2620, 0x6f20, 
+0x6666, 0x6573, 0x0074, 
+    IDC_COMBO_CLONESTYLE, 0x403, 24, 0
+0x7250, 0x7365, 0x2073, 0x6f74, 0x6320, 0x6f6c, 0x656e, 0x6920, 0x206e, 
+0x6c70, 0x6361, 0x0065, 
+    IDC_COMBO_CLONESTYLE, 0x403, 23, 0
+0x6f48, 0x646c, 0x6120, 0x646e, 0x6420, 0x6172, 0x2067, 0x6f74, 0x6320, 
+0x6f6c, 0x656e, "\000" 
+    IDC_COMBO_CAMSTYLE, 0x403, 8, 0
+0x6c43, 0x7361, 0x6973, 0x0063, 
+    IDC_COMBO_CAMSTYLE, 0x403, 7, 0
+0x7453, 0x7075, 0x6469, "\000" 
+    0
+END
+
+IDD_CONFIG_UI DLGINIT
+BEGIN
+    IDC_COMBO_RENDERMODE, 0x403, 8, 0
+0x654e, 0x7261, 0x7365, 0x0074, 
+    IDC_COMBO_RENDERMODE, 0x403, 15, 0
+0x654e, 0x7261, 0x7365, 0x2074, 0x694d, 0x6d70, 0x7061, "\000" 
+    IDC_COMBO_RENDERMODE, 0x403, 7, 0
+0x694c, 0x656e, 0x7261, "\000" 
+    IDC_COMBO_RENDERMODE, 0x403, 9, 0
+0x6942, 0x696c, 0x656e, 0x7261, "\000" 
+    IDC_COMBO_RENDERMODE, 0x403, 16, 0
+0x6942, 0x696c, 0x656e, 0x7261, 0x4d20, 0x7069, 0x616d, 0x0070, 
+    IDC_COMBO_RENDERMODE, 0x403, 10, 0
+0x7254, 0x6c69, 0x6e69, 0x6165, 0x0072, 
+    0
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Icon
+//
+
+// Icon with lowest ID value placed first to ensure application icon
+// remains consistent on all systems.
+IDI_ICON1               ICON                    "icon1.ico"
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// AFX_DIALOG_LAYOUT
+//
+
+IDD_ENTITY AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_PROJECT AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_PREFERENCES AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_SURFACE AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_SPLASH AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_CONSOLE AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_FINDREPLACE AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_ABOUT AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_CONFIG AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_CONFIG_EDITOR AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_CONFIG_PROJECT AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_CONFIG_UI AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_FINDKEYVALUE AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_NEWNAME AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_CONFIG_COLOR AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_KEYLIST AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_MOUSELIST AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_SETKEYVALUES AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_IMPORT AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_ENTITYINFO AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// String Table
+//
+
+STRINGTABLE
+BEGIN
+    ID_SELECTION_INVERT     "Invert Selection (I)"
+    ID_SELECTION_CSGMERGE   "CSG Merge  (Alt+M)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_SELECTION_SELECTCOMPLETETALL "Select Complete Tall (Alt+C)"
+    ID_SELECTION_CSGSUBTRACT "CSG Subtract (Alt+S)"
+    ID_SELECTION_SELECTTOUCHING "Select Touching (Alt+T)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_SELECTION_SELECTPARTIALTALL "Select Partial Tall (Alt+P)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_SELECTION_SELECTINSIDE "Select Inside (Alt+I)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_SELECTION_CLONE      "Clone Selection (Space)"
+    ID_SELECTION_DESELECT   "Deselect"
+    ID_SELECTION_DELETE     "Delete Selection (Backspace)"
+    ID_SELECTION_DRAGVERTICES "Set Drag Vertex Mode (V)"
+    ID_SELECTION_DRAGEDGES  "Set Drag Edges Mode (E)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_VIEW_NEXTVIEW        "Cycle 2D View (Tab)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_FILE_NEW             "Begin a New Map  (Ctrl+N)"
+    ID_FILE_OPEN            "Open an Existing Map  (Ctrl+O)"
+    ID_FILE_SAVE            "Save the Active Map  (Ctrl+S)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_TEXTURES_POPUP       "Set Camera Render Mode"
+END
+
+STRINGTABLE
+BEGIN
+    ID_SELECTION_UNGROUPENTITY "Ungroup Selected Entity (Ctrl+U)"
+    ID_HELP_ABOUT           "About QuakeEd 3..."
+    ID_TEXTURES_INSPECTOR   "Open Surface Inspector (S)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_EDIT_COPY            "Copy (Ctrl+C)"
+    ID_EDIT_CUT             "Cut (Ctrl+X)"
+    ID_EDIT_PASTE           "Paste (Ctrl+V)"
+    ID_EDIT_UNDO            "Undo (Ctrl+Z)"
+    ID_EDIT_REDO            "Redo (Ctrl+Y)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_BRUSH_CONE           "Create N-Sided Cone (Ctrl+B)"
+    ID_BRUSH_SPHERE         "Create N-Sided Sphere (Ctrl+Shift+B)"
+    ID_VIEW_CUBICCLIP       "Cubic Clip the Camera Vew (Ctrl+\\)"
+    ID_VIEW_CUBICCLIPNEARER "Cubic Clip Nearer (Ctrl+[)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_VIEW_CUBICCLIPFARTHER "Cubic Clip Farther (Ctrl+])"
+    ID_EDIT_MAPINFO         "Open Map Info Dialog (F2)"
+    ID_FILE_PRINTXY         "Print Current XY View (Ctrl+P)"
+    ID_EDIT_FINDBRUSH       "Find Brush or Entity (Ctrl+F)"
+    ID_SELECTION_CSGHOLLOW  "CSG Hollow Selection  (Alt+H)"
+    ID_SELECTION_FLIPX      "Flip Selection Along X-axis"
+    ID_SELECTION_FLIPY      "Flip Selection Along Y-axis"
+END
+
+STRINGTABLE
+BEGIN
+    ID_SELECTION_FLIPZ      "Flip Selection Along Z-axis"
+    ID_SELECTION_ROTATEX    "Rotate Selection 90° Along X-axis"
+    ID_SELECTION_ROTATEY    "Rotate Selection 90° Along Y-axis"
+    ID_SELECTION_ROTATEZ    "Rotate Selection 90° Along Z-axis"
+    ID_SELECTION_CLIPPER    "Set Clipper Mode (X)"
+    ID_TEXTURES_REPLACEALL  "Replace Textures (Ctrl+R)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_VIEW_CENTERONSELECTION "Center Views on Selection (\\)"
+    ID_HELP_HELP            "Open QuakeEd Manual (F1)"
+    ID_MISC_TESTMAP         "Test Current Map in Quake (F12)"
+    ID_EDIT_PREFERENCES     "Open Preferences Dialog (F4)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_SELECTION_SCALELOCKX "Scale Selection Along X Axis"
+    ID_SELECTION_SCALELOCKZ "Scale Selection Along Z Axis"
+    ID_SELECTION_SCALELOCKY "Scale Selection Along Y Axis"
+END
+
+STRINGTABLE
+BEGIN
+    ID_VIEW_CAMSPEED        "Adjust Camera Movement Speed"
+END
+
+STRINGTABLE
+BEGIN
+    ID_VIEW_CONSOLE         "View Console Window (O)"
+    ID_VIEW_ENTITY          "View Entity Window (N)"
+    ID_VIEW_TEXTURE         "View Texture Window (T)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_SELECTION_CONNECT    "Connect Entities (Ctrl+K)"
+    ID_BRUSH_CYLINDER       "Create N-Sided Cylinder (B)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_EDIT_ENTITYINFO      "Open Entity Info Dialog (F3)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_SELECTION_GROUPNEXTBRUSH "Select Next Brush in Group (Ctrl+Tab)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_FILE_SAVEAS          "Save Active Map with New Name (Ctrl+Shift+S)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_SELECTION_DRAGFACES  "Set Drag Faces Mode (F)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_TOOLS_DRAWBRUSHESTOOL "Draw Brush Tool (B)"
+END
+
+STRINGTABLE
+BEGIN
+    ID_VIEW_FILTER_POPUP    "Set View Filters"
+END
+
+STRINGTABLE
+BEGIN
+    ID_PRIMITIVES_CZGCYLINDER1 "Create 12-sided CZG Cylinder"
+    ID_PRIMITIVES_CZGCYLINDER2 "Create 24-sided CZG Cylinder"
+END
+
+#endif    // English (United States) resources
+/////////////////////////////////////////////////////////////////////////////
+
+
+
+#ifndef APSTUDIO_INVOKED
+/////////////////////////////////////////////////////////////////////////////
+//
+// Generated from the TEXTINCLUDE 3 resource.
+//
+
+
+/////////////////////////////////////////////////////////////////////////////
+#endif    // not APSTUDIO_INVOKED
+
