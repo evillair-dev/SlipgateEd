@@ -7,6 +7,7 @@
 #include "Renderer.h"
 #include "map.h"
 #include "select.h"
+#include "winding.h"
 
 
 Renderer::Renderer() : timing(false)
@@ -168,6 +169,187 @@ void Renderer::DrawLifts(bool fill)
 			}
 			glEnd();
 		}
+	}
+
+	glPopAttrib();
+}
+
+// would a standing player (32 x 32 x 56, origin 24 above the feet) at this spot
+// be inside one of these brushes?
+static bool PlayerBlocked(const std::vector<Brush*> &solids, const vec3 &org)
+{
+	const vec3 half(16, 16, 28), mid = org + vec3(0, 0, 4);
+
+	for (Brush *b : solids)
+	{
+		if (glm::any(glm::greaterThanEqual(mid - half, b->maxs - 0.1f)) ||
+			glm::any(glm::lessThanEqual(mid + half, b->mins + 0.1f)))
+			continue;
+
+		bool inside = true;
+		for (Face *f = b->faces; f && inside; f = f->fnext)
+		{
+			const vec3 n = f->plane.normal;
+			const float reach = glm::dot(glm::abs(n), half);
+			if (glm::dot(n, mid) - f->plane.dist >= reach - 0.1f)
+				inside = false;
+		}
+		if (inside)
+			return true;
+	}
+	return false;
+}
+
+/*
+==================
+Renderer::DrawPushArcs
+
+follows a player standing in each trigger_push, the way the game throws them:
+a steady speed while still touching the trigger, then gravity, until they run
+into something. the box drawn at the end is the player: green when it comes down
+on a floor, red when it hits a wall or ceiling. selected ones are brighter
+==================
+*/
+void Renderer::DrawPushArcs()
+{
+	const float gravity = 800, maxSpeed = 2000, dt = 1.0f / 200;
+
+	std::vector<Entity*> pushes, selected;
+	std::vector<Brush*> solids;
+
+	Brush *lists[2] = { &g_brSelectedBrushes, &g_map.brActive };
+	for (int l = 0; l < 2; l++)
+	{
+		for (Brush *br = lists[l]->Next(); br != lists[l]; br = br->Next())
+		{
+			Entity *e = br->owner;
+			if (!e || br->IsFiltered() || e->IsPoint())
+				continue;
+			const std::string cls = e->GetKeyValue("classname");
+			if (cls == "trigger_push")
+			{
+				if (std::find(pushes.begin(), pushes.end(), e) == pushes.end())
+				{
+					pushes.push_back(e);
+					if (l == 0)
+						selected.push_back(e);
+				}
+				continue;
+			}
+			// what stops a flying player: not triggers and not liquids
+			if (!e->IsWorld() && cls != "func_wall" && cls != "func_group" && cls.compare(0, 11, "func_detail"))
+				continue;
+			if (br->faces && br->faces->texdef.Name()[0] == '*')
+				continue;
+			solids.push_back(br);
+		}
+	}
+	if (pushes.empty())
+		return;
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+	for (Entity *e : pushes)
+	{
+		// direction as the game reads it. with no angle at all there is no push
+		vec3 dir;
+		vec3 angles(0);
+		if (!e->GetKeyValueVector("angles", angles))
+			angles = vec3(0, e->GetKeyValueFloat("angle"), 0);
+		if (angles == vec3(0))
+			continue;
+		if (angles == vec3(0, -1, 0))
+			dir = vec3(0, 0, 1);
+		else if (angles == vec3(0, -2, 0))
+			dir = vec3(0, 0, -1);
+		else
+		{
+			const float pitch = glm::radians(angles.x), yaw = glm::radians(angles.y);
+			dir = vec3(cos(pitch) * cos(yaw), cos(pitch) * sin(yaw), -sin(pitch));
+		}
+
+		float speed = e->GetKeyValueFloat("speed");
+		if (!speed)
+			speed = 1000;
+		vec3 vel = glm::clamp(dir * (speed * 10), vec3(-maxSpeed), vec3(maxSpeed));
+
+		vec3 mins, maxs;
+		ClearBounds(mins, maxs);
+		for (Brush *b = e->brushes.ENext(); b != &e->brushes; b = b->ENext())
+		{
+			mins = glm::min(mins, b->mins);
+			maxs = glm::max(maxs, b->maxs);
+		}
+
+		// stand in the middle of the trigger, raised out of any floor
+		vec3 pos((mins.x + maxs.x) * 0.5f, (mins.y + maxs.y) * 0.5f, mins.z + 24);
+		for (int i = 0; i < 64 && PlayerBlocked(solids, pos); i++)
+			pos.z += 1;
+
+		std::vector<vec3> path;
+		path.push_back(pos);
+		bool hit = false, pushed = true;
+		for (int i = 0; i < 1200; i++)
+		{
+			if (pushed)
+			{
+				pushed = pos.x - 16 < maxs.x && pos.x + 16 > mins.x &&
+						 pos.y - 16 < maxs.y && pos.y + 16 > mins.y &&
+						 pos.z - 24 < maxs.z && pos.z + 32 > mins.z;
+			}
+			if (!pushed)
+				vel.z = std::max(vel.z - gravity * dt, -maxSpeed);
+
+			const vec3 next = pos + vel * dt;
+			if (PlayerBlocked(solids, next))
+			{
+				hit = true;
+				break;
+			}
+			pos = next;
+			path.push_back(pos);
+			if (glm::any(glm::greaterThan(glm::abs(pos), vec3((float)g_cfgEditor.MapSize))))
+				break;
+		}
+
+		const float alpha = std::find(selected.begin(), selected.end(), e) != selected.end() ? 1.0f : 0.45f;
+
+		glLineWidth(2);
+		glColor4f(0.2f, 0.85f, 1.0f, alpha);
+		glBegin(GL_LINE_STRIP);
+		for (const vec3 &p : path)
+			glVertex3fv(&p.x);
+		glEnd();
+		glLineWidth(1);
+
+		if (!hit)
+			continue;
+
+		// something just underneath means they came down on it
+		const bool landed = vel.z <= 0 && PlayerBlocked(solids, pos - vec3(0, 0, 12));
+		glColor4f(landed ? 0.2f : 1.0f, landed ? 1.0f : 0.25f, 0.2f, alpha);
+
+		const vec3 lo = pos + vec3(-16, -16, -24), hi = pos + vec3(16, 16, 32);
+		glBegin(GL_LINES);
+		for (int axis = 0; axis < 3; axis++)
+		{
+			const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+			for (int i = 0; i < 4; i++)
+			{
+				vec3 a;
+				a[u] = (i & 1) ? hi[u] : lo[u];
+				a[v] = (i & 2) ? hi[v] : lo[v];
+				a[axis] = lo[axis];
+				glVertex3fv(&a.x);
+				a[axis] = hi[axis];
+				glVertex3fv(&a.x);
+			}
+		}
+		glEnd();
 	}
 
 	glPopAttrib();

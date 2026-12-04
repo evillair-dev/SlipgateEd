@@ -525,6 +525,7 @@ void CameraRenderer::Draw()
 	glEnable(GL_DEPTH_TEST);
 	DrawPathLines();
 	DrawLifts(true);
+	DrawPushArcs();
 	if (g_qeglobals.d_nPointfileDisplayList)
 		Pointfile_Draw();
 	DrawAxis();

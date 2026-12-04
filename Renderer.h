@@ -21,6 +21,7 @@ public:
 protected:
 	void	DrawPathLines();
 	void	DrawLifts(bool fill);	// where each func_plat travels to
+	void	DrawPushArcs();			// where each trigger_push throws the player
 	void	GLSelectionColor();
 	void	GLSelectionColorAlpha(float alpha);
 	void	Text(const char* str, int x, int y);
