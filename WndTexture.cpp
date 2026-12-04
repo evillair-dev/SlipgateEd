@@ -4,6 +4,7 @@
 
 #include "pre.h"
 #include "qe3.h"
+#include "Theme.h"
 #include "TextureGroup.h"
 #include "WndTexture.h"
 #include "TextureView.h"
@@ -18,6 +19,8 @@ WndTexture::WndTexture()
 {
 	name = "TextureWindow";
 	vbits = W_TEXTURE;
+	minWidth = TEXSEARCH_X + 120;
+	minHeight = 160;
 }
 
 WndTexture::~WndTexture()
@@ -36,14 +39,32 @@ void WndTexture::Initialize()
 
 	tbr = new TexBrowserRenderer(*texv);
 	r = tbr;
+
+	texv->LoadFilters();
+	w_hwndSearch = CreateWindowEx(0, "EDIT", "", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL,
+		0, 0, 10, 10, wHwnd, NULL, g_qeglobals.d_hInstance, NULL);
+	SendMessage(w_hwndSearch, WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
+	SendMessageW(w_hwndSearch, 0x1501 /*EM_SETCUEBANNER*/, TRUE, (LPARAM)L"Search...");
+	const char *labels[TEXBTN_COUNT] = { "Name", "Usage", "Group", "Used" };
+	for (int i = 0; i < TEXBTN_COUNT; i++)
+	{
+		w_hwndButtons[i] = CreateWindowEx(0, "BUTTON", labels[i], WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+			0, 0, 10, 10, wHwnd, (HMENU)(INT_PTR)(100 + i), g_qeglobals.d_hInstance, NULL);
+		SendMessage(w_hwndButtons[i], WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
+	}
+	GetClientRect(wHwnd, &clientRect);
+	OnResized();
+}
+
+void WndTexture::RefreshButtons()
+{
+	for (HWND button : w_hwndButtons)
+		InvalidateRect(button, NULL, FALSE);
 }
 
 void WndTexture::UpdateTitle()
 {
-	if (g_cfgUI.HideUnusedTextures)
-		SetTitle("Textures (used)");
-	else
-		SetTitle("Textures");
+	SetTitle("Textures");	// the [Used] button shows the filter state
 }
 
 void WndTexture::DoPopupMenu(int x, int y)
@@ -87,6 +108,49 @@ void WndTexture::DoPopupMenu(int x, int y)
 
 int WndTexture::OnMessage(UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
+	if (uMsg == WM_DRAWITEM)
+	{
+		DRAWITEMSTRUCT *dis = (DRAWITEMSTRUCT*)lParam;
+		int i = (int)dis->CtlID - 100;
+		const bool on[TEXBTN_COUNT] = { !texv->SortByUsage(), texv->SortByUsage(), texv->Grouped(), g_cfgUI.HideUnusedTextures };
+		if (i < 0 || i >= TEXBTN_COUNT)
+			return 1;
+		char text[16] = "";
+		GetWindowText(dis->hwndItem, text, sizeof(text));
+		Theme::Fill(dis->hDC, dis->rcItem, on[i] ? Theme::Accent : Theme::Button);
+		SetBkMode(dis->hDC, TRANSPARENT);
+		SetTextColor(dis->hDC, on[i] ? Theme::Field : Theme::Text);
+		DrawText(dis->hDC, text, -1, &dis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+		return 0;
+	}
+
+	if (uMsg == WM_COMMAND && LOWORD(wParam) >= 100 && LOWORD(wParam) < 100 + TEXBTN_COUNT)
+	{
+		int i = LOWORD(wParam) - 100;
+		if (i == TEXBTN_USED)
+			PostMessage(g_hwndMain, WM_COMMAND, ID_TEXTURES_HIDEUNUSED, 0);
+		else if (i == TEXBTN_GROUP)
+			texv->ToggleGrouped();
+		else
+			texv->SetSortByUsage(i == TEXBTN_USAGE);
+		RefreshButtons();
+		SetFocus(wHwnd);	// so hotkeys keep working
+		WndMain_UpdateWindows(W_TEXTURE);
+		return 0;
+	}
+
+	if (uMsg == WM_COMMAND && w_hwndSearch && (HWND)lParam == w_hwndSearch)
+	{
+		if (HIWORD(wParam) == EN_CHANGE)
+		{
+			char text[64] = "";
+			GetWindowText(w_hwndSearch, text, sizeof(text));
+			texv->SetSearch(text);
+			WndMain_UpdateWindows(W_TEXTURE);
+		}
+		return 0;
+	}
+
 	if (Tool::HandleInputTex(uMsg, wParam, lParam, *texv, *this))
 	{
 		if (uMsg > WM_MOUSEFIRST && uMsg <= WM_MOUSELAST)
@@ -155,6 +219,13 @@ int WndTexture::OnMessage(UINT uMsg, WPARAM wParam, LPARAM lParam)
 int WndTexture::OnResized()
 {
 	texv->Resize(clientRect.right, clientRect.bottom);
+	for (int i = 0; i < TEXBTN_COUNT; i++)
+		if (w_hwndButtons[i])
+			MoveWindow(w_hwndButtons[i], MARGIN_X + i * TEXBTN_STEP, clientRect.bottom - TEXBAR_HEIGHT + 4,
+				TEXBTN_WIDTH, TEXBAR_HEIGHT - 8, TRUE);
+	if (w_hwndSearch)
+		MoveWindow(w_hwndSearch, TEXSEARCH_X, clientRect.bottom - TEXBAR_HEIGHT + 4,
+			max(40, (int)clientRect.right - TEXSEARCH_X - MARGIN_X), TEXBAR_HEIGHT - 8, TRUE);
 	return 0;
 }
 
@@ -180,7 +251,7 @@ void WndTexture::MouseDown(const int x, const int y, const int btndown, const in
 		mDownY = y;
 	}
 
-	if (btndown == MK_LBUTTON)
+	if (btndown == MK_LBUTTON && y < clientRect.bottom - TEXBAR_HEIGHT)
 		texv->FoldTextureGroup(x, y);
 }
 

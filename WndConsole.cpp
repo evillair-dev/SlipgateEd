@@ -3,6 +3,7 @@
 //==============================
 
 #include "pre.h"
+#include <uxtheme.h>
 #include "qe3.h"
 #include "WndConsole.h"
 
@@ -28,7 +29,7 @@ void WndConsole::Initialize()
 	SetTitle("Console");
 	GetClientRect(wHwnd, &clientRect);
 
-	w_hwndCons = CreateWindowEx(WS_EX_CLIENTEDGE,
+	w_hwndCons = CreateWindowEx(0,
 		"EDIT",
 		NULL,
 		ES_MULTILINE | ES_READONLY | WS_CHILD | WS_TABSTOP | WS_VISIBLE | WS_VSCROLL,
@@ -41,7 +42,10 @@ void WndConsole::Initialize()
 	if (!w_hwndCons)
 		Error(_S("CreateWindowEx: Failed %i") << (int)GetLastError());
 
-	SendMessage(w_hwndCons, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), (LPARAM)TRUE);
+	HFONT font = CreateFont(-14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
+	SendMessage(w_hwndCons, WM_SETFONT, (WPARAM)font, (LPARAM)TRUE);
+	SetWindowTheme(w_hwndCons, L"DarkMode_Explorer", NULL);		// dark scrollbar
 
 	g_hwndConsole = w_hwndCons;
 }

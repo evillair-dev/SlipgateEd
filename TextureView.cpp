@@ -7,6 +7,9 @@
 #include "TextureGroup.h"
 #include "TextureView.h"
 #include "Tool.h"
+#include "map.h"
+#include "select.h"
+#include <algorithm>
 
 
 TextureView g_vTexture;
@@ -52,31 +55,62 @@ cache texture window layout instead of rebuilding it every frame
 */
 
 
+static std::string Lower(std::string s)
+{
+	for (char &c : s)
+		c = (char)tolower((unsigned char)c);
+	return s;
+}
+
+void TextureView::SetSearch(const char *text)
+{
+	search = Lower(text);
+	scroll = 0;
+	stale = true;
+}
+
+void TextureView::SetSortByUsage(bool on)
+{
+	sortByUsage = on;
+	scroll = 0;
+	stale = true;
+	SaveFilters();
+}
+
+void TextureView::ToggleGrouped()
+{
+	grouped = !grouped;
+	scroll = 0;
+	stale = true;
+	SaveFilters();
+}
+
+void TextureView::SaveFilters()
+{
+	int flags = (sortByUsage ? 1 : 0) | (grouped ? 2 : 0);
+	Sys_RegistrySaveInfo("TextureFilters", &flags, sizeof(flags));
+}
+
+void TextureView::LoadFilters()
+{
+	int flags;
+	long size = sizeof(flags);
+	if (!Sys_RegistryLoadInfo("TextureFilters", &flags, &size))
+		return;
+	sortByUsage = (flags & 1) != 0;
+	grouped = (flags & 2) != 0;
+}
+
 /*
 ============
-TextureView::ArrangeGroup
+TextureView::CollectGroup
+
+add a group's textures which pass the filters
 ============
 */
-void TextureView::ArrangeGroup(TextureGroup &txGrp)
+void TextureView::CollectGroup(TextureGroup &txGrp, std::vector<Texture*> &out)
 {
-	if (txGrp.numTextures == 0)
-		return;
-
-	Texture	*q;
-	int		curX, curY, curRowHeight;
-
-	layoutGroups.emplace_back();
-	texWndGroup_t &twGrp = layoutGroups.back();
-	twGrp.layout.reserve(txGrp.numTextures);
-	twGrp.tg = &txGrp;
-	twGrp.tgID = txGrp.id;
-
-	// title bar
-	curX = MARGIN_X;
-	curY = 0 - FONT_HEIGHT - 8;
-	curRowHeight = 0;
-
-	for (q = txGrp.first; q; q = q->next)
+	for (Texture *q = txGrp.first; q; q = q->next)
 	{
 		// skip stomped textures
 		if (Textures::texMap[q->name] != q)
@@ -84,10 +118,58 @@ void TextureView::ArrangeGroup(TextureGroup &txGrp)
 		// don't bother with the blank broken texture
 		if (q->name == "none")
 			continue;
-
 		if (g_cfgUI.HideUnusedTextures && !q->used)
 			continue;
+		if (!search.empty() && Lower(q->name).find(search) == std::string::npos)
+			continue;
+		out.push_back(q);
+	}
+}
 
+// how many faces in the map wear each texture
+static void CountUsage(Brush &list, std::map<const Texture*, int> &count)
+{
+	for (Brush *b = list.Next(); b && b != &list; b = b->Next())
+		for (Face *f = b->faces; f; f = f->fnext)
+			count[f->texdef.Tex()]++;
+}
+
+/*
+============
+TextureView::ArrangeGroup
+============
+*/
+void TextureView::ArrangeGroup(TextureGroup &txGrp, std::vector<Texture*> &textures)
+{
+	if (textures.empty())
+		return;		// nothing displayed, hide it
+
+	if (sortByUsage)
+	{
+		std::map<const Texture*, int> count;
+		CountUsage(g_map.brActive, count);
+		CountUsage(g_brSelectedBrushes, count);
+		std::stable_sort(textures.begin(), textures.end(),
+			[&count](Texture *a, Texture *b) { return count[a] > count[b]; });
+	}
+
+	int		curX, curY, curRowHeight;
+
+	layoutGroups.emplace_back();
+	texWndGroup_t &twGrp = layoutGroups.back();
+	twGrp.layout.reserve(textures.size());
+	twGrp.tg = &txGrp;
+	twGrp.tgID = txGrp.id;
+
+	// title bar
+	curX = MARGIN_X;
+	curY = 0 - FONT_HEIGHT - 8;
+	curRowHeight = 0;
+	if (!grouped)
+		curY = 0;	// no header
+
+	for (Texture *q : textures)
+	{
 		// go to the next row unless the texture is the first on the row
 		if (curRowHeight)
 		{
@@ -109,13 +191,6 @@ void TextureView::ArrangeGroup(TextureGroup &txGrp)
 		curX += MARGIN_X;
 	}
 
-	if (twGrp.layout.empty())
-	{
-		// nothing displayed in this wad, hide it
-		layoutGroups.pop_back();
-		return;
-	}
-
 	// new row
 	twGrp.height = curRowHeight + FONT_HEIGHT + 12 - curY;
 }
@@ -129,13 +204,17 @@ void TextureView::VertAlignGroups()
 {
 	int curY = -4;
 
+	// a lone wad has nothing to collapse
+	if (layoutGroups.size() == 1)
+		layoutGroups.front().folded = false;
+
 	for (auto twgIt = layoutGroups.begin(); twgIt != layoutGroups.end(); ++twgIt)
 	{
 		twgIt->top = curY;
 		curY -= twgIt->folded ? FONT_HEIGHT * 2 : twgIt->height;
 	}
 
-	layoutLength = -curY;
+	layoutLength = -curY + TEXBAR_HEIGHT;
 }
 
 
@@ -167,9 +246,22 @@ void TextureView::Arrange()
 	}
 
 	layoutGroups.clear();
+	std::vector<Texture*> textures;
+	TextureGroup *first = nullptr;
 	for (auto tgIt = Textures::groups.begin(); tgIt != Textures::groups.end(); tgIt++)
-		ArrangeGroup(**tgIt);
-	ArrangeGroup(Textures::group_unknown);
+	{
+		if (grouped)
+			textures.clear();
+		CollectGroup(**tgIt, textures);
+		if (grouped)
+			ArrangeGroup(**tgIt, textures);
+		else if (!first && !textures.empty())
+			first = &**tgIt;
+	}
+	if (grouped)
+		textures.clear();
+	CollectGroup(Textures::group_unknown, textures);
+	ArrangeGroup((grouped || !first) ? Textures::group_unknown : *first, textures);
 
 	if (foldedGroups.size() > 0)
 	{
@@ -177,7 +269,7 @@ void TextureView::Arrange()
 		{
 			for (auto twgIt = layoutGroups.begin(); twgIt != layoutGroups.end(); ++twgIt)
 			{
-				if (twgIt->tg->id == *fgIt)
+				if (grouped && twgIt->tg->id == *fgIt)
 					twgIt->folded = true;
 			}
 		}
@@ -332,7 +424,7 @@ bool TextureView::FoldTextureGroup(const int cx, const int cy)
 {
 	Arrange();
 	texWndGroup_t* grp = LayoutGroupAtCursorPos(cx, cy);
-	if (!grp) return false;
+	if (!grp || !grouped || layoutGroups.size() < 2) return false;
 
 	return FoldTextureGroup(grp);
 }
@@ -368,6 +460,7 @@ gets the texture currently under the cursor
 */
 Texture* TextureView::TexAtCursorPos(const int cx, const int cy)
 {
+	if (cy >= height - TEXBAR_HEIGHT) return nullptr;	// covered by the filter bar
 	return TexAtPos(cx, -1 - cy);
 }
 
@@ -387,6 +480,7 @@ gets the texture currently under the cursor
 */
 TextureView::texWndGroup_t* TextureView::LayoutGroupAtCursorPos(const int cx, const int cy)
 {
+	if (!grouped || cy >= height - TEXBAR_HEIGHT) return nullptr;
 	return LayoutGroupAtPos(cx, -1 - cy);
 }
 
@@ -474,9 +568,9 @@ void TextureView::ChooseTexture(TexDef *texdef)
 					scroll = twi->y + twgIt->top;
 					WndMain_UpdateWindows(W_TEXTURE);
 				}
-				else if (twi->y + twgIt->top - twi->h - 2 * FONT_HEIGHT < scroll - height)
+				else if (twi->y + twgIt->top - twi->h - 2 * FONT_HEIGHT < scroll - height + TEXBAR_HEIGHT)
 				{
-					scroll = twi->y + twgIt->top - twi->h - 2 * FONT_HEIGHT + height;
+					scroll = twi->y + twgIt->top - twi->h - 2 * FONT_HEIGHT + height - TEXBAR_HEIGHT;
 					WndMain_UpdateWindows(W_TEXTURE);
 				}
 				UpdateStatus(texdef);

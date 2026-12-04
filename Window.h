@@ -24,6 +24,7 @@ public:
 	RECT	clientRect;
 	bool	mouseWithin;
 	bool	floating = false;	// own top-level window instead of a docked panel
+	static void DarkTitleBar(HWND hwnd);
 
 	inline void BringToTop()	{ BringWindowToTop(wHwnd); }
 	inline void Focus()			{ SetFocus(wHwnd); BringToTop(); OnFocus(); }

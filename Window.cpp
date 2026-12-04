@@ -3,7 +3,9 @@
 //==============================
 
 #include "pre.h"
+#include <dwmapi.h>
 #include "qe3.h"
+#include "Theme.h"
 #include "Window.h"
 #include "View.h"
 
@@ -71,6 +73,17 @@ LONG WINAPI Window::BaseWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM l
 
 /*
 ==================
+Window::DarkTitleBar
+==================
+*/
+void Window::DarkTitleBar(HWND hwnd)
+{
+	BOOL dark = TRUE;
+	DwmSetWindowAttribute(hwnd, 20, &dark, sizeof(dark));	// DWMWA_USE_IMMERSIVE_DARK_MODE
+}
+
+/*
+==================
 Window::Create
 ==================
 */
@@ -95,7 +108,7 @@ void Window::Create()
 
 	wbInitializing = this;
 	wHwnd = CreateWindowEx(
-		WS_EX_TOOLWINDOW,		// extended window style	// sikk---> changed window to "tool window"
+		floating ? 0 : WS_EX_TOOLWINDOW,	// extended window style; floating gets a full title bar	// sikk---> changed window to "tool window"
 		BASE_WINDOW_CLASS,		// registered class name
 		name,					// window name
 		floating ? QE3_FLOAT_STYLE : QE3_DOCKED_STYLE,	// window style
@@ -109,6 +122,8 @@ void Window::Create()
 
 	if (!wHwnd)
 		Error(_S("Could not create window: %s, error %i") << name << (int)GetLastError());
+
+	Window::DarkTitleBar(wHwnd);
 
 	RestorePosition();
 }
@@ -309,6 +324,25 @@ int Window::WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
 	switch (uMsg)
 	{
+	case WM_CTLCOLOREDIT:		// the texture search box
+		if (vbits == W_TEXTURE)
+		{
+			SetTextColor((HDC)wParam, Theme::Text);
+			SetBkColor((HDC)wParam, Theme::Field);
+			return (int)(LONG_PTR)Theme::Brush(Theme::Field);
+		}
+		break;
+
+	case WM_CTLCOLORSTATIC:		// read-only edit boxes (the console)
+		if (vbits == W_CONSOLE)
+		{
+			static HBRUSH consoleBrush = Theme::Brush(Theme::Console);
+			SetTextColor((HDC)wParam, Theme::Text);
+			SetBkColor((HDC)wParam, Theme::Console);
+			return (int)(LONG_PTR)consoleBrush;		// GDI handles fit in 32 bits
+		}
+		break;
+
 	case WM_DESTROY:
 		//ReleaseDC(wHwnd, w_hdc);
 		return OnDestroy();

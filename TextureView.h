@@ -7,9 +7,16 @@
 #include "textures.h"
 #include "DisplayView.h"
 #include <vector>
+#include <string>
+#include <map>
 
-#define	FONT_HEIGHT	10
+#define	FONT_HEIGHT	12
 #define MARGIN_X 8
+#define TEXBAR_HEIGHT 28	// filter bar fixed at the bottom of the window
+#define TEXBTN_WIDTH 56
+#define TEXBTN_STEP 60		// button i is at MARGIN_X + i * TEXBTN_STEP
+enum { TEXBTN_NAME, TEXBTN_USAGE, TEXBTN_GROUP, TEXBTN_USED, TEXBTN_COUNT };
+#define TEXSEARCH_X (MARGIN_X + TEXBTN_COUNT * TEXBTN_STEP)
 
 class TextureView : public DisplayView
 {
@@ -21,6 +28,14 @@ public:
 public:
 	void	Arrange();
 	void	Refresh();
+
+	// filters
+	void	SetSearch(const char *text);
+	void	SetSortByUsage(bool on);
+	void	ToggleGrouped();
+	bool	SortByUsage() const { return sortByUsage; }
+	bool	Grouped() const { return grouped; }
+	void	LoadFilters();
 	void	Resize(const int w, const int h);
 
 	Texture *TexAtCursorPos(const int cx, const int cy);
@@ -55,7 +70,11 @@ private:
 	int		scroll, layoutLength;	// height of layout in pixels
 	bool	stale;	// layout is old and should be rebuilt before drawing
 
-	void	ArrangeGroup(TextureGroup &txGrp);
+	bool	sortByUsage = false, grouped = true;
+	std::string search;		// lowercase
+	void	SaveFilters();
+	void	CollectGroup(TextureGroup &txGrp, std::vector<Texture*> &out);
+	void	ArrangeGroup(TextureGroup &txGrp, std::vector<Texture*> &textures);
 	void	VertAlignGroups();
 	bool	FoldTextureGroup(texWndGroup_t *grp);
 	void	UpdateStatus(TexDef* texdef);

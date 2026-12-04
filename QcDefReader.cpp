@@ -224,6 +224,14 @@ void QcDefReader::GetDefinition(EntClass& ec)
 			break;
 	}
 
+	// .def files don't list the skill level flags, so name them here
+	const char *skillFlags[] = { "!Easy", "!Normal", "!Hard", "!Deathmatch" };
+	for (int i = 0; i < 4; i++)
+	{
+		if (ec.flagnames[8 + i].empty())
+			ec.flagnames[8 + i] = skillFlags[i];
+	}
+
 	// everything after the first line is explanatory text
 	ec.comments = def.substr(nl + 1);
 	Sys_TranslateString(ec.comments);

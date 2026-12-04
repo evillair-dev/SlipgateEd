@@ -4,6 +4,7 @@
 
 #include "pre.h"
 #include "qe3.h"
+#include "WndTexture.h"
 #include "select.h"
 #include "TextureTool.h"
 #include "WndMain.h"
@@ -135,7 +136,10 @@ void Main_Loop()
 					)
 				{
 					// sikk - We don't want QE3 to handle accelerator shortcuts when editing text in the Entity & Console Windows
-					if (!TranslateAccelerator(g_hwndMain, accelerators, &msg))
+					bool searching = g_wndTexture && msg.hwnd == g_wndTexture->w_hwndSearch;
+					if (searching && msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
+						SetWindowText(msg.hwnd, "");
+					if (searching || !TranslateAccelerator(g_hwndMain, accelerators, &msg))
 					{
 						try {
 							TranslateMessage(&msg);

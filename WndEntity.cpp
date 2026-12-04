@@ -4,6 +4,7 @@
 
 #include "pre.h"
 #include "qe3.h"
+#include "Theme.h"
 #include "WndEntity.h"
 #include "EntityView.h"
 #include "WndCamera.h"
@@ -43,6 +44,7 @@ void WndEntity::Initialize()
 
 	ev = new EntityView();
 	CreateControls();
+	Theme::DarkDialog(w_hwndEntDialog);
 	RestorePosition();	// something in ResizeControls forces the window to visible
 }
 
@@ -200,6 +202,10 @@ BOOL CALLBACK WndEntityProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 // FIXME: htf do you keep the entity window bar focus-blue when the dialog controls are focused?
 BOOL CALLBACK WndEntity::EntityDlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
+	INT_PTR themed;
+	if (Theme::DialogMessage(w_hwndEntDialog, uMsg, wParam, lParam, themed))
+		return (BOOL)themed;
+
 	switch (uMsg)
 	{
 	case WM_COMMAND:
@@ -470,7 +476,7 @@ void WndEntity::CreateControls()
 		w_hwndCtrls[i] = GetDlgItem(w_hwndEntDialog, entDialogIDs[i]);
 		if (w_hwndCtrls[i])
 		{
-			SendMessage(w_hwndCtrls[i], WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), (LPARAM)TRUE);
+			SendMessage(w_hwndCtrls[i], WM_SETFONT, (WPARAM)Theme::UIFont(), (LPARAM)TRUE);
 		}
 	}
 
@@ -481,6 +487,7 @@ void WndEntity::CreateControls()
 	DefaultEntityListProc = (WNDPROC)GetWindowLongPtr(w_hwndCtrls[ENT_CLASSLIST], GWLP_WNDPROC);
 	SetWindowLongPtr(w_hwndCtrls[ENT_CLASSLIST], GWLP_WNDPROC, (LONG_PTR)&WndEntityListProc);
 
+	SendMessage(w_hwndCtrls[ENT_PROPS], LB_SETITEMHEIGHT, 0, 22);
 	ResizeControls();
 	FillClassList();
 	return;
@@ -561,6 +568,7 @@ void WndEntity::UpdateUI()
 	}
 	FlagsFromEnt();
 	RefreshKeyValues();
+	ResizeControls();
 
 	SendMessage(g_hwndEntity, WM_SETREDRAW, 1, 0);
 	RedrawWindow(g_hwndEntity, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_FRAME | RDW_ERASENOW | RDW_UPDATENOW | RDW_ALLCHILDREN);
@@ -619,90 +627,48 @@ RECT WndEntity::WndEntRect(int left, int top, int right, int bottom)
 
 void WndEntity::ResizeControls()
 {
-	int nWidth, nHeight;
-	nWidth = clientRect.right;
-	nHeight = clientRect.bottom;
-
-	int		i, x, y, w;
-	int		xCheck, yCheck, fold;
-	RECT	rectClasses, rectComment, rectProps, rectFlags, rectKV, rectAngle;
-	int		flagRows, flagCols, flagOffset;
+	const int pad = 4, row = 20, angleH = 70;
+	int		i, x, y;
+	int		width = max(64, (int)clientRect.right - 2 * pad);
+	RECT	rectAngle = { pad, clientRect.bottom - angleH - pad, 300, angleH };	// right/bottom are sizes
 
 	SendMessage(g_hwndEntity, WM_SETREDRAW, 0, 0);
 	MoveRect(w_hwndEntDialog, clientRect);
 
-	yCheck = 20;	// distance from top of one check to the next
-
-	fold = (4 * nHeight) / 9;
-
-	if (nWidth > 600)
+	// only the spawnflags this selection actually has get a checkbox
+	int shown[EntClass::MAX_FLAGS];
+	int numShown = 0;
+	for (i = 0; i < EntClass::MAX_FLAGS; i++)
 	{
-		flagRows = EntClass::MAX_FLAGS / 2;
-		flagCols = 2;
-		fold = flagRows * yCheck;
-		rectComment = WndEntRect(350, 0, 0, 0);
-
-		rectClasses = WndEntRect(0, 0, 150, fold);
-
-		rectFlags = WndEntRect(150, 0, 350, fold);
-
-		rectProps = WndEntRect(0, fold, 350, -110);
-		rectKV = WndEntRect(0, -110, 350, -70);	// keyvalue entry boxes
-		rectAngle = WndEntRect(0, -70, 350, 0);	// angle selection and stuff
-	}
-	else if (nWidth > 450)
-	{
-		rectClasses = WndEntRect(0, 0, 150, fold);
-		rectComment = WndEntRect(150, 0, 0, fold);
-
-		flagRows = EntClass::MAX_FLAGS / 2;
-		flagCols = 2;
-		rectFlags = WndEntRect(-200, fold, 0, 0);
-
-		rectProps = WndEntRect(0, fold, -200, -110);
-		rectKV = WndEntRect(0, -110, -200, -70);	// keyvalue entry boxes
-		rectAngle = WndEntRect(0, -70, 300, 0);	// angle selection and stuff
-	}
-	else
-	{
-		rectClasses = WndEntRect(0, 0, 0, fold / 2);
-		rectComment = WndEntRect(0, fold / 2, 0, fold);
-
-		flagRows = 4;
-		flagCols = EntClass::MAX_FLAGS / flagRows;
-		rectFlags = WndEntRect(0, fold, 0, fold + yCheck * flagRows);
-		rectProps = WndEntRect(0, rectFlags.top + rectFlags.bottom, 0, -110);
-
-		// keyvalue entry boxes
-		rectKV = WndEntRect(0, -110, 0, -70);
-
-		// angle selection and stuff
-		rectAngle = WndEntRect(0, -70, 300, 0);
+		bool used = Selection::HasBrushes() && !ev->GetFlagName(i).empty();
+		ShowWindow(w_hwndCtrls[ENT_CHECK1 + i], used ? SW_SHOWNA : SW_HIDE);
+		if (used)
+			shown[numShown++] = i;
 	}
 
-	MoveRect(w_hwndCtrls[ENT_CLASSLIST], rectClasses);
-	MoveRect(w_hwndCtrls[ENT_COMMENT], rectComment);
+	// top to bottom: class list, description, key/value table, entry boxes, flags, buttons
+	int flagsH = (numShown + 1) / 2 * row;
+	int avail = max(150, rectAngle.top - flagsH - 2 * row - 5 * pad);
+	int listH = avail * 35 / 100;
+	int commentH = avail * 25 / 100;
+	int propsH = avail - listH - commentH;
 
-	x = rectFlags.left;
-	xCheck = rectFlags.right / flagCols;	// xCheck = width of a single check box
-	for (flagOffset = 0; flagOffset < EntClass::MAX_FLAGS; flagOffset += flagRows)
-	{
-		y = rectFlags.top;
-		for (i = 0; i < flagRows; i++)
-		{
-			MoveRect(w_hwndCtrls[ENT_CHECK1 + i + flagOffset], x, y, xCheck, yCheck);
-			y += yCheck;
-		}
-		x += xCheck;
-	}
+	y = pad;
+	MoveRect(w_hwndCtrls[ENT_CLASSLIST], pad, y, width, listH);
+	y += listH + pad;
+	MoveRect(w_hwndCtrls[ENT_COMMENT], pad, y, width, commentH);
+	y += commentH + pad;
+	MoveRect(w_hwndCtrls[ENT_PROPS], pad, y, width, propsH);
+	y += propsH + pad;
 
-	MoveRect(w_hwndCtrls[ENT_PROPS], rectProps);
+	MoveRect(w_hwndCtrls[ENT_KEYLABEL], pad, y + 3, 40, row - 3);
+	MoveRect(w_hwndCtrls[ENT_KEYFIELD], pad + 44, y, width - 44, row);
+	MoveRect(w_hwndCtrls[ENT_VALUELABEL], pad, y + row + 3, 40, row - 3);
+	MoveRect(w_hwndCtrls[ENT_VALUEFIELD], pad + 44, y + row, width - 44, row);
+	y += 2 * row + pad;
 
-	w = rectKV.right - (DLGBORDER_X + 45);
-	MoveRect(w_hwndCtrls[ENT_KEYLABEL], rectKV.left, rectKV.top, 40, yCheck);
-	MoveRect(w_hwndCtrls[ENT_KEYFIELD], rectKV.left + 40, rectKV.top, rectKV.right-40, yCheck);
-	MoveRect(w_hwndCtrls[ENT_VALUELABEL], rectKV.left, rectKV.top + yCheck, 40, yCheck);
-	MoveRect(w_hwndCtrls[ENT_VALUEFIELD], rectKV.left + 40, rectKV.top + yCheck, rectKV.right-40, yCheck);
+	for (i = 0; i < numShown; i++)
+		MoveRect(w_hwndCtrls[ENT_CHECK1 + shown[i]], pad + (i % 2) * (width / 2), y + (i / 2) * row, width / 2, row);
 
 	x = rectAngle.right / 9;
 	y = rectAngle.bottom / 3;
@@ -724,7 +690,7 @@ void WndEntity::ResizeControls()
 	MoveRect(w_hwndCtrls[ENT_DELPROP], rectAngle.left + 5 * x, rectAngle.top + y, x * 1.5, y);
 	MoveRect(w_hwndCtrls[ENT_COLOR], rectAngle.left + 5 * x, rectAngle.top + y * 2, x * 1.5, y);	// sikk - Entity Window Addition
 
-	MoveRect(w_hwndCtrls[ENT_CREATE], rectAngle.left + 7 * x, rectAngle.top + y * 0.5, x * 2, y * 2);	// sikk - Entity Window Addition
+	MoveRect(w_hwndCtrls[ENT_CREATE], rectAngle.left + 7 * x, rectAngle.top + y * 0.5, x * 3.5, y * 2);	// sikk - Entity Window Addition
 
 	SendMessage(g_hwndEntity, WM_SETREDRAW, 1, 0);
 	RedrawWindow(g_hwndEntity, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_FRAME | RDW_ERASENOW | RDW_UPDATENOW | RDW_ALLCHILDREN);

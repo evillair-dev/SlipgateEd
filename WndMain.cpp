@@ -4,6 +4,7 @@
 
 #include "pre.h"
 #include "qe3.h"
+#include "Theme.h"
 #include "WndMain.h"
 #include "WndCamera.h"
 #include "WndGrid.h"
@@ -498,6 +499,22 @@ LONG WINAPI WMain_WndProc(
 
 	switch (uMsg)
 	{
+	case Theme::UahDrawMenu:
+		Theme::DrawMenuBar(hWnd, (Theme::uahMenu_t*)lParam);
+		return TRUE;
+
+	case Theme::UahDrawMenuItem:
+		Theme::DrawMenuItem((Theme::uahItem_t*)lParam);
+		return TRUE;
+
+	case WM_NCPAINT:
+	case WM_NCACTIVATE:
+	{
+		LRESULT r = DefWindowProc(hWnd, uMsg, wParam, lParam);
+		Theme::HideMenuLine(hWnd);
+		return r;
+	}
+
 	case WM_TIMER:	// 1/sec
 		QE_CheckAutoSave();
 		return 0;
@@ -681,7 +698,9 @@ void WndMain_Create()
 	wc.hInstance = hInstance;
 	wc.hIcon = LoadIcon(hInstance, MAKEINTRESOURCE(IDI_ICON1));	// sikk - MainFrame Icon (pretty)
 	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-	wc.hbrBackground = (HBRUSH)(COLOR_APPWORKSPACE + 1);
+	wc.hbrBackground = Theme::Brush(Theme::Panel);
+	Theme::DarkMenus();
+	Theme::LoadFonts(hInstance);
 	wc.lpszMenuName = MAKEINTRESOURCE(IDR_MENU1);
 	wc.lpszClassName = MAIN_WINDOW_CLASS;
 
@@ -703,6 +722,7 @@ void WndMain_Create()
 
 	if (!g_hwndMain)
 		Error("Could not create Main Window.");
+	Window::DarkTitleBar(g_hwndMain);
 
 	// autosave timer
 	SetTimer(g_hwndMain, QE_TIMERAUTOSAVE, 1000, NULL);

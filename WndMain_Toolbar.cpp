@@ -4,6 +4,7 @@
 
 #include "pre.h"
 #include "qe3.h"
+#include "Theme.h"
 #include "WndMain.h"
 
 /*
@@ -172,6 +173,12 @@ HWND WndMain_CreateToolBar(HWND hWnd, HINSTANCE hInst, int nIndex, TBBUTTON* tbb
 		0, 0,						// width & height of bitmaps
 		sizeof(TBBUTTON));			// Size of a TBBUTTON structure
 
+	// dark theme: flat classic toolbar with recolored icons
+	SetWindowTheme(hwndTB, L"", L"");
+	SetWindowLong(hwndTB, GWL_STYLE, GetWindowLong(hwndTB, GWL_STYLE) | TBSTYLE_FLAT | TBSTYLE_TRANSPARENT);
+	static HIMAGELIST icons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2);
+	SendMessage(hwndTB, TB_SETIMAGELIST, 0, (LPARAM)icons);
+
 	// Get the height of the toolbar buttons.
 	dwBtnSize = SendMessage(hwndTB, TB_GETBUTTONSIZE, 0, 0);
 
@@ -191,7 +198,10 @@ HWND WndMain_CreateToolBar(HWND hWnd, HINSTANCE hInst, int nIndex, TBBUTTON* tbb
 		RBBIM_CHILDSIZE |	// cxMinChild and cyMinChild are valid
 		RBBIM_SIZE |		// cx is valid
 		RBBIM_IDEALSIZE |	// cxIdeal is valid
-		RBBIM_ID;			// wID is valid
+		RBBIM_ID |			// wID is valid
+		RBBIM_COLORS;		// clrFore/clrBack are valid
+	rbBand.clrFore = Theme::Text;
+	rbBand.clrBack = Theme::Panel;
 	rbBand.fStyle = RBBS_CHILDEDGE | RBBS_GRIPPERALWAYS;
 	rbBand.hwndChild = hwndTB;
 	rbBand.cxMinChild = barSize;
@@ -239,6 +249,12 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 
 	if (!hwndRB)
 		return;
+
+	SetWindowTheme(hwndRB, L"", L"");
+	SetWindowSubclass(hwndRB, Theme::RebarProc, 1, 0);
+	SendMessage(hwndRB, RB_SETBKCOLOR, 0, (LPARAM)Theme::Panel);
+	COLORSCHEME scheme = { sizeof(COLORSCHEME), Theme::Hot, Theme::Edge };
+	SendMessage(hwndRB, RB_SETCOLORSCHEME, 0, (LPARAM)&scheme);
 
 	// Initialize and send the REBARINFO structure.
 	rbi.cbSize = sizeof(REBARINFO);	// Required when using this struct.

@@ -6,6 +6,9 @@
 #include "TextureGroup.h"
 #include "TexBrowserRenderer.h"
 #include "TextureView.h"
+#include "Theme.h"
+
+static void Color(COLORREF c) { glColor3ub(GetRValue(c), GetGValue(c), GetBValue(c)); }
 
 // a renderer is bound to one view for its entire lifetime
 TexBrowserRenderer::TexBrowserRenderer(TextureView &view) : tv(view) {}
@@ -47,20 +50,42 @@ void TexBrowserRenderer::Draw()
 
 		glLineWidth(1);
 
-		// draw the wad header
-		glColor3fv(&g_colors.texText.r);
+	  if (tv.Grouped())
+	  {
+		// draw the wad header: a bar, a collapse arrow if there's more than one wad, the file name
+		float top = thumbGroup->top;
 		glDisable(GL_TEXTURE_2D);
+		Color(Theme::Panel);
+		glRectf(MARGIN_X, top - FONT_HEIGHT - 7, tvw - MARGIN_X, top + 4);
 
-		glRasterPos2f(MARGIN_X + 4, thumbGroup->top - FONT_HEIGHT);
-		glCallLists(1, GL_UNSIGNED_BYTE, thumbGroup->folded ? "+" : "-");
-		glRasterPos2f(MARGIN_X + FONT_HEIGHT + 4, thumbGroup->top - FONT_HEIGHT);
-		glCallLists(thumbGroup->tg->name.length(), GL_UNSIGNED_BYTE, thumbGroup->tg->name.c_str());
+		Color(Theme::Text);
+		float textX = MARGIN_X + 6;
+		if (tv.layoutGroups.size() > 1)
+		{
+			float cx = MARGIN_X + 10, cy = top - 6;
+			glBegin(GL_TRIANGLES);
+			if (thumbGroup->folded)
+			{
+				glVertex2f(cx - 2, cy + 4);
+				glVertex2f(cx - 2, cy - 4);
+				glVertex2f(cx + 3, cy);
+			}
+			else
+			{
+				glVertex2f(cx - 4, cy + 2);
+				glVertex2f(cx, cy - 3);
+				glVertex2f(cx + 4, cy + 2);
+			}
+			glEnd();
+			textX += 14;
+		}
 
-		glColor3fv(&txavg.r);
-		glBegin(GL_LINE_LOOP);
-		glVertex2f(MARGIN_X, thumbGroup->top - FONT_HEIGHT - 4);
-		glVertex2f(tvw - MARGIN_X, thumbGroup->top - FONT_HEIGHT - 4);
-		glEnd();
+		const std::string &path = thumbGroup->tg->name;
+		size_t slash = path.find_last_of("/\\");
+		std::string file = slash == std::string::npos ? path : path.substr(slash + 1);
+		glRasterPos2f(textX, top - FONT_HEIGHT);
+		glCallLists((GLsizei)file.length(), GL_UNSIGNED_BYTE, file.c_str());
+	  }
 		glEnable(GL_TEXTURE_2D);
 
 		if (thumbGroup->folded) continue;
@@ -140,6 +165,14 @@ void TexBrowserRenderer::Draw()
 			glEnable(GL_TEXTURE_2D);
 		}
 	}
+
+	// filter bar, drawn last so thumbnails scroll underneath it
+	float bottom = (float)(tv.GetScroll() - tvh);
+	glDisable(GL_TEXTURE_2D);
+	Color(Theme::Panel);
+	glRectf(0, bottom, (float)tvw, bottom + TEXBAR_HEIGHT);
+
+	// the buttons and search box on top of it are Windows controls (WndTexture)
 
 	// reset the current texture
 	glBindTexture(GL_TEXTURE_2D, 0);

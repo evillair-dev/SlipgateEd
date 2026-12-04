@@ -23,6 +23,9 @@ public:
 
 	void	DoPopupMenu(int x, int y);
 	void	UpdateTitle();
+	HWND	w_hwndSearch = NULL;
+	HWND	w_hwndButtons[4] = {};
+	void	RefreshButtons();
 	int		OnMessage(UINT uMsg, WPARAM wParam, LPARAM lParam);
 	void	MouseDown(const int x, const int y, const int btndown, const int buttons);
 	void	MouseUp(const int x, const int y, const int btnup, const int buttons);

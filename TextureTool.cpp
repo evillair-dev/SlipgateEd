@@ -14,6 +14,7 @@
 #include "CmdSetKeyvalue.h"
 #include "CameraView.h"
 #include "TextureView.h"
+#include "WndTexture.h"
 #include "texdef.h"
 #include "surface.h"
 #include "map.h"
@@ -231,6 +232,7 @@ bool TextureTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 			//Textures::RefreshUsedStatus();
 			g_cfgUI.HideUnusedTextures = !g_cfgUI.HideUnusedTextures;
 			g_vTexture.Refresh();
+			g_wndTexture->RefreshButtons();
 			WndMain_SetInspectorMode(W_TEXTURE);
 			WndMain_UpdateWindows(W_TEXTURE);
 			return true;

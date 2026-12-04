@@ -33,22 +33,8 @@ void WindowGL::MakeFont()
 	HFONT	hfont;
 
 	// create GL font
-	hfont = CreateFont(
-		10,	// logical height of font (default was 10)
-		7,	// logical average character width (default was 7)
-		0,	// angle of escapement 
-		0,	// base-line orientation angle 
-		1,	// font weight 
-		0,	// italic attribute flag 
-		0,	// underline attribute flag 
-		0,	// strikeout attribute flag 
-		1,	// character set identifier 
-		0,	// output precision 
-		0,	// clipping precision 
-		0,	// output quality 
-		0,	// pitch and family 
-		0	// pointer to typeface name string (default was 0)
-	);
+	hfont = CreateFont(-13, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+		OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH, "Source Sans Pro Semibold");
 
 	if (!hfont)
 		Error("Could not create font.");

@@ -4,6 +4,7 @@
 
 #include "pre.h"
 #include "qe3.h"
+#include "Theme.h"
 #include "WndMain.h"
 #include "map.h"
 #include "Tool.h"
@@ -86,6 +87,8 @@ void WndMain_CreateStatusBar(HWND hWnd)
 
 
 	SendMessage(hwndSB, SB_SETPARTS, 4, (LPARAM)partsize); // EER
+	SetWindowSubclass(hwndSB, Theme::StatusProc, 1, 0);
+	SendMessage(hwndSB, WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
 
 	g_hwndStatus = hwndSB;
 }
