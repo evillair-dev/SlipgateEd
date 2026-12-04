@@ -12,12 +12,14 @@ class CmdPaste : public Command
 {
 public:
 	CmdPaste();
+	CmdPaste(const std::string& mapText);	// add this instead of the clipboard
 	~CmdPaste() {}
 
 	int BrushDelta() { return cmdAR.BrushDelta(); };
 	int EntityDelta() { return cmdAR.EntityDelta(); };
 private:
 	CmdAddRemove cmdAR;
+	std::string text;
 
 	void Do_Impl();
 	void Undo_Impl();

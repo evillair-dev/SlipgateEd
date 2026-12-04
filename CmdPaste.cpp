@@ -15,32 +15,43 @@ CmdPaste::CmdPaste() : Command("Paste")
 	state = LIVE;
 }
 
+CmdPaste::CmdPaste(const std::string& mapText) : CmdPaste()
+{
+	text = mapText;
+	name = "Insert";
+}
+
 //==============================
 
 void CmdPaste::Do_Impl()
 {
-	if (!IsClipboardFormatAvailable(CF_TEXT))
-		CmdError("Couldn't paste from clipboard");
-	if (!OpenClipboard(g_hwndMain))
-		CmdError("Couldn't paste from clipboard");
+	HGLOBAL hglb = nullptr;
+	const char*	cbdata;
+	bool bSnapCheck = false;
 
-	HGLOBAL hglb;
-	char*	cbdata;
-	bool bSnapCheck;
-
-	hglb = GetClipboardData(CF_TEXT);
-	if (!hglb)
+	if (!text.empty())
+		cbdata = text.c_str();
+	else
 	{
-		CloseClipboard();
-		CmdError("Couldn't paste from clipboard");
-	}
+		if (!IsClipboardFormatAvailable(CF_TEXT))
+			CmdError("Couldn't paste from clipboard");
+		if (!OpenClipboard(g_hwndMain))
+			CmdError("Couldn't paste from clipboard");
 
-	cbdata = (char*)GlobalLock(hglb);
-	if (!cbdata)
-	{
-		GlobalUnlock(hglb);
-		CloseClipboard();
-		CmdError("Couldn't paste from clipboard");
+		hglb = GetClipboardData(CF_TEXT);
+		if (!hglb)
+		{
+			CloseClipboard();
+			CmdError("Couldn't paste from clipboard");
+		}
+
+		cbdata = (char*)GlobalLock(hglb);
+		if (!cbdata)
+		{
+			GlobalUnlock(hglb);
+			CloseClipboard();
+			CmdError("Couldn't paste from clipboard");
+		}
 	}
 
 	Brush *b, *next;
@@ -65,12 +76,16 @@ void CmdPaste::Do_Impl()
 	{
 		while (elist.Next() != &elist)
 			delete elist.Next();
-		GlobalUnlock(hglb);
-		CloseClipboard();
+		if (hglb)
+		{
+			GlobalUnlock(hglb);
+			CloseClipboard();
+		}
 		CmdError("Couldn't paste from clipboard");
 	}
 
-	for (Entity *ent = elist.Next(); ent != &elist; ent = ent->Next())
+	// (the next one is taken first, as worldspawn is deleted along the way)
+	for (Entity *ent = elist.Next(); ent != &elist; ent = enext)
 	{
 		enext = ent->Next();
 		bool has_brushes = (ent->brushes.ENext() != &ent->brushes);
@@ -92,12 +107,14 @@ void CmdPaste::Do_Impl()
 				b->owner = g_map.world;
 			}
 			delete ent;
-			break;
 		}
 	}
 
-	GlobalUnlock(hglb);
-	CloseClipboard();
+	if (hglb)
+	{
+		GlobalUnlock(hglb);
+		CloseClipboard();
+	}
 
 	g_map.BuildBrushData(blist);
 

@@ -21,6 +21,8 @@
 #include "CmdCone.h"
 #include "CmdSphere.h"
 #include "CmdCompound.h"
+#include "CmdPaste.h"
+#include <sstream>
 
 
 /*
@@ -459,6 +461,112 @@ void Modify::SetKeyValue(const char *key, const char *value)
 	WndMain_UpdateWindows(W_SCENE | W_ENTITY);
 }
 
+
+/*
+===============
+Modify::InsertTeleporter
+
+the QBE teleporter: two posts and a beam, a *teleport portal facing the camera,
+its trigger_teleport, and a linked destination 96 units out in front
+===============
+*/
+void Modify::InsertTeleporter()
+{
+	// which way the camera looks, to the nearest quarter turn
+	const vec3 view = g_vCamera.GetViewDir();
+	vec3 front = (fabs(view.x) > fabs(view.y)) ?
+		vec3(view.x > 0 ? -1.0f : 1.0f, 0, 0) : vec3(0, view.y > 0 ? -1.0f : 1.0f, 0);
+	const vec3 side(-front.y, front.x, 0);
+
+	// stand it a little short of what's in the middle of the view, then on the floor
+	trace_t t = Selection::TestRay(g_vCamera.GetOrigin(), view, SF_NOFIXEDSIZE | SF_CAMERA);
+	float dist = 256;
+	if (t.brush)
+		dist = std::min(std::max(t.dist - 24.0f, 0.0f), 512.0f);
+	vec3 at = g_vCamera.GetOrigin() + view * dist;
+
+	float fall = -1;
+	for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
+	{
+		float d;
+		if (b->IsFiltered() || !b->owner->IsWorld())
+			continue;
+		if (b->RayTest(at + vec3(0, 0, 1), vec3(0, 0, -1), &d) && d > 0 && (fall < 0 || d < fall))
+			fall = d;
+	}
+	at.x = floor(at.x / 16 + 0.5f) * 16;
+	at.y = floor(at.y / 16 + 0.5f) * 16;
+	at.z = floor((fall >= 0 ? at.z + 1 - fall : at.z) + 0.5f);
+
+	// the first tp<n> nothing is using
+	int n = 1;
+	for (bool used = true; used; )
+	{
+		const std::string name = "tp" + std::to_string(n);
+		used = false;
+		for (Entity *e = g_map.entities.Next(); e != &g_map.entities && !used; e = e->Next())
+			used = e->GetKeyValue("targetname") == name || e->GetKeyValue("target") == name;
+		if (used)
+			n++;
+	}
+	const std::string name = "tp" + std::to_string(n);
+
+	std::stringstream out;
+	auto point = [&](int x, int y, int z) {
+		out << "( " << x << " " << y << " " << z << " ) ";
+	};
+	// a box given across (x), front to back (y, front is negative) and up (z).
+	// frontTex goes on the face looking out the front
+	auto box = [&](float x0, float x1, float y0, float y1, float z0, float z1,
+				   const char *tex, const char *frontTex, const char *bottomTex)
+	{
+		const vec3 a = at + side * x0 - front * y0, b = at + side * x1 - front * y1;
+		const vec3 lo = glm::min(a, b), hi = glm::max(a, b);
+		const int X0 = (int)lo.x, X1 = (int)hi.x, Y0 = (int)lo.y, Y1 = (int)hi.y;
+		const int Z0 = (int)(at.z + z0), Z1 = (int)(at.z + z1);
+		const int corners[6][9] = {
+			{ X0,Y0,Z1, X0,Y0,Z0, X0,Y1,Z0 },	// -x
+			{ X1,Y1,Z0, X1,Y0,Z0, X1,Y0,Z1 },	// +x
+			{ X1,Y0,Z0, X0,Y0,Z0, X0,Y0,Z1 },	// -y
+			{ X0,Y1,Z1, X0,Y1,Z0, X1,Y1,Z0 },	// +y
+			{ X0,Y1,Z0, X0,Y0,Z0, X1,Y0,Z0 },	// -z
+			{ X1,Y0,Z1, X0,Y0,Z1, X0,Y1,Z1 },	// +z
+		};
+		const int frontFace = front.x < 0 ? 0 : front.x > 0 ? 1 : front.y < 0 ? 2 : 3;
+
+		out << "{\n";
+		for (int f = 0; f < 6; f++)
+		{
+			for (int p = 0; p < 3; p++)
+				point(corners[f][p * 3], corners[f][p * 3 + 1], corners[f][p * 3 + 2]);
+			out << (f == frontFace ? frontTex : f == 4 ? bottomTex : tex) << " 0 0 0 1 1\n";
+		}
+		out << "}\n";
+	};
+
+	out << "{\n\"classname\" \"worldspawn\"\n";
+	box(-48, -32, -8, 8, 0, 128, "metal1_1", "metal1_1", "skip");		// posts
+	box(32, 48, -8, 8, 0, 128, "metal1_1", "metal1_1", "skip");
+	box(-32, 32, -8, 8, 112, 128, "metal1_1", "metal1_1", "metal1_1");	// beam
+	box(-32, 32, -4, 4, 0, 112, "*waterskip", "*teleport", "*waterskip");	// portal
+	out << "}\n";
+
+	out << "{\n\"classname\" \"trigger_teleport\"\n\"target\" \"" << name << "\"\n";
+	box(-32, 32, -8, 8, 0, 112, "trigger", "trigger", "trigger");
+	out << "}\n";
+
+	const vec3 dest = at + front * 96.0f;
+	const int yaw = front.x > 0 ? 0 : front.y > 0 ? 90 : front.x < 0 ? 180 : 270;
+	out << "{\n\"classname\" \"info_teleport_destination\"\n"
+		<< "\"origin\" \"" << (int)dest.x << " " << (int)dest.y << " " << (int)dest.z + 32 << "\"\n"
+		<< "\"targetname\" \"" << name << "\"\n"
+		<< "\"angle\" \"" << yaw << "\"\n}\n";
+
+	CmdPaste *cmd = new CmdPaste(out.str());
+	cmd->name = "Insert Teleporter";
+	g_cmdQueue.Complete(cmd);
+	WndMain_UpdateWindows(W_SCENE | W_ENTITY | W_TEXTURE);
+}
 
 /*
 ===============

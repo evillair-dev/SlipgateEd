@@ -301,6 +301,7 @@
 #define ID_VIEW_SHOWMODELS              40999
 #define ID_VIEW_SHOWFACEGRID            40989
 #define ID_SELECTION_DROPLIFT           40988
+#define ID_PRIMITIVES_TELEPORTER        40987
 #define ID_VIEW_SHOWSKIP                40998
 #define ID_MISC_BUILDSETTINGS           40996
 #define ID_SELECTION_DROPTOFLOOR        40995
