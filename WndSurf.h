@@ -10,5 +10,7 @@ extern HWND g_hwndSurfaceDlg;
 void WndSurf_UpdateUI();
 void WndSurf_Close();
 void WndSurf_Create();
+void WndSurf_Dock();		// put it inside the main window, hidden
+void WndSurf_Undock();
 
 #endif

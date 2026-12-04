@@ -13,6 +13,7 @@
 #include "WndEntity.h"
 #include "WndConsole.h"
 #include "WndSurf.h"
+#include "select.h"
 
 #include "TextureView.h"
 #include "Tool.h"
@@ -91,6 +92,8 @@ void WndSplash_Destroy()
 ==============================================================================
 */
 
+int		WndMain_Layout();
+
 /*
 ==================
 WndMain_SetInspectorMode
@@ -101,7 +104,9 @@ which only the user (or the entity color picker) opens
 */
 void WndMain_SetInspectorMode(int nType)
 {
-	if (nType == W_ENTITY)
+	if (nType == W_ENTITY && WndMain_Layout() == LAYOUT_C)
+		WndMain_ShowSideTab(SIDE_ENTITIES, true);
+	else if (nType == W_ENTITY)
 	{
 		g_wndEntity->Show();
 		g_wndEntity->Focus();
@@ -142,18 +147,27 @@ static const dockSplit_t g_defaultDockA = { 0.5f, 0.87f, 0.5f, 0.5f };
 static dockSplit_t g_dockA = g_defaultDockA;
 static int	g_nLayout = LAYOUT_B;
 
-static dockSplit_t &Dock() { return g_nLayout == LAYOUT_A ? g_dockA : g_dock; }
+// viewport C: one big view and a tabbed panel. only main and console are used
+static const dockSplit_t g_defaultDockC = { 0.72f, 0.87f, 0.54f, 0.5f };
+static dockSplit_t g_dockC = g_defaultDockC;
+static int	g_nSideTab = SIDE_TEXTURES;
+static bool	g_bSideDocked;
+#define SIDE_TABHEIGHT 30
+
+static dockSplit_t &Dock() { return g_nLayout == LAYOUT_A ? g_dockA : g_nLayout == LAYOUT_C ? g_dockC : g_dock; }
 
 // which view sits in each pane of each layout. panes are numbered camera spot
 // first, then the other three in reading order
 enum { VIEW_PERSPECTIVE, VIEW_TOP, VIEW_FRONT, VIEW_LEFT, NUM_VIEWS };
-static const int g_defaultPanes[2][NUM_VIEWS] = {
+static const int g_defaultPanes[NUM_LAYOUTS][NUM_VIEWS] = {
 	{ VIEW_PERSPECTIVE, VIEW_TOP, VIEW_FRONT, VIEW_LEFT },	// A
-	{ VIEW_PERSPECTIVE, VIEW_TOP, VIEW_LEFT, VIEW_FRONT }	// B
+	{ VIEW_PERSPECTIVE, VIEW_TOP, VIEW_LEFT, VIEW_FRONT },	// B
+	{ VIEW_PERSPECTIVE, VIEW_TOP, VIEW_FRONT, VIEW_LEFT }	// C only shows the first
 };
-static int g_panes[2][NUM_VIEWS] = {
+static int g_panes[NUM_LAYOUTS][NUM_VIEWS] = {
 	{ VIEW_PERSPECTIVE, VIEW_TOP, VIEW_FRONT, VIEW_LEFT },
-	{ VIEW_PERSPECTIVE, VIEW_TOP, VIEW_LEFT, VIEW_FRONT }
+	{ VIEW_PERSPECTIVE, VIEW_TOP, VIEW_LEFT, VIEW_FRONT },
+	{ VIEW_PERSPECTIVE, VIEW_TOP, VIEW_FRONT, VIEW_LEFT }
 };
 
 static Window *WndMain_ViewWindow(int view)
@@ -208,12 +222,135 @@ static void WndMain_DockPanel(Window *w, int l, int t, int r, int b)
 	RedrawWindow(w->wHwnd, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
 
+static RECT WndMain_SideArea()
+{
+	RECT a = WndMain_DockArea();
+	a.left = DockLerp(a.left, a.right, g_dockC.main) + DOCK_GAP - DOCK_GAP / 2;
+	return a;
+}
+
+static RECT WndMain_SideTabRect(int tab)
+{
+	RECT a = WndMain_SideArea();
+	int w = a.right - a.left;
+	RECT r = { a.left + w * tab / NUM_SIDETABS, a.top, a.left + w * (tab + 1) / NUM_SIDETABS, a.top + SIDE_TABHEIGHT };
+	return r;
+}
+
+static void WndMain_PaintSideTabs(HDC dc)
+{
+	if (g_nLayout != LAYOUT_C || !g_bDockReady)
+		return;
+
+	static const char *names[NUM_SIDETABS] = { "Entities", "Textures", "Surfaces" };
+	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
+	SetBkMode(dc, TRANSPARENT);
+	for (int i = 0; i < NUM_SIDETABS; i++)
+	{
+		RECT r = WndMain_SideTabRect(i);
+		bool active = i == g_nSideTab;
+		Theme::Fill(dc, r, active ? Theme::Panel : Theme::Button);
+		if (active)
+		{
+			RECT line = { r.left, r.top, r.right, r.top + 2 };
+			Theme::Fill(dc, line, Theme::Accent);
+		}
+		else
+			Theme::Frame(dc, r, Theme::Edge);
+		SetTextColor(dc, active ? Theme::Text : RGB(160, 162, 164));
+		DrawText(dc, names[i], -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+	}
+	SelectObject(dc, oldFont);
+}
+
+// put the inspectors into the side panel, or give them their own windows back
+static void WndMain_ParkInspectors(bool park)
+{
+	if (park == g_bSideDocked)
+		return;
+	g_bSideDocked = park;
+	if (park)
+	{
+		g_wndEntity->Park();
+		g_wndTexture->Park();
+		WndSurf_Dock();
+	}
+	else
+	{
+		g_wndEntity->Unpark();
+		g_wndTexture->Unpark();
+		WndSurf_Undock();
+	}
+}
+
+static void WndMain_PlaceSidePanel()
+{
+	RECT a = WndMain_SideArea();
+	a.top += SIDE_TABHEIGHT;
+
+	HWND focus = GetFocus();
+	HWND pages[NUM_SIDETABS] = { g_wndEntity->wHwnd, g_wndTexture->wHwnd, g_hwndSurfaceDlg };
+	for (int i = 0; i < NUM_SIDETABS; i++)
+		if (i != g_nSideTab && focus && pages[i] && (focus == pages[i] || IsChild(pages[i], focus)))
+			SetFocus(g_hwndMain);
+
+	if (g_nSideTab != SIDE_ENTITIES)
+		g_wndEntity->Hide();
+	if (g_nSideTab != SIDE_TEXTURES)
+		g_wndTexture->Hide();
+	if (g_nSideTab != SIDE_SURFACES && g_hwndSurfaceDlg)
+		ShowWindow(g_hwndSurfaceDlg, SW_HIDE);
+
+	if (g_nSideTab == SIDE_ENTITIES)
+		WndMain_DockPanel(g_wndEntity, a.left, a.top, a.right, a.bottom);
+	else if (g_nSideTab == SIDE_TEXTURES)
+		WndMain_DockPanel(g_wndTexture, a.left, a.top, a.right, a.bottom);
+	else if (g_hwndSurfaceDlg)
+	{
+		// the dialog has a fixed size; center it across the panel
+		RECT d;
+		GetWindowRect(g_hwndSurfaceDlg, &d);
+		int x = a.left + max(0, (int)((a.right - a.left) - (d.right - d.left)) / 2);
+		SetWindowPos(g_hwndSurfaceDlg, HWND_TOP, x, a.top + 4, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+		WndSurf_UpdateUI();
+		RedrawWindow(g_hwndSurfaceDlg, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+	}
+}
+
 static void WndMain_ApplyDock()
 {
 	if (!g_bDockReady || IsIconic(g_hwndMain))
 		return;
 
 	RECT a = WndMain_DockArea();
+
+	WndMain_ParkInspectors(g_nLayout == LAYOUT_C);
+
+	if (g_nLayout == LAYOUT_C)
+	{
+		int x = DockLerp(a.left, a.right, g_dockC.main);
+		int con = DockLerp(a.top, a.bottom, g_dockC.console);
+		int g = DOCK_GAP / 2, g2 = DOCK_GAP - g;
+
+		g_wndZ->SetPosition(a.left, a.top, a.left + 64, a.bottom, false);
+		for (int i = 1; i < NUM_VIEWS; i++)
+			WndMain_PaneWindow(i)->Hide();
+		if (g_bDockConsole)
+		{
+			WndMain_DockPanel(WndMain_PaneWindow(0), a.left, a.top, x - g, con - g);
+			WndMain_DockPanel(g_wndConsole, a.left, con + g2, x - g, a.bottom);
+		}
+		else
+		{
+			g_wndConsole->Hide();
+			WndMain_DockPanel(WndMain_PaneWindow(0), a.left, a.top, x - g, a.bottom);
+		}
+		WndMain_PlaceSidePanel();
+
+		InvalidateRect(g_hwndMain, NULL, TRUE);
+		UpdateWindow(g_hwndMain);
+		return;
+	}
 
 	if (g_nLayout == LAYOUT_A)
 	{
@@ -291,13 +428,78 @@ void WndMain_CyclePane()
 	GetCursorPos(&p);
 	HWND under = WndMain_WindowForPoint(p);
 
-	int pane = 1;
+	int pane = g_nLayout == LAYOUT_C ? 0 : 1;
 	for (int i = 0; i < NUM_VIEWS; i++)
 		if (WndMain_PaneWindow(i)->wHwnd == under)
 			pane = i;
 
 	int next = (g_panes[g_nLayout][pane] + 1) % NUM_VIEWS;
 	WndMain_SwapPanes(pane, WndMain_PaneShowing(next));
+}
+
+/*
+==================
+WndMain_ShowView
+
+viewport C has one pane: put the given view in it
+==================
+*/
+void WndMain_ShowView(int view)
+{
+	WndMain_SwapPanes(0, WndMain_PaneShowing(view));
+}
+
+/*
+==================
+WndMain_ShowSideTab
+
+viewport C only
+==================
+*/
+void WndMain_ShowSideTab(int tab, bool focus)
+{
+	if (g_nLayout != LAYOUT_C || !g_bSideDocked)
+		return;
+
+	if (tab != g_nSideTab)
+	{
+		g_nSideTab = tab;
+		WndMain_PlaceSidePanel();
+		RECT a = WndMain_SideArea();
+		InvalidateRect(g_hwndMain, &a, TRUE);
+	}
+	if (focus)
+	{
+		if (tab == SIDE_ENTITIES)
+			g_wndEntity->Focus();
+		else if (tab == SIDE_TEXTURES)
+			g_wndTexture->Focus();
+		else if (g_hwndSurfaceDlg)
+			SetFocus(g_hwndSurfaceDlg);
+	}
+}
+
+/*
+==================
+WndMain_SelectionChanged
+
+switch the panel when a different sort of thing gets selected: faces open
+Surfaces, entities open Entities. otherwise the tab stays where it is
+==================
+*/
+void WndMain_SelectionChanged()
+{
+	static int last = -1;
+	int tab = -1;
+
+	if (Selection::NumFaces())
+		tab = SIDE_SURFACES;
+	else if (Selection::HasBrushes() && !g_brSelectedBrushes.Next()->owner->IsWorld())
+		tab = SIDE_ENTITIES;
+
+	if (tab != last && tab != -1)
+		WndMain_ShowSideTab(tab, false);
+	last = tab;
 }
 
 /*
@@ -318,6 +520,14 @@ static int WndMain_DividerAt(POINT p)
 	RECT a = WndMain_DockArea();
 	if (!PtInRect(&a, p))
 		return DIV_NONE;
+
+	if (g_nLayout == LAYOUT_C)
+	{
+		int x = DockLerp(a.left, a.right, g_dockC.main);
+		if (abs(p.x - x) <= DOCK_GAP)
+			return DIV_MAIN;
+		return p.x < x && g_bDockConsole && abs(p.y - DockLerp(a.top, a.bottom, g_dockC.console)) <= DOCK_GAP ? DIV_CONSOLE : DIV_NONE;
+	}
 
 	if (g_nLayout == LAYOUT_A)
 	{
@@ -356,6 +566,10 @@ static void WndMain_DragDivider(POINT p)
 	float fy = (float)(p.y - a.top) / (a.bottom - a.top);
 	float *target = nullptr;
 	float f = fy;
+
+	// keep the side panel wide enough to use
+	if (g_nLayout == LAYOUT_C && g_nDragDivider == DIV_MAIN)
+		fx = min(fx, 1.0f - 300.0f / (a.right - a.left));
 
 	// in viewport A the horizontal split is a fraction of the space above the console
 	if (g_nLayout == LAYOUT_A && g_nDragDivider == DIV_TOPGRID && g_bDockConsole)
@@ -403,11 +617,13 @@ that's already up resets it
 */
 void WndMain_DefaultLayout(int nStyle)
 {
-	int layout = nStyle == LAYOUT_A ? LAYOUT_A : LAYOUT_B;
+	int layout = nStyle >= 0 && nStyle < NUM_LAYOUTS ? nStyle : LAYOUT_B;
 	if (layout == g_nLayout)
 	{
 		if (layout == LAYOUT_A)
 			g_dockA = g_defaultDockA;
+		else if (layout == LAYOUT_C)
+			g_dockC = g_defaultDockC;
 		else
 			g_dock = { 0.565f, 0.87f, 0.54f, 0.5f };
 		g_bDockConsole = true;
@@ -430,6 +646,8 @@ bool WndMain_SaveWindowStates()
 	Sys_RegistrySaveInfo("DockSplitsA", &g_dockA, sizeof(g_dockA));
 	Sys_RegistrySaveInfo("DockLayout", &g_nLayout, sizeof(g_nLayout));
 	Sys_RegistrySaveInfo("DockPanes", g_panes, sizeof(g_panes));
+	Sys_RegistrySaveInfo("DockSplitsC", &g_dockC, sizeof(g_dockC));
+	Sys_RegistrySaveInfo("DockTab", &g_nSideTab, sizeof(g_nSideTab));
 	Sys_RegistrySaveInfo("DockConsole", &g_bDockConsole, sizeof(g_bDockConsole));
 	for (auto wvIt = Window::windex.begin(); wvIt != Window::windex.end(); ++wvIt)
 		(*wvIt)->SavePosition();
@@ -485,7 +703,7 @@ HWND WndMain_WindowForPoint(POINT point)
 		return hwnd;
 
 	ScreenToClient(g_hwndMain, &point);
-	hwnd = ChildWindowFromPoint(g_hwndMain, point);
+	hwnd = ChildWindowFromPointEx(g_hwndMain, point, CWP_SKIPINVISIBLE);
 
 	return hwnd;
 }
@@ -579,14 +797,22 @@ void WndMain_CreateViews()
 	int layout;
 	lSize = sizeof(layout);
 	if (Sys_RegistryLoadInfo("DockLayout", &layout, &lSize))
-		g_nLayout = layout == LAYOUT_A ? LAYOUT_A : LAYOUT_B;
-	int panes[2][NUM_VIEWS];
+		g_nLayout = layout >= 0 && layout < NUM_LAYOUTS ? layout : LAYOUT_B;
+	lSize = sizeof(saved);
+	if (Sys_RegistryLoadInfo("DockSplitsC", &saved, &lSize))
+		g_dockC = saved;
+	int tab;
+	lSize = sizeof(tab);
+	if (Sys_RegistryLoadInfo("DockTab", &tab, &lSize) && tab >= 0 && tab < NUM_SIDETABS)
+		g_nSideTab = tab;
+	int panes[NUM_LAYOUTS][NUM_VIEWS];
+	memcpy(panes, g_panes, sizeof(panes));	// older saves only have A and B
 	lSize = sizeof(panes);
 	if (Sys_RegistryLoadInfo("DockPanes", panes, &lSize))
 	{
 		// only accept it if each layout names every view once
 		bool good = true;
-		for (int i = 0; i < 2; i++)
+		for (int i = 0; i < NUM_LAYOUTS; i++)
 		{
 			int seen = 0;
 			for (int j = 0; j < NUM_VIEWS; j++)
@@ -711,9 +937,31 @@ LONG WINAPI WMain_WndProc(
 		return TRUE;
 	}
 
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		HDC dc = BeginPaint(hWnd, &ps);
+		WndMain_PaintSideTabs(dc);
+		EndPaint(hWnd, &ps);
+		return 0;
+	}
+
 	case WM_LBUTTONDOWN:
 	{
 		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		if (g_nLayout == LAYOUT_C)
+		{
+			for (int i = 0; i < NUM_SIDETABS; i++)
+			{
+				RECT r = WndMain_SideTabRect(i);
+				if (PtInRect(&r, p))
+				{
+					SetFocus(g_hwndMain);	// hotkeys keep working
+					WndMain_ShowSideTab(i, false);
+					return 0;
+				}
+			}
+		}
 		g_nDragDivider = WndMain_DividerAt(p);
 		if (g_nDragDivider == DIV_NONE)
 			break;

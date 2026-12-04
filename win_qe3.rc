@@ -315,6 +315,7 @@ BEGIN
         BEGIN
             MENUITEM "Viewport &A (four views)",    ID_WINDOW_VIEWPORTA
             MENUITEM "Viewport &B (camera and three views)", ID_WINDOW_VIEWPORTB
+            MENUITEM "Viewport &C (big view and side panel)", ID_WINDOW_VIEWPORTC
         END
     END
     POPUP "&Help"

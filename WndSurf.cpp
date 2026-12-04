@@ -22,6 +22,7 @@ SURFACE INSPECTOR
 */
 
 HWND		g_hwndSurfaceDlg;
+static bool	g_bSurfDocked;
 float		g_fTexFitW = 1.0f, g_fTexFitH = 1.0f;
 TexDef		g_texdefEdit;
 unsigned	g_nEditSurfMixed;
@@ -126,7 +127,10 @@ void WndSurf_FromEditTexdef()
 	// sikk - So Dialog is updated with texture info from first selected face
 	texdef = &g_texdefEdit;
 
-	SendMessage(g_hwndSurfaceDlg, WM_SETREDRAW, 0, 0);
+	// WM_SETREDRAW TRUE would show a hidden dialog, so only use it on a visible one
+	bool visible = IsWindowVisible(g_hwndSurfaceDlg) != 0;
+	if (visible)
+		SendMessage(g_hwndSurfaceDlg, WM_SETREDRAW, 0, 0);
 
 	if (g_nEditSurfMixed & SFI_NAME)
 		SetDlgItemText(g_hwndSurfaceDlg, IDC_EDIT_TEXTURE, "");
@@ -163,7 +167,8 @@ void WndSurf_FromEditTexdef()
 	else
 		SetDialogFloat(g_hwndSurfaceDlg, IDC_EDIT_ROTATE, texdef->rotate);
 
-	SendMessage(g_hwndSurfaceDlg, WM_SETREDRAW, 1, 0);
+	if (visible)
+		SendMessage(g_hwndSurfaceDlg, WM_SETREDRAW, 1, 0);
 	InvalidateRect(g_hwndSurfaceDlg, NULL, TRUE);
 }
 
@@ -474,6 +479,9 @@ WndSurf_Create
 */
 void WndSurf_Close()
 {
+	if (g_bSurfDocked || !g_hwndSurfaceDlg)
+		return;		// part of the side panel; Esc doesn't take it away
+
 	char sz[8];
 	GetDlgItemText(g_hwndSurfaceDlg, IDC_EDIT_HFIT, sz, 8);
 	g_fTexFitH = atof(sz);
@@ -499,4 +507,51 @@ void WndSurf_Create()
 
 	// lunaran: modeless surface editor
 	CreateDialog(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_SURFACE), g_hwndMain, SurfaceDlgProc);
+}
+
+/*
+============
+WndSurf_Dock
+============
+*/
+void WndSurf_Dock()
+{
+	if (g_bSurfDocked)
+		return;
+	if (g_hwndSurfaceDlg)
+	{
+		HWND old = g_hwndSurfaceDlg;
+		WndSurf_Close();
+		DestroyWindow(old);
+	}
+	WndSurf_Create();
+	if (!g_hwndSurfaceDlg)
+		return;
+
+	ShowWindow(g_hwndSurfaceDlg, SW_HIDE);
+	RECT rc;
+	GetClientRect(g_hwndSurfaceDlg, &rc);
+	LONG style = GetWindowLong(g_hwndSurfaceDlg, GWL_STYLE);
+	style &= ~(WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_VISIBLE);
+	SetWindowLong(g_hwndSurfaceDlg, GWL_STYLE, style | WS_CHILD);
+	SetWindowLong(g_hwndSurfaceDlg, GWL_EXSTYLE, WS_EX_CONTROLPARENT);
+	SetParent(g_hwndSurfaceDlg, g_hwndMain);
+	SetWindowPos(g_hwndSurfaceDlg, NULL, 0, 0, rc.right, rc.bottom, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+	ShowWindow(GetDlgItem(g_hwndSurfaceDlg, IDCLOSE), SW_HIDE);
+	g_bSurfDocked = true;
+}
+
+/*
+============
+WndSurf_Undock
+============
+*/
+void WndSurf_Undock()
+{
+	if (!g_bSurfDocked)
+		return;
+	g_bSurfDocked = false;
+	HWND dlg = g_hwndSurfaceDlg;
+	WndSurf_Close();
+	DestroyWindow(dlg);
 }

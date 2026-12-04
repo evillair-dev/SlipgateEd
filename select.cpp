@@ -60,6 +60,7 @@ void Selection::HandleChange()
 		g_cfgUI.PathlineMode == TargetGraph::tgm_selected_path )
 		WndMain_UpdateWindows(W_TARGETGRAPH);
 
+	WndMain_SelectionChanged();
 	g_bSelectionChanged = false;
 }
 

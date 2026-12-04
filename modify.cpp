@@ -219,6 +219,8 @@ static void FrameFlatViews(const vec3 &mins, const vec3 &maxs)
 		scale = min(scale, g_vGrid[i].GetHeight() / size[g_vGrid[i].DimV()]);
 	}
 	scale = max(scale, 0.04f);
+	if (!IsWindowVisible(g_hwndGrid[0]) && !IsWindowVisible(g_hwndGrid[1]) && !IsWindowVisible(g_hwndGrid[2]))
+		scale = g_vGrid[0].GetScale();
 	for (int i = 0; i < 4; i++)
 		g_vGrid[i].SetView(scale, mid);
 

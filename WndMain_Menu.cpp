@@ -348,11 +348,17 @@ LONG WINAPI WndMain_Command(
 
 
 	case ID_VIEW_CAMERA:	// sikk - Toggle Camera View
-		g_wndCamera->Toggle();
+		if (WndMain_Layout() == LAYOUT_C)
+			WndMain_ShowView(0);
+		else
+			g_wndCamera->Toggle();
 		break;
 
 	case ID_VIEW_ENTITY:
-		g_wndEntity->Toggle();
+		if (WndMain_Layout() == LAYOUT_C)
+			WndMain_ShowSideTab(SIDE_ENTITIES, true);
+		else
+			g_wndEntity->Toggle();
 		break;
 	case ID_VIEW_SHOWMODELS:
 		g_bShowModels = !g_bShowModels;
@@ -364,17 +370,29 @@ LONG WINAPI WndMain_Command(
 		WndMain_ToggleConsole();
 		break;
 	case ID_VIEW_TEXTURE:
-		g_wndTexture->Toggle();
+		if (WndMain_Layout() == LAYOUT_C)
+			WndMain_ShowSideTab(SIDE_TEXTURES, true);
+		else
+			g_wndTexture->Toggle();
 		break;
 
 	case ID_VIEW_TOGGLE_XY:
-		g_wndGrid[0]->Toggle();
+		if (WndMain_Layout() == LAYOUT_C)
+			WndMain_ShowView(1);
+		else
+			g_wndGrid[0]->Toggle();
 		break;
 	case ID_VIEW_TOGGLE_XZ:
-		g_wndGrid[2]->Toggle();
+		if (WndMain_Layout() == LAYOUT_C)
+			WndMain_ShowView(2);
+		else
+			g_wndGrid[2]->Toggle();
 		break;
 	case ID_VIEW_TOGGLE_YZ:
-		g_wndGrid[1]->Toggle();
+		if (WndMain_Layout() == LAYOUT_C)
+			WndMain_ShowView(3);
+		else
+			g_wndGrid[1]->Toggle();
 		break;
 	case ID_VIEW_TOGGLE_Z:
 		g_wndZ->Toggle();
@@ -728,7 +746,10 @@ LONG WINAPI WndMain_Command(
 	// more in texturetool.cpp
 	//===================================
 	case ID_TEXTURES_INSPECTOR:
-		WndSurf_Create();
+		if (WndMain_Layout() == LAYOUT_C)
+			WndMain_ShowSideTab(SIDE_SURFACES, true);
+		else
+			WndSurf_Create();
 		break;
 
 	case ID_DRAWMODE_WIREFRAME:
@@ -799,6 +820,9 @@ LONG WINAPI WndMain_Command(
 	//===================================
 	case ID_WINDOW_VIEWPORTA:
 		WndMain_DefaultLayout(LAYOUT_A);
+		break;
+	case ID_WINDOW_VIEWPORTC:
+		WndMain_DefaultLayout(LAYOUT_C);
 		break;
 	case ID_WINDOW_VIEWPORTB:
 		WndMain_DefaultLayout(LAYOUT_B);
@@ -933,6 +957,7 @@ void WndMain_UpdateMenu ()
 	// XY Windows
 	WndMain_CheckMenuItem(hMenu, ID_WINDOW_VIEWPORTA,	WndMain_Layout() == LAYOUT_A);
 	WndMain_CheckMenuItem(hMenu, ID_WINDOW_VIEWPORTB,	WndMain_Layout() == LAYOUT_B);
+	WndMain_CheckMenuItem(hMenu, ID_WINDOW_VIEWPORTC,	WndMain_Layout() == LAYOUT_C);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CAMERA,	IsWindowVisible(g_hwndCamera));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CONSOLE,	WndMain_ConsoleShown());
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMODELS,	g_bShowModels);

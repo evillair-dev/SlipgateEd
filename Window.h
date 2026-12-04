@@ -24,6 +24,9 @@ public:
 	RECT	clientRect;
 	bool	mouseWithin;
 	bool	floating = false;	// own top-level window instead of a docked panel
+	bool	parked = false;		// a floating window currently living in the side panel
+	void	Park();
+	void	Unpark();
 	static void DarkTitleBar(HWND hwnd);
 
 	inline void BringToTop()	{ BringWindowToTop(wHwnd); }

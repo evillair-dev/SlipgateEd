@@ -143,6 +143,8 @@ void Window::SavePosition()
 	wndPos_t pos;
 	char lpszName[64];
 
+	if (parked)
+		return;		// its floating position was saved when it was parked
 	sprintf(lpszName, "%s%i%s", name, instance, floating ? "_float" : "");
 	pos = GetPosition();
 	Sys_RegistrySaveInfo(lpszName, &pos, sizeof(pos));
@@ -226,6 +228,45 @@ void Window::ForceUpdate()
 {
 	InvalidateRect(wHwnd, &clientRect, FALSE);
 	//UpdateWindow(wHwnd);
+}
+
+/*
+==================
+Window::Park
+
+turn a floating window into a child of the main window
+==================
+*/
+void Window::Park()
+{
+	if (parked)
+		return;
+	SavePosition();
+	ShowWindow(wHwnd, SW_HIDE);
+	floating = false;
+	parked = true;
+	SetWindowLong(wHwnd, GWL_STYLE, WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN);
+	SetParent(wHwnd, g_hwndMain);
+	SetWindowPos(wHwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
+/*
+==================
+Window::Unpark
+==================
+*/
+void Window::Unpark()
+{
+	if (!parked)
+		return;
+	ShowWindow(wHwnd, SW_HIDE);
+	SetParent(wHwnd, NULL);
+	SetWindowLong(wHwnd, GWL_STYLE, QE3_FLOAT_STYLE);
+	SetWindowLongPtr(wHwnd, GWLP_HWNDPARENT, (LONG_PTR)g_hwndMain);	// owner again
+	SetWindowPos(wHwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+	floating = true;
+	parked = false;
+	RestorePosition();
 }
 
 /*
