@@ -654,6 +654,9 @@ namespace Build
 			Create();
 		ShowWindow(window, SW_SHOW);
 		SetForegroundWindow(window);
+		// paint everything now: starting a build saves the map first, and until
+		// that returns, anything not yet painted shows as white boxes
+		RedrawWindow(window, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
 		if (run && !settings.tools.empty() && !settings.maps.empty() && !settings.game.empty())
 			Start(true, true);
 	}
