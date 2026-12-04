@@ -90,6 +90,11 @@ void Map::Save(const std::string& filename)
 	//	RegionAdd();
 
 //	name = filename;
+	// remember the camera, so the map reopens on the same view. the compilers
+	// and the game ignore keys they don't know
+	world->SetKeyValueFVector("_camera_pos", g_vCamera.GetOrigin());
+	world->SetKeyValueFVector("_camera_angles", g_vCamera.GetAngles());
+
 	MapWriter mOut;
 	mOut.WriteMap(*this, fOut);
 
@@ -271,6 +276,15 @@ void Map::Load(const std::string& filename)
 		g_vCamera.SetOrigin(startOrg);
 		g_vGrid[0].Center(startOrg);
 		g_vCamera.Turn(ent->GetKeyValueFloat("angle"), true);
+	}
+
+	// the view from the last save wins over the player start
+	vec3 camOrg, camAng;
+	if (world->GetKeyValueVector("_camera_pos", camOrg) &&
+		world->GetKeyValueVector("_camera_angles", camAng))
+	{
+		g_vCamera.SetView(camOrg, camAng);
+		g_vGrid[0].Center(camOrg);
 	}
 
 

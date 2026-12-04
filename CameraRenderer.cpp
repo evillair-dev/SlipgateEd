@@ -11,6 +11,8 @@
 #include "select.h"
 #include "Tool.h"
 #include "SelectTool.h"
+#include "winding.h"
+#include "Texture.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -221,6 +223,130 @@ void CameraRenderer::DrawActive()
 
 }
 
+bool g_bShowFaceGrid = true;	// Window > Show Grid on Faces
+
+/*
+==============
+CameraRenderer::DrawFaceGrid
+
+grid lines lying on the faces: every grid step, stronger every 8 steps. light lines
+on dark faces and dark lines on light ones. the faces are drawn with a polygon
+offset, so the lines can sit exactly on them
+==============
+*/
+void CameraRenderer::DrawFaceGrid(Brush *pList)
+{
+	if (!g_bShowFaceGrid || g_cfgUI.DrawMode == CD_WIRE)
+		return;
+
+	const vec3 eye = cv.GetOrigin();
+	const int step = g_qeglobals.d_nGridSize;
+	// pixels covered by one unit at a distance of one unit (matches the view's fov)
+	const float focal = cv.GetHeight() * 0.5f / tan(atan((float)cv.GetWidth() / cv.GetHeight()) * 0.5f);
+
+	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_LINE_BIT);
+	glDisable(GL_TEXTURE_2D);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_FALSE);
+	glShadeModel(GL_SMOOTH);	// lines fade with distance
+	glLineWidth(1);
+	glBegin(GL_LINES);
+
+	for (Brush *brush = pList->Next(); brush != pList; brush = brush->Next())
+	{
+		if (brush->IsFiltered() || brush->owner->IsPoint() || cv.CullBrush(brush))
+			continue;
+
+		for (Face *face = brush->faces; face; face = face->fnext)
+		{
+			Winding &w = face->GetWinding();
+			const int count = w.Count();
+			if (!count || (g_cfgUI.ViewFilter & face->texdef.Tex()->showflags & BFL_SKIP))
+				continue;
+
+			const vec3 normal = face->plane.normal;
+			if (glm::dot(normal, eye - w[0]->point) <= 0)
+				continue;	// facing away
+
+			// how bright is the face as drawn?
+			vec3 col = face->d_color;
+			if (g_cfgUI.DrawMode == CD_TEXTURED)
+				col *= face->texdef.Tex()->color;	// the texture's average color
+			const float ink = (col.r * 0.299f + col.g * 0.587f + col.b * 0.114f) > 0.27f ? 0.0f : 1.0f;
+
+			// the axis the face points along; the grid runs along the other two
+			int k = 0;
+			if (fabs(normal[1]) > fabs(normal[k])) k = 1;
+			if (fabs(normal[2]) > fabs(normal[k])) k = 2;
+
+			for (int d = 1; d <= 2; d++)
+			{
+				const int u = (k + d) % 3;			// lines of constant u...
+				const int v = (k + 3 - d) % 3;		// ...running along v
+
+				float lo = w[0]->point[u], hi = lo;
+				for (int i = 1; i < count; i++)
+				{
+					lo = std::min(lo, (float)w[i]->point[u]);
+					hi = std::max(hi, (float)w[i]->point[u]);
+				}
+
+				for (int c = (int)ceil(lo / step) * step; c <= hi; c += step)
+				{
+					const bool major = (c % (step * 8)) == 0;
+
+					// where the line crosses the outline
+					vec3 a, b;
+					bool found = false;
+					for (int i = 0; i < count; i++)
+					{
+						const vec3 p = w[i]->point, q = w[(i + 1) % count]->point;
+						if ((p[u] - c) * (q[u] - c) > 0 || p[u] == q[u])
+							continue;
+						const vec3 x = p + (q - p) * ((c - p[u]) / (q[u] - p[u]));
+						if (!found) { a = b = x; found = true; }
+						else if (x[v] < a[v]) a = x;
+						else if (x[v] > b[v]) b = x;
+					}
+					if (!found || a == b)
+						continue;
+
+					// thin out lines that would crowd together on screen
+					const float spacing = focal * step * (major ? 8 : 1);
+					const float strength = major ? 0.32f : 0.18f;
+					auto alpha = [&](const vec3 &p) {
+						const float pixels = spacing / std::max(glm::length(p - eye), 1.0f);
+						return strength * glm::clamp((pixels - 4.0f) / 6.0f, 0.0f, 1.0f);
+					};
+
+					// long lines are cut up so the fade follows the distance
+					const int pieces = glm::clamp((int)(glm::length(b - a) / 128.0f) + 1, 1, 64);
+					vec3 from = a;
+					float fromAlpha = alpha(a);
+					for (int i = 1; i <= pieces; i++)
+					{
+						const vec3 to = a + (b - a) * ((float)i / pieces);
+						const float toAlpha = alpha(to);
+						if (fromAlpha > 0 || toAlpha > 0)
+						{
+							glColor4f(ink, ink, ink, fromAlpha);
+							glVertex3f(from.x, from.y, from.z);
+							glColor4f(ink, ink, ink, toAlpha);
+							glVertex3f(to.x, to.y, to.z);
+						}
+						from = to;
+						fromAlpha = toAlpha;
+					}
+				}
+			}
+		}
+	}
+
+	glEnd();
+	glPopAttrib();
+}
+
 /*
 ==============
 CameraRenderer::DrawSelected
@@ -258,8 +384,11 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 	for (auto fIt = Selection::faces.begin(); fIt != Selection::faces.end(); ++fIt)
 		(*fIt)->Draw();
 
-	// non-zbuffered outline
 	glDisable(GL_BLEND);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	DrawFaceGrid(pList);
+
+	// non-zbuffered outline
 	glDisable(GL_DEPTH_TEST);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 	glColor3f(1, 1, 1);
@@ -382,10 +511,16 @@ void CameraRenderer::Draw()
 	DrawBoundary();
 	// <---sikk
 
+	// push the faces back a hair so the grid lines on them aren't hidden
+	glPolygonOffset(1.0f, 1.0f);
+	glEnable(GL_POLYGON_OFFSET_FILL);
+
 	DrawActive();
+	DrawFaceGrid(&g_map.brActive);
 	if (!DrawTools())
 		DrawSelected(&g_brSelectedBrushes, g_colors.selection);
 	SelectTool::DrawFaceDrag();
+	glDisable(GL_POLYGON_OFFSET_FILL);
 
 	glEnable(GL_DEPTH_TEST);
 	DrawPathLines();

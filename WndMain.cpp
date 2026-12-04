@@ -1280,6 +1280,10 @@ void WndMain_Create()
 		long size = sizeof(shown);
 		if (Sys_RegistryLoadInfo("ShowModels", &shown, &size))
 			g_bShowModels = shown;
+		extern bool g_bShowFaceGrid;
+		size = sizeof(shown);
+		if (Sys_RegistryLoadInfo("ShowFaceGrid", &shown, &size))
+			g_bShowFaceGrid = shown;
 	}
 
 	if ((hMenu = GetMenu(g_hwndMain)) != 0)

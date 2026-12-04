@@ -5,6 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 extern bool g_bShowModels;
+extern bool g_bShowFaceGrid;
 #include "WndMain.h"
 #include "WndFiles.h"
 #include "win_dlg.h"
@@ -363,6 +364,12 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_SHOWMODELS:
 		g_bShowModels = !g_bShowModels;
 		Sys_RegistrySaveInfo("ShowModels", &g_bShowModels, sizeof(g_bShowModels));
+		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		WndMain_UpdateWindows(W_CAMERA);
+		break;
+	case ID_VIEW_SHOWFACEGRID:
+		g_bShowFaceGrid = !g_bShowFaceGrid;
+		Sys_RegistrySaveInfo("ShowFaceGrid", &g_bShowFaceGrid, sizeof(g_bShowFaceGrid));
 		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
@@ -726,7 +733,7 @@ LONG WINAPI WndMain_Command(
 		}
 
 		CheckMenuItem(hMenu, LOWORD(wParam), MF_CHECKED);
-		WndMain_UpdateWindows(W_XY | W_Z);
+		WndMain_UpdateWindows(W_XY | W_Z | W_CAMERA);
 		WndMain_UpdateGridStatusBar();
 		break;
 
@@ -964,6 +971,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CAMERA,	IsWindowVisible(g_hwndCamera));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CONSOLE,	WndMain_ConsoleShown());
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMODELS,	g_bShowModels);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWFACEGRID,	g_bShowFaceGrid);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XY,	IsWindowVisible(g_hwndGrid[0]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XZ,	IsWindowVisible(g_hwndGrid[2]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_YZ,	IsWindowVisible(g_hwndGrid[1]));

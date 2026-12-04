@@ -30,6 +30,7 @@ private:
 	void DrawBoundary();
 	void DrawAxis();
 	bool DrawTools();
+	void DrawFaceGrid(Brush *pList);
 
 };
 
