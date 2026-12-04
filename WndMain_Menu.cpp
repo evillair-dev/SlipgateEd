@@ -371,7 +371,10 @@ LONG WINAPI WndMain_Command(
 		break;
 	case ID_VIEW_TEXTURE:
 		if (WndMain_Layout() == LAYOUT_C)
-			WndMain_ShowSideTab(SIDE_TEXTURES, true);
+		{
+			WndMain_ShowSideTab(SIDE_SURFACES, false);
+			g_wndTexture->Focus();
+		}
 		else
 			g_wndTexture->Toggle();
 		break;
@@ -747,7 +750,7 @@ LONG WINAPI WndMain_Command(
 	//===================================
 	case ID_TEXTURES_INSPECTOR:
 		if (WndMain_Layout() == LAYOUT_C)
-			WndMain_ShowSideTab(SIDE_SURFACES, true);
+			WndMain_ShowSideTab(SIDE_SURFACES, false);
 		else
 			WndSurf_Create();
 		break;

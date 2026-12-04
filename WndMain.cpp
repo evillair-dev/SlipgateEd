@@ -133,7 +133,7 @@ void WndMain_SetInspectorMode(int nType)
 ==============================================================================
 */
 
-#define DOCK_GAP 5
+#define DOCK_GAP 8
 
 enum { DIV_NONE, DIV_MAIN, DIV_CONSOLE, DIV_TOPGRID, DIV_LOWGRIDS };
 
@@ -150,9 +150,11 @@ static int	g_nLayout = LAYOUT_B;
 // viewport C: one big view and a tabbed panel. only main and console are used
 static const dockSplit_t g_defaultDockC = { 0.72f, 0.87f, 0.54f, 0.5f };
 static dockSplit_t g_dockC = g_defaultDockC;
-static int	g_nSideTab = SIDE_TEXTURES;
+static int	g_nSideTab = SIDE_SURFACES;
+static int	g_nSurfHeight;		// 0: just tall enough for the controls
 static bool	g_bSideDocked;
 #define SIDE_TABHEIGHT 30
+#define SIDE_HEADER (DOCK_GAP + 24)	// splitter and "Textures" heading, drag to resize
 
 static dockSplit_t &Dock() { return g_nLayout == LAYOUT_A ? g_dockA : g_nLayout == LAYOUT_C ? g_dockC : g_dock; }
 
@@ -237,12 +239,54 @@ static RECT WndMain_SideTabRect(int tab)
 	return r;
 }
 
+static int WndMain_SurfSplit();
+
+// the panels clip themselves out, so filling the dock area only colors the gaps
+static void WndMain_PaintDividers(HDC dc)
+{
+	if (!g_bDockReady)
+		return;
+
+	RECT a = WndMain_DockArea(), client;
+	GetClientRect(g_hwndMain, &client);
+	int saved = SaveDC(dc);
+	ExcludeClipRect(dc, a.left, a.top, a.right, a.bottom);
+	Theme::Fill(dc, client, Theme::Panel);
+	RestoreDC(dc, saved);
+	Theme::Fill(dc, a, Theme::Edge);
+
+	const dockSplit_t &d = Dock();
+	int x = DockLerp(a.left, a.right, d.main);
+	int midY = (a.top + a.bottom) / 2;
+
+	if (g_nLayout == LAYOUT_A)
+	{
+		int bot = g_bDockConsole ? DockLerp(a.top, a.bottom, d.console) : a.bottom;
+		int mid = DockLerp(a.top, bot, d.topgrid);
+		if (g_bDockConsole)
+			Theme::Grip(dc, (a.left + a.right) / 2, bot, false);
+		Theme::Grip(dc, x, (a.top + mid) / 2, true);
+		Theme::Grip(dc, (a.left + x) / 2, mid, false);
+		return;
+	}
+
+	Theme::Grip(dc, x, midY, true);
+	if (g_bDockConsole)
+		Theme::Grip(dc, (a.left + x) / 2, DockLerp(a.top, a.bottom, d.console), false);
+	if (g_nLayout == LAYOUT_B)
+	{
+		int mid = DockLerp(a.top, a.bottom, d.topgrid);
+		Theme::Grip(dc, (x + a.right) / 2, mid, false);
+		Theme::Grip(dc, DockLerp(x, a.right, d.lowgrids), (mid + a.bottom) / 2, true);
+	}
+}
+
 static void WndMain_PaintSideTabs(HDC dc)
 {
 	if (g_nLayout != LAYOUT_C || !g_bDockReady)
 		return;
 
-	static const char *names[NUM_SIDETABS] = { "Entities", "Textures", "Surfaces" };
+	static const char *names[NUM_SIDETABS] = { "Entities", "Surfaces" };
 	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
 	SetBkMode(dc, TRANSPARENT);
 	for (int i = 0; i < NUM_SIDETABS; i++)
@@ -259,6 +303,28 @@ static void WndMain_PaintSideTabs(HDC dc)
 			Theme::Frame(dc, r, Theme::Edge);
 		SetTextColor(dc, active ? Theme::Text : RGB(160, 162, 164));
 		DrawText(dc, names[i], -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+	}
+	if (g_nSideTab == SIDE_SURFACES)
+	{
+		RECT a = WndMain_SideArea();
+		int split = WndMain_SurfSplit();
+		RECT strip = { a.left, split, a.right, split + DOCK_GAP };
+		RECT bar = { a.left, split + DOCK_GAP, a.right, split + SIDE_HEADER };
+		Theme::Fill(dc, strip, Theme::Edge);
+		Theme::Grip(dc, (a.left + a.right) / 2, split + DOCK_GAP / 2, false);
+		Theme::Fill(dc, bar, Theme::Panel);
+		static HFONT bold;
+		if (!bold)
+		{
+			LOGFONT lf;
+			GetObject(Theme::UIFont(), sizeof(lf), &lf);
+			lf.lfWeight = FW_BOLD;
+			bold = CreateFontIndirect(&lf);
+		}
+		bar.left += 10;		// lines up with the labels above
+		SelectObject(dc, bold);
+		SetTextColor(dc, Theme::Text);
+		DrawText(dc, "Textures", -1, &bar, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 	}
 	SelectObject(dc, oldFont);
 }
@@ -283,37 +349,65 @@ static void WndMain_ParkInspectors(bool park)
 	}
 }
 
+// the Surfaces tab: face controls on top, texture browser below, draggable between
+static int WndMain_SurfSplit()
+{
+	RECT a = WndMain_SideArea();
+	int most = (a.bottom - a.top) - SIDE_TABHEIGHT - SIDE_HEADER - 120;	// leave some textures
+	int h = g_nSurfHeight > 0 ? g_nSurfHeight : WndSurf_Height();
+	return a.top + SIDE_TABHEIGHT + max(40, min(h, most));
+}
+
 static void WndMain_PlaceSidePanel()
 {
 	RECT a = WndMain_SideArea();
 	a.top += SIDE_TABHEIGHT;
+	bool surfaces = g_nSideTab == SIDE_SURFACES;
 
+	// don't leave the keyboard on a hidden page
 	HWND focus = GetFocus();
-	HWND pages[NUM_SIDETABS] = { g_wndEntity->wHwnd, g_wndTexture->wHwnd, g_hwndSurfaceDlg };
-	for (int i = 0; i < NUM_SIDETABS; i++)
-		if (i != g_nSideTab && focus && pages[i] && (focus == pages[i] || IsChild(pages[i], focus)))
+	HWND hidden[2] = { surfaces ? g_wndEntity->wHwnd : g_wndTexture->wHwnd, surfaces ? NULL : g_hwndSurfaceDlg };
+	for (int i = 0; i < 2; i++)
+		if (focus && hidden[i] && (focus == hidden[i] || IsChild(hidden[i], focus)))
 			SetFocus(g_hwndMain);
 
-	if (g_nSideTab != SIDE_ENTITIES)
-		g_wndEntity->Hide();
-	if (g_nSideTab != SIDE_TEXTURES)
-		g_wndTexture->Hide();
-	if (g_nSideTab != SIDE_SURFACES && g_hwndSurfaceDlg)
-		ShowWindow(g_hwndSurfaceDlg, SW_HIDE);
-
-	if (g_nSideTab == SIDE_ENTITIES)
-		WndMain_DockPanel(g_wndEntity, a.left, a.top, a.right, a.bottom);
-	else if (g_nSideTab == SIDE_TEXTURES)
-		WndMain_DockPanel(g_wndTexture, a.left, a.top, a.right, a.bottom);
-	else if (g_hwndSurfaceDlg)
+	if (surfaces)
 	{
-		// the dialog has a fixed size; center it across the panel
-		RECT d;
-		GetWindowRect(g_hwndSurfaceDlg, &d);
-		int x = a.left + max(0, (int)((a.right - a.left) - (d.right - d.left)) / 2);
-		SetWindowPos(g_hwndSurfaceDlg, HWND_TOP, x, a.top + 4, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-		WndSurf_UpdateUI();
-		RedrawWindow(g_hwndSurfaceDlg, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+		g_wndEntity->Hide();
+		int split = WndMain_SurfSplit();
+		if (g_hwndSurfaceDlg)
+		{
+			// only touch the dialog when it changes, or it flickers during drags
+			RECT now;
+			GetWindowRect(g_hwndSurfaceDlg, &now);
+			MapWindowPoints(NULL, g_hwndMain, (POINT*)&now, 2);
+			bool shown = IsWindowVisible(g_hwndSurfaceDlg) != 0;
+			if (shown && now.left == a.left && now.top == a.top && now.right == a.right)
+			{
+				// only the height moved: keep what's drawn, paint just what appears
+				if (now.bottom != split)
+				{
+					SetWindowPos(g_hwndSurfaceDlg, NULL, 0, 0, a.right - a.left, split - a.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+					UpdateWindow(g_hwndSurfaceDlg);
+				}
+			}
+			else
+			{
+				SetWindowPos(g_hwndSurfaceDlg, HWND_TOP, a.left, a.top, a.right - a.left, split - a.top,
+					SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOCOPYBITS);
+				if (!shown)
+					WndSurf_UpdateUI();
+				RedrawWindow(g_hwndSurfaceDlg, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+			}
+		}
+		WndMain_DockPanel(g_wndTexture, a.left, split + SIDE_HEADER, a.right, a.bottom);
+	}
+	else
+	{
+		g_wndTexture->Hide();
+		if (g_hwndSurfaceDlg)
+			ShowWindow(g_hwndSurfaceDlg, SW_HIDE);
+		WndMain_DockPanel(g_wndEntity, a.left, a.top, a.right, a.bottom);
 	}
 }
 
@@ -472,8 +566,6 @@ void WndMain_ShowSideTab(int tab, bool focus)
 	{
 		if (tab == SIDE_ENTITIES)
 			g_wndEntity->Focus();
-		else if (tab == SIDE_TEXTURES)
-			g_wndTexture->Focus();
 		else if (g_hwndSurfaceDlg)
 			SetFocus(g_hwndSurfaceDlg);
 	}
@@ -526,6 +618,12 @@ static int WndMain_DividerAt(POINT p)
 		int x = DockLerp(a.left, a.right, g_dockC.main);
 		if (abs(p.x - x) <= DOCK_GAP)
 			return DIV_MAIN;
+		if (p.x > x && g_nSideTab == SIDE_SURFACES)
+		{
+			int split = WndMain_SurfSplit();
+			if (p.y >= split && p.y < split + SIDE_HEADER)
+				return DIV_TOPGRID;
+		}
 		return p.x < x && g_bDockConsole && abs(p.y - DockLerp(a.top, a.bottom, g_dockC.console)) <= DOCK_GAP ? DIV_CONSOLE : DIV_NONE;
 	}
 
@@ -566,6 +664,18 @@ static void WndMain_DragDivider(POINT p)
 	float fy = (float)(p.y - a.top) / (a.bottom - a.top);
 	float *target = nullptr;
 	float f = fy;
+
+	if (g_nLayout == LAYOUT_C && g_nDragDivider == DIV_TOPGRID)
+	{
+		RECT side = WndMain_SideArea();
+		g_nSurfHeight = max(40, (int)(p.y - side.top - SIDE_TABHEIGHT - SIDE_HEADER / 2));
+		g_nSurfHeight = WndMain_SurfSplit() - side.top - SIDE_TABHEIGHT;	// within limits
+		WndMain_PlaceSidePanel();	// nothing else moves
+		side.top += SIDE_TABHEIGHT;
+		InvalidateRect(g_hwndMain, &side, TRUE);
+		UpdateWindow(g_hwndMain);
+		return;
+	}
 
 	// keep the side panel wide enough to use
 	if (g_nLayout == LAYOUT_C && g_nDragDivider == DIV_MAIN)
@@ -623,7 +733,10 @@ void WndMain_DefaultLayout(int nStyle)
 		if (layout == LAYOUT_A)
 			g_dockA = g_defaultDockA;
 		else if (layout == LAYOUT_C)
+		{
 			g_dockC = g_defaultDockC;
+			g_nSurfHeight = 0;
+		}
 		else
 			g_dock = { 0.565f, 0.87f, 0.54f, 0.5f };
 		g_bDockConsole = true;
@@ -648,6 +761,7 @@ bool WndMain_SaveWindowStates()
 	Sys_RegistrySaveInfo("DockPanes", g_panes, sizeof(g_panes));
 	Sys_RegistrySaveInfo("DockSplitsC", &g_dockC, sizeof(g_dockC));
 	Sys_RegistrySaveInfo("DockTab", &g_nSideTab, sizeof(g_nSideTab));
+	Sys_RegistrySaveInfo("DockSurfHeight", &g_nSurfHeight, sizeof(g_nSurfHeight));
 	Sys_RegistrySaveInfo("DockConsole", &g_bDockConsole, sizeof(g_bDockConsole));
 	for (auto wvIt = Window::windex.begin(); wvIt != Window::windex.end(); ++wvIt)
 		(*wvIt)->SavePosition();
@@ -805,6 +919,10 @@ void WndMain_CreateViews()
 	lSize = sizeof(tab);
 	if (Sys_RegistryLoadInfo("DockTab", &tab, &lSize) && tab >= 0 && tab < NUM_SIDETABS)
 		g_nSideTab = tab;
+	int height;
+	lSize = sizeof(height);
+	if (Sys_RegistryLoadInfo("DockSurfHeight", &height, &lSize))
+		g_nSurfHeight = height;
 	int panes[NUM_LAYOUTS][NUM_VIEWS];
 	memcpy(panes, g_panes, sizeof(panes));	// older saves only have A and B
 	lSize = sizeof(panes);
@@ -937,10 +1055,16 @@ LONG WINAPI WMain_WndProc(
 		return TRUE;
 	}
 
+	case WM_ERASEBKGND:
+		if (g_bDockReady)
+			return 1;		// WM_PAINT covers everything
+		break;
+
 	case WM_PAINT:
 	{
 		PAINTSTRUCT ps;
 		HDC dc = BeginPaint(hWnd, &ps);
+		WndMain_PaintDividers(dc);
 		WndMain_PaintSideTabs(dc);
 		EndPaint(hWnd, &ps);
 		return 0;

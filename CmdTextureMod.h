@@ -22,6 +22,7 @@ public:
 	void Shift(int x, int y);
 	void Scale(float x, float y);
 	void Rotate(float r);
+	void Modify(void (*change)(Face*, int), int arg);	// anything else, per face
 
 	texModType_t action;
 

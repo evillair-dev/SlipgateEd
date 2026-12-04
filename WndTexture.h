@@ -24,6 +24,9 @@ public:
 	void	DoPopupMenu(int x, int y);
 	void	UpdateTitle();
 	HWND	w_hwndSearch = NULL;
+	HWND	w_hwndScroll = NULL;
+	void	UpdateScrollbar();
+	LRESULT	ScrollbarProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 	HWND	w_hwndButtons[4] = {};
 	void	RefreshButtons();
 	int		OnMessage(UINT uMsg, WPARAM wParam, LPARAM lParam);

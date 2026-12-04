@@ -521,6 +521,26 @@ namespace Theme
 		InvalidateRect(wnd, NULL, TRUE);
 	}
 
+	// owner drawn buttons cover themselves completely, so never blank them first
+	// (that shows as a white flash while panels are dragged)
+	inline LRESULT CALLBACK NoEraseProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
+	{
+		if (msg == WM_ERASEBKGND)
+			return 1;
+		if (msg == WM_NCDESTROY)
+			RemoveWindowSubclass(wnd, NoEraseProc, id);
+		return DefSubclassProc(wnd, msg, wParam, lParam);
+	}
+	inline void NoErase(HWND wnd) { SetWindowSubclass(wnd, NoEraseProc, 3, 0); }
+
+	// a draggable gap: dark strip with a short grip in the middle
+	inline void Grip(HDC dc, int x, int y, bool vertical)
+	{
+		int w = vertical ? 2 : 24, h = vertical ? 24 : 2;
+		RECT grip = { x - w, y - h, x + w, y + h };
+		Fill(dc, grip, Hot);
+	}
+
 	//	dialogs
 	inline BOOL CALLBACK DarkChild(HWND child, LPARAM)
 	{
@@ -535,7 +555,10 @@ namespace Theme
 			SetWindowTheme(child, L"", L"");	// classic buttons accept our colors
 			LONG type = style & BS_TYPEMASK;
 			if (type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON)
+			{
 				SetWindowLong(child, GWL_STYLE, (style & ~BS_TYPEMASK) | BS_OWNERDRAW);
+				NoErase(child);
+			}
 			else if (type == BS_CHECKBOX || type == BS_AUTOCHECKBOX || type == BS_3STATE || type == BS_AUTO3STATE
 				|| type == BS_RADIOBUTTON || type == BS_AUTORADIOBUTTON)
 				Paint(child, PaintCheckBox);

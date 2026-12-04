@@ -47,6 +47,8 @@ public:
 	void	Scroll(int dist, bool fast);
 	void	ResetScroll();
 	inline int GetScroll() { return scroll; }
+	inline int ContentHeight() const { return layoutLength; }
+	int		extraWidth = 0;		// window to the right of the view (under the scrollbar)
 
 protected:
 	friend class TexBrowserRenderer;

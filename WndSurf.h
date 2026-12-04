@@ -10,6 +10,7 @@ extern HWND g_hwndSurfaceDlg;
 void WndSurf_UpdateUI();
 void WndSurf_Close();
 void WndSurf_Create();
+int  WndSurf_Height();		// client height the controls need
 void WndSurf_Dock();		// put it inside the main window, hidden
 void WndSurf_Undock();
 

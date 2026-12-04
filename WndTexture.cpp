@@ -14,6 +14,7 @@
 #include "select.h"
 
 HWND g_hwndTexture;
+static LRESULT CALLBACK TexScrollProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
 WndTexture::WndTexture()
 {
@@ -51,9 +52,139 @@ void WndTexture::Initialize()
 		w_hwndButtons[i] = CreateWindowEx(0, "BUTTON", labels[i], WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
 			0, 0, 10, 10, wHwnd, (HMENU)(INT_PTR)(100 + i), g_qeglobals.d_hInstance, NULL);
 		SendMessage(w_hwndButtons[i], WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
+		Theme::NoErase(w_hwndButtons[i]);
 	}
+	WNDCLASSA wc = {};
+	wc.lpfnWndProc = TexScrollProc;
+	wc.hInstance = g_qeglobals.d_hInstance;
+	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+	wc.lpszClassName = "TexScroll";
+	RegisterClassA(&wc);
+	w_hwndScroll = CreateWindowA("TexScroll", "", WS_CHILD | WS_VISIBLE,
+		0, 0, 10, 10, wHwnd, NULL, g_qeglobals.d_hInstance, NULL);
 	GetClientRect(wHwnd, &clientRect);
 	OnResized();
+}
+
+/*
+============================================================================
+
+SCROLLBAR
+
+drawn here because the system one stays light
+
+============================================================================
+*/
+
+static LRESULT CALLBACK TexScrollProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+	return g_wndTexture->ScrollbarProc(wnd, uMsg, wParam, lParam);
+}
+
+// where the thumb sits in a bar of this size; the ends are left empty
+struct texThumb_t { int arrow, top, length, track, range; };
+static texThumb_t TexThumb(HWND wnd, TextureView &tv)
+{
+	RECT r;
+	GetClientRect(wnd, &r);
+	texThumb_t t;
+	t.arrow = r.right;
+	t.track = max(0, (int)r.bottom - 2 * t.arrow);
+	int content = max(1, tv.ContentHeight()), page = tv.GetHeight();
+	t.range = max(0, content - page);
+	t.length = t.range ? max(24, t.track * page / content) : t.track;
+	t.length = min(t.length, t.track);
+	t.top = t.arrow + (t.range ? (t.track - t.length) * -tv.GetScroll() / t.range : 0);
+	return t;
+}
+
+void WndTexture::UpdateScrollbar()
+{
+	if (!w_hwndScroll)
+		return;
+
+	static int scroll, content, page;
+	if (scroll == texv->GetScroll() && content == texv->ContentHeight() && page == texv->GetHeight())
+		return;
+	scroll = texv->GetScroll();
+	content = texv->ContentHeight();
+	page = texv->GetHeight();
+	InvalidateRect(w_hwndScroll, NULL, FALSE);
+}
+
+LRESULT WndTexture::ScrollbarProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+	static int grabY, grabScroll;
+	static bool dragging;
+	int y = (short)HIWORD(lParam);
+	int to = texv->GetScroll();
+
+	switch (uMsg)
+	{
+	case WM_ERASEBKGND:
+		return 1;
+
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		RECT r;
+		HDC dc = BeginPaint(wnd, &ps);
+		GetClientRect(wnd, &r);
+		texThumb_t t = TexThumb(wnd, *texv);
+		// matches the dark system scrollbar on the lists
+		Theme::Fill(dc, r, RGB(23, 23, 23));
+		if (t.range)
+		{
+			int mid = r.right / 2;
+			RECT thumb = { mid - 3, t.top, mid + 3, t.top + t.length };
+			Theme::Fill(dc, thumb, RGB(159, 159, 159));
+		}
+		EndPaint(wnd, &ps);
+		return 0;
+	}
+
+	case WM_LBUTTONDOWN:
+	{
+		texThumb_t t = TexThumb(wnd, *texv);
+		if (y < t.top)						to += texv->GetHeight();
+		else if (y >= t.top + t.length)			to -= texv->GetHeight();
+		else
+		{
+			dragging = true;
+			grabY = y;
+			grabScroll = to;
+			SetCapture(wnd);
+		}
+		break;
+	}
+
+	case WM_MOUSEMOVE:
+	{
+		if (!dragging)
+			return 0;
+		texThumb_t t = TexThumb(wnd, *texv);
+		if (t.track > t.length)
+			to = grabScroll - (y - grabY) * t.range / (t.track - t.length);
+		break;
+	}
+
+	case WM_LBUTTONUP:
+		if (dragging)
+			ReleaseCapture();
+		return 0;
+
+	case WM_CAPTURECHANGED:
+		dragging = false;
+		return 0;
+
+	default:
+		return DefWindowProc(wnd, uMsg, wParam, lParam);
+	}
+
+	texv->Scroll(to - texv->GetScroll(), false);
+	RedrawWindow(wHwnd, NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOCHILDREN);
+	RedrawWindow(wnd, NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
+	return 0;
 }
 
 void WndTexture::RefreshButtons()
@@ -218,7 +349,12 @@ int WndTexture::OnMessage(UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 int WndTexture::OnResized()
 {
-	texv->Resize(clientRect.right, clientRect.bottom);
+	int bar = GetSystemMetrics(SM_CXVSCROLL);
+	int width = max(1, (int)clientRect.right - bar);
+	texv->extraWidth = bar;
+	texv->Resize(width, clientRect.bottom);
+	if (w_hwndScroll)	// stops above the filter bar
+		MoveWindow(w_hwndScroll, width, 0, bar, max(0, (int)clientRect.bottom - TEXBAR_HEIGHT), TRUE);
 	for (int i = 0; i < TEXBTN_COUNT; i++)
 		if (w_hwndButtons[i])
 			MoveWindow(w_hwndButtons[i], MARGIN_X + i * TEXBTN_STEP, clientRect.bottom - TEXBAR_HEIGHT + 4,
@@ -232,6 +368,7 @@ int WndTexture::OnResized()
 void WndTexture::Render()
 {
 	tbr->Draw();
+	UpdateScrollbar();
 }
 
 /*

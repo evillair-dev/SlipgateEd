@@ -96,6 +96,16 @@ void CmdTextureMod::Rotate(float r)
 }
 
 
+void CmdTextureMod::Modify(void (*change)(Face*, int), int arg)
+{
+	assert(!faceList.empty());
+
+	for (auto flIt = faceList.begin(); flIt != faceList.end(); ++flIt)
+		change(*flIt, arg);
+
+	cmdFM.RebuildAll();
+}
+
 //==============================
 
 void CmdTextureMod::Do_Impl() { cmdFM.Do(); }

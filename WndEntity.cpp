@@ -40,52 +40,63 @@ static void SavePct(const char *name, int pct)
 	RegSetKeyValueA(HKEY_CURRENT_USER, QE3_WIN_REGISTRY, name, REG_DWORD, &value, sizeof(value));
 }
 
-// which gap is under this dialog point: 0 below the class list, 1 below the description
-int WndEntity::BarAt(POINT p)
+// each gap is a little window of its own, so the mouse goes straight to it
+static LRESULT CALLBACK EntSplitterProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-	const HWND below[2] = { w_hwndCtrls[ENT_COMMENT], w_hwndCtrls[ENT_PROPS] };
-	const HWND above[2] = { w_hwndCtrls[ENT_CLASSLIST], w_hwndCtrls[ENT_COMMENT] };
-	for (int i = 0; i < 2; i++)
-	{
-		RECT a, b;
-		GetWindowRect(above[i], &a);
-		GetWindowRect(below[i], &b);
-		MapWindowPoints(NULL, w_hwndEntDialog, (POINT*)&a, 2);
-		MapWindowPoints(NULL, w_hwndEntDialog, (POINT*)&b, 2);
-		if (p.y >= a.bottom && p.y < b.top)
-			return i;
-	}
-	return -1;
+	return g_wndEntity->SplitterProc(wnd, uMsg, wParam, lParam);
 }
 
-bool WndEntity::SplitterMessage(UINT uMsg, LPARAM lParam)
+// 0 below the class list, 1 below the description
+void WndEntity::CreateSplitters()
 {
-	POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+	WNDCLASSA wc = {};
+	wc.lpfnWndProc = EntSplitterProc;
+	wc.hInstance = g_qeglobals.d_hInstance;
+	wc.hCursor = LoadCursor(NULL, IDC_SIZENS);
+	wc.lpszClassName = "EntSplitter";
+	RegisterClassA(&wc);
+
+	for (int i = 0; i < 2; i++)
+	{
+		w_hwndSplit[i] = CreateWindowA("EntSplitter", "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+			0, 0, 10, 10, w_hwndEntDialog, NULL, g_qeglobals.d_hInstance, NULL);
+		SetWindowLongPtr(w_hwndSplit[i], GWLP_USERDATA, i);
+	}
+}
+
+LRESULT WndEntity::SplitterProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+	POINT p;
 	switch (uMsg)
 	{
-	case WM_SETCURSOR:
-		GetCursorPos(&p);
-		ScreenToClient(w_hwndEntDialog, &p);
-		if (LOWORD(lParam) != HTCLIENT || (dragBar < 0 && BarAt(p) < 0))
-			return false;
-		SetCursor(LoadCursor(NULL, IDC_SIZENS));
-		SetWindowLongPtr(w_hwndEntDialog, DWLP_MSGRESULT, TRUE);
-		return true;
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		RECT r;
+		HDC dc = BeginPaint(wnd, &ps);
+		GetClientRect(wnd, &r);
+		Theme::Fill(dc, r, Theme::Edge);
+		Theme::Grip(dc, r.right / 2, r.bottom / 2, false);
+		EndPaint(wnd, &ps);
+		return 0;
+	}
 
 	case WM_LBUTTONDOWN:
-		dragBar = BarAt(p);
-		if (dragBar < 0)
-			return false;
+		GetCursorPos(&p);	// screen coordinates, because the splitter moves
+		dragBar = (int)GetWindowLongPtr(wnd, GWLP_USERDATA);
 		dragY = p.y;
-		dragList = availH * listPct / 100;
-		dragComment = availH * commentPct / 100;
-		SetCapture(w_hwndEntDialog);
-		return true;
+		dragList = availH * listPct / 10000;
+		dragComment = availH * commentPct / 10000;
+		// draw the dialog off screen while dragging: no ghost frames or flashes
+		SetWindowLong(w_hwndEntDialog, GWL_EXSTYLE, GetWindowLong(w_hwndEntDialog, GWL_EXSTYLE) | WS_EX_COMPOSITED);
+		SetCapture(wnd);
+		return 0;
 
 	case WM_MOUSEMOVE:
 	{
-		if (dragBar < 0 || availH <= 0)
-			return false;
+		if (dragBar < 0 || availH <= 0 || GetCapture() != wnd)
+			return 0;
+		GetCursorPos(&p);
 		const int least = 40;
 		int move = p.y - dragY;
 		int list = dragList, comment = dragComment;
@@ -101,27 +112,29 @@ bool WndEntity::SplitterMessage(UINT uMsg, LPARAM lParam)
 			comment += move;
 		}
 		// round up, so converting back to pixels doesn't creep
-		listPct = (list * 100 + availH - 1) / availH;
-		commentPct = (comment * 100 + availH - 1) / availH;
+		listPct = (list * 10000 + availH - 1) / availH;
+		commentPct = (comment * 10000 + availH - 1) / availH;
 		ResizeControls();
-		return true;
+		return 0;
 	}
 
 	case WM_LBUTTONUP:
-		if (dragBar < 0)
-			return false;
-		ReleaseCapture();
-		return true;
+		if (GetCapture() == wnd)
+			ReleaseCapture();
+		return 0;
 
 	case WM_CAPTURECHANGED:
-		if (dragBar < 0)
-			return false;
-		dragBar = -1;
-		SavePct("EntListPct", listPct);
-		SavePct("EntCommentPct", commentPct);
-		return true;
+		if (dragBar >= 0)
+		{
+			dragBar = -1;
+			SetWindowLong(w_hwndEntDialog, GWL_EXSTYLE, GetWindowLong(w_hwndEntDialog, GWL_EXSTYLE) & ~WS_EX_COMPOSITED);
+			RedrawWindow(w_hwndEntDialog, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+			SavePct("EntListPct", listPct);
+			SavePct("EntCommentPct", commentPct);
+		}
+		return 0;
 	}
-	return false;
+	return DefWindowProc(wnd, uMsg, wParam, lParam);
 }
 
 HWND g_hwndEntity;
@@ -151,10 +164,15 @@ void WndEntity::Initialize()
 	g_hwndEntity = wHwnd;
 
 	ev = new EntityView();
-	listPct = max(5, min(LoadPct("EntListPct", listPct), 80));
-	commentPct = max(5, min(LoadPct("EntCommentPct", commentPct), 90 - listPct));
+	listPct = LoadPct("EntListPct", listPct);
+	commentPct = LoadPct("EntCommentPct", commentPct);
+	if (listPct <= 100) listPct *= 100;		// saved by an older build as percent
+	if (commentPct <= 100) commentPct *= 100;
+	listPct = max(500, min(listPct, 8000));
+	commentPct = max(500, min(commentPct, 9000 - listPct));
 	CreateControls();
 	Theme::DarkDialog(w_hwndEntDialog);
+	CreateSplitters();	// after theming, which would give them borders
 	RestorePosition();	// something in ResizeControls forces the window to visible
 }
 
@@ -315,8 +333,6 @@ BOOL CALLBACK WndEntity::EntityDlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 	INT_PTR themed;
 	if (Theme::DialogMessage(w_hwndEntDialog, uMsg, wParam, lParam, themed))
 		return (BOOL)themed;
-	if (SplitterMessage(uMsg, lParam))
-		return TRUE;
 
 	switch (uMsg)
 	{
@@ -756,16 +772,18 @@ RECT WndEntity::WndEntRect(int left, int top, int right, int bottom)
 
 void WndEntity::ResizeControls()
 {
-	const int pad = 4, row = 20, angleH = 70, bar = 6;
+	const int pad = 4, row = 20, angleH = 70, bar = 8;
 	int		i, x, y;
 	int		width = max(64, (int)clientRect.right - 2 * pad);
 	RECT	rectAngle = { pad, clientRect.bottom - angleH - pad, 300, angleH };	// right/bottom are sizes
 
 	// WM_SETREDRAW TRUE would show a closed window, so only use it on an open one
-	bool open = IsWindowVisible(g_hwndEntity) != 0;
+	bool dragging = dragBar >= 0;
+	bool open = !dragging && IsWindowVisible(g_hwndEntity) != 0;
 	if (open)
 		SendMessage(g_hwndEntity, WM_SETREDRAW, 0, 0);
-	MoveRect(w_hwndEntDialog, clientRect);
+	if (!dragging)
+		MoveRect(w_hwndEntDialog, clientRect);
 
 	// only the spawnflags this selection actually has get a checkbox
 	int shown[EntClass::MAX_FLAGS];
@@ -773,7 +791,8 @@ void WndEntity::ResizeControls()
 	for (i = 0; i < EntClass::MAX_FLAGS; i++)
 	{
 		bool used = Selection::HasBrushes() && !ev->GetFlagName(i).empty();
-		ShowWindow(w_hwndCtrls[ENT_CHECK1 + i], used ? SW_SHOWNA : SW_HIDE);
+		if (!dragging)
+			ShowWindow(w_hwndCtrls[ENT_CHECK1 + i], used ? SW_SHOWNA : SW_HIDE);
 		if (used)
 			shown[numShown++] = i;
 	}
@@ -782,14 +801,38 @@ void WndEntity::ResizeControls()
 	int flagsH = (numShown + 1) / 2 * row;
 	int avail = max(150, rectAngle.top - flagsH - 3 * row - 4 * pad - 2 * bar);
 	availH = avail;
-	int listH = avail * listPct / 100;
-	int commentH = avail * commentPct / 100;
+	int listH = avail * listPct / 10000;
+	int commentH = avail * commentPct / 10000;
 	int propsH = avail - listH - commentH;
+
+	// dragging a splitter only moves the three boxes; redrawing everything
+	// else each step makes it stutter and flash
+	if (dragging)
+	{
+		const HWND moved[5] = { w_hwndCtrls[ENT_CLASSLIST], w_hwndSplit[0], w_hwndCtrls[ENT_COMMENT],
+			w_hwndSplit[1], w_hwndCtrls[ENT_PROPS] };
+		const int height[5] = { listH, bar, commentH, bar, propsH };
+		HDWP defer = BeginDeferWindowPos(5);
+		y = pad;
+		for (i = 0; i < 5 && defer; i++)
+		{
+			defer = DeferWindowPos(defer, moved[i], NULL, pad, y, width, height[i], SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+			y += height[i];
+		}
+		if (defer)
+			EndDeferWindowPos(defer);
+		RedrawWindow(w_hwndEntDialog, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
+		return;
+	}
 
 	y = pad;
 	MoveRect(w_hwndCtrls[ENT_CLASSLIST], pad, y, width, listH);
+	if (w_hwndSplit[0])
+		MoveRect(w_hwndSplit[0], pad, y + listH, width, bar);
 	y += listH + bar;
 	MoveRect(w_hwndCtrls[ENT_COMMENT], pad, y, width, commentH);
+	if (w_hwndSplit[1])
+		MoveRect(w_hwndSplit[1], pad, y + commentH, width, bar);
 	y += commentH + bar;
 	MoveRect(w_hwndCtrls[ENT_PROPS], pad, y, width, propsH);
 	y += propsH + pad;

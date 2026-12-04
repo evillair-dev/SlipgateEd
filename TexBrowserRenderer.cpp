@@ -32,12 +32,13 @@ void TexBrowserRenderer::Draw()
 		g_colors.texBackground[2],
 		0);
 
-	glViewport(0, 0, tvw, tvh);
+	int full = tvw + tv.extraWidth;
+	glViewport(0, 0, full, tvh);
 	glClear(GL_COLOR_BUFFER_BIT);
 	glDisable(GL_DEPTH_TEST);
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
-	glOrtho(0, tvw, tv.GetScroll() - tvh, tv.GetScroll(), -100, 100);
+	glOrtho(0, full, tv.GetScroll() - tvh, tv.GetScroll(), -100, 100);
 	glEnable(GL_TEXTURE_2D);
 
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
@@ -170,7 +171,7 @@ void TexBrowserRenderer::Draw()
 	float bottom = (float)(tv.GetScroll() - tvh);
 	glDisable(GL_TEXTURE_2D);
 	Color(Theme::Panel);
-	glRectf(0, bottom, (float)tvw, bottom + TEXBAR_HEIGHT);
+	glRectf(0, bottom, (float)full, bottom + TEXBAR_HEIGHT);
 
 	// the buttons and search box on top of it are Windows controls (WndTexture)
 
