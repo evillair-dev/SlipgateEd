@@ -15,6 +15,114 @@
 #include "select.h"
 #include "modify.h"
 #include "strlib.h"
+#include "EntKeys.h"
+
+#define IDC_E_DEFAULTS	5050
+
+static bool ShowDefaultKeys()
+{
+	DWORD on = 0, size = sizeof(on);
+	RegGetValueA(HKEY_CURRENT_USER, QE3_WIN_REGISTRY, "ShowDefaultKeys", RRF_RT_REG_DWORD, NULL, &on, &size);
+	return on != 0;
+}
+
+static int LoadPct(const char *name, int fallback)
+{
+	DWORD value = 0, size = sizeof(value);
+	if (RegGetValueA(HKEY_CURRENT_USER, QE3_WIN_REGISTRY, name, RRF_RT_REG_DWORD, NULL, &value, &size) != ERROR_SUCCESS)
+		return fallback;
+	return (int)value;
+}
+
+static void SavePct(const char *name, int pct)
+{
+	DWORD value = pct;
+	RegSetKeyValueA(HKEY_CURRENT_USER, QE3_WIN_REGISTRY, name, REG_DWORD, &value, sizeof(value));
+}
+
+// which gap is under this dialog point: 0 below the class list, 1 below the description
+int WndEntity::BarAt(POINT p)
+{
+	const HWND below[2] = { w_hwndCtrls[ENT_COMMENT], w_hwndCtrls[ENT_PROPS] };
+	const HWND above[2] = { w_hwndCtrls[ENT_CLASSLIST], w_hwndCtrls[ENT_COMMENT] };
+	for (int i = 0; i < 2; i++)
+	{
+		RECT a, b;
+		GetWindowRect(above[i], &a);
+		GetWindowRect(below[i], &b);
+		MapWindowPoints(NULL, w_hwndEntDialog, (POINT*)&a, 2);
+		MapWindowPoints(NULL, w_hwndEntDialog, (POINT*)&b, 2);
+		if (p.y >= a.bottom && p.y < b.top)
+			return i;
+	}
+	return -1;
+}
+
+bool WndEntity::SplitterMessage(UINT uMsg, LPARAM lParam)
+{
+	POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+	switch (uMsg)
+	{
+	case WM_SETCURSOR:
+		GetCursorPos(&p);
+		ScreenToClient(w_hwndEntDialog, &p);
+		if (LOWORD(lParam) != HTCLIENT || (dragBar < 0 && BarAt(p) < 0))
+			return false;
+		SetCursor(LoadCursor(NULL, IDC_SIZENS));
+		SetWindowLongPtr(w_hwndEntDialog, DWLP_MSGRESULT, TRUE);
+		return true;
+
+	case WM_LBUTTONDOWN:
+		dragBar = BarAt(p);
+		if (dragBar < 0)
+			return false;
+		dragY = p.y;
+		dragList = availH * listPct / 100;
+		dragComment = availH * commentPct / 100;
+		SetCapture(w_hwndEntDialog);
+		return true;
+
+	case WM_MOUSEMOVE:
+	{
+		if (dragBar < 0 || availH <= 0)
+			return false;
+		const int least = 40;
+		int move = p.y - dragY;
+		int list = dragList, comment = dragComment;
+		if (dragBar == 0)
+		{	// trade height between the class list and the description
+			move = max(least - list, min(move, comment - least));
+			list += move;
+			comment -= move;
+		}
+		else
+		{	// trade height between the description and the key/value table
+			move = max(least - comment, min(move, availH - list - comment - least));
+			comment += move;
+		}
+		// round up, so converting back to pixels doesn't creep
+		listPct = (list * 100 + availH - 1) / availH;
+		commentPct = (comment * 100 + availH - 1) / availH;
+		ResizeControls();
+		return true;
+	}
+
+	case WM_LBUTTONUP:
+		if (dragBar < 0)
+			return false;
+		ReleaseCapture();
+		return true;
+
+	case WM_CAPTURECHANGED:
+		if (dragBar < 0)
+			return false;
+		dragBar = -1;
+		SavePct("EntListPct", listPct);
+		SavePct("EntCommentPct", commentPct);
+		return true;
+	}
+	return false;
+}
 
 HWND g_hwndEntity;
 
@@ -43,6 +151,8 @@ void WndEntity::Initialize()
 	g_hwndEntity = wHwnd;
 
 	ev = new EntityView();
+	listPct = max(5, min(LoadPct("EntListPct", listPct), 80));
+	commentPct = max(5, min(LoadPct("EntCommentPct", commentPct), 90 - listPct));
 	CreateControls();
 	Theme::DarkDialog(w_hwndEntDialog);
 	RestorePosition();	// something in ResizeControls forces the window to visible
@@ -205,6 +315,8 @@ BOOL CALLBACK WndEntity::EntityDlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 	INT_PTR themed;
 	if (Theme::DialogMessage(w_hwndEntDialog, uMsg, wParam, lParam, themed))
 		return (BOOL)themed;
+	if (SplitterMessage(uMsg, lParam))
+		return TRUE;
 
 	switch (uMsg)
 	{
@@ -215,6 +327,13 @@ BOOL CALLBACK WndEntity::EntityDlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 			Focus();
 			CreateEntity();
 			break;
+		case IDC_E_DEFAULTS:
+		{
+			DWORD on = SendMessage(w_hwndDefaults, BM_GETCHECK, 0, 0) == BST_CHECKED;
+			RegSetKeyValueA(HKEY_CURRENT_USER, QE3_WIN_REGISTRY, "ShowDefaultKeys", REG_DWORD, &on, sizeof(on));
+			UpdateUI();
+			break;
+		}
 		case IDC_E_COLOR:
 			SelectEntityColor();
 			break;
@@ -488,6 +607,10 @@ void WndEntity::CreateControls()
 	SetWindowLongPtr(w_hwndCtrls[ENT_CLASSLIST], GWLP_WNDPROC, (LONG_PTR)&WndEntityListProc);
 
 	SendMessage(w_hwndCtrls[ENT_PROPS], LB_SETITEMHEIGHT, 0, 22);
+	w_hwndDefaults = CreateWindowA("BUTTON", "Show default properties", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+		0, 0, 10, 10, w_hwndEntDialog, (HMENU)IDC_E_DEFAULTS, g_qeglobals.d_hInstance, NULL);
+	SendMessage(w_hwndDefaults, WM_SETFONT, (WPARAM)Theme::UIFont(), (LPARAM)TRUE);
+	SendMessage(w_hwndDefaults, BM_SETCHECK, ShowDefaultKeys() ? BST_CHECKED : BST_UNCHECKED, 0);
 	ResizeControls();
 	FillClassList();
 	return;
@@ -627,7 +750,7 @@ RECT WndEntity::WndEntRect(int left, int top, int right, int bottom)
 
 void WndEntity::ResizeControls()
 {
-	const int pad = 4, row = 20, angleH = 70;
+	const int pad = 4, row = 20, angleH = 70, bar = 6;
 	int		i, x, y;
 	int		width = max(64, (int)clientRect.right - 2 * pad);
 	RECT	rectAngle = { pad, clientRect.bottom - angleH - pad, 300, angleH };	// right/bottom are sizes
@@ -648,18 +771,21 @@ void WndEntity::ResizeControls()
 
 	// top to bottom: class list, description, key/value table, entry boxes, flags, buttons
 	int flagsH = (numShown + 1) / 2 * row;
-	int avail = max(150, rectAngle.top - flagsH - 2 * row - 5 * pad);
-	int listH = avail * 35 / 100;
-	int commentH = avail * 25 / 100;
+	int avail = max(150, rectAngle.top - flagsH - 3 * row - 4 * pad - 2 * bar);
+	availH = avail;
+	int listH = avail * listPct / 100;
+	int commentH = avail * commentPct / 100;
 	int propsH = avail - listH - commentH;
 
 	y = pad;
 	MoveRect(w_hwndCtrls[ENT_CLASSLIST], pad, y, width, listH);
-	y += listH + pad;
+	y += listH + bar;
 	MoveRect(w_hwndCtrls[ENT_COMMENT], pad, y, width, commentH);
-	y += commentH + pad;
+	y += commentH + bar;
 	MoveRect(w_hwndCtrls[ENT_PROPS], pad, y, width, propsH);
 	y += propsH + pad;
+	MoveRect(w_hwndDefaults, pad, y, width, row);
+	y += row + pad;
 
 	MoveRect(w_hwndCtrls[ENT_KEYLABEL], pad, y + 3, 40, row - 3);
 	MoveRect(w_hwndCtrls[ENT_KEYFIELD], pad + 44, y, width - 44, row);
@@ -683,14 +809,20 @@ void WndEntity::ResizeControls()
 	MoveRect(w_hwndCtrls[ENT_DIR270], rectAngle.left + x, rectAngle.top + 2 * y, x, y);
 	MoveRect(w_hwndCtrls[ENT_DIR315], rectAngle.left + 2 * x, rectAngle.top + 2 * y, x, y);
 
-	MoveRect(w_hwndCtrls[ENT_DIRUP], rectAngle.left + 3.5*x, rectAngle.top + 0.5 * y, x, y);
-	MoveRect(w_hwndCtrls[ENT_DIRDOWN], rectAngle.left + 3.5*x, rectAngle.top + 1.5 * y, x, y);
+	MoveRect(w_hwndCtrls[ENT_DIRUP], rectAngle.left + 3.25 * x, rectAngle.top + 0.5 * y, x, y);
+	MoveRect(w_hwndCtrls[ENT_DIRDOWN], rectAngle.left + 3.25 * x, rectAngle.top + 1.5 * y, x, y);
 
-	MoveRect(w_hwndCtrls[ENT_ADDPROP], rectAngle.left + 5 * x, rectAngle.top, x * 1.5, y);	// sikk - Entity Window Addition
-	MoveRect(w_hwndCtrls[ENT_DELPROP], rectAngle.left + 5 * x, rectAngle.top + y, x * 1.5, y);
-	MoveRect(w_hwndCtrls[ENT_COLOR], rectAngle.left + 5 * x, rectAngle.top + y * 2, x * 1.5, y);	// sikk - Entity Window Addition
+	// wide enough for the "Sel Color" label
+	int keyX = rectAngle.left + 4.4 * x, keyW = 2.6 * x;
+	MoveRect(w_hwndCtrls[ENT_ADDPROP], keyX, rectAngle.top, keyW, y);	// sikk - Entity Window Addition
+	MoveRect(w_hwndCtrls[ENT_DELPROP], keyX, rectAngle.top + y, keyW, y);
+	MoveRect(w_hwndCtrls[ENT_COLOR], keyX, rectAngle.top + y * 2, keyW, y);	// sikk - Entity Window Addition
 
-	MoveRect(w_hwndCtrls[ENT_CREATE], rectAngle.left + 7 * x, rectAngle.top + y * 0.5, x * 3.5, y * 2);	// sikk - Entity Window Addition
+	int createX = keyX + keyW + pad;
+	int room = (int)clientRect.right - pad - createX;
+	int createW = min(3 * x, room);
+	createX += (room - createW) / 2;	// centered in the space left over
+	MoveRect(w_hwndCtrls[ENT_CREATE], createX, rectAngle.top + y * 0.5, createW, y * 2);	// sikk - Entity Window Addition
 
 	SendMessage(g_hwndEntity, WM_SETREDRAW, 1, 0);
 	RedrawWindow(g_hwndEntity, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_FRAME | RDW_ERASENOW | RDW_UPDATENOW | RDW_ALLCHILDREN);
@@ -815,7 +947,17 @@ void WndEntity::EditKeyValue ()
 
 	// lunaran - get kv from view instead of redigesting it out of the field text
 	evep = (EntityView::entEpair_t*)SendMessage(w_hwndCtrls[ENT_PROPS], LB_GETITEMDATA, i, 0);
-	assert(evep);
+	if (!evep)
+	{	// a default property: fill in the key and wait for a value
+		char text[256] = "";
+		SendMessageA(w_hwndCtrls[ENT_PROPS], LB_GETTEXT, i, (LPARAM)text);
+		if (char *tab = strchr(text, '\t'))
+			*tab = 0;
+		SetWindowTextA(w_hwndCtrls[ENT_KEYFIELD], text);
+		SetWindowTextA(w_hwndCtrls[ENT_VALUEFIELD], "");
+		SetFocus(w_hwndCtrls[ENT_VALUEFIELD]);
+		return;
+	}
 	SendMessage(w_hwndCtrls[ENT_KEYFIELD], WM_SETTEXT, 0, (LPARAM)evep->kv.GetKey().c_str());
 	if (evep->mixed)
 		SendMessage(w_hwndCtrls[ENT_VALUEFIELD], WM_SETTEXT, 0, (LPARAM)"");
@@ -901,6 +1043,18 @@ void WndEntity::RefreshKeyValues()
 		ep = SendMessage(w_hwndCtrls[ENT_PROPS], LB_ADDSTRING, 0, (LPARAM)sz);
 		SendMessage(w_hwndCtrls[ENT_PROPS], LB_SETITEMDATA, ep, (LPARAM)&(*pepIt));	// lunaran - save the epair location too
 		ep++;
+	}
+
+	// greyed rows for keys that could be set but aren't
+	if (!ShowDefaultKeys() || !Selection::HasBrushes())
+		return;
+	for (const std::string &key : EntKeys_ForClass(std::string(g_brSelectedBrushes.Next()->owner->eclass->name)))
+	{
+		if (ev->FindKV(key.c_str()))
+			continue;
+		std::string row = key + "\t";
+		int i = (int)SendMessageA(w_hwndCtrls[ENT_PROPS], LB_ADDSTRING, 0, (LPARAM)row.c_str());
+		SendMessage(w_hwndCtrls[ENT_PROPS], LB_SETITEMDATA, i, 0);
 	}
 }
 

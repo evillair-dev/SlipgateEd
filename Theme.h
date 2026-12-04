@@ -223,13 +223,26 @@ namespace Theme
 		}
 
 		SetBkMode(dis->hDC, TRANSPARENT);
-		SetTextColor(dis->hDC, Text);
+		// rows without item data are keys that aren't set: grey italics
+		static HFONT italic = NULL;
+		if (!italic)
+		{
+			LOGFONTA lf;
+			GetObjectA(UIFont(), sizeof(lf), &lf);
+			lf.lfItalic = TRUE;
+			italic = CreateFontIndirectA(&lf);
+		}
+		bool unset = !dis->itemData;
+		HGDIOBJ oldFont = unset ? SelectObject(dis->hDC, italic) : NULL;
+		SetTextColor(dis->hDC, unset ? RGB(130, 130, 130) : Text);
 		const DWORD fmt = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
 		RECT left = { r.left + 8, r.top, split - 4, r.bottom };
 		RECT right = { split + 8, r.top, r.right - 4, r.bottom };
 		DrawTextA(dis->hDC, text, -1, &left, fmt);
 		if (value)
 			DrawTextA(dis->hDC, value, -1, &right, fmt);
+		if (oldFont)
+			SelectObject(dis->hDC, oldFont);
 	}
 
 	//	dialogs

@@ -36,6 +36,7 @@ extern bool g_bShowModels;
 #include "ClipTool.h"
 #include "GeoTool.h"
 #include "PolyTool.h"
+#include "BuildDlg.h"
 
 
 /*
@@ -80,6 +81,12 @@ LONG WINAPI WndMain_Command(
 		if (!ConfirmModified())
 			return TRUE;
 		Dlg_MapOpen();
+		break;
+	case ID_MISC_BUILD:
+		Build::Open();
+		break;
+	case ID_MISC_BUILDSETTINGS:
+		Build::Open(false);
 		break;
 	case ID_FILE_SAVE:
 		QE_SaveMap();

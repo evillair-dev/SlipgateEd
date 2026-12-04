@@ -36,6 +36,8 @@ BEGIN
         MENUITEM "&Import...",                  ID_FILE_IMPORTMAP
         MENUITEM "E&xport Selection...",        ID_SELECTION_EXPORTMAP
         MENUITEM SEPARATOR
+        MENUITEM "&Build and Run...\tF9",       40997
+        MENUITEM "Build Setti&ngs...\tShift+F9",  40996
         MENUITEM "&Pointfile",                  ID_FILE_POINTFILE
         MENUITEM SEPARATOR
         MENUITEM "E&xit",                       ID_FILE_EXIT
@@ -178,6 +180,9 @@ BEGIN
     END
     POPUP "&Tools"
     BEGIN
+        MENUITEM "Buil&d and Run...\tF9",       40997
+        MENUITEM "Build Setti&ngs...\tShift+F9",  40996
+        MENUITEM SEPARATOR
         MENUITEM "Draw &Brushes Tool\tB",       ID_TOOLS_DRAWBRUSHESTOOL
         POPUP "&Clipper"
         BEGIN
@@ -1173,6 +1178,8 @@ END
 
 IDR_ACCELERATOR1 ACCELERATORS
 BEGIN
+    VK_F9,          40997,                  VIRTKEY, NOINVERT
+    VK_F9,          40996,                  VIRTKEY, SHIFT, NOINVERT
     "3",            ID_BRUSH_3SIDED,        VIRTKEY, CONTROL, NOINVERT
     "4",            ID_BRUSH_4SIDED,        VIRTKEY, CONTROL, NOINVERT
     "5",            ID_BRUSH_5SIDED,        VIRTKEY, CONTROL, NOINVERT
@@ -1922,6 +1929,7 @@ BEGIN
     ID_VIEW_CENTERONSELECTION "Center Views on Selection (\\)"
     ID_HELP_HELP            "Open QuakeEd Manual (F1)"
     ID_MISC_TESTMAP         "Test Current Map in Quake (F12)"
+    40997                   "Build and Run (F9)"
     ID_EDIT_PREFERENCES     "Open Preferences Dialog (F4)"
 END
 

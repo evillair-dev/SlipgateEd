@@ -13,6 +13,7 @@ FILE DIALOGS
 
 #include "map.h"
 #include "Command.h"
+#include "FilePick.h"
 
 /*
 ==================
@@ -55,36 +56,12 @@ bool ConfirmModified()
 }
 
 
-static const char szMapFilter[32] = "QuakeEd Map (*.map)\0*.map\0\0";	// filter string for map files
+static const char szMapFilter[32] = "Quake Map (*.map)\0*.map\0\0";	// filter string for map files
 
 bool Dlg_FileCommon(std::string& sel, const char* _dir, const char* _filter, const char* _title, DWORD flags, bool save)
 {
-	OPENFILENAME ofn;			// common dialog box structure
-	memset(&ofn, 0, sizeof(OPENFILENAME));
-	sel.reserve(MAX_PATH);
-
-	ofn.lStructSize = sizeof(OPENFILENAME);
-	ofn.hwndOwner = g_hwndMain;
-	ofn.lpstrFilter = _filter;
-	ofn.nFilterIndex = 1;
-	ofn.lpstrFile = sel.data();
-	ofn.nMaxFile = sel.capacity();
-	ofn.lpstrTitle = (LPSTR)_title;
-	ofn.lpstrInitialDir = _dir;
-	ofn.Flags = flags;
-
-	if (save)
-	{
-		if (!GetSaveFileName(&ofn))
-			return false;	// canceled
-	}
-	else
-	{
-		if (!GetOpenFileName(&ofn))
-			return false;	// canceled
-	}
-	sel = ofn.lpstrFile;
-	return true;
+	// the dialog's own defaults cover what the old OFN_ flags asked for
+	return FilePick::Show(g_hwndMain, save ? FilePick::SAVE : FilePick::OPEN, sel, _dir, _filter, _title);
 }
 
 bool Dlg_FileOpen(std::string& sel, const char* _dir, const char* _filter, const char* _title, DWORD flags)

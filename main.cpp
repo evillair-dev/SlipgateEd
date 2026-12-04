@@ -13,6 +13,7 @@
 #include "WndSurf.h"
 #include "win_dlg.h"
 #include "IO.h"
+#include "BuildDlg.h"
 
 std::string g_qeAppName;
 std::string g_qePath;
@@ -130,7 +131,8 @@ void Main_Loop()
 
 				// lunaran - send keys to dialogs first before trying accelerators, so we can tab through
 				// the surface dialog and such
-				if (!IsDialogMessage(g_hwndSurfaceDlg, &msg) &&
+				if (!Build::Message(&msg) &&
+					!IsDialogMessage(g_hwndSurfaceDlg, &msg) &&
 					!IsDialogMessage(g_texTool->hwndReplaceDlg, &msg) &&
 					!IsDialogMessage(g_hwndSetKeyvalsDlg, &msg)
 					)

@@ -50,6 +50,14 @@ private:
 	};
 
 	HWND w_hwndCtrls[ENT_LAST];
+	HWND w_hwndDefaults = nullptr;
+
+	// draggable gaps under the class list and the description
+	int listPct = 35, commentPct = 25;
+	int availH = 0;
+	int dragBar = -1, dragY = 0, dragList = 0, dragComment = 0;
+	int BarAt(POINT p);
+	bool SplitterMessage(UINT uMsg, LPARAM lParam);
 
 	LRESULT(CALLBACK* DefaultFieldProc) (HWND, UINT, WPARAM, LPARAM);
 	LRESULT(CALLBACK* DefaultEntityListProc) (HWND, UINT, WPARAM, LPARAM);

@@ -296,6 +296,8 @@
 #define ID_COLORS_GRIDBACK              40106
 #define ID_VIEW_SHOWMODELS              40999
 #define ID_VIEW_SHOWSKIP                40998
+#define ID_MISC_BUILDSETTINGS           40996
+#define ID_MISC_BUILD                   40997
 #define ID_VIEW_CONSOLE                 40108
 #define ID_VIEW_ENTITY                  40109
 #define ID_VIEW_TEXTURE                 40110

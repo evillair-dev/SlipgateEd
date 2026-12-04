@@ -122,7 +122,7 @@ bool WndCfg_GetAutosaveMap(HWND hwndDlg)
 
 	ofn.lStructSize = sizeof(OPENFILENAME);
 	ofn.hwndOwner = hwndDlg;
-	ofn.lpstrFilter = "QuakeEd File (*.map)\0*.map\0\0";
+	ofn.lpstrFilter = "Quake Map (*.map)\0*.map\0\0";
 	ofn.nFilterIndex = 1;
 	ofn.lpstrFile = szFile;
 	ofn.nMaxFile = sizeof(szFile);
