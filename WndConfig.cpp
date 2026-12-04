@@ -9,6 +9,7 @@
 #include "win_dlg.h"
 #include "strlib.h"
 #include "IO.h"
+#include "Theme.h"
 #include "Command.h"
 #include <algorithm>
 #include <Shlobj.h>
@@ -392,6 +393,10 @@ INT_PTR CALLBACK ConfigNewProjDlgProc( HWND hwndDlg, UINT uMsg, WPARAM wParam, L
 {
 	std::string nm;
 
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+
 	switch (uMsg)
 	{
 	case WM_INITDIALOG:
@@ -582,6 +587,10 @@ INT_PTR CALLBACK ConfigSaveColorsDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam,
 	std::string buf;
 
 	int i;
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+
 	switch (uMsg)
 	{
 	case WM_INITDIALOG:
@@ -983,6 +992,29 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 {
 	int nAutosave, nUndoLevel;
 
+	// the color swatches paint their own color
+	if (uMsg == WM_DRAWITEM)
+	{
+		DRAWITEMSTRUCT *dis = (DRAWITEMSTRUCT*)lParam;
+		for (int i = 0; i < CFG_COLORS; i++)
+		{
+			if (cfgColorTabs[i].hwndBtn != dis->hwndItem)
+				continue;
+			FillRect(dis->hDC, &dis->rcItem, cfgColorTabs[i].br);
+			Theme::Frame(dis->hDC, dis->rcItem, Theme::Hot);
+			return TRUE;
+		}
+	}
+	if (uMsg == WM_CTLCOLORBTN)
+	{
+		for (int i = 0; i < CFG_COLORS; i++)
+			if (cfgColorTabs[i].hwndBtn == (HWND)lParam)
+				return (INT_PTR)cfgColorTabs[i].br;
+	}
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+
 	switch (uMsg)
 	{
 	case WM_INITDIALOG:
@@ -1309,6 +1341,10 @@ ConfigDlgProc
 */
 INT_PTR CALLBACK ConfigDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+
 	switch (uMsg)
 	{
 	case WM_INITDIALOG:

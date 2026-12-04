@@ -7,6 +7,7 @@
 
 #include <commctrl.h>
 #include <uxtheme.h>
+#include "Window.h"
 
 namespace Theme
 {
@@ -245,11 +246,231 @@ namespace Theme
 			SelectObject(dis->hDC, oldFont);
 	}
 
+	//	checkboxes, group boxes and dropdowns have no dark style without a manifest,
+	//	so paint over them
+	inline void PaintCheckBox(HWND wnd, HDC dc)
+	{
+		RECT r;
+		char text[128] = "";
+		GetClientRect(wnd, &r);
+		GetWindowTextA(wnd, text, sizeof(text));
+		LRESULT state = SendMessageA(wnd, BM_GETCHECK, 0, 0);
+		LRESULT push = SendMessageA(wnd, BM_GETSTATE, 0, 0);
+		bool enabled = IsWindowEnabled(wnd) != 0;
+		COLORREF ink = enabled ? Text : RGB(120, 120, 120);
+
+		Fill(dc, r, Panel);
+		const int size = 15;
+		LONG type = GetWindowLong(wnd, GWL_STYLE) & BS_TYPEMASK;
+		bool radio = type == BS_RADIOBUTTON || type == BS_AUTORADIOBUTTON;
+		RECT box = { r.left, (r.top + r.bottom - size) / 2, r.left + size, 0 };
+		box.bottom = box.top + size;
+		if (radio)
+		{
+			HPEN ring = CreatePen(PS_SOLID, 1, (push & BST_FOCUS) ? Accent : Hot);
+			HGDIOBJ oldPen = SelectObject(dc, ring);
+			HGDIOBJ oldBrush = SelectObject(dc, Brush((push & BST_PUSHED) ? Hot : Field));
+			Ellipse(dc, box.left, box.top, box.right, box.bottom);
+			if (state == BST_CHECKED)
+			{
+				SelectObject(dc, GetStockObject(NULL_PEN));
+				SelectObject(dc, Brush(enabled ? Accent : ink));
+				Ellipse(dc, box.left + 4, box.top + 4, box.right - 3, box.bottom - 3);
+			}
+			SelectObject(dc, oldBrush);
+			SelectObject(dc, oldPen);
+			DeleteObject(ring);
+		}
+		else
+		{
+			Fill(dc, box, (push & BST_PUSHED) ? Hot : Field);
+			Frame(dc, box, (push & BST_FOCUS) ? Accent : Hot);
+		}
+		if (!radio && state == BST_CHECKED)
+		{
+			HPEN pen = CreatePen(PS_SOLID, 2, enabled ? Accent : ink);
+			HGDIOBJ old = SelectObject(dc, pen);
+			MoveToEx(dc, box.left + 3, box.top + 7, NULL);
+			LineTo(dc, box.left + 6, box.top + 10);
+			LineTo(dc, box.left + 11, box.top + 4);
+			SelectObject(dc, old);
+			DeleteObject(pen);
+		}
+		else if (!radio && state == BST_INDETERMINATE)
+		{
+			RECT mark = { box.left + 4, box.top + 4, box.right - 4, box.bottom - 4 };
+			Fill(dc, mark, enabled ? Accent : ink);
+		}
+
+		HGDIOBJ oldFont = SelectObject(dc, (HFONT)SendMessage(wnd, WM_GETFONT, 0, 0));
+		SetBkMode(dc, TRANSPARENT);
+		SetTextColor(dc, ink);
+		RECT label = { box.right + 6, r.top, r.right, r.bottom };
+		DrawTextA(dc, text, -1, &label, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+		SelectObject(dc, oldFont);
+	}
+
+	// only the border and caption, leaving the controls inside alone
+	inline void PaintGroupBox(HWND wnd, HDC dc)
+	{
+		RECT r;
+		char text[128] = "";
+		GetClientRect(wnd, &r);
+		GetWindowTextA(wnd, text, sizeof(text));
+		HGDIOBJ oldFont = SelectObject(dc, (HFONT)SendMessage(wnd, WM_GETFONT, 0, 0));
+		SIZE s = { 0, 0 };
+		GetTextExtentPoint32A(dc, text, (int)strlen(text), &s);
+		RECT frame = { r.left, r.top + s.cy / 2, r.right, r.bottom };
+		Frame(dc, frame, Hot);
+		SetBkMode(dc, OPAQUE);
+		SetBkColor(dc, Panel);
+		SetTextColor(dc, Text);
+		TextOutA(dc, r.left + 8, r.top, text, (int)strlen(text));
+		SelectObject(dc, oldFont);
+	}
+
+	inline void PaintDropList(HWND wnd, HDC dc)
+	{
+		RECT r;
+		GetClientRect(wnd, &r);
+		int saved = SaveDC(dc);
+		bool editable = (GetWindowLong(wnd, GWL_STYLE) & 3) == CBS_DROPDOWN;
+		if (editable)
+		{	// leave the text box to draw itself
+			COMBOBOXINFO info = { sizeof(info) };
+			if (GetComboBoxInfo(wnd, &info))
+				ExcludeClipRect(dc, info.rcItem.left, info.rcItem.top, info.rcItem.right, info.rcItem.bottom);
+		}
+		Fill(dc, r, Field);
+		Frame(dc, r, GetFocus() == wnd ? Accent : Hot);
+
+		char text[256] = "";
+		int i = (int)SendMessageA(wnd, CB_GETCURSEL, 0, 0);
+		if (!editable && i >= 0 && SendMessageA(wnd, CB_GETLBTEXTLEN, i, 0) < (LRESULT)sizeof(text))
+			SendMessageA(wnd, CB_GETLBTEXT, i, (LPARAM)text);
+		HGDIOBJ oldFont = SelectObject(dc, (HFONT)SendMessage(wnd, WM_GETFONT, 0, 0));
+		SetBkMode(dc, TRANSPARENT);
+		SetTextColor(dc, Text);
+		RECT label = { r.left + 6, r.top, r.right - 22, r.bottom };
+		DrawTextA(dc, text, -1, &label, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+		SelectObject(dc, oldFont);
+
+		int x = r.right - 12, y = (r.top + r.bottom) / 2 - 1;
+		HPEN pen = CreatePen(PS_SOLID, 2, Text);
+		HGDIOBJ old = SelectObject(dc, pen);
+		MoveToEx(dc, x - 4, y - 1, NULL);
+		LineTo(dc, x, y + 3);
+		LineTo(dc, x + 5, y - 2);
+		SelectObject(dc, old);
+		DeleteObject(pen);
+		RestoreDC(dc, saved);
+	}
+
+	// column titles of a report list
+	inline void PaintHeader(HWND wnd, HDC dc)
+	{
+		RECT r;
+		GetClientRect(wnd, &r);
+		Fill(dc, r, Button);
+		HGDIOBJ oldFont = SelectObject(dc, (HFONT)SendMessage(wnd, WM_GETFONT, 0, 0));
+		SetBkMode(dc, TRANSPARENT);
+		SetTextColor(dc, Text);
+		int count = (int)SendMessage(wnd, HDM_GETITEMCOUNT, 0, 0);
+		for (int i = 0; i < count; i++)
+		{
+			char text[64] = "";
+			HDITEMA item = {};
+			item.mask = HDI_TEXT;
+			item.pszText = text;
+			item.cchTextMax = sizeof(text);
+			SendMessageA(wnd, HDM_GETITEMA, i, (LPARAM)&item);
+			RECT c;
+			SendMessage(wnd, HDM_GETITEMRECT, i, (LPARAM)&c);
+			RECT edge = { c.right - 1, c.top, c.right, c.bottom };
+			Fill(dc, edge, Edge);
+			c.left += 6;
+			DrawTextA(dc, text, -1, &c, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+		}
+		SelectObject(dc, oldFont);
+	}
+
+	// the up/down arrows beside a number field
+	inline void PaintSpinner(HWND wnd, HDC dc)
+	{
+		RECT r;
+		GetClientRect(wnd, &r);
+		int mid = (r.top + r.bottom) / 2, x = (r.left + r.right) / 2;
+		Fill(dc, r, Button);
+		Frame(dc, r, Edge);
+		RECT line = { r.left, mid, r.right, mid + 1 };
+		Fill(dc, line, Edge);
+		for (int i = 0; i < 3; i++)
+		{
+			int up = (r.top + mid) / 2 - 1 + i, down = (mid + r.bottom) / 2 + 1 - i;
+			RECT a = { x - i, up, x + i + 1, up + 1 };
+			RECT b = { x - i, down, x + i + 1, down + 1 };
+			Fill(dc, a, Text);
+			Fill(dc, b, Text);
+		}
+	}
+
+	// data is the painter
+	typedef void (*painter_t)(HWND, HDC);
+	inline LRESULT CALLBACK PaintedProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR data)
+	{
+		painter_t paint = (painter_t)data;
+		if (msg == WM_NCDESTROY)
+			RemoveWindowSubclass(wnd, PaintedProc, id);
+		else if (msg == WM_ERASEBKGND)
+			return 1;
+		else if (msg == WM_PAINT)
+		{
+			PAINTSTRUCT ps;
+			HDC dc = BeginPaint(wnd, &ps);
+			paint(wnd, dc);
+			EndPaint(wnd, &ps);
+			return 0;
+		}
+
+		LRESULT result = DefSubclassProc(wnd, msg, wParam, lParam);
+
+		// the classic control draws itself directly on these, so draw over it again
+		switch (msg)
+		{
+		case WM_MOUSEMOVE:
+			if (GetCapture() != wnd)
+				break;
+		case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK: case WM_CAPTURECHANGED:
+		case WM_KEYDOWN: case WM_KEYUP: case WM_SETFOCUS: case WM_KILLFOCUS:
+		case WM_ENABLE: case WM_SETTEXT: case WM_UPDATEUISTATE: case WM_MOUSEWHEEL:
+		case BM_SETCHECK: case BM_SETSTATE: case WM_TIMER: case UDM_SETPOS: case UDM_SETRANGE:
+		case CB_SETCURSEL: case CB_RESETCONTENT: case CB_SHOWDROPDOWN:
+		case WM_COMMAND:
+			if (IsWindowVisible(wnd))
+			{
+				HDC dc = GetDC(wnd);
+				paint(wnd, dc);
+				ReleaseDC(wnd, dc);
+			}
+			break;
+		}
+		return result;
+	}
+
+	inline void Paint(HWND wnd, painter_t painter)
+	{
+		SetWindowSubclass(wnd, PaintedProc, 2, (DWORD_PTR)painter);
+		InvalidateRect(wnd, NULL, TRUE);
+	}
+
 	//	dialogs
 	inline BOOL CALLBACK DarkChild(HWND child, LPARAM)
 	{
-		char cls[32];
+		char cls[32], parent[32] = "";
 		GetClassNameA(child, cls, sizeof(cls));
+		GetClassNameA(GetParent(child), parent, sizeof(parent));
+		if (!_stricmp(parent, "ComboBox") || !_stricmp(parent, "SysListView32"))
+			return TRUE;	// parts of another control
 		LONG style = GetWindowLong(child, GWL_STYLE);
 		if (!_stricmp(cls, "Button"))
 		{
@@ -257,13 +478,41 @@ namespace Theme
 			LONG type = style & BS_TYPEMASK;
 			if (type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON)
 				SetWindowLong(child, GWL_STYLE, (style & ~BS_TYPEMASK) | BS_OWNERDRAW);
+			else if (type == BS_CHECKBOX || type == BS_AUTOCHECKBOX || type == BS_3STATE || type == BS_AUTO3STATE
+				|| type == BS_RADIOBUTTON || type == BS_AUTORADIOBUTTON)
+				Paint(child, PaintCheckBox);
+			else if (type == BS_GROUPBOX)
+				Paint(child, PaintGroupBox);
+		}
+		else if (!_stricmp(cls, UPDOWN_CLASSA))
+		{
+			Paint(child, PaintSpinner);
+		}
+		else if (!_stricmp(cls, "ComboBox") && (style & 3) != CBS_SIMPLE)
+		{
+			SetWindowTheme(child, L"DarkMode_CFD", NULL);
+			Paint(child, PaintDropList);
 		}
 		else
 		{
 			SetWindowTheme(child, L"DarkMode_Explorer", NULL);	// dark scrollbars
 			if (!_stricmp(cls, "Static"))
 				return TRUE;	// labels get no border
-			SetWindowLong(child, GWL_EXSTYLE, GetWindowLong(child, GWL_EXSTYLE) & ~WS_EX_CLIENTEDGE);
+			if (!_stricmp(cls, TRACKBAR_CLASSA))
+				return TRUE;
+			if (!_stricmp(cls, "SysTreeView32"))
+			{
+				SendMessage(child, TVM_SETBKCOLOR, 0, Field);
+				SendMessage(child, TVM_SETTEXTCOLOR, 0, Text);
+				SendMessage(child, TVM_SETLINECOLOR, 0, Hot);
+			}
+			if (!_stricmp(cls, "SysListView32"))
+			{
+				SendMessage(child, LVM_SETBKCOLOR, 0, Field);
+				SendMessage(child, LVM_SETTEXTBKCOLOR, 0, Field);
+				SendMessage(child, LVM_SETTEXTCOLOR, 0, Text);
+			}
+			SetWindowLong(child, GWL_EXSTYLE, GetWindowLong(child, GWL_EXSTYLE) & ~(WS_EX_CLIENTEDGE | WS_EX_STATICEDGE));
 			SetWindowLong(child, GWL_STYLE, style | WS_BORDER);
 			SetWindowPos(child, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
 		}
@@ -317,12 +566,27 @@ namespace Theme
 			Frame(dis->hDC, dis->rcItem, (dis->itemState & ODS_FOCUS) ? Accent : Edge);
 			SetBkMode(dis->hDC, TRANSPARENT);
 			SetTextColor(dis->hDC, Text);
+			// picture buttons were made for a light background
+			if ((GetWindowLong(dis->hwndItem, GWL_STYLE) & BS_BITMAP) && strcmp(text, "Pick"))
+				strcpy(text, "...");
 			DrawTextA(dis->hDC, text, -1, &dis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 			result = TRUE;
 			return true;
 		}
 		}
 		return false;
+	}
+
+	// the whole job for an ordinary dialog: call first thing in its proc
+	inline bool Dialog(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam, INT_PTR &result)
+	{
+		if (msg == WM_INITDIALOG)
+		{
+			DarkDialog(dlg);
+			if (!(GetWindowLong(dlg, GWL_STYLE) & WS_CHILD))
+				Window::DarkTitleBar(dlg);
+		}
+		return DialogMessage(dlg, msg, wParam, lParam, result);
 	}
 }
 

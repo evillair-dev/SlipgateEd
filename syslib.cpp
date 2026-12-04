@@ -27,10 +27,16 @@ Sys_DoubleTime
 */
 double Sys_DoubleTime()
 {
-	return clock() / 1000.0;
-
-	// why does this not yield smooth results?
-	//return clock() / CLOCKS_PER_SEC;
+	// clock() is too coarse to time frames with, so use the performance counter
+	static LARGE_INTEGER frequency, start;
+	if (!frequency.QuadPart)
+	{
+		QueryPerformanceFrequency(&frequency);
+		QueryPerformanceCounter(&start);
+	}
+	LARGE_INTEGER now;
+	QueryPerformanceCounter(&now);
+	return (double)(now.QuadPart - start.QuadPart) / frequency.QuadPart;
 }
 
 void Sys_DeltaTime()
@@ -41,7 +47,7 @@ void Sys_DeltaTime()
 	g_deltaTime = curtime - oldtime;
 	oldtime = curtime;
 
-	g_deltaTime = fmin(0.2, fmax(0.001, g_deltaTime));
+	g_deltaTime = fmin(0.2, fmax(0.0, g_deltaTime));
 }
 
 //===========================================

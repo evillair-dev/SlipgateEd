@@ -233,7 +233,7 @@ void WndCamera::MouseMoved(const int x, const int y, const int buttons)
 		}
 		else if (buttons == (MK_RBUTTON | MK_SHIFT))
 		{
-			cv->Orbit(dX,dY);
+			cv->Orbit(dX * 0.3f, dY * 0.3f);
 		}
 		else if (buttons == (MK_RBUTTON | MK_CONTROL | MK_SHIFT) ||
 			(buttons == MK_RBUTTON && g_cfgEditor.CameraMoveStyle == CAMERA_WASD))

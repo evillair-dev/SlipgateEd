@@ -238,8 +238,9 @@ void CameraView::FreeLook(int dX, int dY)
 		angles[PITCH] -= 360;
 
 	// TODO: sensitivity preference
-	angles[PITCH] -= 0.65f * dY;
-	angles[YAW] -= 0.65f * dX;
+	const float degreesPerPixel = 0.2f;
+	angles[PITCH] -= degreesPerPixel * dY;
+	angles[YAW] -= degreesPerPixel * dX;
 
 	BoundAngles();
 	BuildMatrix();

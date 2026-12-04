@@ -18,6 +18,7 @@
 #include "texdef.h"
 #include "surface.h"
 #include "map.h"
+#include "Theme.h"
 #include "WndCamera.h"
 #include "win_dlg.h"
 #include "WndFiles.h"
@@ -331,10 +332,16 @@ bool TextureTool::InputReplaceDlg(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 
 	texdef = &g_qeglobals.d_workTexDef;
 
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed != 0;
+
 	switch (uMsg)
 	{
 	case WM_INITDIALOG:
 	{
+		SetDlgItemTextA(hwndDlg, IDC_TEXFIND_SAMPLE, "Pick");
+		SetDlgItemTextA(hwndDlg, IDC_TEXREPLACE_SAMPLE, "Pick");
 		HBITMAP hb = (HBITMAP)LoadImage(g_qeglobals.d_hInstance, (LPCTSTR)IDB_SAMPLE, IMAGE_BITMAP, 0, 0, LR_DEFAULTSIZE | LR_LOADTRANSPARENT | LR_LOADMAP3DCOLORS);
 		hwndReplaceDlg = hwndDlg;
 

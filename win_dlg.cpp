@@ -15,6 +15,8 @@
 #include "modify.h"
 #include "transform.h"
 #include "strlib.h"
+#include "Theme.h"
+#include "Window.h"
 
 #pragma warning(disable: 4800)	// 'LRESULT': forcing value to bool 'true' or 'false' (performance warning)
 
@@ -122,6 +124,15 @@ INT_PTR CALLBACK AboutDlgProc(
     LPARAM	lParam 	// second message parameter
    )
 {
+	INT_PTR themed;
+	if (Theme::DialogMessage(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+	if (uMsg == WM_INITDIALOG)
+	{
+		Theme::DarkDialog(hwndDlg);
+		Window::DarkTitleBar(hwndDlg);
+	}
+
 	switch (uMsg)
     {
 	case WM_INITDIALOG:
@@ -286,6 +297,10 @@ INT_PTR CALLBACK FindBrushDlgProc (
 	char	szEntity[256], szBrush[256];
 	int		nEntity, nBrush;
 
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+
 	switch (uMsg)
     {
 	case WM_INITDIALOG:
@@ -353,6 +368,10 @@ INT_PTR CALLBACK RotateDlgProc (
 	int		nRotX, nRotY, nRotZ;	// sikk - Spinners
 	float	f;
 	char	sz[4], szCheck[8];
+
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
 
 	switch (uMsg)
     {
@@ -590,6 +609,10 @@ INT_PTR CALLBACK SidesDlgProc (
 	char	sz[3];
 	int		nSides;	// sikk - Spinner
 
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+
 	switch (uMsg)
     {
 	case WM_INITDIALOG:
@@ -727,6 +750,15 @@ INT_PTR CALLBACK MouselistDlgProc(
 	LPARAM	lParam 	// second message parameter
 )
 {
+	INT_PTR themed;
+	if (Theme::DialogMessage(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+	if (uMsg == WM_INITDIALOG)
+	{
+		Theme::DarkDialog(hwndDlg);
+		Window::DarkTitleBar(hwndDlg);
+	}
+
 	switch (uMsg)
 	{
 	case WM_INITDIALOG:
@@ -855,6 +887,15 @@ INT_PTR CALLBACK KeylistDlgProc (
     LPARAM	lParam 	// second message parameter
    )
 {
+	INT_PTR themed;
+	if (Theme::DialogMessage(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+	if (uMsg == WM_INITDIALOG)
+	{
+		Theme::DarkDialog(hwndDlg);
+		Window::DarkTitleBar(hwndDlg);
+	}
+
 	switch (uMsg)
     {
 	case WM_INITDIALOG:
@@ -870,7 +911,6 @@ INT_PTR CALLBACK KeylistDlgProc (
 			"O\t\tConsole\r\n"
 			"N\t\tEntity Inspector\r\n"
 			"S\t\tSurface Inspector\r\n"
-			"F1\t\t\"Help\"\r\n"
 			"F2\t\tMap Info\r\n"
 			"F3\t\tEntity Info\r\n"
 			"F4\t\tPreferences\r\n"
@@ -1102,6 +1142,10 @@ INT_PTR CALLBACK CreateEntityDlgProc (
 {
 	static HWND	h;
 
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+
 	switch (uMsg)
     {
 	case WM_INITDIALOG:
@@ -1195,6 +1239,10 @@ INT_PTR CALLBACK MapInfoDlgProc (
 	EntClass   *pEClass;
 	char		sz[256];
 	int			nTabs[] = {128};
+
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
 
 	switch (uMsg)
     {
@@ -1485,6 +1533,10 @@ INT_PTR CALLBACK EntityInfoDlgProc (
     LVCOLUMN	lvC;
 	RECT rect;
 
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+
 	switch (uMsg)
     {
 	case WM_INITDIALOG:
@@ -1504,6 +1556,7 @@ INT_PTR CALLBACK EntityInfoDlgProc (
 		lvC.pszText = "Value";
 		ListView_InsertColumn(hList, 1, &lvC);
 		ListView_DeleteColumn(hList, 2);
+		Theme::Paint(ListView_GetHeader(hList), Theme::PaintHeader);
 
 		// add worldspawn entity first
 		hTRoot = AddOneItem(hTree, TVI_ROOT, (HTREEITEM)TVI_ROOT, g_map.world->eclass->name.data(), g_map.world);
@@ -1606,6 +1659,10 @@ INT_PTR CALLBACK ScaleDlgProc (
 	float	fScaleX, fScaleY, fScaleZ;	// sikk - Spinners
 	float	x, y, z;
 	char	sz[4], szCheck[8];
+
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
 
 	switch (uMsg)
     {
@@ -1820,6 +1877,10 @@ INT_PTR CALLBACK CamSpeedDlgProc(
 	POINT	point;
 //	char	sz[8];
 
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+
 	switch (uMsg)
     {
 	case WM_INITDIALOG:
@@ -1900,6 +1961,10 @@ INT_PTR CALLBACK DefaultTexScaleDlgProc (
 	HWND	h;
 	char	sz[8];
 	float	fScale;
+
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
 
 	switch (uMsg)
     {
@@ -1995,6 +2060,10 @@ INT_PTR CALLBACK FindKeyValueDlgProc (
 	char	szKey[256];
 	char	szValue[256];
 
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+
 	switch (uMsg)
     {
 	case WM_INITDIALOG:
@@ -2072,6 +2141,10 @@ INT_PTR CALLBACK SetKeyvalsDlgProc(
 	char	szStart[4];
 	int		prefix;
 	HWND	h;
+
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
 
 	switch (uMsg)
 	{
@@ -2153,6 +2226,10 @@ INT_PTR CALLBACK ImportOptionsDlgProc(
 )
 {
 	int out = 0;
+
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
 
 	switch (uMsg)
 	{

@@ -9,6 +9,8 @@
 #include "TextureTool.h"
 #include "select.h"
 #include "surface.h"
+#include "Theme.h"
+#include "Window.h"
 
 
 /*
@@ -366,6 +368,15 @@ INT_PTR CALLBACK SurfaceDlgProc(
 	LPARAM	lParam 	// second message parameter
 	)
 {
+	INT_PTR themed;
+	if (Theme::DialogMessage(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+	if (uMsg == WM_INITDIALOG)
+	{
+		Theme::DarkDialog(hwndDlg);
+		Window::DarkTitleBar(hwndDlg);
+	}
+
 	switch (uMsg)
 	{
 	case WM_INITDIALOG:

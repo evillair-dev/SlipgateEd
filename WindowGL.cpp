@@ -169,6 +169,12 @@ int WindowGL::OnPaint()
 	if (!BeginPaint(wHwnd, &ps))
 		return 1;
 
+	// don't wait for vsync: several views swapping in turn would each wait a frame
+	typedef BOOL (WINAPI *swapInterval_t)(int);
+	static swapInterval_t swapInterval = (swapInterval_t)wglGetProcAddress("wglSwapIntervalEXT");
+	if (swapInterval)
+		swapInterval(0);
+
 	QE_CheckOpenGLForErrors();
 	Render();
 	QE_CheckOpenGLForErrors();
