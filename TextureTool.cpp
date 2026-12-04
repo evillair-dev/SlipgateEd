@@ -254,6 +254,7 @@ bool TextureTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 		case ID_TEXTURES_LOCK:
 			g_qeglobals.d_bTextureLock ^= true;
+			g_cfgUI.TextureLock = g_qeglobals.d_bTextureLock;
 			WndMain_UpdateWindows(W_CAMERA);
 			WndMain_UpdateGridStatusBar();
 			break;

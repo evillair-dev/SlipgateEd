@@ -112,7 +112,7 @@ namespace Theme
 	}
 
 	// the toolbar bitmap is classic 16-color art made for light gray; remap it
-	inline HIMAGELIST ToolbarIcons(HINSTANCE inst, int resource)
+	inline HIMAGELIST ToolbarIcons(HINSTANCE inst, int resource, int size)
 	{
 		COLORMAP map[] = {
 			{ RGB(192, 192, 192), Panel },
@@ -126,7 +126,25 @@ namespace Theme
 		HBITMAP bmp = CreateMappedBitmap(inst, resource, 0, map, sizeof(map) / sizeof(map[0]));
 		BITMAP info;
 		GetObject(bmp, sizeof(info), &info);
-		HIMAGELIST list = ImageList_Create(16, 16, ILC_COLOR24 | ILC_MASK, info.bmWidth / 16, 0);
+		int count = info.bmWidth / 16;
+		if (size != 16)
+		{
+			// nearest-neighbour keeps the pixel art crisp and the mask color exact
+			HDC screen = GetDC(NULL);
+			HDC from = CreateCompatibleDC(screen), to = CreateCompatibleDC(screen);
+			HBITMAP big = CreateCompatibleBitmap(screen, count * size, size);
+			HGDIOBJ oldFrom = SelectObject(from, bmp), oldTo = SelectObject(to, big);
+			SetStretchBltMode(to, COLORONCOLOR);
+			StretchBlt(to, 0, 0, count * size, size, from, 0, 0, count * 16, 16, SRCCOPY);
+			SelectObject(from, oldFrom);
+			SelectObject(to, oldTo);
+			DeleteDC(from);
+			DeleteDC(to);
+			ReleaseDC(NULL, screen);
+			DeleteObject(bmp);
+			bmp = big;
+		}
+		HIMAGELIST list = ImageList_Create(size, size, ILC_COLOR24 | ILC_MASK, count, 0);
 		ImageList_AddMasked(list, bmp, Panel);
 		DeleteObject(bmp);
 		return list;

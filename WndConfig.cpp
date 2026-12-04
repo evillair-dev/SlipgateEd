@@ -748,6 +748,7 @@ void WndCfg_ConfigToWnd()
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_SETCHECK, (g_cfgUI.RadiantLights ? BST_CHECKED : BST_UNCHECKED), 0);
 
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_SETCURSEL, g_cfgUI.TextureMode, 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_TOOLBARSIZE, CB_SETCURSEL, min(max(0, (g_cfgUI.ToolbarSize - 100) / 50), 2), 0);
 		
 	// --------------------------------
 	// Project
@@ -799,6 +800,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.RadiantLights = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_GETCHECK, 0, 0);
 	cfgUI.Gamma = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_GETPOS, 0, 0) * 0.1f;
 	cfgUI.Brightness = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_GETPOS, 0, 0) * 0.1f;
+	cfgUI.ToolbarSize = 100 + 50 * min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_COMBO_TOOLBARSIZE, CB_GETCURSEL, 0, 0)), 2);
 	cfgUI.TextureMode = min(max(0, SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_GETCURSEL, 0, 0)), 5);
 }
 
@@ -969,6 +971,8 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	if (cfgCtx.cfgUI.TextureMode != g_cfgUI.TextureMode)
 		Textures::SetTextureMode(g_cfgUI.TextureMode);
 
+	bool toolbarResized = (cfgCtx.cfgUI.ToolbarSize != g_cfgUI.ToolbarSize);
+
 	// copy values to the real config
 	g_cfgEditor = cfgCtx.cfgEd;
 	g_cfgUI = cfgCtx.cfgUI;
@@ -983,6 +987,9 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 
 	g_qeconfig.Save();
 	g_needApply = false;
+
+	if (toolbarResized)
+		MessageBox(g_hwndMain, "The new toolbar icon size takes effect after a restart.", "eQuaked", MB_OK | MB_ICONINFORMATION);
 }
 
 /*
@@ -1056,6 +1063,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			switch (LOWORD(wParam))
 			{
 			case IDC_COMBO_RENDERMODE:
+			case IDC_COMBO_TOOLBARSIZE:
 			case IDC_COMBO_MAPSIZE:
 				g_needApply = true;
 				return TRUE;
@@ -1249,6 +1257,10 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Bilinear");
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Bilinear Mipmap");
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Trilinear");
+
+	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_TOOLBARSIZE, CB_ADDSTRING, 0, (LPARAM)"100%");
+	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_TOOLBARSIZE, CB_ADDSTRING, 0, (LPARAM)"150%");
+	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_TOOLBARSIZE, CB_ADDSTRING, 0, (LPARAM)"200%");
 
 	ShowWindow(hwndCfgUI, SW_HIDE);
 

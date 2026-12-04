@@ -214,14 +214,16 @@ void QE_Init ()
 
 	// initialize variables
 	g_qeglobals.d_nGridSize = 8;
-	g_qeglobals.d_bShowGrid = true;
-	g_qeglobals.bGridSnap = true;
+	g_qeglobals.d_bShowGrid = g_cfgUI.ShowGrid;
+	g_qeglobals.bGridSnap = g_cfgUI.SnapToGrid;
+	g_qeglobals.d_bTextureLock = g_cfgUI.TextureLock;
 	g_vGrid[0].SetAxis(GRID_XY);
 	g_qeglobals.d_fDefaultTexScale = 1.00f;	// sikk - Default Texture Size Dialog
 	g_qeglobals.d_v3WorkMin = vec3(0);
 	g_qeglobals.d_v3WorkMax = vec3(8);
 
 	g_cfgUI.ViewFilter |= BFL_HIDDEN;	// hidden things are always filtered
+	g_cfgUI.ViewFilter &= ~BFL_ISOLATED;	// never start up isolated
 
 	g_cmdQueue.SetSize(g_cfgEditor.UndoLevels);
 
@@ -500,6 +502,10 @@ bool QE_KeyDown(int key, int parms)
 		break;
 	case VK_HOME:
 		PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_100, 0);
+		break;
+	case VK_OEM_2:		// the / key, may not function on non English keyboards
+	case VK_DIVIDE:
+		PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_ISOLATE, 0);
 		break;
 	case VK_BACKSLASH:	// this may not function on non English keyboards
 		PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_CENTERONSELECTION, 0);

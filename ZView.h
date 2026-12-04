@@ -17,6 +17,7 @@ public:
 	inline float GetScale() { return scale; }
 
 	void	SetOrigin(vec3 norg) { origin = norg; }
+	void	SetScale(float sc) { scale = sc; }
 	void	ScaleUp();
 	void	ScaleDown();
 	void	ResetScale();

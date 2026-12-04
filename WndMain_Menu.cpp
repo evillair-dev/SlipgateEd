@@ -481,6 +481,9 @@ LONG WINAPI WndMain_Command(
 		Modify::HideUnselected();
 		Selection::DeselectAll();
 		break;
+	case ID_VIEW_ISOLATE:
+		Modify::ToggleIsolate();
+		break;
 	case ID_VIEW_HIDESHOW_SHOWHIDDEN:
 		Modify::ShowHidden();
 		break;
@@ -713,12 +716,14 @@ LONG WINAPI WndMain_Command(
 
 	case ID_GRID_TOGGLE:	// sikk - Gridd Toggle
 		g_qeglobals.d_bShowGrid ^= true;
+		g_cfgUI.ShowGrid = g_qeglobals.d_bShowGrid;
 		//PostMessage(g_hwndGrid[0], WM_PAINT, 0, 0);
 		WndMain_UpdateWindows(W_Z | W_XY);
 		break;
 
 	case ID_GRID_SNAPTOGRID:
 		g_qeglobals.bGridSnap ^= true;
+		g_cfgUI.SnapToGrid = g_qeglobals.bGridSnap;
 		WndMain_UpdateGridStatusBar();
 		break;
 

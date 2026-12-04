@@ -279,7 +279,7 @@ union of the showflags of all textures on the brush
 */
 void Brush::RefreshFlags()
 {
-	showFlags = showFlags & BFL_HIDDEN;	// preserve this one, as it's a brush-level flag
+	showFlags = showFlags & (BFL_HIDDEN | BFL_ISOLATED);	// preserve these, they're brush-level flags
 	bool allSkip = true;
 	for (Face *f = faces; f; f = f->fnext)
 	{

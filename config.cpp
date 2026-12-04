@@ -30,6 +30,7 @@ ConfigVarInt	cfgv_DrawMode(g_cfgUI.DrawMode, "DrawMode", 2);
 ConfigVarInt	cfgv_ViewFilter(g_cfgUI.ViewFilter, "ViewFilter", BFL_HIDDEN);
 ConfigVarInt	cfgv_Stipple(g_cfgUI.Stipple, "Stipple", 1);
 ConfigVarInt	cfgv_RadiantLights(g_cfgUI.RadiantLights, "RadiantLights", 1);
+ConfigVarInt	cfgv_ToolbarSize(g_cfgUI.ToolbarSize, "ToolbarSize", 100);
 ConfigVarFloat	cfgv_Gamma(g_cfgUI.Gamma, "Gamma", 1.0f);
 ConfigVarFloat	cfgv_Brightness(g_cfgUI.Brightness, "Brightness", 1.0f);
 ConfigVarInt	cfgv_PathlineMode(g_cfgUI.PathlineMode, "PathMode", 1);
@@ -45,6 +46,9 @@ ConfigVarBool	cfgv_ShowNames(g_cfgUI.ShowNames, "ShowNames", 0);
 ConfigVarBool	cfgv_ShowSizeInfo(g_cfgUI.ShowSizeInfo, "ShowSizeInfo", 1);
 ConfigVarBool	cfgv_ShowWorkzone(g_cfgUI.ShowWorkzone, "ShowWorkzone", 0);
 ConfigVarBool	cfgv_ShowAngles(g_cfgUI.ShowAngles, "ShowAngles", 1);
+ConfigVarBool	cfgv_TextureLock(g_cfgUI.TextureLock, "TextureLock", 0);
+ConfigVarBool	cfgv_SnapToGrid(g_cfgUI.SnapToGrid, "SnapToGrid", 1);
+ConfigVarBool	cfgv_ShowGrid(g_cfgUI.ShowGrid, "ShowGrid", 1);
 
 ConfigVar* const cfgUIVars[] = {
 	&cfgv_RenderMode,
@@ -52,6 +56,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_ViewFilter,
 	&cfgv_Stipple,
 	&cfgv_RadiantLights,
+	&cfgv_ToolbarSize,
 	&cfgv_Gamma,
 	&cfgv_Brightness,
 	&cfgv_PathlineMode,
@@ -66,7 +71,11 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_ShowNames,
 	&cfgv_ShowSizeInfo,
 	&cfgv_ShowWorkzone,
-	&cfgv_ShowAngles
+	&cfgv_ShowAngles,
+
+	&cfgv_TextureLock,
+	&cfgv_SnapToGrid,
+	&cfgv_ShowGrid
 };
 const int cfgUIVarCount = sizeof(cfgUIVars) / sizeof(ConfigVar*);
 

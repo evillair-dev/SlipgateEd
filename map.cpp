@@ -299,6 +299,7 @@ trashes all map data, but does not restore a workable blank state (use New() for
 void Map::Free()
 {
 	valve220 = false;
+	g_cfgUI.ViewFilter &= ~BFL_ISOLATED;
 	Pointfile_Clear();
 	targetGraph.Clear();
 

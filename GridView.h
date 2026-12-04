@@ -26,6 +26,8 @@ public:
 	bool const GetBasis(vec3 &right, vec3 &up, vec3 &forward);
 	void	GetDims(int &d1, int &d2, int &vType) { d1 = DimU(); d2 = DimV(); vType = viewType; }
 	inline float const GetScale() { return scale; }
+	inline vec3 const GetOrigin() { return origin; }
+	void	SetView(float sc, vec3 org) { scale = sc; origin = org; SetBounds(); }
 	inline vec3	const GetMins() { return vMins; }
 	inline vec3	const GetMaxs() { return vMaxs; }
 	mouseContext_t	const GetMouseContext(const int x, const int y);

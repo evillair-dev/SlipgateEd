@@ -16,6 +16,7 @@ void	InsertBrush();
 void	HideSelected();
 void	HideUnselected();
 void	ShowHidden();
+void	ToggleIsolate();
 
 void	ConnectEntities();
 void	SetKeyValue(const char *key, const char *value);

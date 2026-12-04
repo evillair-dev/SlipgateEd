@@ -9,6 +9,8 @@
 #include "modify.h"
 #include "WndGrid.h"
 #include "GridView.h"
+#include "CameraView.h"
+#include "ZView.h"
 
 #include "CmdDelete.h"
 #include "CmdReparentBrush.h"
@@ -195,6 +197,78 @@ void Modify::HideUnselected()
 	WndMain_UpdateWindows(W_SCENE | W_TARGETGRAPH);
 }
 
+
+/*
+===============
+Modify::ToggleIsolate
+
+first press shows only the selection and frames it, second press shows everything
+again and puts the views back. brushes hidden by hand stay hidden throughout.
+===============
+*/
+void Modify::ToggleIsolate()
+{
+	static struct {
+		vec3	camOrg, camAng, gridOrg[4], zOrg;
+		float	gridScale[4], zScale;
+	} saved;
+
+	if (g_cfgUI.ViewFilter & BFL_ISOLATED)
+	{
+		g_cfgUI.ViewFilter &= ~BFL_ISOLATED;
+
+		g_vCamera.SetView(saved.camOrg, saved.camAng);
+		for (int i = 0; i < 4; i++)
+			g_vGrid[i].SetView(saved.gridScale[i], saved.gridOrg[i]);
+		g_vZ.SetOrigin(saved.zOrg);
+		g_vZ.SetScale(saved.zScale);
+	}
+	else
+	{
+		vec3 mins, maxs;
+		if (!Selection::HasBrushes() || !Selection::GetBounds(mins, maxs))
+			return;
+
+		saved.camOrg = g_vCamera.GetOrigin();
+		saved.camAng = g_vCamera.GetAngles();
+		for (int i = 0; i < 4; i++)
+		{
+			saved.gridOrg[i] = g_vGrid[i].GetOrigin();
+			saved.gridScale[i] = g_vGrid[i].GetScale();
+		}
+		saved.zOrg = g_vZ.GetOrigin();
+		saved.zScale = g_vZ.GetScale();
+
+		// flags left over from last time are stale, so set or clear every brush
+		for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
+			b->showFlags |= BFL_ISOLATED;
+		for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+			b->showFlags &= ~BFL_ISOLATED;
+		g_cfgUI.ViewFilter |= BFL_ISOLATED;
+
+		// the grid views share one zoom, so it has to fit the selection in all of them
+		vec3 size = maxs - mins + vec3(64);
+		vec3 mid = (mins + maxs) * 0.5f;
+		float scale = 8.0f;
+		for (int i = 0; i < 4; i++)
+		{
+			if (!IsWindowVisible(g_hwndGrid[i]))
+				continue;
+			scale = min(scale, g_vGrid[i].GetWidth() / size[g_vGrid[i].DimU()]);
+			scale = min(scale, g_vGrid[i].GetHeight() / size[g_vGrid[i].DimV()]);
+		}
+		scale = max(scale, 0.04f);
+		for (int i = 0; i < 4; i++)
+			g_vGrid[i].SetView(scale, mid);
+
+		g_vCamera.PositionCenter();
+		g_vZ.PositionCenter();
+		if (g_vZ.GetHeight() > 0)
+			g_vZ.SetScale(max(0.05f, min(8.0f, g_vZ.GetHeight() / size.z)));
+	}
+
+	WndMain_UpdateWindows(W_SCENE | W_TARGETGRAPH);
+}
 
 /*
 ===============

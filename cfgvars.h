@@ -14,6 +14,7 @@ struct qecfgUI_t
 	int		ViewFilter;
 	int		Stipple;
 	int		RadiantLights;
+	int		ToolbarSize;	// icon size in percent, read at startup
 
 	float	Gamma;
 	float	Brightness;
@@ -31,6 +32,11 @@ struct qecfgUI_t
 	bool	ShowSizeInfo;
 	bool	ShowWorkzone;
 	bool	ShowAngles;
+
+	// toggles that live in g_qeglobals while running
+	bool	TextureLock;
+	bool	SnapToGrid;
+	bool	ShowGrid;
 };
 
 struct qecfgEditor_t

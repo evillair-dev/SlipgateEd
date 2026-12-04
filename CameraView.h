@@ -26,6 +26,7 @@ public:
 
 	void Reset();
 	void SetOrigin(vec3 newOrg);
+	void SetView(vec3 org, vec3 ang) { origin = org; angles = ang; BuildMatrix(); }
 	void Step(float fwd, float rt, float up);
 	void Move(float fwd, float rt, float up);
 	void Turn(float ang, bool absolute = false);

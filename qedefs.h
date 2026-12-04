@@ -181,6 +181,8 @@ enum entitymask_t
 	EFL_CUSTOM2		= 1 << 21,
 	EFL_CUSTOM3		= 1 << 22,
 	EFL_CUSTOM4		= 1 << 23,
+
+	BFL_ISOLATED	= 1 << 24,	// hidden by the isolate key, only while it's on
 };
 
 #endif

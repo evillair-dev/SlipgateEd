@@ -18,86 +18,70 @@
 HWND g_hwndToolbar[REBARBANDCOUNT];
 HWND g_hwndRebar;
 
-const char qe_rebarRegKey[] = "QERebar";
+const char qe_rebarRegKey[] = "QERebarLayout";
 
-struct rebarPos_t {
-	int id;
-	RECT rc;
-	BOOL vis;
+// one entry per band, in on-screen order
+struct rebarBand_t {
+	UINT id;
+	UINT width;
+	BOOL newRow;
+	BOOL hidden;
 };
 
-struct qeRebarPositions_t {
+struct qeRebarLayout_t {
 	long nSize;
 	long nCount;
-	rebarPos_t positions[REBARBANDCOUNT];
+	int iconSize;	// band widths only apply to the icon size they were saved at
+	rebarBand_t bands[REBARBANDCOUNT];
 };
 
-/*
-==============
-WndMain_GetRebarPosition
-==============
-*/
-rebarPos_t WndMain_GetRebarPosition(int tbID)
-{
-	rebarPos_t pos;
-	pos.id = tbID;
-	pos.vis = IsWindowVisible(g_hwndToolbar[tbID]);
-	// screen space to rebar space
-	GetWindowRect(g_hwndToolbar[tbID], &pos.rc);
-	MapWindowPoints(NULL, g_hwndRebar, (POINT *)&pos.rc, 2);
-	return pos;
-}
+static int s_iconPercent = 100;	// what the toolbars were actually built with
 
 /*
 ==============
-WndMain_SetRebarPosition
+WndMain_RestoreRebarLayout
 ==============
 */
-void WndMain_SetRebarPosition(rebarPos_t pos)
+static void WndMain_RestoreRebarLayout()
 {
-	HWND hwnd = g_hwndToolbar[pos.id];
+	qeRebarLayout_t layout;
+	long l = sizeof(layout);
+	if (!Sys_RegistryLoadInfo(qe_rebarRegKey, &layout, &l) ||
+		l != sizeof(layout) || layout.nSize != l || layout.nCount != REBARBANDCOUNT)
+		return;
 
-	//ShowWindow(hwnd, pos.vis ? SW_SHOW : SW_HIDE);
-	if (pos.vis)
-		SendMessage(g_hwndRebar, RB_SHOWBAND, (WPARAM)pos.id, (LPARAM)TRUE);
-	else
-		SendMessage(g_hwndRebar, RB_SHOWBAND, (WPARAM)pos.id, (LPARAM)FALSE);
-	MoveWindow(hwnd, pos.rc.left, pos.rc.top, pos.rc.right - pos.rc.left, pos.rc.bottom - pos.rc.top, TRUE);
-}
-
-/*
-==============
-WndMain_LoadRebarPositions
-==============
-*/
-bool WndMain_LoadRebarPositions(qeRebarPositions_t &posst)
-{
-	long l = sizeof(posst);
-	if (!Sys_RegistryLoadInfo(qe_rebarRegKey, &posst, &l))
-		return false;
-	return (posst.nSize == l && posst.nCount == REBARBANDCOUNT);
-
-	// sikk---> Save Rebar Band Info
-/*	for (int i = 0; i < REBARBANDCOUNT; i++)
+	// order first, since moving a band shifts the others
+	for (int i = 0; i < REBARBANDCOUNT; i++)
 	{
-		g_qeglobals.d_savedinfo.rbiSettings[i].cbSize	= sizeof(REBARBANDINFO);
-		SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)i, (LPARAM)(LPREBARBANDINFO)&g_qeglobals.d_savedinfo.rbiSettings[i]);
+		int from = (int)SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)layout.bands[i].id, 0);
+		if (from >= 0 && from != i)
+			SendMessage(g_hwndRebar, RB_MOVEBAND, (WPARAM)from, (LPARAM)i);
 	}
-	Code below Sets the saved Band order but doesn't function correctly
-	as it doesn't update until a band is moved. ???
-	int j = 0;
-	while (j < REBARBANDCOUNT)
+
+	for (int i = 0; i < REBARBANDCOUNT; i++)
 	{
-		for (int i = 0; i < REBARBANDCOUNT; i++)
-			if (ID_TOOLBAR + i == g_qeglobals.d_savedinfo.nRebarSavedIndex[j])
-				SendMessage(g_hwndRebar, RB_MOVEBAND, (WPARAM)i, (LPARAM)j);
+		int at = (int)SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)layout.bands[i].id, 0);
+		if (at < 0)
+			continue;
 
-		j++;
+		REBARBANDINFO band = {};
+		band.cbSize = REBARBANDINFO_V3_SIZE;
+		band.fMask = RBBIM_STYLE;
+		if (!SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)at, (LPARAM)&band))
+			continue;
+
+		band.fStyle &= ~(RBBS_BREAK | RBBS_HIDDEN);
+		if (layout.bands[i].newRow)
+			band.fStyle |= RBBS_BREAK;
+		if (layout.bands[i].hidden)
+			band.fStyle |= RBBS_HIDDEN;
+		if (layout.iconSize == s_iconPercent)
+		{
+			band.fMask |= RBBIM_SIZE;
+			band.cx = layout.bands[i].width;
+		}
+		SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)at, (LPARAM)&band);
 	}
-*/
-// <---sikk
-
-
 }
 
 /*
@@ -107,46 +91,26 @@ WndMain_SaveRebarPositions
 */
 void WndMain_SaveRebarPositions()
 {
-	qeRebarPositions_t posst;
-	posst.nSize = sizeof(qeRebarPositions_t);
-	posst.nCount = REBARBANDCOUNT;
+	qeRebarLayout_t layout = {};
+	layout.nSize = sizeof(layout);
+	layout.nCount = REBARBANDCOUNT;
+	layout.iconSize = s_iconPercent;
 
 	for (int i = 0; i < REBARBANDCOUNT; i++)
-		posst.positions[i] = WndMain_GetRebarPosition(i);
-
-	Sys_RegistrySaveInfo(qe_rebarRegKey, &posst, sizeof(posst));
-
-	// below: sikk's old bullshit that didn't work either
-
-	// sikk---> Save Rebar Band Info
-/*	for (int i = 0; i < REBARBANDCOUNT; i++)
 	{
-		int nBandIndex = SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)ID_TOOLBAR + i, (LPARAM)0);
-		//Log::Print("Band %d\n", nBandIndex);
-		g_qeglobals.d_savedinfo.rbiSettings[i].cbSize = sizeof(REBARBANDINFO);
-		g_qeglobals.d_savedinfo.rbiSettings[i].fMask = RBBIM_CHILDSIZE | RBBIM_STYLE;
-		SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)nBandIndex, (LPARAM)(LPREBARBANDINFO)&g_qeglobals.d_savedinfo.rbiSettings[i]);
+		REBARBANDINFO band = {};
+		band.cbSize = REBARBANDINFO_V3_SIZE;
+		band.fMask = RBBIM_STYLE | RBBIM_ID | RBBIM_SIZE;
+		if (!SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)i, (LPARAM)&band))
+			return;		// keep the last good layout
+
+		layout.bands[i].id = band.wID;
+		layout.bands[i].width = band.cx;
+		layout.bands[i].newRow = !!(band.fStyle & RBBS_BREAK);
+		layout.bands[i].hidden = !!(band.fStyle & RBBS_HIDDEN);
 	}
 
-	Code below saves the current Band order but there is a problem with
-	updating this at program start. (check QE_Init() in qe3.c)
-	int j = 0;
-	while (j < REBARBANDCOUNT)
-	{
-		for (i = 0; i < REBARBANDCOUNT; i++)
-		{
-			nBandIndex = SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)ID_TOOLBAR + i, (LPARAM)0);
-			if (nBandIndex == j)
-				g_qeglobals.d_savedinfo.nRebarSavedIndex[j] = ID_TOOLBAR + i;
-		}
-		j++;
-	}
-	*/
-	// <---sikk
-
-	// FIXME: is this right?
-	//Sys_RegistrySaveInfo("SavedInfo", &g_qeglobals.d_savedinfo, sizeof(g_qeglobals.d_savedinfo));
-
+	Sys_RegistrySaveInfo(qe_rebarRegKey, &layout, sizeof(layout));
 }
 
 /*
@@ -176,8 +140,17 @@ HWND WndMain_CreateToolBar(HWND hWnd, HINSTANCE hInst, int nIndex, TBBUTTON* tbb
 	// dark theme: flat classic toolbar with recolored icons
 	SetWindowTheme(hwndTB, L"", L"");
 	SetWindowLong(hwndTB, GWL_STYLE, GetWindowLong(hwndTB, GWL_STYLE) | TBSTYLE_FLAT | TBSTYLE_TRANSPARENT);
-	static HIMAGELIST icons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2);
+	int percent = g_cfgUI.ToolbarSize == 150 || g_cfgUI.ToolbarSize == 200 ? g_cfgUI.ToolbarSize : 100;
+	int iconSize = 16 * percent / 100;
+	s_iconPercent = percent;
+	static HIMAGELIST icons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2, iconSize);
 	SendMessage(hwndTB, TB_SETIMAGELIST, 0, (LPARAM)icons);
+	if (percent != 100)
+	{
+		SendMessage(hwndTB, TB_SETBITMAPSIZE, 0, MAKELPARAM(iconSize, iconSize));
+		SendMessage(hwndTB, TB_SETBUTTONSIZE, 0, MAKELPARAM(iconSize + 7, iconSize + 6));
+		SendMessage(hwndTB, TB_AUTOSIZE, 0, 0);
+	}
 
 	// Get the height of the toolbar buttons.
 	dwBtnSize = SendMessage(hwndTB, TB_GETBUTTONSIZE, 0, 0);
@@ -188,7 +161,7 @@ HWND WndMain_CreateToolBar(HWND hWnd, HINSTANCE hInst, int nIndex, TBBUTTON* tbb
 		if (tbbuttons[i].fsStyle == TBSTYLE_SEP)
 			barSize += 10;
 		else
-			barSize += HIWORD(dwBtnSize); // 22
+			barSize += LOWORD(dwBtnSize);
 	}
 
 	// Initialize REBARBANDINFO for all coolbar bands.
@@ -378,21 +351,9 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 
 	g_hwndRebar = hwndRB;
 
-	qeRebarPositions_t posst;
-	if (WndMain_LoadRebarPositions(posst))
-	{
-		for (int i = 0; i < REBARBANDCOUNT; i++)
-		{
-			WndMain_SetRebarPosition(posst.positions[i]);
-		}
-	}
-	else
-	{
-		for (int i = 0; i < REBARBANDCOUNT; i++)
-		{
-			SendMessage(g_hwndRebar, RB_SHOWBAND, (WPARAM)i, (LPARAM)TRUE);
-		}
-	}		
+	for (int i = 0; i < REBARBANDCOUNT; i++)
+		SendMessage(g_hwndRebar, RB_SHOWBAND, (WPARAM)i, (LPARAM)TRUE);
+	WndMain_RestoreRebarLayout();
 
 	InvalidateRect(g_hwndRebar, NULL, FALSE);
 }
