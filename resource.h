@@ -7,6 +7,7 @@
 #define IDR_ACCELERATOR1                104
 #define IDR_TOOLBAR1                    109
 #define IDR_TOOLBAR2                    110
+#define IDB_TOOLBAR24                   220
 #define IDD_FINDREPLACE                 111
 #define IDD_ENTITY                      115
 #define IDD_FINDBRUSH                   119

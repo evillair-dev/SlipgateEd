@@ -143,8 +143,10 @@ HWND WndMain_CreateToolBar(HWND hWnd, HINSTANCE hInst, int nIndex, TBBUTTON* tbb
 	int percent = g_cfgUI.ToolbarSize == 150 || g_cfgUI.ToolbarSize == 200 ? g_cfgUI.ToolbarSize : 100;
 	int iconSize = 16 * percent / 100;
 	s_iconPercent = percent;
-	static HIMAGELIST icons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2, iconSize);
+	static HIMAGELIST icons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2, iconSize, IDB_TOOLBAR24);
 	SendMessage(hwndTB, TB_SETIMAGELIST, 0, (LPARAM)icons);
+	static HIMAGELIST dimIcons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2, iconSize, IDB_TOOLBAR24, true);
+	SendMessage(hwndTB, TB_SETDISABLEDIMAGELIST, 0, (LPARAM)dimIcons);
 	if (percent != 100)
 	{
 		SendMessage(hwndTB, TB_SETBITMAPSIZE, 0, MAKELPARAM(iconSize, iconSize));

@@ -1394,6 +1394,8 @@ IDB_SPLASH              BITMAP                  "splash.bmp"
 
 IDR_TOOLBAR2            BITMAP                  "toolbar2.bmp"
 
+IDB_TOOLBAR24           BITMAP                  "toolbar24.bmp"
+
 IDB_SAMPLE              BITMAP                  "sample.bmp"
 
 

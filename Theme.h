@@ -112,7 +112,7 @@ namespace Theme
 	}
 
 	// the toolbar bitmap is classic 16-color art made for light gray; remap it
-	inline HIMAGELIST ToolbarIcons(HINSTANCE inst, int resource, int size)
+	inline HIMAGELIST ToolbarIcons(HINSTANCE inst, int resource, int size, int newArt, bool dimmed = false)
 	{
 		COLORMAP map[] = {
 			{ RGB(192, 192, 192), Panel },
@@ -143,6 +143,46 @@ namespace Theme
 			ReleaseDC(NULL, screen);
 			DeleteObject(bmp);
 			bmp = big;
+		}
+		// new 24px art, drawn over the old icons it replaces. same slot order as the
+		// old strip; a cell starting with magenta isn't drawn yet
+		HBITMAP art = size >= 24 ? (HBITMAP)LoadImage(inst, MAKEINTRESOURCE(newArt), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION) : NULL;
+		if (art)
+		{
+			HDC screen = GetDC(NULL);
+			HDC from = CreateCompatibleDC(screen), to = CreateCompatibleDC(screen);
+			HGDIOBJ oldFrom = SelectObject(from, art), oldTo = SelectObject(to, bmp);
+			SetStretchBltMode(to, COLORONCOLOR);
+			for (int i = 0; i < count; i++)
+				if (GetPixel(from, i * 24, 0) != RGB(255, 0, 255))
+					StretchBlt(to, i * size, 0, size, size, from, i * 24, 0, 24, 24, SRCCOPY);
+			SelectObject(from, oldFrom);
+			SelectObject(to, oldTo);
+			DeleteDC(from);
+			DeleteDC(to);
+			ReleaseDC(NULL, screen);
+			DeleteObject(art);
+		}
+		if (dimmed)
+		{
+			// greyed-out buttons: fade the art toward the toolbar color. the system's
+			// own disabled effect embosses it and makes a mess
+			HDC dc = CreateCompatibleDC(NULL);
+			HGDIOBJ old = SelectObject(dc, bmp);
+			for (int y = 0; y < size; y++)
+				for (int x = 0; x < count * size; x++)
+				{
+					COLORREF c = GetPixel(dc, x, y);
+					if (c == Panel)
+						continue;
+					int grey = (GetRValue(c) * 30 + GetGValue(c) * 59 + GetBValue(c) * 11) / 100;
+					SetPixel(dc, x, y, RGB(
+						(grey * 40 + GetRValue(Panel) * 60) / 100,
+						(grey * 40 + GetGValue(Panel) * 60) / 100,
+						(grey * 40 + GetBValue(Panel) * 60) / 100));
+				}
+			SelectObject(dc, old);
+			DeleteDC(dc);
 		}
 		HIMAGELIST list = ImageList_Create(size, size, ILC_COLOR24 | ILC_MASK, count, 0);
 		ImageList_AddMasked(list, bmp, Panel);
