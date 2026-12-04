@@ -1286,7 +1286,6 @@ BEGIN
     BUTTON      ID_VIEW_CUBICCLIPFARTHER
     BUTTON      ID_VIEW_CUBICCLIPNEARER
     SEPARATOR
-    BUTTON      ID_MISC_TESTMAP
 END
 
 IDR_TOOLBAR2 TOOLBAR 16, 16
@@ -1356,7 +1355,6 @@ BEGIN
     BUTTON      ID_VIEW_CUBICCLIPNEARER
     BUTTON      ID_VIEW_CUBICCLIPFARTHER
     SEPARATOR
-    BUTTON      ID_MISC_TESTMAP
     BUTTON      ID_HELP_HELP
     SEPARATOR
     BUTTON      ID_SELECTION_DRAGFACES
@@ -1922,8 +1920,8 @@ STRINGTABLE
 BEGIN
     ID_VIEW_CENTERONSELECTION "Center Views on Selection (\\)"
     ID_HELP_HELP            "Open QuakeEd Manual (F1)"
-    ID_MISC_TESTMAP         "Test Current Map in Quake (F12)"
     40997                   "Build and Run (F9)"
+    40996                   "Build Settings (Shift+F9)"
     ID_EDIT_PREFERENCES     "Open Preferences Dialog (F4)"
 END
 

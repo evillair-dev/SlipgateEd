@@ -59,9 +59,6 @@ void Sys_CheckBspProcess(void)
 	
 	free(out);
 	Sys_Beep();
-
-	//	if (!Pointfile_Check() && g_qeglobals.d_savedinfo.bTestAfterBSP)
-	//		DoTestMap();
 }
 
 
@@ -244,72 +241,3 @@ void RunBsp(char *command)
 	BringWindowToTop(g_hwndMain);	// pop us back on top
 	SetFocus(g_hwndCamera);
 }
-
-// sikk---> Test Map
-/*
-==============
-DoTestMap
-=============
-*/
-void DoTestMap()
-{
-	char	szWorkDir[MAX_PATH] = "";
-	char	szParam[256] = "";
-	char   *szMapName = (char*)&g_map.name[strlen(g_project.mapPath)];
-	char	szBSPName[MAX_PATH] = "";
-	int		handle;
-	struct _finddata_t fileinfo;
-
-	// strip "map" extension 
-	strncpy(szBSPName, g_map.name, strlen(g_map.name) - 3);
-	// append "bsp" extension
-	strcat(szBSPName, "bsp");
-
-	handle = _findfirst(szBSPName, &fileinfo);
-
-	// if bsp file does not exist, return
-	if (handle == -1)
-	{
-		MessageBox(g_hwndMain, "The respective BSP file does not exist.\nYou must build current map first", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
-		return;
-	}
-
-	/*
-	if (g_qeglobals.d_savedinfo.bModName)
-	{
-		strcat(szParam, " -game ");
-		strcat(szParam, g_qeglobals.d_savedinfo.szModName);
-	}
-	if (g_qeglobals.d_savedinfo.bHeapsize)
-	{
-		strcat(szParam, " -heapsize ");
-		strcat(szParam, g_qeglobals.d_savedinfo.szHeapsize);
-	}
-	if (g_qeglobals.d_savedinfo.bSkill)
-	{
-		strcat(szParam, " +skill ");
-		strcat(szParam, g_qeglobals.d_savedinfo.szSkill);
-	}
-	if (g_qeglobals.d_savedinfo.bDeathmatch)
-		strcat(szParam, " +deathmatch 1");
-	if (g_qeglobals.d_savedinfo.bDeveloper)
-		strcat(szParam, " +developer 1");
-	if (g_qeglobals.d_savedinfo.bRSpeeds)
-		strcat(szParam, " +r_speeds 1");
-	if (g_qeglobals.d_savedinfo.bPointfile)
-		strcat(szParam, " +pointfile 1");
-
-	strcat(szParam, " +map ");
-	// strip file extension
-	strncat(szParam, szMapName, strlen(szMapName) - 4);
-	// strip executable file name for Working Directory
-	strncpy(szWorkDir, g_qeglobals.d_savedinfo.szGamePath,
-		strlen(g_qeglobals.d_savedinfo.szGamePath) -
-		strlen(g_qeglobals.d_savedinfo.szGameName));
-
-	Sys_Printf("======================================\nCMD: Testing map: %s...\n", szMapName);
-	Sys_Printf("Parameters: %s\n", szParam);
-	ShellExecute(NULL, "open", g_qeglobals.d_savedinfo.szGamePath, szParam, szWorkDir, SW_SHOW);
-	*/
-}
-// <---sikk

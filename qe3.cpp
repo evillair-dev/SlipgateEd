@@ -590,9 +590,6 @@ bool QE_KeyDown(int key, int parms)
 	case VK_F4:
 		PostMessage(g_hwndMain, WM_COMMAND, ID_EDIT_PREFERENCES, 0);
 		break;
-	case VK_F12:
-		PostMessage(g_hwndMain, WM_COMMAND, ID_MISC_TESTMAP, 0);
-		break;
 
 #ifdef _DEBUG
 	case 'P':

@@ -410,7 +410,6 @@
 #define ID_VIEW_CENTERONSELECTION       40272
 #define ID_VIEW_SHOWLIGHTRADIUS         40276
 #define ID_HELP_HELP                    40278
-#define ID_MISC_TESTMAP                 40280
 #define ID_EDIT_PREFERENCES             40284
 #define ID_VIEW_SHOWVIEWNAME            40285
 #define ID_FILE_IMPORTMAP               40299

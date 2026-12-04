@@ -770,10 +770,6 @@ LONG WINAPI WndMain_Command(
 		g_wndEntity->SelectEntityColor();
 		break;
 
-	case ID_MISC_TESTMAP:
-		//DoTestMap();
-		break;
-
 	//===================================
 	// Region menu
 	//===================================

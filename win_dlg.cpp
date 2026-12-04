@@ -982,7 +982,6 @@ INT_PTR CALLBACK KeylistDlgProc (
 			"Ctrl+R\t\tReplace Textures\r\n"
 			"K\t\tSelect Entity Color\r\n"
 			"R\t\tArbitrary Rotation\r\n"
-			"F12\t\tCompile & Run\r\n"
 			"\r\n"
 			"Selection\r\n"
 			"============\r\n"
