@@ -7,6 +7,8 @@
 
 #include "Tool.h"
 
+class CmdPlaneShift;
+
 class SelectTool : public Tool
 {
 public:
@@ -18,12 +20,29 @@ public:
 	bool Input1D(UINT uMsg, WPARAM wParam, LPARAM lParam, ZView &v, WndZChecker &vWnd);
 	bool Input(UINT uMsg, WPARAM wParam, LPARAM lParam);
 
+	static void DrawFaceDrag();		// camera view highlight and new brush preview
+
 private:
 	int xDown, yDown;
 	bool selecting;	// vs deselecting, obvs
 	int selFlags;
 	bool TrySelect(int buttons, const vec3 origin, const vec3 dir, int &flags);
 	bool InputCommand(WPARAM w);
+
+	// Shift+drag a face to move it, Ctrl+Shift+drag to pull a new brush out of it.
+	// without a drag it's still an ordinary selection click
+	enum { FD_NONE, FD_PENDING, FD_MOVE, FD_NEW } faceDrag = FD_NONE;
+	bool dragMakesBrush = false;
+	Face *dragFace = nullptr;
+	Brush *newBrush = nullptr;
+	CmdPlaneShift *cmdShift = nullptr;
+	vec3 grab, grabNormal, clickOrg, clickRay;
+
+	void Hover(int x, int y, CameraView &v);
+	Face *PickDragFace(int x, int y, CameraView &v, vec3 &grabPoint);
+	void DragFace(const vec3 org, const vec3 ray);
+	void FinishFaceDrag();
+	Brush *Extrude(float height);
 };
 
 #endif

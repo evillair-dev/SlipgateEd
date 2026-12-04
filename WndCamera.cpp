@@ -9,6 +9,7 @@
 #include "WndCamera.h"
 #include "Tool.h"
 #include "select.h"
+#include "ManipTool.h"
 
 HWND g_hwndCamera;
 
@@ -268,9 +269,17 @@ WndCamera::MouseWheel
 */
 void WndCamera::MouseWheel(const int x, const int y, bool up, const int buttons)
 {
-	if (buttons & MK_CONTROL)
+	if (GetKeyState(VK_MENU) < 0)
 	{
 		cv->ChangeFloor(up);
+		ManipTool::swallowAltMenu = true;
+	}
+	else if (buttons & MK_CONTROL)
+	{	// cycle through the brushes under the mouse
+		vec3 ray;
+		cv->PointToRay(x, y, ray);
+		Selection::Drill(cv->GetOrigin(), ray, up);
+		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
 	}
 	else
 	{	// cameraSpeed is huge because it's scaled for driving around

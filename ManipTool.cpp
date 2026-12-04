@@ -77,31 +77,35 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 			return false;
 		SetCapture(vWnd.wHwnd);
 		hot = true;
-
-		vWnd.GetMsgXY(lParam, mx, my);
-		mc = v.GetMouseContext(mx, my);
+		pending = true;
 		swallowAltMenu = false;
-		DragStart3D(mc);
-
-		drag3D = (state == MT_TRANSLATE || state == MT_CLONE);
-		if (drag3D)
-		{
-			// grab the selection where it was clicked, if it was
-			trace_t t = Selection::TestRay(mc.org, mc.ray, SF_SELECTED_ONLY);
-			ptDown = t.selected ? mc.org + mc.ray * t.dist : Selection::GetMid();
-			dragVertical = false;
-			dragTotal = vec3(0);
-			dragBase = vec3(0);
-			dragAnchored = DragPlaneHit(mc, false, dragHit);
-		}
-
-		WndMain_UpdateWindows(W_SCENE);
+		vWnd.GetMsgXY(lParam, downX, downY);
 		return true;
 	case WM_MOUSEMOVE:
 		if (keys & MK_LBUTTON)
 		{
 			vec3 pt;
 			vWnd.GetMsgXY(lParam, mx, my);
+			if (pending)
+			{
+				if (!PastDragThreshold(mx, my))
+					return true;
+				pending = false;
+				mc = v.GetMouseContext(downX, downY);
+				DragStart3D(mc);
+
+				drag3D = (state == MT_TRANSLATE || state == MT_CLONE);
+				if (drag3D)
+				{
+					// grab the selection where it was clicked, if it was
+					trace_t t = Selection::TestRay(mc.org, mc.ray, SF_SELECTED_ONLY);
+					ptDown = t.selected ? mc.org + mc.ray * t.dist : Selection::GetMid();
+					dragVertical = false;
+					dragTotal = vec3(0);
+					dragBase = vec3(0);
+					dragAnchored = DragPlaneHit(mc, false, dragHit);
+				}
+			}
 			mc = v.GetMouseContext(mx, my);
 			if (drag3D)
 				DragMove3D(mc);
@@ -118,9 +122,14 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 	case WM_LBUTTONUP:
 		if (!hot) return false;
 
-		vWnd.GetMsgXY(lParam, mx, my);
-		mc = v.GetMouseContext(mx, my);
-		DragFinish();
+		if (pending)
+		{
+			pending = false;
+			mc = v.GetMouseContext(downX, downY);
+			ClickSelect(mc.org, mc.ray, 0);
+		}
+		else
+			DragFinish();
 		drag3D = false;
 
 		WndMain_UpdateWindows(W_SCENE);
@@ -163,10 +172,16 @@ bool ManipTool::Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, Wn
 		SetCapture(vWnd.wHwnd);
 		hot = true;
 
-		vWnd.GetMsgXY(lParam, mx, my);
-		v.ScreenToWorld(mx, my, x, y);
-		mc = v.GetMouseContext(mx, my);
-		DragStart2D(mc, v.GetAxis());
+		vWnd.GetMsgXY(lParam, downX, downY);
+		if (CtrlDown() && AltDown())
+		{
+			// teleport happens on the press itself
+			pending = false;
+			mc = v.GetMouseContext(downX, downY);
+			DragStart2D(mc, v.GetAxis());
+		}
+		else
+			pending = true;
 		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
 		return true;
 
@@ -175,6 +190,14 @@ bool ManipTool::Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, Wn
 		{
 			//assert(hot);	// happens after a context menu click
 			vWnd.GetMsgXY(lParam, mx, my);
+			if (pending)
+			{
+				if (!PastDragThreshold(mx, my))
+					return true;
+				pending = false;
+				mc = v.GetMouseContext(downX, downY);
+				DragStart2D(mc, v.GetAxis());
+			}
 			v.ScreenToWorld(mx, my, x, y);
 			mc = v.GetMouseContext(mx, my);
 			DragMove(mc, mc.org);
@@ -185,10 +208,17 @@ bool ManipTool::Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, Wn
 
 	case WM_LBUTTONUP:
 		if (!hot) return false;
-		vWnd.GetMsgXY(lParam, mx, my);
-		v.ScreenToWorld(mx, my, x, y);
-		mc = v.GetMouseContext(mx, my);
-		DragFinish();
+		if (pending)
+		{
+			pending = false;
+			vec3 rayOrg, rayDir;
+			v.ScreenToWorld(downX, downY, rayOrg);
+			rayOrg[v.GetAxis()] = g_cfgEditor.MapSize / 2;
+			rayDir[v.GetAxis()] = -1;
+			ClickSelect(rayOrg, rayDir, SF_ENTITIES_FIRST);
+		}
+		else
+			DragFinish();
 
 		WndMain_UpdateWindows(W_SCENE);
 		if (!(keys & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
@@ -340,6 +370,18 @@ bool ManipTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 }
 
 // ----------------------------------------------------------------
+
+// plain click selects only what was clicked, Ctrl+click adds or removes
+void ManipTool::ClickSelect(const vec3 org, const vec3 ray, int flags)
+{
+	if (Tool::ModalTool())
+		return;
+	Selection::DeselectAllFaces();
+	if (!CtrlDown())
+		Selection::DeselectAll();
+	Selection::Ray(org, ray, flags);
+	WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+}
 
 void ManipTool::SelectionChanged()
 {

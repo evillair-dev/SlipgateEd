@@ -10,6 +10,7 @@
 #include "points.h"
 #include "select.h"
 #include "Tool.h"
+#include "SelectTool.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -384,6 +385,7 @@ void CameraRenderer::Draw()
 	DrawActive();
 	if (!DrawTools())
 		DrawSelected(&g_brSelectedBrushes, g_colors.selection);
+	SelectTool::DrawFaceDrag();
 
 	glEnable(GL_DEPTH_TEST);
 	DrawPathLines();

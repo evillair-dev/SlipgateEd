@@ -14,6 +14,7 @@
 #include "GridView.h"
 #include "ZView.h"
 #include "TextureView.h"
+#include "select.h"
 
 NavTool::NavTool() : hotMButton(0), Tool("Navigation", false)	// always on (not modal)
 {
@@ -113,6 +114,15 @@ bool NavTool::Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndG
 		if (hotMButton) return false;
 		vWnd.GetMsgXY(lParam, xPos, yPos);
 		v.ScreenToWorld(xPos, yPos, coord);
+		if (wParam & MK_CONTROL)
+		{	// cycle through the brushes under the mouse
+			vec3 rayDir;
+			coord[v.GetAxis()] = g_cfgEditor.MapSize / 2;
+			rayDir[v.GetAxis()] = -1;
+			Selection::Drill(coord, rayDir, (short)HIWORD(wParam) > 0);
+			WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+			return true;
+		}
 		if ((short)HIWORD(wParam) < 0)
 			v.ZoomOut(coord);
 		else

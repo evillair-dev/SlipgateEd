@@ -78,6 +78,7 @@ namespace Selection
 
 	trace_t	TestRay(const vec3 origin, const vec3 dir, int flags);
 	int		Ray(const vec3 origin, const vec3 dir, int flags);
+	void	Drill(const vec3 origin, const vec3 dir, bool deeper);
 	trace_t	TestPoint(const vec3 origin, int flags);
 	void	Point(const vec3 origin, int flags);
 

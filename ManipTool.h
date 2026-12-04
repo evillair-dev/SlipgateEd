@@ -55,6 +55,12 @@ private:
 public:
 	static bool swallowAltMenu;	// releasing Alt after a drag must not open the menu
 private:
+	// a press is only a drag once the mouse moves; otherwise it's a selection click
+	bool pending = false;
+	int downX = 0, downY = 0;
+	bool PastDragThreshold(int x, int y) const { return abs(x - downX) + abs(y - downY) >= 5; }
+	void ClickSelect(const vec3 org, const vec3 ray, int flags);
+
 	Plane mousePlane;	// implied plane for intersecting 3D view mouse events
 	vec3 ptDown;
 	bool cloneReady;

@@ -13,6 +13,29 @@
 #include "WndCamera.h"
 #include "WndGrid.h"
 #include "win_dlg.h"
+#include "CmdPlaneShift.h"
+#include "CmdAddRemove.h"
+
+// copies rather than pointers, so nothing dangles if the map changes
+static std::vector<vec3> s_hover;
+static std::vector<std::vector<vec3>> s_preview;
+
+static std::vector<vec3> FacePoints(Face *f)
+{
+	std::vector<vec3> pts;
+	Winding &w = f->GetWinding();
+	for (int i = 0; i < w.Count(); i++)
+		pts.push_back(w[i]->point);
+	return pts;
+}
+
+static void ClearHover()
+{
+	if (s_hover.empty())
+		return;
+	s_hover.clear();
+	WndMain_UpdateWindows(W_CAMERA);
+}
 
 SelectTool::SelectTool() : 
 	selecting(true),
@@ -42,8 +65,15 @@ bool SelectTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v,
 	{
 	//case WM_COMMAND:
 	//	return InputCommand(wParam);
+	case WM_RBUTTONDOWN:
+	case WM_MBUTTONDOWN:
+		ClearHover();
+		return false;
+
 	case WM_LBUTTONDOWN:
 	case WM_LBUTTONDBLCLK:
+		if (faceDrag != FD_NONE) return true;
+		ClearHover();
 		if (!(wParam & MK_SHIFT)) return false;
 		hot = true;
 		SetCapture(vWnd.wHwnd);
@@ -70,11 +100,56 @@ bool SelectTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v,
 			selFlags |= SF_EXPAND;
 		}
 
+		if (uMsg == WM_LBUTTONDOWN && !AltDown() && !Tool::ModalTool())
+		{
+			vec3 point;
+			Face *picked = PickDragFace(x, y, v, point);
+			if (picked)
+			{
+				// wait to see whether this is a click or a drag
+				faceDrag = FD_PENDING;
+				dragMakesBrush = !!(wParam & MK_CONTROL);
+				dragFace = picked;
+				clickOrg = v.GetOrigin();
+				clickRay = ray;
+				grab = point;
+				grabNormal = glm::normalize(vec3(picked->plane.normal));
+				return true;
+			}
+		}
+
 		TrySelect(wParam, v.GetOrigin(), ray, selFlags);
 		return true;
 
 	case WM_MOUSEMOVE:
-		if (!hot) return false;
+		if (!hot)
+		{
+			if ((wParam & MK_SHIFT) && !(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)) && !Tool::ModalTool())
+				Hover(x, y, v);
+			else
+				ClearHover();
+			return false;
+		}
+		if (faceDrag != FD_NONE)
+		{
+			if (!(wParam & MK_LBUTTON)) return true;
+			if (faceDrag == FD_PENDING)
+			{
+				if (abs(x - xDown) + abs(y - yDown) < 5) return true;
+				if (dragMakesBrush)
+					faceDrag = FD_NEW;
+				else
+				{
+					faceDrag = FD_MOVE;
+					std::vector<Face*> faces(1, dragFace);
+					cmdShift = new CmdPlaneShift();
+					cmdShift->SetFaces(faces);
+				}
+			}
+			v.PointToRay(x, y, ray);
+			DragFace(v.GetOrigin(), ray);
+			return true;
+		}
 		if (x == xDown && y == yDown) return false;	// ignore the one immediate move that gets sent after a mousedown
 		if (!(wParam & MK_LBUTTON)) return false;
 		if (selFlags & SF_CYCLE) return false;
@@ -85,12 +160,263 @@ bool SelectTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v,
 
 	case WM_LBUTTONUP:
 		if (!hot) return false;
+		if (faceDrag != FD_NONE)
+			FinishFaceDrag();
 		hot = false;
 		if (!(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
 			ReleaseCapture();
 		return true;
 	}
-	return false;
+	return faceDrag != FD_NONE;
+}
+
+// how far outside a selected brush's outline the mouse still grabs a hidden face
+#define EDGE_GRAB_PIXELS	80
+
+static bool HasEdge(Face *f, const vec3 &a, const vec3 &b)
+{
+	std::vector<vec3> pts = FacePoints(f);
+	bool hasA = false, hasB = false;
+	for (const vec3 &p : pts)
+	{
+		hasA = hasA || glm::distance(p, a) < 0.1f;
+		hasB = hasB || glm::distance(p, b) < 0.1f;
+	}
+	return hasA && hasB;
+}
+
+static bool FacesViewer(Face *f, const vec3 &eye)
+{
+	std::vector<vec3> pts = FacePoints(f);
+	return !pts.empty() && glm::dot(vec3(f->plane.normal), eye - pts[0]) > 0.01f;
+}
+
+// the visible face of a selected brush under the mouse, or else the hidden face
+// behind the nearest outline edge
+Face *SelectTool::PickDragFace(int x, int y, CameraView &v, vec3 &grabPoint)
+{
+	vec3 eye = v.GetOrigin();
+	vec3 ray, side;
+	v.PointToRay(x, y, ray);
+	vec3 dir = glm::normalize(ray);
+
+	trace_t t = Selection::TestRay(eye, ray, 0);
+	if (t.brush && t.face && t.selected)
+	{
+		if (t.brush->owner->IsPoint())
+			return nullptr;
+		grabPoint = eye + dir * t.dist;
+		return t.face;
+	}
+	// over the selection but something is in the way
+	if (Selection::TestRay(eye, ray, SF_SELECTED_ONLY).face)
+		return nullptr;
+
+	v.PointToRay(x + EDGE_GRAB_PIXELS, y, side);
+	side = glm::normalize(side);
+	float best = glm::length(glm::cross(dir, side)) / glm::dot(dir, side);
+	Face *found = nullptr;
+
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+	{
+		if (b->owner->IsPoint())
+			continue;
+		for (Face *back = b->faces; back; back = back->fnext)
+		{
+			if (FacesViewer(back, eye))
+				continue;
+			std::vector<vec3> pts = FacePoints(back);
+			for (size_t i = 0; i < pts.size(); i++)
+			{
+				vec3 a = pts[i], end = pts[(i + 1) % pts.size()];
+				bool outline = false;
+				for (Face *front = b->faces; front && !outline; front = front->fnext)
+					outline = front != back && FacesViewer(front, eye) && HasEdge(front, a, end);
+				if (!outline)
+					continue;
+
+				// closest point on the edge to the mouse ray
+				vec3 e = end - a, w = a - eye;
+				float de = glm::dot(dir, e);
+				float denom = glm::dot(e, e) - de * de;
+				float u = denom > 0.001f ? (de * glm::dot(dir, w) - glm::dot(e, w)) / denom : 0;
+				u = u < 0 ? 0 : (u > 1 ? 1 : u);
+				vec3 q = w + e * u;
+				float along = glm::dot(dir, q);
+				if (along <= 1)
+					continue;
+				float spread = glm::length(q - dir * along) / along;
+				if (spread < best)
+				{
+					best = spread;
+					found = back;
+					grabPoint = a + e * u;
+				}
+			}
+		}
+	}
+	return found;
+}
+
+void SelectTool::Hover(int x, int y, CameraView &v)
+{
+	vec3 point;
+	Face *f = PickDragFace(x, y, v, point);
+	std::vector<vec3> pts;
+	if (f)
+		pts = FacePoints(f);
+	if (pts == s_hover)
+		return;
+	s_hover = pts;
+	WndMain_UpdateWindows(W_CAMERA);
+}
+
+void SelectTool::DragFace(const vec3 org, const vec3 ray)
+{
+	// distance along the face normal closest to the mouse ray
+	vec3 dir = glm::normalize(ray);
+	vec3 w = grab - org;
+	float b = glm::dot(grabNormal, dir);
+	if (1 - b * b < 0.01f)
+		return;		// looking straight down the normal
+	float dist = (b * glm::dot(dir, w) - glm::dot(grabNormal, w)) / (1 - b * b);
+	if (fabs(dist) > 8192)
+		return;
+	vec3 delta = pointOnGrid(grabNormal * dist);
+
+	if (faceDrag == FD_MOVE)
+	{
+		cmdShift->Translate(delta);
+		s_hover = FacePoints(dragFace);
+	}
+	else
+	{
+		delete newBrush;
+		newBrush = nullptr;
+		s_preview.clear();
+		float height = glm::dot(delta, grabNormal);
+		if (height > 0.5f)
+			newBrush = Extrude(height);
+		if (newBrush)
+			for (Face *f = newBrush->faces; f; f = f->fnext)
+				s_preview.push_back(FacePoints(f));
+	}
+	WndMain_UpdateWindows(W_SCENE);
+}
+
+// a straight prism: the dragged face, a copy of it moved out, and a side for each edge
+Brush *SelectTool::Extrude(float height)
+{
+	std::vector<vec3> pts = FacePoints(dragFace);
+	if (pts.size() < 3)
+		return nullptr;
+
+	vec3 mid(0);
+	for (vec3 &p : pts)
+	{
+		for (int i = 0; i < 3; i++)
+			if (fabs(p[i] - roundf(p[i])) < 0.01f)
+				p[i] = roundf(p[i]);
+		mid += p;
+	}
+	mid /= (float)pts.size();
+
+	Brush *b = new Brush();
+	b->owner = dragFace->owner->owner;
+
+	Face *top = new Face(b);
+	top->texdef = dragFace->texdef;
+	top->plane = dragFace->plane;
+	top->plane.Translate(grabNormal * height);
+
+	Face *bottom = new Face(b);
+	bottom->texdef = dragFace->texdef;
+	bottom->plane.FromPoints(vec3(dragFace->plane.pts[2]), vec3(dragFace->plane.pts[1]), vec3(dragFace->plane.pts[0]));
+
+	for (size_t i = 0; i < pts.size(); i++)
+	{
+		vec3 p0 = pts[i], p1 = pts[(i + 1) % pts.size()];
+		vec3 out = CrossProduct(p1 - p0, grabNormal);
+		if (glm::length(out) < 0.01f)
+			continue;
+		if (glm::dot(out, p0 - mid) < 0)
+			out = -out;
+		Face *side = new Face(b);
+		side->texdef = dragFace->texdef;
+		side->plane.FromPoints(p0, p1, p0 + grabNormal * 64.0f);
+		if (glm::dot(vec3(side->plane.normal), out) < 0)
+			side->plane.FromPoints(p1, p0, p0 + grabNormal * 64.0f);
+	}
+
+	if (!b->Build())
+	{
+		delete b;
+		return nullptr;
+	}
+	return b;
+}
+
+void SelectTool::FinishFaceDrag()
+{
+	if (faceDrag == FD_PENDING)
+		TrySelect(0, clickOrg, clickRay, selFlags);	// never moved: just a click
+	else if (faceDrag == FD_MOVE)
+	{
+		g_cmdQueue.Complete(cmdShift);
+		cmdShift = nullptr;
+	}
+	else if (newBrush)
+	{
+		Selection::DeselectAllFaces();
+		Selection::DeselectAll();
+		CmdAddRemove *cmdAR = new CmdAddRemove();
+		cmdAR->AddedBrush(newBrush);
+		g_cmdQueue.Complete(cmdAR);
+		cmdAR->Select();
+		newBrush = nullptr;
+	}
+	faceDrag = FD_NONE;
+	s_preview.clear();
+	s_hover.clear();
+	WndMain_UpdateWindows(W_SCENE);
+}
+
+static void DrawPoly(int mode, const std::vector<vec3> &pts)
+{
+	glBegin(mode);
+	for (const vec3 &p : pts)
+		glVertex3fv(&p[0]);
+	glEnd();
+}
+
+void SelectTool::DrawFaceDrag()
+{
+	if (s_hover.empty() && s_preview.empty())
+		return;
+
+	glPushAttrib(GL_ALL_ATTRIB_BITS);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LEQUAL);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+	glColor4f(1.0f, 0.55f, 0.04f, 0.25f);
+	if (!s_hover.empty())
+		DrawPoly(GL_POLYGON, s_hover);
+	for (auto &face : s_preview)
+		DrawPoly(GL_POLYGON, face);
+
+	glDisable(GL_DEPTH_TEST);
+	glLineWidth(2);
+	glColor4f(1.0f, 0.55f, 0.04f, 1.0f);
+	if (!s_hover.empty())
+		DrawPoly(GL_LINE_LOOP, s_hover);
+	for (auto &face : s_preview)
+		DrawPoly(GL_LINE_LOOP, face);
+	glPopAttrib();
 }
 
 bool SelectTool::Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndGrid &vWnd)
@@ -163,6 +489,26 @@ bool SelectTool::Input1D(UINT uMsg, WPARAM wParam, LPARAM lParam, ZView &v, WndZ
 
 bool SelectTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
+	if (faceDrag != FD_NONE)
+		return true;	// nothing else may edit the map mid-drag
+
+	// show or hide the face highlight as soon as Shift changes, without a mouse move
+	if ((uMsg == WM_KEYDOWN || uMsg == WM_KEYUP) && wParam == VK_SHIFT && !hot)
+	{
+		POINT pt;
+		RECT rc;
+		GetCursorPos(&pt);
+		if (uMsg == WM_KEYDOWN && !Tool::ModalTool() && WndMain_WindowForPoint(pt) == g_hwndCamera)
+		{
+			ScreenToClient(g_hwndCamera, &pt);
+			GetClientRect(g_hwndCamera, &rc);
+			Hover(pt.x, rc.bottom - 1 - pt.y, g_vCamera);
+		}
+		else
+			ClearHover();
+		return false;
+	}
+
 	if (uMsg != WM_COMMAND)
 		return false;
 

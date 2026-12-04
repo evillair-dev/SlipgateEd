@@ -619,6 +619,45 @@ trace_t Selection::TestRay(const vec3 origin, const vec3 dir, int flags)
 
 
 /*
+===============
+Selection::Drill
+
+move the selection to the next brush behind (or in front of) it along a ray
+===============
+*/
+void Selection::Drill(const vec3 origin, const vec3 dir, bool deeper)
+{
+	std::vector<std::pair<float, Brush*>> hits;
+	Brush* lists[2] = { &g_map.brActive, &g_brSelectedBrushes };
+	for (Brush* list : lists)
+	{
+		for (Brush* b = list->Next(); b != list; b = b->Next())
+		{
+			float dist;
+			if (Test_BrushFilter(b, 0) && b->RayTest(origin, dir, &dist) && dist > 0)
+				hits.push_back({ dist, b });
+		}
+	}
+	if (hits.empty())
+		return;
+	std::stable_sort(hits.begin(), hits.end(),
+		[](const std::pair<float, Brush*> &a, const std::pair<float, Brush*> &b) { return a.first < b.first; });
+
+	// start from the nearest selected brush under the mouse, if there is one
+	int at = -1;
+	for (int i = 0; i < (int)hits.size() && at < 0; i++)
+		if (IsBrushSelected(hits[i].second))
+			at = i;
+	int next = at < 0 ? 0 : at + (deeper ? 1 : -1);
+	if (next < 0 || next >= (int)hits.size())
+		return;
+
+	DeselectAllFaces();
+	DeselectAll();
+	SelectBrush(hits[next].second);
+}
+
+/*
 ================
 Selection::Ray
 
