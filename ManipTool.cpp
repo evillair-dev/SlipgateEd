@@ -30,6 +30,8 @@
 #include "CmdAddRemove.h"
 #include "Transform.h"
 
+bool ManipTool::swallowAltMenu = false;
+
 ManipTool::ManipTool() :
 	state(MT_OFF), cloneReady(false),
 	brDragNew(nullptr), cmdPS(nullptr), cmdTr(nullptr), cmdGM(nullptr), cmdCmpClone(nullptr),
@@ -78,7 +80,20 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 
 		vWnd.GetMsgXY(lParam, mx, my);
 		mc = v.GetMouseContext(mx, my);
+		swallowAltMenu = false;
 		DragStart3D(mc);
+
+		drag3D = (state == MT_TRANSLATE || state == MT_CLONE);
+		if (drag3D)
+		{
+			// grab the selection where it was clicked, if it was
+			trace_t t = Selection::TestRay(mc.org, mc.ray, SF_SELECTED_ONLY);
+			ptDown = t.selected ? mc.org + mc.ray * t.dist : Selection::GetMid();
+			dragVertical = false;
+			dragTotal = vec3(0);
+			dragBase = vec3(0);
+			dragAnchored = DragPlaneHit(mc, false, dragHit);
+		}
 
 		WndMain_UpdateWindows(W_SCENE);
 		return true;
@@ -88,8 +103,13 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 			vec3 pt;
 			vWnd.GetMsgXY(lParam, mx, my);
 			mc = v.GetMouseContext(mx, my);
-			mousePlane.TestRay(mc.org, mc.ray, pt);
-			DragMove(mc, pt);
+			if (drag3D)
+				DragMove3D(mc);
+			else
+			{
+				mousePlane.TestRay(mc.org, mc.ray, pt);
+				DragMove(mc, pt);
+			}
 
 			WndMain_UpdateWindows(W_SCENE);
 			return true;
@@ -101,6 +121,7 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 		vWnd.GetMsgXY(lParam, mx, my);
 		mc = v.GetMouseContext(mx, my);
 		DragFinish();
+		drag3D = false;
 
 		WndMain_UpdateWindows(W_SCENE);
 		if (!(keys & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
@@ -571,6 +592,70 @@ void ManipTool::DragStart3D(const mouseContext_t &mc)
 		else
 			StartPlaneShift(Selection::faces);
 	}
+}
+
+// where the mouse ray meets the horizontal or vertical plane through the grabbed point
+bool ManipTool::DragPlaneHit(const mouseContext_t &mc, bool vertical, vec3 &hit)
+{
+	vec3 grab = ptDown + dragTotal;
+	vec3 normal(0, 0, 1);
+	if (vertical)
+	{
+		normal = vec3(mc.org.x - grab.x, mc.org.y - grab.y, 0);
+		if (glm::length(normal) < 0.001f)
+			return false;
+		normal = glm::normalize(normal);
+	}
+
+	vec3 ray = glm::normalize(mc.ray);
+	float facing = glm::dot(ray, normal);
+	if (fabs(facing) < 0.02f)
+		return false;	// edge on
+	float dist = glm::dot(grab - mc.org, normal) / facing;
+	if (dist <= 0 || dist > 8192)
+		return false;	// behind the camera or out at the horizon
+	hit = mc.org + ray * dist;
+	return true;
+}
+
+void ManipTool::DragMove3D(const mouseContext_t &mc)
+{
+	bool vertical = AltDown();
+	if (vertical)
+		swallowAltMenu = true;
+
+	if (vertical != dragVertical || !dragAnchored)
+	{
+		// continue from where the selection is now
+		dragVertical = vertical;
+		dragBase = dragTotal;
+		dragAnchored = DragPlaneHit(mc, vertical, dragHit);
+		return;
+	}
+
+	// both hits must be on the same plane, so measure from the drag base
+	vec3 current = dragTotal;
+	dragTotal = dragBase;
+	vec3 hit;
+	bool ok = DragPlaneHit(mc, vertical, hit);
+	dragTotal = current;
+	if (!ok)
+		return;
+
+	vec3 delta = hit - dragHit;
+	if (vertical)
+		delta.x = delta.y = 0;
+	else
+		delta.z = 0;
+	dragTotal = dragBase + delta;
+
+	if (!cmdTr)
+	{
+		if (pointOnGrid(dragTotal) == vec3(0))
+			return;
+		StartTranslate();
+	}
+	cmdTr->Translate(pointOnGrid(dragTotal));
 }
 
 void ManipTool::DragMove(const mouseContext_t &mc, vec3 point)

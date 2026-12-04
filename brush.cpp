@@ -280,8 +280,15 @@ union of the showflags of all textures on the brush
 void Brush::RefreshFlags()
 {
 	showFlags = showFlags & BFL_HIDDEN;	// preserve this one, as it's a brush-level flag
+	bool allSkip = true;
 	for (Face *f = faces; f; f = f->fnext)
+	{
 		showFlags |= f->texdef.Tex()->showflags;
+		allSkip = allSkip && (f->texdef.Tex()->showflags & BFL_SKIP);
+	}
+	// water etc often has some skip faces, so only filter brushes that are all skip
+	if (!allSkip)
+		showFlags &= ~BFL_SKIP;
 }
 
 /*
@@ -723,6 +730,10 @@ void Brush::Draw ()
 		Winding& w = face->GetWinding();
 		if (!w.Count())
 			continue;	// freed face
+
+		// brushes that are only partly skip stay, but lose those faces
+		if (g_cfgUI.ViewFilter & face->texdef.Tex()->showflags & BFL_SKIP)
+			continue;
 
 		//assert(face->texdef.tex);
 		if (face->texdef.Tex() != tprev && g_cfgUI.DrawMode == CD_TEXTURED)

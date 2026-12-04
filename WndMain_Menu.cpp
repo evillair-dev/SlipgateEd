@@ -285,6 +285,9 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_SHOWWORLD:
 		WndMain_ToggleViewFilter(EFL_WORLDSPAWN);
 		break;
+	case ID_VIEW_SHOWSKIP:
+		WndMain_ToggleViewFilter(BFL_SKIP);
+		break;
 	case ID_VIEW_SHOWHINT:
 		WndMain_ToggleViewFilter(BFL_HINT);
 		break;
@@ -881,6 +884,7 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWSKY, !(g_cfgUI.ViewFilter & BFL_SKY));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWWATER, !(g_cfgUI.ViewFilter & BFL_LIQUID));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWWORLD, !(g_cfgUI.ViewFilter & EFL_WORLDSPAWN));
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWSKIP, !(g_cfgUI.ViewFilter & BFL_SKIP));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWHINT, !(g_cfgUI.ViewFilter & BFL_HINT));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWDETAIL, !(g_cfgUI.ViewFilter & EFL_DETAIL));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMONSTERS, !(g_cfgUI.ViewFilter & EFL_MONSTER));

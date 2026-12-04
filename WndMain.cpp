@@ -19,6 +19,7 @@
 #include "Command.h"
 #include "map.h"
 #include "WndFiles.h"
+#include "ManipTool.h"
 
 HWND	g_hwndMain;
 HWND	g_hwndSplash;
@@ -575,6 +576,14 @@ LONG WINAPI WMain_WndProc(
 	case WM_CAPTURECHANGED:
 		g_nDragDivider = DIV_NONE;
 		break;
+
+	case WM_SYSCOMMAND:
+		if (wParam == SC_KEYMENU && !lParam && ManipTool::swallowAltMenu)
+		{
+			ManipTool::swallowAltMenu = false;
+			return 0;
+		}
+		break;	// default handling
 
 	case WM_CLOSE:
 		// call destroy window to cleanup and go away

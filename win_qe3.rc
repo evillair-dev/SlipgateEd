@@ -64,6 +64,7 @@ BEGIN
         BEGIN
             MENUITEM "Show &Clip",                  ID_VIEW_SHOWCLIP, CHECKED
             MENUITEM "Show &Hint",                  40422, CHECKED
+            MENUITEM "Show S&kip",                  40998, CHECKED
             MENUITEM "Show &Sky",                   ID_VIEW_SHOWSKY, CHECKED
             MENUITEM "Show Li&quid",                ID_VIEW_SHOWWATER, CHECKED
             MENUITEM SEPARATOR
@@ -455,6 +456,7 @@ BEGIN
     BEGIN
         MENUITEM "Show &Clip",                  ID_VIEW_SHOWCLIP, CHECKED
         MENUITEM "Show &Hint",                  40422, CHECKED
+        MENUITEM "Show S&kip",                  40998, CHECKED
         MENUITEM "Show &Sky",                   ID_VIEW_SHOWSKY, CHECKED
         MENUITEM "Show Li&quid",                ID_VIEW_SHOWWATER, CHECKED
         MENUITEM SEPARATOR

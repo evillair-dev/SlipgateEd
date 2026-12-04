@@ -51,7 +51,7 @@ void Texture::SetFlags()
 		showflags |= BFL_CLIP | BFL_TRANS;
 	else if (name._Starts_with("hint"))
 		showflags |= BFL_HINT | BFL_TRANS;
-	else if (name._Starts_with("skip"))
+	else if (name._Starts_with("skip") || name._Starts_with("caulk"))
 		showflags |= BFL_SKIP;
 	else if (name._Starts_with("trigger"))
 		showflags |= BFL_TRANS;

@@ -47,6 +47,14 @@ private:
 		MT_PLANESHIFT,
 		MT_SHEAR
 	} state;
+	// 3D view translate: along the ground, or vertically with Alt
+	bool drag3D = false, dragVertical = false, dragAnchored = false;
+	vec3 dragBase, dragHit, dragTotal;
+	bool DragPlaneHit(const mouseContext_t &mc, bool vertical, vec3 &hit);
+	void DragMove3D(const mouseContext_t &mc);
+public:
+	static bool swallowAltMenu;	// releasing Alt after a drag must not open the menu
+private:
 	Plane mousePlane;	// implied plane for intersecting 3D view mouse events
 	vec3 ptDown;
 	bool cloneReady;
