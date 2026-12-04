@@ -212,7 +212,7 @@ BEGIN
             MENUITEM "Rotate &Y",                   ID_SELECTION_ROTATEY
             MENUITEM "Rotate &Z",                   ID_SELECTION_ROTATEZ
             MENUITEM SEPARATOR
-            MENUITEM "Arbitrary &Rotation...\tR",   ID_SELECTION_ARBITRARYROTATION
+            MENUITEM "Arbitrary &Rotation...\tCtrl+Shift+R",   ID_SELECTION_ARBITRARYROTATION
         END
         POPUP "Sc&ale"
         BEGIN
@@ -1136,6 +1136,7 @@ BEGIN
     "B",            ID_BRUSH_SPHERE,        VIRTKEY, SHIFT, CONTROL, NOINVERT
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL, NOINVERT
     "X",            ID_EDIT_CUT,            VIRTKEY, CONTROL, NOINVERT
+    "F",            ID_EDIT_FINDBRUSH,      VIRTKEY, CONTROL, NOINVERT
     "V",            ID_EDIT_PASTE,          VIRTKEY, CONTROL, NOINVERT
     "Y",            ID_EDIT_REDO,           VIRTKEY, CONTROL, NOINVERT
     "Z",            ID_EDIT_UNDO,           VIRTKEY, CONTROL, NOINVERT
@@ -1156,6 +1157,7 @@ BEGIN
     "X",            ID_REGION_SETXY,        VIRTKEY, ALT, NOINVERT
     "Z",            ID_REGION_SETXZ,        VIRTKEY, ALT, NOINVERT
     "Y",            ID_REGION_SETYZ,        VIRTKEY, ALT, NOINVERT
+    "R",            ID_TEXTURES_REPLACEALL, VIRTKEY, CONTROL, NOINVERT
     "R",            ID_SELECTION_ARBITRARYROTATION, VIRTKEY, SHIFT, CONTROL, NOINVERT
     "K",            ID_SELECTION_CONNECT,   VIRTKEY, CONTROL, NOINVERT
     "H",            ID_SELECTION_CSGHOLLOW, VIRTKEY, ALT, NOINVERT
