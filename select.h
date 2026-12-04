@@ -12,6 +12,7 @@
 #define SF_EXCLUSIVE		0x0020	// always deselect all first
 #define SF_SELECTED			0x0040
 #define SF_UNSELECTED		0x0080
+#define SF_CAMERA			0x0200	// 3D view ray: hidden Skip faces can't be hit
 #define SF_EXPAND			0x0100	// lunaran - gtkr style doubleclick select
 
 //========================================================================
@@ -78,7 +79,8 @@ namespace Selection
 
 	trace_t	TestRay(const vec3 origin, const vec3 dir, int flags);
 	int		Ray(const vec3 origin, const vec3 dir, int flags);
-	void	Drill(const vec3 origin, const vec3 dir, bool deeper);
+	void	DropToFloor();
+	void	Drill(const vec3 origin, const vec3 dir, bool deeper, int flags = 0);
 	trace_t	TestPoint(const vec3 origin, int flags);
 	void	Point(const vec3 origin, int flags);
 

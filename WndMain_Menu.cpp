@@ -536,6 +536,10 @@ LONG WINAPI WndMain_Command(
 	case ID_SELECTION_DELETE:
 		Modify::Delete();
 		break;
+	case ID_SELECTION_DROPTOFLOOR:
+		Selection::DropToFloor();
+		WndMain_UpdateWindows(W_SCENE);
+		break;
 
 	case ID_SELECTION_FLIPX:
 		Transform_FlipAxis(vec3(1, 0, 0));

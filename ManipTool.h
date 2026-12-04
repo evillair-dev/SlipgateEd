@@ -55,6 +55,7 @@ private:
 public:
 	static bool swallowAltMenu;	// releasing Alt after a drag must not open the menu
 private:
+	bool altClick = false;
 	// a press is only a drag once the mouse moves; otherwise it's a selection click
 	bool pending = false;
 	int downX = 0, downY = 0;

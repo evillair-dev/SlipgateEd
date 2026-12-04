@@ -73,12 +73,27 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 			return false;
 		}
 	case WM_LBUTTONDOWN:
-		if (ShiftDown() || AltDown())
+		if (ShiftDown())
 			return false;
+		if (AltDown())
+		{
+			// Alt+drag on the selection moves it vertically
+			vWnd.GetMsgXY(lParam, mx, my);
+			mc = v.GetMouseContext(mx, my);
+			if (CtrlDown() || Tool::ModalTool() ||
+				!Selection::TestRay(mc.org, mc.ray, SF_SELECTED_ONLY | SF_CAMERA).selected)
+				return false;
+			swallowAltMenu = true;
+			altClick = true;
+		}
+		else
+		{
+			swallowAltMenu = false;
+			altClick = false;
+		}
 		SetCapture(vWnd.wHwnd);
 		hot = true;
 		pending = true;
-		swallowAltMenu = false;
 		vWnd.GetMsgXY(lParam, downX, downY);
 		return true;
 	case WM_MOUSEMOVE:
@@ -98,7 +113,7 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 				if (drag3D)
 				{
 					// grab the selection where it was clicked, if it was
-					trace_t t = Selection::TestRay(mc.org, mc.ray, SF_SELECTED_ONLY);
+					trace_t t = Selection::TestRay(mc.org, mc.ray, SF_SELECTED_ONLY | SF_CAMERA);
 					ptDown = t.selected ? mc.org + mc.ray * t.dist : Selection::GetMid();
 					dragVertical = false;
 					dragTotal = vec3(0);
@@ -126,7 +141,8 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 		{
 			pending = false;
 			mc = v.GetMouseContext(downX, downY);
-			ClickSelect(mc.org, mc.ray, 0);
+			if (!altClick)	// a plain Alt+click leaves the selection alone
+				ClickSelect(mc.org, mc.ray, SF_CAMERA);
 		}
 		else
 			DragFinish();
@@ -578,7 +594,7 @@ void ManipTool::DragStart3D(const mouseContext_t &mc)
 			return;
 		}
 		std::vector<Face*> fSides;
-		t = Selection::TestRay(mc.org, mc.ray, SF_SELECTED_ONLY);
+		t = Selection::TestRay(mc.org, mc.ray, SF_SELECTED_ONLY | SF_CAMERA);
 		if (t.selected)
 		{
 			// we'll trace future mouse events against an implied plane centered on where we hit
@@ -615,7 +631,7 @@ void ManipTool::DragStart3D(const mouseContext_t &mc)
 	else if (Selection::NumFaces())
 	{
 		// faces selected: always go for a plane drag
-		t = Selection::TestRay(mc.org, mc.ray, SF_FACES);
+		t = Selection::TestRay(mc.org, mc.ray, SF_FACES | SF_CAMERA);
 		if (t.face && Selection::IsFaceSelected(t.face))
 		{
 			ptDown = mc.org + mc.ray * t.dist;

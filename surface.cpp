@@ -273,7 +273,7 @@ void Surface::FindReplace(char *pFind, char *pReplace, bool bSelected)//, bool b
 		{
 			if (MessageBox(g_hwndMain,
 				"This will indiscriminately apply the chosen texture to every visible brush face in the entire map.\n\nAre you sure you want to do this?\n",
-				"QuakeEd 3: Really?", MB_YESNO | MB_ICONEXCLAMATION) == IDNO)
+				"eQuaked: Really?", MB_YESNO | MB_ICONEXCLAMATION) == IDNO)
 			{
 				delete cmdTA;
 				return;

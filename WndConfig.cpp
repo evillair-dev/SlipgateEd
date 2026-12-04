@@ -351,7 +351,7 @@ void WndCfg_CheckProjectAlteration()
 		{
 			if (MessageBox(g_hwndMain,
 				"Changes to the configuration require the current map to be reloaded.\nWould you like to do this now? (Map will be saved first.)",
-				"QuakeEd 3: Confirm Project Change", MB_YESNO | MB_ICONQUESTION) == IDNO)
+				"eQuaked: Confirm Project Change", MB_YESNO | MB_ICONQUESTION) == IDNO)
 			{
 				return;
 			}
@@ -451,7 +451,7 @@ void WndCfg_DoDeleteProject()
 		return;
 	if (MessageBox(g_hwndMain, 
 		_S("Are you sure you want to delete project %s?") << g_qeconfig.projectPresets[i].name, 
-		"QuakeEd 3: Confirm Project Delete", 
+		"eQuaked: Confirm Project Delete", 
 		MB_YESNO | MB_ICONQUESTION) 
 		== IDNO)
 		return;
@@ -638,7 +638,7 @@ void WndCfg_DoDeleteColors()
 	if (i < 1)
 		return;
 	if (MessageBox(g_hwndMain, _S("Are you sure you want to delete color preset %s?") << g_qeconfig.colorPresets[i - 1].name, 
-		"QuakeEd 3: Confirm Preset Delete", MB_YESNO | MB_ICONQUESTION) == IDNO)
+		"eQuaked: Confirm Preset Delete", MB_YESNO | MB_ICONQUESTION) == IDNO)
 		return;
 
 	g_qeconfig.colorPresets.erase(g_qeconfig.colorPresets.begin() + i - 1);
@@ -724,6 +724,8 @@ void WndCfg_ConfigToWnd()
 	sprintf(sz, "%d", (int)g_cfgEditor.UndoLevels);
 	SetDlgItemText(hwndCfgEditor, IDC_EDIT_UNDOLEVELS, sz);
 
+	SetDialogInt(hwndCfgEditor, IDC_EDIT_MOUSESPEED, g_cfgEditor.MouseSpeed);
+
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_AUTOSAVE, BM_SETCHECK, (g_cfgEditor.Autosave ? BST_CHECKED : BST_UNCHECKED), 0);
 	sprintf(sz, "%d", (int)g_cfgEditor.AutosaveTime);
 	SetDlgItemText(hwndCfgEditor, IDC_EDIT_AUTOSAVE, sz);
@@ -771,6 +773,8 @@ void WndCfg_WndToConfigEditor(qecfgEditor_t &cfgEd)
 
 	cfgEd.UndoLevels = GetDialogInt(hwndCfgEditor, IDC_EDIT_UNDOLEVELS);
 	g_cmdQueue.SetSize((int)cfgEd.UndoLevels);
+
+	cfgEd.MouseSpeed = min(max(10, (int)GetDialogInt(hwndCfgEditor, IDC_EDIT_MOUSESPEED)), 400);
 
 	cfgEd.MapSize = GetDialogInt(hwndCfgEditor, IDC_COMBO_MAPSIZE);
 
@@ -934,7 +938,7 @@ bool WndCfg_VerifyConfig(cfgContext_t cfgCtx)
 	if (!cfgOK)
 	{
 		DLGERRCOPY(ERR_AREYOUSURE);
-		return (MessageBox(g_hwndMain, szErrors, "QuakeEd 3: Error", MB_YESNO | MB_ICONEXCLAMATION) == IDYES);
+		return (MessageBox(g_hwndMain, szErrors, "eQuaked: Error", MB_YESNO | MB_ICONEXCLAMATION) == IDYES);
 	}
 	return cfgOK;
 
@@ -1040,6 +1044,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			case IDC_EDIT_PALETTEFILE:
 			case IDC_EDIT_GAMEPATH:
 			case IDC_EDIT_UNDOLEVELS:
+			case IDC_EDIT_MOUSESPEED:
 			case IDC_EDIT_AUTOSAVE:
 				g_needApply = true;
 			}
@@ -1150,6 +1155,13 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 					SetDialogInt(hwndDlg, IDC_EDIT_UNDOLEVELS, nUndoLevel);
 				}
 				break;
+			case IDC_SPIN_MOUSESPEED:
+			{
+				int step = ((LPNMUPDOWN)lParam)->iDelta < 0 ? 10 : -10;
+				int speed = (int)GetDialogInt(hwndDlg, IDC_EDIT_MOUSESPEED) + step;
+				SetDialogInt(hwndDlg, IDC_EDIT_MOUSESPEED, min(max(10, speed), 400));
+				break;
+			}
 			case IDC_SPIN_AUTOSAVE:
 				if (((LPNMUPDOWN)lParam)->iDelta < 0)
 				{
@@ -1271,7 +1283,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	{
 		SendDlgItemMessage(hwndCfg, IDC_CONFIG_LIST, LB_SETCURSEL, 2, 0);
 		WndCfg_ListSel(2);
-		SelectDir(hwndCfgEditor, IDC_EDIT_GAMEPATH, false, "This is your first time running QuakeEd3. Please select your Quake directory:");
+		SelectDir(hwndCfgEditor, IDC_EDIT_GAMEPATH, false, "This is your first time running eQuaked. Please select your Quake directory:");
 	}
 	else
 	{
@@ -1318,7 +1330,7 @@ bool WndCfg_OnClose()
 	// compare to live config, ask to apply
 	if (g_needApply)
 	{
-		int res = MessageBox(g_hwndMain, "Apply changes?", "QuakeEd 3: Confirm Changes", MB_YESNOCANCEL | MB_ICONQUESTION);
+		int res = MessageBox(g_hwndMain, "Apply changes?", "eQuaked: Confirm Changes", MB_YESNOCANCEL | MB_ICONQUESTION);
 		if (res == IDCANCEL)
 			return false;
 		if (res == IDNO)

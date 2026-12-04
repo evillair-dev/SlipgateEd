@@ -52,6 +52,7 @@ struct qecfgEditor_t
 	bool CubicClip;
 	int	CubicScale;
 	int	CameraSpeed;
+	int	MouseSpeed;	// percent, scales 3D look and orbit
 };
 
 struct qecfgColors_t

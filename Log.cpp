@@ -24,8 +24,8 @@ void Log::Init()
 			g_logFile.open(logPath, std::ios::out);
 			if (g_logFile.fail())
 			{
-				//Dialog::AlertWarning("Failed to create log file.", "Console will not be logged to disk. Check write permissions in your QE3 directory.");
-				MessageBox(g_hwndMain, "Failed to create log file. Console will not be logged to disk. Check write permissions in your QE3 directory.", "QuakeEd 3", MB_OK | MB_ICONEXCLAMATION);
+				//Dialog::AlertWarning("Failed to create log file.", "Console will not be logged to disk. Check write permissions in your eQuaked directory.");
+				MessageBox(g_hwndMain, "Failed to create log file. Console will not be logged to disk. Check write permissions in your eQuaked directory.", "eQuaked", MB_OK | MB_ICONEXCLAMATION);
 
 				return;
 			}

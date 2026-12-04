@@ -41,7 +41,7 @@ bool ConfirmModified()
 
 	switch (MessageBox(g_hwndMain, 
 		_S("Save Changes to %s?") << (g_map.name.empty() ? "untitled" : g_map.name), 
-		"QuakeEd 3",
+		"eQuaked",
 		MB_YESNOCANCEL | MB_ICONEXCLAMATION))
 	{
 	case IDYES:

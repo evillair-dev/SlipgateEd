@@ -1109,7 +1109,7 @@ bool ConfirmClassnameHack(EntClass *desired)
 	else
 		sprintf(text, "%s is a brush-based entity. Are you sure you want to create one with no brushes?", desired->name.c_str());
 
-	return (MessageBox(g_hwndMain, text, "QuakeEd 3: Confirm Entity Creation", MB_OKCANCEL | MB_ICONQUESTION) == IDOK);
+	return (MessageBox(g_hwndMain, text, "eQuaked: Confirm Entity Creation", MB_OKCANCEL | MB_ICONQUESTION) == IDOK);
 }
 
 /*
@@ -2167,7 +2167,7 @@ INT_PTR CALLBACK SetKeyvalsDlgProc(
 			{
 				if (!szStart[0])
 				{
-					MessageBox(hwndDlg, "No starting number or letter specified", "QuakeEd 3: Error", MB_ICONERROR | MB_OK);
+					MessageBox(hwndDlg, "No starting number or letter specified", "eQuaked: Error", MB_ICONERROR | MB_OK);
 					return TRUE;
 				}
 				Modify::SetKeyValueSeries(szKey, szValue, szStart);

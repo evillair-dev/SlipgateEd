@@ -53,7 +53,7 @@ bool TextureTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v
 		{
 			vWnd.GetMsgXY(lParam, x, y);
 			v.PointToRay(x, y, ray);
-			t = Selection::TestRay(v.GetOrigin(), ray, SF_NOFIXEDSIZE);
+			t = Selection::TestRay(v.GetOrigin(), ray, SF_NOFIXEDSIZE | SF_CAMERA);
 			if (!t.brush)
 				return false;
 
@@ -77,7 +77,7 @@ bool TextureTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v
 			//SetCapture(vWnd.w_hwnd);
 			vWnd.GetMsgXY(lParam, x, y);
 			v.PointToRay(x, y, ray);
-			t = Selection::TestRay(v.GetOrigin(), ray, SF_NOFIXEDSIZE);
+			t = Selection::TestRay(v.GetOrigin(), ray, SF_NOFIXEDSIZE | SF_CAMERA);
 			if (!t.brush)
 				return true;
 
@@ -132,7 +132,7 @@ bool TextureTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v
 			return false;
 		vWnd.GetMsgXY(lParam, x, y);
 		v.PointToRay(x, y, ray);
-		t = Selection::TestRay(v.GetOrigin(), ray, SF_NOFIXEDSIZE);
+		t = Selection::TestRay(v.GetOrigin(), ray, SF_NOFIXEDSIZE | SF_CAMERA);
 		if (!t.brush)
 			return false;
 		if (!lastWrap)
@@ -558,7 +558,7 @@ void TextureTool::DoAddWad()
 
 		// TODO: don't ask if wad name is already in the key
 		// ask after to add to world wad key
-		if (MessageBox(g_hwndMain, "Add wad to worldspawn key?", "QuakeEd 3", MB_YESNO | MB_ICONQUESTION) == IDYES)
+		if (MessageBox(g_hwndMain, "Add wad to worldspawn key?", "eQuaked", MB_YESNO | MB_ICONQUESTION) == IDYES)
 		{
 			Textures::MergeWadStrings(g_map.world->GetKeyValue("wad"), wadfile, wadstr);
 

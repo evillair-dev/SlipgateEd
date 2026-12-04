@@ -501,7 +501,7 @@ bool ClipTool::CamPointOnSelection(int x, int y, vec3 &out)
 	vec3		dir, pn, pt;
 	trace_t		t;
 	g_vCamera.PointToRay(x, y, dir);
-	t = Selection::TestRay(g_vCamera.GetOrigin(), dir, SF_NOFIXEDSIZE | SF_SELECTED_ONLY);
+	t = Selection::TestRay(g_vCamera.GetOrigin(), dir, SF_NOFIXEDSIZE | SF_SELECTED_ONLY | SF_CAMERA);
 	if (t.brush && t.face)
 	{
 		pn = AxisForVector(t.face->plane.normal);

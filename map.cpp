@@ -491,7 +491,7 @@ void Map::SaveBetween(std::string& buf)
 	if (!Selection::HasBrushes())
 		return;
 
-	if (MessageBox(g_hwndMain, "Copy selection to new map?", "QuakeEd 3", MB_YESNO | MB_ICONQUESTION) == IDNO)
+	if (MessageBox(g_hwndMain, "Copy selection to new map?", "eQuaked", MB_YESNO | MB_ICONQUESTION) == IDNO)
 		return;
 
 	MapWriter mw;

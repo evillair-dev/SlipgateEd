@@ -10,6 +10,7 @@
 #include "Tool.h"
 #include "winding.h"
 #include "modify.h"
+#include "CmdTranslate.h"
 
 Brush	g_brSelectedBrushes;	// highlighted
 bool	g_bSelectionChanged;
@@ -474,6 +475,21 @@ bool Test_BrushFilter(Brush *brush, int flags)
 
 /*
 ===============
+HitBrush
+
+a hidden Skip face is a hole in the 3D view, so the ray passes through
+===============
+*/
+static Face *HitBrush(Brush *brush, const vec3 origin, const vec3 dir, float *dist, int flags)
+{
+	Face *face = brush->RayTest(origin, dir, dist);
+	if (face && (flags & SF_CAMERA) && (g_cfgUI.ViewFilter & face->texdef.Tex()->showflags & BFL_SKIP))
+		return nullptr;
+	return face;
+}
+
+/*
+===============
 Selection::TestRay
 
 two selection priorities along a ray: distance, and 'rank' (point/bmodel/world)
@@ -503,7 +519,7 @@ trace_t Selection::TestRay(const vec3 origin, const vec3 dir, int flags)
 		{
 			if (!Test_BrushFilter(brush, flags))
 				continue;
-			face = brush->RayTest(origin, dir, &dist);
+			face = HitBrush(brush, origin, dir, &dist, flags);
 			if (!face || !dist)
 				continue;
 			if (dist > lastS.dist)	// furthest
@@ -541,7 +557,7 @@ trace_t Selection::TestRay(const vec3 origin, const vec3 dir, int flags)
 		{
 			if (!Test_BrushFilter(brush, flags))
 				continue;
-			face = brush->RayTest(origin, dir, &dist);
+			face = HitBrush(brush, origin, dir, &dist, flags);
 			if (!face || !dist)
 				continue;
 
@@ -570,7 +586,7 @@ trace_t Selection::TestRay(const vec3 origin, const vec3 dir, int flags)
 		{
 			if (!Test_BrushFilter(brush, flags))
 				continue;
-			face = brush->RayTest(origin, dir, &dist);
+			face = HitBrush(brush, origin, dir, &dist, flags);
 			if (!face || !dist)
 				continue;
 
@@ -620,12 +636,65 @@ trace_t Selection::TestRay(const vec3 origin, const vec3 dir, int flags)
 
 /*
 ===============
+Selection::DropToFloor
+
+move the selection straight down, as one piece, until something under it stops it
+===============
+*/
+void Selection::DropToFloor()
+{
+	if (!HasBrushes())
+		return;
+
+	const float lift = 0.5f;	// so a surface we're already resting on counts
+	float best = -1;
+
+	for (Brush *s = g_brSelectedBrushes.Next(); s != &g_brSelectedBrushes; s = s->Next())
+	{
+		// probe a 3x3 grid under each brush, just inside its edges
+		for (int i = 0; i < 9; i++)
+		{
+			vec3 from;
+			float fx = (i % 3) * 0.5f, fy = (i / 3) * 0.5f;
+			from.x = s->mins.x + 0.5f + (s->maxs.x - s->mins.x - 1) * fx;
+			from.y = s->mins.y + 0.5f + (s->maxs.y - s->mins.y - 1) * fy;
+			from.z = s->mins.z + lift;
+
+			for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
+			{
+				float dist;
+				if (b->IsFiltered() || b->owner->IsPoint())
+					continue;
+				if (!b->RayTest(from, vec3(0, 0, -1), &dist) || dist <= 0)
+					continue;
+				// distance for the whole selection to fall before this spot touches
+				float fall = dist - lift;
+				if (fall < 0)
+					fall = 0;
+				if (best < 0 || fall < best)
+					best = fall;
+			}
+		}
+	}
+
+	if (best < 0.01f)
+		return;		// nothing below, or already resting
+
+	CmdTranslate *cmd = new CmdTranslate();
+	cmd->UseBrushes(&g_brSelectedBrushes);
+	cmd->TextureLock(g_qeglobals.d_bTextureLock);
+	cmd->Translate(vec3(0, 0, -best), true);
+	g_cmdQueue.Complete(cmd);
+}
+
+/*
+===============
 Selection::Drill
 
 move the selection to the next brush behind (or in front of) it along a ray
 ===============
 */
-void Selection::Drill(const vec3 origin, const vec3 dir, bool deeper)
+void Selection::Drill(const vec3 origin, const vec3 dir, bool deeper, int flags)
 {
 	std::vector<std::pair<float, Brush*>> hits;
 	Brush* lists[2] = { &g_map.brActive, &g_brSelectedBrushes };
@@ -634,7 +703,7 @@ void Selection::Drill(const vec3 origin, const vec3 dir, bool deeper)
 		for (Brush* b = list->Next(); b != list; b = b->Next())
 		{
 			float dist;
-			if (Test_BrushFilter(b, 0) && b->RayTest(origin, dir, &dist) && dist > 0)
+			if (Test_BrushFilter(b, 0) && HitBrush(b, origin, dir, &dist, flags) && dist > 0)
 				hits.push_back({ dist, b });
 		}
 	}

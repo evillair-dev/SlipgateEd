@@ -83,13 +83,13 @@ bool SelectTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v,
 
 		if (wParam & MK_CONTROL)
 		{
-			selFlags = SF_FACES;
+			selFlags = SF_FACES | SF_CAMERA;
 			if (AltDown())
 				selFlags |= SF_EXCLUSIVE;
 		}
 		else
 		{
-			selFlags = 0;
+			selFlags = SF_CAMERA;
 			if (AltDown())
 				selFlags |= SF_CYCLE;
 		}
@@ -200,7 +200,7 @@ Face *SelectTool::PickDragFace(int x, int y, CameraView &v, vec3 &grabPoint)
 	v.PointToRay(x, y, ray);
 	vec3 dir = glm::normalize(ray);
 
-	trace_t t = Selection::TestRay(eye, ray, 0);
+	trace_t t = Selection::TestRay(eye, ray, SF_CAMERA);
 	if (t.brush && t.face && t.selected)
 	{
 		if (t.brush->owner->IsPoint())
@@ -209,7 +209,7 @@ Face *SelectTool::PickDragFace(int x, int y, CameraView &v, vec3 &grabPoint)
 		return t.face;
 	}
 	// over the selection but something is in the way
-	if (Selection::TestRay(eye, ray, SF_SELECTED_ONLY).face)
+	if (Selection::TestRay(eye, ray, SF_SELECTED_ONLY | SF_CAMERA).face)
 		return nullptr;
 
 	v.PointToRay(x + EDGE_GRAB_PIXELS, y, side);

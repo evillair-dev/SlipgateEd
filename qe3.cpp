@@ -347,6 +347,11 @@ bool QE_KeyDown(int key, int parms)
 		break;
 
 	case 'D':
+		if (shift)
+		{
+			PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_DROPTOFLOOR, 0);
+			break;
+		}
 		g_vCamera.Step(0, 0, SPEED_MOVE);
 		WndMain_UpdateWindows(W_CAMERA | W_XY | W_Z);
 		break;

@@ -270,7 +270,7 @@ void DoTestMap()
 	// if bsp file does not exist, return
 	if (handle == -1)
 	{
-		MessageBox(g_hwndMain, "The respective BSP file does not exist.\nYou must build current map first", "QuakeEd 3: Error", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(g_hwndMain, "The respective BSP file does not exist.\nYou must build current map first", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 

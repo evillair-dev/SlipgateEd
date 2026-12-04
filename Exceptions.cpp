@@ -48,7 +48,7 @@ int CrashSave(const char* reason)
 
 void Terminate(const char* badnews)
 {
-	MessageBox(g_hwndMain, badnews, "QuakeEd 3: Unhandled Exception", MB_OK | MB_ICONERROR);
+	MessageBox(g_hwndMain, badnews, "eQuaked: Unhandled Exception", MB_OK | MB_ICONERROR);
 
 	// we except out of the main loop anyway so this shouldn't be necessary
 	//exit(1);

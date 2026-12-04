@@ -191,7 +191,7 @@ void WndCamera::MouseMoved(const int x, const int y, const int buttons)
 	{
 		// calc ray direction
 		cv->PointToRay(x, y, dir);
-		t = Selection::TestRay(cv->GetOrigin(), dir, false);
+		t = Selection::TestRay(cv->GetOrigin(), dir, SF_CAMERA);
 
 		if (t.brush)
 		{
@@ -233,7 +233,8 @@ void WndCamera::MouseMoved(const int x, const int y, const int buttons)
 		}
 		else if (buttons == (MK_RBUTTON | MK_SHIFT))
 		{
-			cv->Orbit(dX * 0.3f, dY * 0.3f);
+			float s = 0.3f * g_cfgEditor.MouseSpeed * 0.01f;
+			cv->Orbit(dX * s, dY * s);
 		}
 		else if (buttons == (MK_RBUTTON | MK_CONTROL | MK_SHIFT) ||
 			(buttons == MK_RBUTTON && g_cfgEditor.CameraMoveStyle == CAMERA_WASD))
@@ -278,7 +279,7 @@ void WndCamera::MouseWheel(const int x, const int y, bool up, const int buttons)
 	{	// cycle through the brushes under the mouse
 		vec3 ray;
 		cv->PointToRay(x, y, ray);
-		Selection::Drill(cv->GetOrigin(), ray, up);
+		Selection::Drill(cv->GetOrigin(), ray, up, SF_CAMERA);
 		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
 	}
 	else

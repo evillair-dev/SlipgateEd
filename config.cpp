@@ -92,6 +92,7 @@ ConfigVarInt	cfgv_TexProjectionMode(g_cfgEditor.TexProjectionMode, "TexProjectio
 ConfigVarBool	cfgv_CubicClip(g_cfgEditor.CubicClip, "CubicClip", 1);
 ConfigVarInt	cfgv_CubicScale(g_cfgEditor.CubicScale, "CubicScale", 32);
 ConfigVarInt	cfgv_CameraSpeed(g_cfgEditor.CameraSpeed, "CameraSpeed", 1024);
+ConfigVarInt	cfgv_MouseSpeed(g_cfgEditor.MouseSpeed, "MouseSpeed", 100);
 
 ConfigVar* const cfgEditorVars[] = {
 	&cfgv_QuakePath,
@@ -110,7 +111,8 @@ ConfigVar* const cfgEditorVars[] = {
 
 	&cfgv_CubicClip,
 	&cfgv_CubicScale,
-	&cfgv_CameraSpeed
+	&cfgv_CameraSpeed,
+	&cfgv_MouseSpeed
 };
 const int cfgEditorVarCount = sizeof(cfgEditorVars) / sizeof(ConfigVar*);
 

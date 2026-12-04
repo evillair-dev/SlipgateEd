@@ -204,6 +204,8 @@
 #define IDC_SLIDER_CAMSPEED             1270
 #define IDC_EDIT_UNDOLEVELS             1274
 #define IDC_SPIN_UNDOLEVELS             1275
+#define IDC_EDIT_MOUSESPEED             1360
+#define IDC_SPIN_MOUSESPEED             1361
 #define IDC_EDIT_TEXSCALE               1279
 #define IDC_SPIN_TEXSCALE               1280
 #define IDC_EDIT_FINDKEY                1281
@@ -297,6 +299,7 @@
 #define ID_VIEW_SHOWMODELS              40999
 #define ID_VIEW_SHOWSKIP                40998
 #define ID_MISC_BUILDSETTINGS           40996
+#define ID_SELECTION_DROPTOFLOOR        40995
 #define ID_MISC_BUILD                   40997
 #define ID_VIEW_CONSOLE                 40108
 #define ID_VIEW_ENTITY                  40109

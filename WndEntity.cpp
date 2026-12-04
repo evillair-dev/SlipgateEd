@@ -984,7 +984,7 @@ void WndEntity::CreateEntity()
 
 	if (i < 0)
 	{
-		MessageBox(g_hwndMain, "You must have a class selected to create an entity.", "QuakeEd 3: Entity Creation Info", MB_OK | MB_ICONINFORMATION);
+		MessageBox(g_hwndMain, "You must have a class selected to create an entity.", "eQuaked: Entity Creation Info", MB_OK | MB_ICONINFORMATION);
 		return;
 	}
 

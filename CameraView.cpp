@@ -196,7 +196,7 @@ void CameraView::SetOrbit(vec3 dir)
 {
 	vec3 aim;
 	trace_t vtest;
-	vtest = Selection::TestRay(origin, dir, 0);
+	vtest = Selection::TestRay(origin, dir, SF_CAMERA);
 	if (vtest.brush)
 	{
 		if (vtest.brush->owner->IsPoint())
@@ -237,8 +237,7 @@ void CameraView::FreeLook(int dX, int dY)
 	if (angles[PITCH] > 100)
 		angles[PITCH] -= 360;
 
-	// TODO: sensitivity preference
-	const float degreesPerPixel = 0.2f;
+	const float degreesPerPixel = 0.2f * g_cfgEditor.MouseSpeed * 0.01f;
 	angles[PITCH] -= degreesPerPixel * dY;
 	angles[YAW] -= degreesPerPixel * dX;
 
@@ -395,7 +394,7 @@ void CameraView::GetAimPoint(vec3 &pt)
 	float		dist;
 	trace_t		t;
 
-	t = Selection::TestRay(origin, vpn, SF_NOFIXEDSIZE);
+	t = Selection::TestRay(origin, vpn, SF_NOFIXEDSIZE | SF_CAMERA);
 	dist = min(240.0f, t.dist);
 	pt = origin + dist * vpn;
 	pt = pointOnGrid(pt);
@@ -421,8 +420,13 @@ void CameraView::InitCull ()
 {
 	int	i;
 
-	v3Cull1 = vpn - vright;
-	v3Cull2 = vpn + vright;
+	// side planes must match the projection in BuildMatrix, or brushes
+	// vanish at the left/right edges of wide viewports
+	float yfov = atan((float)width / height);
+	float t = tan(yfov * 0.5f) * ((float)width / height);
+
+	v3Cull1 = vpn * t - vright;
+	v3Cull2 = vpn * t + vright;
 
 	for (i = 0; i < 3; i++)
 	{
