@@ -64,6 +64,7 @@ private:
 	void	ScaleUp();
 	void	ScaleDown();
 	void	SetBounds();
+	void	SyncViews();
 
 };
 

@@ -28,6 +28,7 @@ void WndTexture::Initialize()
 {
 	texv = &g_vTexture;
 	v = texv;
+	floating = true;
 	Create();
 
 	UpdateTitle();

@@ -101,278 +101,193 @@ void WndMain_SwapGridCam()
 
 /*
 ==================
-WndMain_SyncInspectorPlacement
+WndMain_SetInspectorMode
 
-one day we'll have a nice gui toolkit with dockable tabbed panes and this will be
-automatic and customizable and invisible and great
+console is docked; textures and entities are floating windows
+which only the user (or the entity color picker) opens
 ==================
 */
-void WndMain_SyncInspectorPlacement()
+void WndMain_SetInspectorMode(int nType)
 {
-	if (IsWindowVisible(g_hwndTexture))
+	if (nType == W_ENTITY)
 	{
-		g_wndConsole->CopyPositionFrom(*g_wndTexture);
-		g_wndEntity->CopyPositionFrom(*g_wndTexture);
-	}
-	else if (IsWindowVisible(g_hwndConsole))
-	{
-		g_wndTexture->CopyPositionFrom(*g_wndConsole);
-		g_wndEntity->CopyPositionFrom(*g_wndConsole);
-	}
-	else if(IsWindowVisible(g_hwndEntity))
-	{
-		g_wndConsole->CopyPositionFrom(*g_wndEntity);
-		g_wndTexture->CopyPositionFrom(*g_wndEntity);
-	}
-}
-
-/*
-==================
-WndMain_ForceInspectorMode
-==================
-*/
-void WndMain_ForceInspectorMode(int nType)
-{
-	g_wndEntity->Hide();
-	g_wndTexture->Hide();
-	g_wndConsole->Hide();
-	switch (nType)
-	{
-	case W_ENTITY:
 		g_wndEntity->Show();
-		break;
-	case W_TEXTURE:
-		g_wndTexture->Show();
-		break;
-	case W_CONSOLE:
-	default:
-		g_wndConsole->Show();
-		g_wndConsole->ScrollToEnd();
-		break;
+		g_wndEntity->Focus();
 	}
+	else if (nType == W_CONSOLE)
+		g_wndConsole->ScrollToEnd();
 
 	g_nInspectorMode = nType;
 }
 
 /*
-==================
-WndMain_SetInspectorMode
-==================
+==============================================================================
+
+	DOCKED LAYOUT
+
+	+----------------+---------------------+
+	|                |      XY grid        |
+	|     camera     |                     |
+	|                +----------+----------+
+	+----------------+   side   |  front   |
+	|    console     |          |          |
+	+----------------+----------+----------+
+
+==============================================================================
 */
-void WndMain_SetInspectorMode(int nType)
+
+#define DOCK_GAP 5
+
+enum { DIV_NONE, DIV_MAIN, DIV_CONSOLE, DIV_TOPGRID, DIV_LOWGRIDS };
+
+// divider positions as fractions of the docking area
+static struct dockSplit_t {
+	float main, console, topgrid, lowgrids;
+} g_dock = { 0.565f, 0.87f, 0.54f, 0.5f };
+
+static bool	g_bDockReady = false;
+static bool	g_bDockConsole = true;	// console panel shown
+static int	g_nDragDivider = DIV_NONE;
+
+static RECT WndMain_DockArea()
 {
-	Window *from, *to;
+	RECT area, status, toolbar;
+	GetWindowRect(g_hwndRebar, &toolbar);
+	GetWindowRect(g_hwndStatus, &status);
+	GetClientRect(g_hwndMain, &area);
+	area.top = toolbar.bottom - toolbar.top;
+	area.bottom -= status.bottom - status.top;
+	return area;
+}
 
-	switch (g_nInspectorMode)
-	{
-	case W_ENTITY:
-		from = g_wndEntity;
-		break;
-	case W_TEXTURE:
-		from = g_wndTexture;
-		break;
-	case W_CONSOLE:
-	default:
-		from = g_wndConsole;
-		break;
-	}
-	switch (nType)
-	{
-	case W_ENTITY:
-		to = g_wndEntity;
-		break;
-	case W_TEXTURE:
-		to = g_wndTexture;
-		break;
-	case W_CONSOLE:
-	default:
-		to = g_wndConsole;
-		g_wndConsole->ScrollToEnd();
-		break;
-	}
+static int DockLerp(int lo, int hi, float f) { return lo + (int)((hi - lo) * f); }
 
-	to->CopyPositionFrom(*from);
-	to->Focus();
-	WndMain_ForceInspectorMode(nType);
+// move a panel only if its rectangle actually changes, and repaint just that one,
+// so panels not touched by a divider drag (the console especially) stay still
+static void WndMain_DockPanel(Window *w, int l, int t, int r, int b)
+{
+	RECT now;
+	GetWindowRect(w->wHwnd, &now);
+	MapWindowPoints(NULL, g_hwndMain, (POINT*)&now, 2);
+	if (IsWindowVisible(w->wHwnd) && now.left == l && now.top == t && now.right == r && now.bottom == b)
+		return;
+
+	w->SetPosition(l, t, r, b, true);
+	RedrawWindow(w->wHwnd, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+}
+
+static void WndMain_ApplyDock()
+{
+	if (!g_bDockReady || IsIconic(g_hwndMain))
+		return;
+
+	RECT a = WndMain_DockArea();
+	int x = DockLerp(a.left, a.right, g_dock.main);
+	int con = DockLerp(a.top, a.bottom, g_dock.console);
+	int mid = DockLerp(a.top, a.bottom, g_dock.topgrid);
+	int low = DockLerp(x, a.right, g_dock.lowgrids);
+	int g = DOCK_GAP / 2, g2 = DOCK_GAP - g;
+
+	g_wndZ->SetPosition(a.left, a.top, a.left + 64, a.bottom, false);
+	if (g_bDockConsole)
+	{
+		WndMain_DockPanel(g_wndCamera, a.left, a.top, x - g, con - g);
+		WndMain_DockPanel(g_wndConsole, a.left, con + g2, x - g, a.bottom);
+	}
+	else
+	{
+		// the camera takes over the console's space
+		g_wndConsole->Hide();
+		WndMain_DockPanel(g_wndCamera, a.left, a.top, x - g, a.bottom);
+	}
+	WndMain_DockPanel(g_wndGrid[0], x + g2, a.top, a.right, mid - g);
+	WndMain_DockPanel(g_wndGrid[1], x + g2, mid + g2, low - g, a.bottom);
+	WndMain_DockPanel(g_wndGrid[2], low + g2, mid + g2, a.right, a.bottom);
+
+	// clear the gaps; the main window clips its children, so panels aren't erased
+	InvalidateRect(g_hwndMain, NULL, TRUE);
+	UpdateWindow(g_hwndMain);
+}
+
+static int WndMain_DividerAt(POINT p)
+{
+	if (!g_bDockReady)
+		return DIV_NONE;
+
+	RECT a = WndMain_DockArea();
+	if (!PtInRect(&a, p))
+		return DIV_NONE;
+
+	int x = DockLerp(a.left, a.right, g_dock.main);
+	if (abs(p.x - x) <= DOCK_GAP)
+		return DIV_MAIN;
+	if (p.x < x)
+		return g_bDockConsole && abs(p.y - DockLerp(a.top, a.bottom, g_dock.console)) <= DOCK_GAP ? DIV_CONSOLE : DIV_NONE;
+
+	int mid = DockLerp(a.top, a.bottom, g_dock.topgrid);
+	if (abs(p.y - mid) <= DOCK_GAP)
+		return DIV_TOPGRID;
+	if (p.y > mid && abs(p.x - DockLerp(x, a.right, g_dock.lowgrids)) <= DOCK_GAP)
+		return DIV_LOWGRIDS;
+	return DIV_NONE;
+}
+
+static void WndMain_DragDivider(POINT p)
+{
+	RECT a = WndMain_DockArea();
+	if (a.right <= a.left || a.bottom <= a.top)
+		return;
+
+	int x = DockLerp(a.left, a.right, g_dock.main);
+	float fx = (float)(p.x - a.left) / (a.right - a.left);
+	float fy = (float)(p.y - a.top) / (a.bottom - a.top);
+	float *target = nullptr;
+	float f = fy;
+
+	switch (g_nDragDivider)
+	{
+	case DIV_MAIN:		target = &g_dock.main; f = fx; break;
+	case DIV_CONSOLE:	target = &g_dock.console; break;
+	case DIV_TOPGRID:	target = &g_dock.topgrid; break;
+	case DIV_LOWGRIDS:	target = &g_dock.lowgrids; f = (float)(p.x - x) / max(1, (int)(a.right - x)); break;
+	default: return;
+	}
+	*target = max(0.1f, min(0.95f, f));
+	WndMain_ApplyDock();
 }
 
 /*
 ==============
+WndMain_ToggleConsole
+=============
+*/
+void WndMain_ToggleConsole()
+{
+	g_bDockConsole = !g_bDockConsole;
+	WndMain_ApplyDock();
+	if (g_bDockConsole)
+		g_wndConsole->ScrollToEnd();
+}
+
+/*
+==============
+WndMain_ConsoleShown
+=============
+*/
+bool WndMain_ConsoleShown() { return g_bDockConsole; }
+
+/*
+==============
 WndMain_DefaultLayout
+
+every preset menu item now restores the docked layout
 =============
 */
 void WndMain_DefaultLayout(int nStyle)
 {
-	RECT	parent, status, toolbar;
-	int		hleft, h1, h2, h3, hright;
-	int		vtop, v1, vbottom;
-
-	GetWindowRect(g_hwndRebar, &toolbar);
-	GetWindowRect(g_hwndStatus, &status);
-	GetClientRect(g_hwndMain, &parent);
-	parent.top = toolbar.bottom - toolbar.top;
-	parent.bottom -= status.bottom - status.top;
-
-	hleft = parent.left;
-	hright = parent.right;
-	vbottom = parent.bottom;
-	vtop = parent.top;
-	v1 = min(vbottom - 480, (vtop + vbottom) / 2);
-
-	WndMain_SetInspectorMode(W_CONSOLE);
-
-	switch (nStyle)
-	{
-	case 0:	// QE3 Default
-		h1 = 64;
-		h2 = hright * 0.625f;
-		g_wndZ->SetPosition(hleft, vtop, h1, vbottom, true);
-
-		g_wndGrid[0]->SetPosition(h1, vtop, h2, vbottom, true);
-		g_wndGrid[1]->SetPosition(h1, vtop, h2, vbottom, false);
-		g_wndGrid[2]->SetPosition(h1, vtop, h2, vbottom, false);
-
-		g_wndCamera->SetPosition(h2, vtop, hright, v1, true);
-		g_wndConsole->SetPosition(h2, v1, hright, vbottom, true);
-		g_wndEntity->SetPosition(h2, v1, hright, vbottom, false);
-		g_wndTexture->SetPosition(h2, v1, hright, vbottom, false);
-		break;
-	case 1:	// QE3 Reverse
-		h1 = hright * 0.375f;
-		h2 = hright - 64;
-		g_wndCamera->SetPosition(hleft, vtop, h1, v1, true);
-		g_wndConsole->SetPosition(hleft, v1, h1, vbottom, true);
-		g_wndEntity->SetPosition(hleft, v1, h1, vbottom, false);
-		g_wndTexture->SetPosition(hleft, v1, h1, vbottom, false);
-
-		g_wndGrid[0]->SetPosition(h1, vtop, h2, vbottom, true);
-		g_wndGrid[1]->SetPosition(h1, vtop, h2, vbottom, false);
-		g_wndGrid[2]->SetPosition(h1, vtop, h2, vbottom, false);
-
-		g_wndZ->SetPosition(h2, vtop, hright, vbottom, true);
-		break;
-	case 2:	// 4 Window w/ Z (Cam Left)
-		h1 = 64;
-		h3 = hright - 320;
-		h2 = (h1 + h3) / 2;
-		g_wndZ->SetPosition(hleft, vtop, h1, vbottom, true);
-
-		g_wndCamera->SetPosition(h1, vtop, h2, v1, true);
-		g_wndGrid[0]->SetPosition(h2, vtop, h3, v1, true);
-		g_wndGrid[1]->SetPosition(h1, v1, h2, vbottom, true);
-		g_wndGrid[2]->SetPosition(h2, v1, h3, vbottom, true);
-
-		g_wndConsole->SetPosition(h3, vtop, hright, vbottom, true);
-		g_wndEntity->SetPosition(h3, vtop, hright, vbottom, false);
-		g_wndTexture->SetPosition(h3, vtop, hright, vbottom, false);
-		break;
-	case 3:	// 4 Window w/ Z (Cam Right)
-		h1 = 64;
-		h3 = hright - 320;
-		h2 = (h1 + h3) / 2;
-		g_wndZ->SetPosition(hleft, vtop, h1, vbottom, true);
-
-		g_wndCamera->SetPosition(h2, vtop, h3, v1, true);
-		g_wndGrid[0]->SetPosition(h1, vtop, h2, v1, true);
-		g_wndGrid[1]->SetPosition(h1, v1, h2, vbottom, true);
-		g_wndGrid[2]->SetPosition(h2, v1, h3, vbottom, true);
-
-		g_wndConsole->SetPosition(h3, vtop, hright, vbottom, true);
-		g_wndEntity->SetPosition(h3, vtop, hright, vbottom, false);
-		g_wndTexture->SetPosition(h3, vtop, hright, vbottom, false);
-		break;
-	case 4:	// 4 Window w/o Z (Cam Left)
-		h1 = 64;
-		h3 = hright - 320;
-		h2 = h3 / 2;
-		g_wndZ->SetPosition(hleft, vtop, h1, vbottom, false);
-
-		g_wndCamera->SetPosition(hleft, vtop, h2, v1, true);
-		g_wndGrid[0]->SetPosition(h2, vtop, h3, v1, true);
-		g_wndGrid[1]->SetPosition(hleft, v1, h2, vbottom, true);
-		g_wndGrid[2]->SetPosition(h2, v1, h3, vbottom, true);
-
-		g_wndConsole->SetPosition(h3, vtop, hright, vbottom, true);
-		g_wndEntity->SetPosition(h3, vtop, hright, vbottom, false);
-		g_wndTexture->SetPosition(h3, vtop, hright, vbottom, false);
-		break;
-	case 5:	// 4 Window w/o Z (Cam Right)
-		h1 = 64;
-		h3 = hright - 320;
-		h2 = h3 / 2;
-		g_wndZ->SetPosition(hleft, vtop, h1, vbottom, false);
-
-		g_wndCamera->SetPosition(h2, vtop, h3, v1, true);
-		g_wndGrid[0]->SetPosition(hleft, vtop, h2, v1, true);
-		g_wndGrid[1]->SetPosition(hleft, v1, h2, vbottom, true);
-		g_wndGrid[2]->SetPosition(h2, v1, h3, vbottom, true);
-
-		g_wndConsole->SetPosition(h3, vtop, hright, vbottom, true);
-		g_wndEntity->SetPosition(h3, vtop, hright, vbottom, false);
-		g_wndTexture->SetPosition(h3, vtop, hright, vbottom, false);
-		break;
-	case 6:	// 4 Window Reverse w/ Z (Cam Left)
-		h1 = 320;
-		h3 = hright - 64;
-		h2 = (h1 + h3) / 2;
-		g_wndConsole->SetPosition(hleft, vtop, h1, vbottom, true);
-		g_wndEntity->SetPosition(hleft, vtop, h1, vbottom, false);
-		g_wndTexture->SetPosition(hleft, vtop, h1, vbottom, false);
-
-		g_wndCamera->SetPosition(h1, vtop, h2, v1, true);
-		g_wndGrid[0]->SetPosition(h2, vtop, h3, v1, true);
-		g_wndGrid[1]->SetPosition(h1, v1, h2, vbottom, true);
-		g_wndGrid[2]->SetPosition(h2, v1, h3, vbottom, true);
-
-		g_wndZ->SetPosition(h3, vtop, hright, vbottom, true);
-		break;
-	case 7:	// 4 Window Reverse w/ Z (Cam Right)
-		h1 = 320;
-		h3 = hright - 64;
-		h2 = (h1 + h3) / 2;
-		g_wndConsole->SetPosition(hleft, vtop, h1, vbottom, true);
-		g_wndEntity->SetPosition(hleft, vtop, h1, vbottom, false);
-		g_wndTexture->SetPosition(hleft, vtop, h1, vbottom, false);
-
-		g_wndCamera->SetPosition(h2, vtop, h3, v1, true);
-		g_wndGrid[0]->SetPosition(h1, vtop, h2, v1, true);
-		g_wndGrid[1]->SetPosition(h1, v1, h2, vbottom, true);
-		g_wndGrid[2]->SetPosition(h2, v1, h3, vbottom, true);
-
-		g_wndZ->SetPosition(h3, vtop, hright, vbottom, true);
-		break;
-	case 8:	// 4 Window Reverse w/o Z (Cam Left)
-		h1 = 320;
-		h3 = hright - 64;
-		h2 = (h1 + hright) / 2;
-		g_wndConsole->SetPosition(hleft, vtop, h1, vbottom, true);
-		g_wndEntity->SetPosition(hleft, vtop, h1, vbottom, false);
-		g_wndTexture->SetPosition(hleft, vtop, h1, vbottom, false);
-
-		g_wndCamera->SetPosition(h1, vtop, h2, v1, true);
-		g_wndGrid[0]->SetPosition(h2, vtop, hright, v1, true);
-		g_wndGrid[1]->SetPosition(h1, v1, h2, vbottom, true);
-		g_wndGrid[2]->SetPosition(h2, v1, hright, vbottom, true);
-
-		g_wndZ->SetPosition(h3, vtop, hright, vbottom, false);
-		break;
-	case 9:	// 4 Window Reverse w/o Z (Cam Right)
-		h1 = 320;
-		h3 = hright - 64;
-		h2 = (h1 + hright) / 2;
-		g_wndConsole->SetPosition(hleft, vtop, h1, vbottom, true);
-		g_wndEntity->SetPosition(hleft, vtop, h1, vbottom, false);
-		g_wndTexture->SetPosition(hleft, vtop, h1, vbottom, false);
-
-		g_wndCamera->SetPosition(h2, vtop, hright, v1, true);
-		g_wndGrid[0]->SetPosition(h1, vtop, h2, v1, true);
-		g_wndGrid[1]->SetPosition(h1, v1, h2, vbottom, true);
-		g_wndGrid[2]->SetPosition(h2, v1, hright, vbottom, true);
-
-		g_wndZ->SetPosition(h3, vtop, hright, vbottom, false);
-		break;
-	}
-	//WndMain_UpdateWindows(W_ALL);
+	g_dock = { 0.565f, 0.87f, 0.54f, 0.5f };
+	g_bDockConsole = true;
+	WndMain_ApplyDock();
 }
 
 /*
@@ -382,7 +297,8 @@ WndMain_SaveWindowStates
 */
 bool WndMain_SaveWindowStates()
 {
-	WndMain_SyncInspectorPlacement();
+	Sys_RegistrySaveInfo("DockSplits", &g_dock, sizeof(g_dock));
+	Sys_RegistrySaveInfo("DockConsole", &g_bDockConsole, sizeof(g_bDockConsole));
 	for (auto wvIt = Window::windex.begin(); wvIt != Window::windex.end(); ++wvIt)
 		(*wvIt)->SavePosition();
 	WndMain_SaveRebarPositions();
@@ -430,6 +346,12 @@ WndMain_WindowForPoint
 HWND WndMain_WindowForPoint(POINT point)
 {
 	HWND hwnd;
+
+	// floating inspectors aren't children of the main window
+	hwnd = GetAncestor(WindowFromPoint(point), GA_ROOT);
+	if (hwnd == g_wndTexture->wHwnd || hwnd == g_wndEntity->wHwnd)
+		return hwnd;
+
 	ScreenToClient(g_hwndMain, &point);
 	hwnd = ChildWindowFromPoint(g_hwndMain, point);
 
@@ -515,7 +437,17 @@ void WndMain_CreateViews()
 	g_wndZ->ShareLists();
 	g_wndTexture->ShareLists();
 	*/
-	WndMain_ForceInspectorMode(W_CONSOLE);
+	LONG lSize = sizeof(g_dock);
+	dockSplit_t saved;
+	if (Sys_RegistryLoadInfo("DockSplits", &saved, &lSize))
+		g_dock = saved;
+	bool shown;
+	lSize = sizeof(shown);
+	if (Sys_RegistryLoadInfo("DockConsole", &shown, &lSize))
+		g_bDockConsole = shown;
+	g_bDockReady = true;
+	WndMain_ApplyDock();
+	WndMain_SetInspectorMode(W_CONSOLE);
 }
 
 
@@ -585,7 +517,47 @@ LONG WINAPI WMain_WndProc(
 	case WM_SIZE:
 		// resize the status window
 		MoveWindow(g_hwndStatus, -100, 100, 10, 10, true);
+		// stretch the toolbar strip across the whole window
+		if (g_hwndRebar)
+		{
+			RECT rb;
+			GetWindowRect(g_hwndRebar, &rb);
+			MoveWindow(g_hwndRebar, 0, 0, LOWORD(lParam), rb.bottom - rb.top, TRUE);
+		}
+		WndMain_ApplyDock();
 		return 0;
+
+	case WM_SETCURSOR:
+	{
+		POINT p;
+		GetCursorPos(&p);
+		ScreenToClient(hWnd, &p);
+		int div = (HWND)wParam == hWnd ? WndMain_DividerAt(p) : DIV_NONE;
+		if (div == DIV_NONE)
+			break;
+		SetCursor(LoadCursor(NULL, (div == DIV_MAIN || div == DIV_LOWGRIDS) ? IDC_SIZEWE : IDC_SIZENS));
+		return TRUE;
+	}
+
+	case WM_LBUTTONDOWN:
+	{
+		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		g_nDragDivider = WndMain_DividerAt(p);
+		if (g_nDragDivider == DIV_NONE)
+			break;
+		SetCapture(hWnd);
+		return 0;
+	}
+
+	case WM_LBUTTONUP:
+		if (g_nDragDivider == DIV_NONE)
+			break;
+		ReleaseCapture();
+		return 0;
+
+	case WM_CAPTURECHANGED:
+		g_nDragDivider = DIV_NONE;
+		break;
 
 	case WM_CLOSE:
 		// call destroy window to cleanup and go away
@@ -627,6 +599,9 @@ LONG WINAPI WMain_WndProc(
 
 		case RBN_BEGINDRAG:	// sikk - Rebar (to handle movement)
 			break;
+		case RBN_HEIGHTCHANGE:
+			WndMain_ApplyDock();
+			break;
 		case RBN_ENDDRAG:	// sikk - Rebar (to handle movement)
 			break;
 
@@ -649,6 +624,12 @@ LONG WINAPI WMain_WndProc(
 			return QE_KeyUp(wParam);
 		*/
 	case WM_MOUSEMOVE:
+		if (g_nDragDivider != DIV_NONE)
+		{
+			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			WndMain_DragDivider(p);
+			return 0;
+		}
 		if (Tool::HandleInput(uMsg, wParam, lParam))
 			return 0;
 		return 1;

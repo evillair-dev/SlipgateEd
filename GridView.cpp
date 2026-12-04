@@ -119,6 +119,7 @@ void GridView::Shift(vec3 delta)
 	origin += delta;
 	vMins += delta;
 	vMaxs += delta;
+	SyncViews();
 }
 
 void GridView::Shift(float mvU, float mvV)
@@ -132,6 +133,30 @@ void GridView::Shift(float mvU, float mvV)
 
 /*
 ============
+GridView::SyncViews
+the other grid views follow this one: same zoom, and same position on the
+world axes this view shows
+============
+*/
+void GridView::SyncViews()
+{
+	for (int i = 0; i < 4; i++)
+	{
+		GridView &gv = g_vGrid[i];
+		if (&gv == this)
+			continue;
+
+		if (gv.viewType != DimU())
+			gv.origin[DimU()] = origin[DimU()];
+		if (gv.viewType != DimV())
+			gv.origin[DimV()] = origin[DimV()];
+		gv.scale = scale;
+		gv.SetBounds();
+	}
+}
+
+/*
+============
 GridView::ZoomIn
 ============
 */
@@ -140,6 +165,7 @@ void GridView::ZoomIn()
 {
 	ScaleUp();
 	SetBounds();
+	SyncViews();
 }
 
 // mwheel: stepped zoom, w/center
@@ -163,6 +189,7 @@ void GridView::ZoomOut()
 {
 	ScaleDown();
 	SetBounds();
+	SyncViews();
 }
 
 // mwheel: stepped zoom, w/center
@@ -191,6 +218,7 @@ void GridView::ResetZoom()
 {
 	scale = 1.0f;
 	SetBounds();
+	SyncViews();
 }
 
 void GridView::ScaleUp() { Scale(1.25f); }	// this is zooming IN

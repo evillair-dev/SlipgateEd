@@ -20,6 +20,7 @@
 #include "WndGrid.h"
 #include "WndZChecker.h"
 #include "WndEntity.h"
+#include "WndTexture.h"
 #include "WndConsole.h"
 #include "WndSurf.h"
 #include "WndConfig.h"
@@ -340,13 +341,13 @@ LONG WINAPI WndMain_Command(
 		break;
 
 	case ID_VIEW_ENTITY:
-		WndMain_SetInspectorMode(W_ENTITY);
+		g_wndEntity->Toggle();
 		break;
 	case ID_VIEW_CONSOLE:
-		WndMain_SetInspectorMode(W_CONSOLE);
+		WndMain_ToggleConsole();
 		break;
 	case ID_VIEW_TEXTURE:
-		WndMain_SetInspectorMode(W_TEXTURE);
+		g_wndTexture->Toggle();
 		break;
 
 	case ID_VIEW_TOGGLE_XY:
@@ -937,6 +938,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_STATUSBAR,	IsWindowVisible(g_hwndStatus));
 	// XY Windows
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CAMERA,	IsWindowVisible(g_hwndCamera));
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_CONSOLE,	WndMain_ConsoleShown());
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XY,	IsWindowVisible(g_hwndGrid[0]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XZ,	IsWindowVisible(g_hwndGrid[2]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_YZ,	IsWindowVisible(g_hwndGrid[1]));

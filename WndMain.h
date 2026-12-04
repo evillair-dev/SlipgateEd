@@ -30,9 +30,10 @@ void	WndSplash_Create();
 void	WndSplash_Destroy();
 
 void	WndMain_SwapGridCam();
-void	WndMain_SyncInspectorPlacement();
 void	WndMain_SetInspectorMode(int nType);
 HWND	WndMain_WindowForPoint(POINT point);
+void WndMain_ToggleConsole();
+bool WndMain_ConsoleShown();
 void	WndMain_DefaultLayout(int nStyle = 0);
 bool	WndMain_SaveWindowStates();
 bool	WndMain_LoadStateForWindow(HWND hWnd, const char *pszName);

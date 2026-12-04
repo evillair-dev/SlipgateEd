@@ -10,6 +10,8 @@ class CameraView : public DisplayView
 {
 public:
 	void Init();
+	// the projection depends on the aspect ratio, so rebuild it when the panel changes shape
+	void Resize(const int w, const int h) override { width = w > 0 ? w : 1; height = h > 0 ? h : 1; BuildMatrix(); }
 	void ChangeFloor(bool up);
 	void PointAt(vec3 pt);
 	void LevelView();

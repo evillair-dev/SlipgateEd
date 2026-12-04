@@ -927,12 +927,11 @@ void Brush::DrawEntityName ()
 // sikk---> Draw Light Styles
 		if (name._Starts_with("light"))
 		{
-			char sz[24];
+			char sz[128];
 			
 			if (!owner->GetKeyValue("style").empty())
 			{
-				sprintf(sz, "%s (style: %s)", owner->GetKeyValue("classname").c_str(), owner->GetKeyValue("style").c_str());
-				glRasterPos3f(mins[0] + 4, mins[1] + 4, mins[2] + 4);
+				snprintf(sz, sizeof(sz), "%s (style: %s)", owner->GetKeyValue("classname").c_str(), owner->GetKeyValue("style").c_str());				glRasterPos3f(mins[0] + 4, mins[1] + 4, mins[2] + 4);
 				glCallLists(strlen(sz), GL_UNSIGNED_BYTE, sz);
 			}
 			else

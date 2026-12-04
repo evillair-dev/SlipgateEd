@@ -36,6 +36,7 @@ WndEntity::~WndEntity()
 
 void WndEntity::Initialize()
 {
+	floating = true;
 	Create();
 	SetTitle("Entity Editor");
 	g_hwndEntity = wHwnd;
@@ -59,7 +60,7 @@ void WndEntity::SelectEntityColor()
 {
 	WndMain_SetInspectorMode(W_ENTITY);
 
-	vec3 color;
+	vec3 color(1);
 	bool prevColor;
 	EntityView::entEpair_t* colorep;
 
@@ -67,7 +68,7 @@ void WndEntity::SelectEntityColor()
 	prevColor = (colorep && !colorep->mixed);
 	if (prevColor)
 	{
-		colorep->kv.SetValue(strlib::VecToStringNice(color));
+		sscanf(colorep->kv.GetValue().c_str(), "%f %f %f", &color.x, &color.y, &color.z);
 	}
 
 	if ( (prevColor && DoColorSelect(color, color)) || DoColorSelect(color))
@@ -331,6 +332,10 @@ int WndEntity::WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
 	switch (uMsg)
 	{
+	case WM_CLOSE:
+		Hide();
+		return 0;
+
 	case WM_MOUSEWHEEL:
 		Focus();
 		POINT	point;

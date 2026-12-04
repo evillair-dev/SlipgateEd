@@ -98,7 +98,7 @@ void Window::Create()
 		WS_EX_TOOLWINDOW,		// extended window style	// sikk---> changed window to "tool window"
 		BASE_WINDOW_CLASS,		// registered class name
 		name,					// window name
-		QE3_CHILD_STYLE,		// window style
+		floating ? QE3_FLOAT_STYLE : QE3_DOCKED_STYLE,	// window style
 		64, 64,					// position of window	
 		384, 256,				// window size
 		g_hwndMain,	// parent or owner window
@@ -128,7 +128,7 @@ void Window::SavePosition()
 	wndPos_t pos;
 	char lpszName[64];
 
-	sprintf(lpszName, "%s%i", name, instance);
+	sprintf(lpszName, "%s%i%s", name, instance, floating ? "_float" : "");
 	pos = GetPosition();
 	Sys_RegistrySaveInfo(lpszName, &pos, sizeof(pos));
 }
@@ -144,7 +144,17 @@ void Window::RestorePosition()
 	LONG lSize = sizeof(pos);
 	char lpszName[64];
 
-	sprintf(lpszName, "%s%i", name, instance);
+	sprintf(lpszName, "%s%i%s", name, instance, floating ? "_float" : "");
+
+	if (floating)
+	{
+		// screen coordinates; negative is valid for a monitor left of or above the primary
+		if (!Sys_RegistryLoadInfo(lpszName, &pos, &lSize) || !MonitorFromRect(&pos.rc, MONITOR_DEFAULTTONULL))
+			SetPosition(200, 200, 680, 840, false);
+		else
+			SetPosition(pos);
+		return;
+	}
 
 	if (!Sys_RegistryLoadInfo(lpszName, &pos, &lSize))
 	{
@@ -190,7 +200,8 @@ Window::wndPos_t Window::GetPosition()
 	wndPos_t pos;
 	pos.vis = IsWindowVisible(wHwnd);
 	GetWindowRect(wHwnd, &pos.rc);
-	MapWindowPoints(NULL, g_hwndMain, (POINT *)&pos.rc, 2);
+	if (!floating)
+		MapWindowPoints(NULL, g_hwndMain, (POINT *)&pos.rc, 2);
 	return pos;
 }
 
@@ -211,7 +222,7 @@ void Window::Toggle()
 {
 	if (IsWindowVisible(wHwnd))
 	{
-		if (!IsOnTop())
+		if (floating ? GetActiveWindow() != wHwnd : !IsOnTop())
 		{
 			Focus();
 		}
@@ -348,7 +359,10 @@ int Window::WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam)
 		return 0;
 
 	case WM_CLOSE:
-		DestroyWindow(wHwnd);
+		if (floating)
+			Hide();		// keep it around so the hotkey can bring it back
+		else
+			DestroyWindow(wHwnd);
 		return 0;
 
 	case WM_NCLBUTTONDOWN:
@@ -578,6 +592,8 @@ Window::TryDocking
 bool Window::TryDocking(long side, LPRECT rect)
 {
 	RECT	field, statusrect, toolbarrect;
+	if (floating)
+		return false;
 	GetWindowRect(g_hwndRebar, &toolbarrect);
 	GetWindowRect(g_hwndStatus, &statusrect);
 
