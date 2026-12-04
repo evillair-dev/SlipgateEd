@@ -1,6 +1,6 @@
 //==============================
 //	Models.h
-//	Quake .mdl models for point entities in the camera view
+//	Quake .mdl and .bsp models for point entities in the camera view
 //	(only brush.cpp includes this)
 //==============================
 #ifndef __MODELS_H__
@@ -17,10 +17,16 @@ namespace Models
 {
 	struct vert_t { float xyz[3], st[2]; };
 
-	struct model_t {
+	// triangles sharing one texture
+	struct part_t {
+		unsigned			tex = 0;	// 0: use the model's skin
 		std::vector<vert_t>	verts;		// three per triangle
 		std::vector<float>	shade;		// one per triangle
-		std::vector<unsigned> skins;	// GL texture names
+	};
+
+	struct model_t {
+		std::vector<part_t>	 parts;
+		std::vector<unsigned> skins;	// GL texture names (.mdl)
 	};
 
 	// which model an entity class wears
@@ -41,7 +47,12 @@ namespace Models
 		{ "info_player_start", "player" }, { "info_player_start2", "player" },
 		{ "info_player_deathmatch", "player" }, { "info_player_coop", "player" },
 		{ "item_armor1", "armor" }, { "item_armor2", "armor", 0, 1 }, { "item_armorInv", "armor", 0, 2 },
-		{ "item_key1", "w_s_key" }, { "item_key2", "w_g_key" },
+		{ "item_key1", "s_key" }, { "item_key2", "g_key" }, { "item_sigil", "end1" },
+		{ "item_health", "maps/b_bh25.bsp" }, { "item_shells", "maps/b_shell0.bsp" },
+		{ "item_spikes", "maps/b_nail0.bsp" }, { "item_rockets", "maps/b_rock0.bsp" },
+		{ "item_cells", "maps/b_batt0.bsp" }, { "misc_explobox", "maps/b_explob.bsp" },
+		{ "misc_explobox2", "maps/b_exbox2.bsp" }, { "misc_teleporttrain", "teleport" },
+		{ "misc_fireball", "lavaball" },
 		{ "item_artifact_invulnerability", "invulner" }, { "item_artifact_envirosuit", "suit" },
 		{ "item_artifact_invisibility", "invisibl" }, { "item_artifact_super_damage", "quaddama" },
 	};
@@ -117,6 +128,107 @@ namespace Models
 		return tex;
 	}
 
+	// add a triangle, with a little fixed lighting so the shape reads
+	inline void AddTriangle(part_t &part, const vert_t *tv)
+	{
+		vec3 a(tv[0].xyz[0], tv[0].xyz[1], tv[0].xyz[2]);
+		vec3 b(tv[1].xyz[0], tv[1].xyz[1], tv[1].xyz[2]);
+		vec3 c(tv[2].xyz[0], tv[2].xyz[1], tv[2].xyz[2]);
+		vec3 n = glm::cross(c - a, b - a);
+		float len = glm::length(n);
+		float light = len > 0 ? glm::dot(n / len, glm::normalize(vec3(0.4f, 0.3f, 0.85f))) : 0;
+		part.shade.push_back(0.78f + 0.22f * light);
+		part.verts.insert(part.verts.end(), tv, tv + 3);
+	}
+
+	// the small brush models used for ammo, health and exploding boxes
+	inline std::unique_ptr<model_t> ParseBsp(const std::vector<char> &data)
+	{
+		reader_t r{ data };
+		if (r.Int() != 29)
+			return nullptr;
+		int ofs[15], len[15];
+		for (int i = 0; i < 15; i++)
+		{
+			ofs[i] = r.Int();
+			len[i] = r.Int();
+			if (!r.ok || ofs[i] < 0 || len[i] < 0 || (size_t)ofs[i] + len[i] > data.size())
+				return nullptr;
+		}
+		enum { MIPTEX = 2, VERTS = 3, TEXINFO = 6, FACES = 7, EDGES = 12, SURFEDGES = 13 };
+
+		struct texinfo_t { float vec[2][4]; int miptex, flags; };
+		struct face_t { short plane, side; int firstedge; short numedges, texinfo; unsigned char styles[4]; int light; };
+		struct edge_t { unsigned short v[2]; };
+		auto count = [&](int lump, size_t size) { return (int)(len[lump] / size); };
+		auto read = [&](int lump, int index, void *out, size_t size) {
+			if (index < 0 || index >= count(lump, size)) return false;
+			memcpy(out, &data[ofs[lump] + index * size], size);
+			return true;
+		};
+
+		std::unique_ptr<model_t> m(new model_t);
+		std::vector<int> widths, heights;
+
+		// one part per texture
+		int numTex = 0;
+		if (!read(MIPTEX, 0, &numTex, 4) || numTex < 1 || numTex > 64)
+			return nullptr;
+		for (int t = 0; t < numTex; t++)
+		{
+			int at = -1;
+			char head[24] = {};
+			int w = 0, h = 0, pixels = 0;
+			if (read(MIPTEX, t + 1, &at, 4) && at >= 0 && (size_t)at + 40 <= (size_t)len[MIPTEX])
+			{
+				size_t base = (size_t)ofs[MIPTEX] + at;
+				memcpy(&w, &data[base + 16], 4);
+				memcpy(&h, &data[base + 20], 4);
+				memcpy(&pixels, &data[base + 24], 4);
+				if (w < 1 || h < 1 || w > 1024 || h > 1024 || pixels < 0 || base + pixels + (size_t)w * h > data.size())
+					w = h = 0;
+				m->parts.emplace_back();
+				if (w)
+					m->parts.back().tex = MakeSkin((const unsigned char*)&data[base + pixels], w, h);
+			}
+			else
+				m->parts.emplace_back();
+			widths.push_back(w ? w : 64);
+			heights.push_back(h ? h : 64);
+		}
+
+		for (int f = 0; f < count(FACES, sizeof(face_t)); f++)
+		{
+			face_t face;
+			texinfo_t ti;
+			if (!read(FACES, f, &face, sizeof(face)) || !read(TEXINFO, face.texinfo, &ti, sizeof(ti)) ||
+				ti.miptex < 0 || ti.miptex >= numTex || face.numedges < 3 || face.numedges > 64)
+				return nullptr;
+
+			std::vector<vert_t> poly(face.numedges);
+			for (int i = 0; i < face.numedges; i++)
+			{
+				int se;
+				edge_t edge;
+				if (!read(SURFEDGES, face.firstedge + i, &se, 4) || !read(EDGES, se < 0 ? -se : se, &edge, sizeof(edge))
+					|| !read(VERTS, edge.v[se < 0 ? 1 : 0], poly[i].xyz, 12))
+					return nullptr;
+				for (int k = 0; k < 2; k++)
+				{
+					float v = poly[i].xyz[0] * ti.vec[k][0] + poly[i].xyz[1] * ti.vec[k][1]
+						+ poly[i].xyz[2] * ti.vec[k][2] + ti.vec[k][3];
+					poly[i].st[k] = v / (k ? heights[ti.miptex] : widths[ti.miptex]);
+				}
+			}
+			for (int i = 2; i < face.numedges; i++)
+			{
+				vert_t tri[3] = { poly[0], poly[i - 1], poly[i] };
+				AddTriangle(m->parts[ti.miptex], tri);
+			}
+		}
+		return m;
+	}
+
 	inline std::unique_ptr<model_t> Parse(const std::vector<char> &data, int wantFrame)
 	{
 		reader_t r{ data };
@@ -136,6 +248,7 @@ namespace Models
 			return nullptr;
 
 		std::unique_ptr<model_t> m(new model_t);
+		m->parts.emplace_back();
 		for (int s = 0; s < numSkins && r.ok; s++)
 		{
 			int count = 1;
@@ -196,22 +309,14 @@ namespace Models
 				tv[k].st[0] = (s.s + 0.5f) / w;
 				tv[k].st[1] = (s.t + 0.5f) / h;
 			}
-			// a little fixed lighting so the shape reads
-			vec3 a(tv[0].xyz[0], tv[0].xyz[1], tv[0].xyz[2]);
-			vec3 b(tv[1].xyz[0], tv[1].xyz[1], tv[1].xyz[2]);
-			vec3 c(tv[2].xyz[0], tv[2].xyz[1], tv[2].xyz[2]);
-			vec3 n = glm::cross(c - a, b - a);
-			float len = glm::length(n);
-			float light = len > 0 ? glm::dot(n / len, glm::normalize(vec3(0.4f, 0.3f, 0.85f))) : 0;
-			m->shade.push_back(0.78f + 0.22f * light);
-			m->verts.insert(m->verts.end(), tv, tv + 3);
+			AddTriangle(m->parts[0], tv);
 		}
 		return m;
 	}
 
 	// returns false if there's no model, so the caller draws the box instead
-	inline bool Draw(const std::string &base, const std::string &classname, const vec3 origin,
-		float angle, const vec3 flatColor, bool textured)
+	inline bool Draw(const std::string &base, const std::string &classname, int spawnflags, int worldtype,
+		const vec3 origin, float angle, const vec3 flatColor, bool textured)
 	{
 		const entry_t *entry = nullptr;
 		for (const entry_t &e : table)
@@ -220,17 +325,41 @@ namespace Models
 		if (!entry)
 			return false;
 
+		std::string name = entry->model;
+		int frame = entry->frame, skin = entry->skin;
+
+		// variants chosen by spawnflags or the map's worldtype
+		if (classname == "item_health")
+		{
+			if (spawnflags & 1) name = "maps/b_bh10.bsp";
+			if (spawnflags & 2) name = "maps/b_bh100.bsp";
+		}
+		else if (classname == "item_shells" || classname == "item_spikes" ||
+				classname == "item_rockets" || classname == "item_cells")
+		{
+			if (spawnflags & 1) name[name.size() - 5] = '1';	// the big box
+		}
+		else if (classname == "item_key1" || classname == "item_key2")
+			name = std::string(worldtype == 1 ? "m_" : worldtype == 2 ? "b_" : "w_") + name;
+		else if (classname == "item_sigil")
+			name = (spawnflags & 8) ? "end4" : (spawnflags & 4) ? "end3" : (spawnflags & 2) ? "end2" : "end1";
+		else if (classname == "monster_zombie" && (spawnflags & 1))
+			frame = 192;	// crucified
+
+		if (name.find('/') == std::string::npos)
+			name = "progs/" + name + ".mdl";
+		bool bsp = name.compare(name.size() - 4, 4, ".bsp") == 0;
+
 		// failures are cached too, so a missing file is only looked for once
 		static std::map<std::string, std::unique_ptr<model_t>> cache;
-		std::string key = base + "|" + entry->model + "|" + std::to_string(entry->frame);
+		std::string key = base + "|" + name + "|" + std::to_string(frame);
 		auto it = cache.find(key);
 		if (it == cache.end())
 		{
-			std::string name = std::string("progs/") + entry->model + ".mdl";
 			std::vector<char> data;
 			std::unique_ptr<model_t> m;
 			if (ReadGameFile(base, name, data))
-				m = Parse(data, entry->frame);
+				m = bsp ? ParseBsp(data) : Parse(data, frame);
 			if (!m)
 				Log::Warning(_S("Couldn't load %s from %s\n") << name << base);
 			it = cache.emplace(key, std::move(m)).first;
@@ -239,32 +368,38 @@ namespace Models
 		if (!m)
 			return false;
 
-		bool skinned = textured && !m->skins.empty();
-		if (skinned)
-		{
-			glEnable(GL_TEXTURE_2D);
-			glBindTexture(GL_TEXTURE_2D, m->skins[entry->skin < (int)m->skins.size() ? entry->skin : 0]);
-		}
-		else
-			glDisable(GL_TEXTURE_2D);
-
 		// transformed here, as callers don't agree on the current matrix mode
 		float s = sinf(angle * 3.14159265f / 180), c = cosf(angle * 3.14159265f / 180);
-		glBegin(GL_TRIANGLES);
-		for (size_t i = 0; i < m->verts.size(); i++)
+		for (const part_t &part : m->parts)
 		{
-			const vert_t &v = m->verts[i];
-			float light = m->shade[i / 3];
+			unsigned tex = part.tex;
+			if (!tex && !m->skins.empty())
+				tex = m->skins[skin < (int)m->skins.size() ? skin : 0];
+			bool skinned = textured && tex;
 			if (skinned)
-				glColor3f(light, light, light);
+			{
+				glEnable(GL_TEXTURE_2D);
+				glBindTexture(GL_TEXTURE_2D, tex);
+			}
 			else
-				glColor3f(flatColor.x * light, flatColor.y * light, flatColor.z * light);
-			glTexCoord2fv(v.st);
-			glVertex3f(origin.x + v.xyz[0] * c - v.xyz[1] * s,
-				origin.y + v.xyz[0] * s + v.xyz[1] * c,
-				origin.z + v.xyz[2]);
+				glDisable(GL_TEXTURE_2D);
+
+			glBegin(GL_TRIANGLES);
+			for (size_t i = 0; i < part.verts.size(); i++)
+			{
+				const vert_t &v = part.verts[i];
+				float light = part.shade[i / 3];
+				if (skinned)
+					glColor3f(light, light, light);
+				else
+					glColor3f(flatColor.x * light, flatColor.y * light, flatColor.z * light);
+				glTexCoord2fv(v.st);
+				glVertex3f(origin.x + v.xyz[0] * c - v.xyz[1] * s,
+					origin.y + v.xyz[0] * s + v.xyz[1] * c,
+					origin.z + v.xyz[2]);
+			}
+			glEnd();
 		}
-		glEnd();
 		return true;
 	}
 }

@@ -6,6 +6,7 @@
 #include "qe3.h"
 #include "parse.h"
 #include "winding.h"
+#include "map.h"
 #include "Models.h"
 
 bool g_bShowModels = true;	// Window > Show Models
@@ -691,7 +692,11 @@ void Brush::Draw ()
 			float angle = owner->GetKeyValueFloat("angle");
 			bool textured = g_cfgUI.DrawMode == CD_TEXTURED;
 			// position from the box rather than the key, so it follows a drag
-			if (Models::Draw(g_project.basePath, owner->eclass->name, mins - owner->eclass->mins,
+			// boxes and the like don't turn with an angle key in game
+			if (owner->eclass->name.compare(0, 5, "item_") == 0 && owner->eclass->name != "item_sigil")
+				angle = 0;
+			if (Models::Draw(g_project.basePath, owner->eclass->name, owner->GetKeyValueInt("spawnflags"),
+				g_map.world->GetKeyValueInt("worldtype"), mins - owner->eclass->mins,
 				angle < 0 ? 0 : angle, owner->eclass->color, textured))
 			{
 				glBindTexture(GL_TEXTURE_2D, 0);
