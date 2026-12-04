@@ -83,7 +83,7 @@ void CmdTextureMod::Rotate(float r)
 
 	for (auto flIt = faceList.begin(); flIt != faceList.end(); ++flIt)
 	{
-		(*flIt)->texdef.rotate += r;
+		(*flIt)->texdef.SetRotation((*flIt)->texdef.rotate + r);
 
 		while ((*flIt)->texdef.rotate > 180)
 			(*flIt)->texdef.rotate -= 360;

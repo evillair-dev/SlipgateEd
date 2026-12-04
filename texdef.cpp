@@ -13,8 +13,26 @@ void TexDef::Reset()
 	tex = nullptr;
 	name = "";
 	rotate = { 0 };
+	valve = false;
+	axis[0] = axis[1] = dvec3(0);
 	shift[0] = shift[1] = 0;
 	scale[0] = scale[1] = g_qeglobals.d_fDefaultTexScale;
+}
+
+// turn the axis pair the same way the standard format's rotation turns its texture
+void TexDef::RotateAxes(float degrees)
+{
+	double a = degrees * Q_PI / 180.0;
+	dvec3 u = axis[0], v = axis[1];
+	axis[0] = u * cos(a) - v * sin(a);
+	axis[1] = u * sin(a) + v * cos(a);
+}
+
+void TexDef::SetRotation(float degrees)
+{
+	if (valve && degrees != rotate)
+		RotateAxes(degrees - rotate);
+	rotate = degrees;
 }
 
 void TexDef::Set(Texture* stx)

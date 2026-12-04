@@ -59,7 +59,8 @@ void CmdTextureApply::Apply(TexDef &td, unsigned skipFlags)
 {
 	for (auto fIt = faceList.begin(); fIt != faceList.end(); ++fIt)
 	{
-		if (skipFlags)
+		// a source without axes must not wipe the axes of a Valve220 face
+		if (skipFlags || (!td.valve && (*fIt)->texdef.valve))
 		{
 			if (!(skipFlags & SFI_NAME))
 			{
@@ -75,7 +76,7 @@ void CmdTextureApply::Apply(TexDef &td, unsigned skipFlags)
 			if (!(skipFlags & SFI_SCALEY))
 				(*fIt)->texdef.scale[1] = td.scale[1];
 			if (!(skipFlags & SFI_ROTATE))
-				(*fIt)->texdef.rotate = td.rotate;
+				(*fIt)->texdef.SetRotation(td.rotate);
 		}
 		else
 		{

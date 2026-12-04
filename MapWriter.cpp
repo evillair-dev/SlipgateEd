@@ -149,7 +149,25 @@ void MapWriter::WriteFace(Face& f, std::ostream& out)
 
 	out << (f.texdef.Name().empty() ? "unnamed" : f.texdef.Name());
 
-	out << " " << f.texdef.shift[0] << " " << f.texdef.shift[1] << " " << f.texdef.rotate << " ";
+	if (g_map.valve220)
+	{
+		f.NormalizeProjection();
+		std::streamsize precision = out.precision(10);
+		for (i = 0; i < 2; i++)
+		{
+			out << " [";
+			for (int k = 0; k < 3; k++)
+			{
+				double a = f.texdef.axis[i][k];
+				out << " " << (fabs(a) < 0.0000001 ? 0.0 : a);	// no -0 or rounding dust
+			}
+			out << " " << f.texdef.shift[i] << " ]";
+		}
+		out << " " << f.texdef.rotate << " ";
+		out.precision(precision);
+	}
+	else
+		out << " " << f.texdef.shift[0] << " " << f.texdef.shift[1] << " " << f.texdef.rotate << " ";
 
 	if (f.texdef.scale[0] == (int)f.texdef.scale[0])
 		out << (int)f.texdef.scale[0] << " ";

@@ -434,11 +434,21 @@ void Winding::TextureCoordinates(Texture& q, Face& f)
 		if (!texdef->scale[1])
 			texdef->scale[1] = 1;
 
-		s = DotProduct(xyzst->point, vecs[0]);
-		t = DotProduct(xyzst->point, vecs[1]);
+		if (texdef->valve)
+		{
+			s = (float)glm::dot(dvec3(xyzst->point), texdef->axis[0]);
+			t = (float)glm::dot(dvec3(xyzst->point), texdef->axis[1]);
+			ns = s;
+			nt = t;
+		}
+		else
+		{
+			s = DotProduct(xyzst->point, vecs[0]);
+			t = DotProduct(xyzst->point, vecs[1]);
 
-		ns = cosv * s - sinv * t;
-		nt = sinv * s + cosv * t;
+			ns = cosv * s - sinv * t;
+			nt = sinv * s + cosv * t;
+		}
 
 		s = ns / texdef->scale[0] + texdef->shift[0];
 		t = nt / texdef->scale[1] + texdef->shift[1];

@@ -57,6 +57,7 @@ public:
 	void	Transform(mat4 mat, bool bTexLock);
 	void	MoveTexture(const vec3 delta);
 	void	ColorAndTexture();
+	void	NormalizeProjection();	// match the map's format
 	void	SetTexture(TexDef *texdef, unsigned flags);
 
 	void	Draw();

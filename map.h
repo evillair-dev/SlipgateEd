@@ -20,6 +20,7 @@ public:
 
 	// PER MAP
 	std::string	name;
+	bool		valve220 = false;	// texture projection format of this map
 	bool		hasFilename;	// has this map ever been saved?
 	int			numBrushes, numEntities, numTextures;
 	Entity		*world;			// the world entity is NOT included in the entities chain

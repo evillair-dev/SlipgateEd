@@ -86,6 +86,18 @@ void Surface::ComputeAbsolute(const Plane &p, const TexDef &td, dvec3 &p1, dvec3
 	dvec3	rot;
 	dvec3	rex, rey;
 
+	if (td.valve)
+	{
+		// points on the plane with texture coords (0,0) (1,0) (0,1)
+		dvec3 g0 = td.axis[0] / (double)(td.scale[0] ? td.scale[0] : 1);
+		dvec3 g1 = td.axis[1] / (double)(td.scale[1] ? td.scale[1] : 1);
+		glm::dmat3 inv = glm::inverse(glm::transpose(glm::dmat3(g0, g1, dvec3(p.normal))));
+		p1 = inv * dvec3(-td.shift[0], -td.shift[1], p.dist);
+		p2 = inv * dvec3(1 - td.shift[0], -td.shift[1], p.dist);
+		p3 = inv * dvec3(-td.shift[0], 1 - td.shift[1], p.dist);
+		return;
+	}
+
 	// compute first local axis base
 	p.GetTextureAxis(ex, ey);
 	ez = CrossProduct(ex, ey);
@@ -134,6 +146,24 @@ void Surface::AbsoluteToLocal(const Plane pl, TexDef &td, dvec3 &p1, dvec3 &p2, 
 	dvec3	aux;
 	dvec3	rex, rey;
 	double	x, y;
+
+	if (td.valve)
+	{
+		glm::dmat3 inv = glm::inverse(glm::transpose(glm::dmat3(p2 - p1, p3 - p1, dvec3(pl.normal))));
+		for (int i = 0; i < 2; i++)
+		{
+			dvec3 grad = inv * dvec3(i == 0, i == 1, 0);
+			double len = glm::length(grad);
+			if (len < 0.000001)
+				continue;
+			td.scale[i] = (float)((td.scale[i] < 0 ? -1 : 1) / len);
+			td.axis[i] = grad * (double)td.scale[i];
+			td.shift[i] = (float)-glm::dot(p1, grad);
+		}
+		Clamp(&td.shift[0], td.Tex()->width);
+		Clamp(&td.shift[1], td.Tex()->height);
+		return;
+	}
 
 	// computing new local axis base
 	//ez = pl.GetTextureAxis(ex, ey);
@@ -316,7 +346,7 @@ Surface::ApplyTexdef
 */
 void Surface::ApplyTexdef(TexDef &dst, TexDef &src, unsigned flags)
 {
-	if (flags)
+	if (flags || (!src.valve && dst.valve))
 	{
 		if (!(flags & SFI_NAME))
 		{
@@ -335,7 +365,7 @@ void Surface::ApplyTexdef(TexDef &dst, TexDef &src, unsigned flags)
 		if (!(flags & SFI_SCALEY))
 			dst.scale[1] = src.scale[1];
 		if (!(flags & SFI_ROTATE))
-			dst.rotate = src.rotate;
+			dst.SetRotation(src.rotate);
 	}
 	else
 	{

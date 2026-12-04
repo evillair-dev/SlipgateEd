@@ -6,6 +6,7 @@
 #include "qe3.h"
 #include "winding.h"
 #include "surface.h"
+#include "map.h"
 
 
 /*
@@ -284,7 +285,12 @@ void Face::FitTexture(const float fHeight, const float fWidth)
 	// convert current rotation to U and V vectors
 	plane.GetTextureAxis(u, v);
 	n = CrossProduct(u, v);
-	if (texdef.rotate != 0.0f)
+	if (texdef.valve)
+	{
+		u = vec3(texdef.axis[0]);
+		v = vec3(texdef.axis[1]);
+	}
+	else if (texdef.rotate != 0.0f)
 	{
 		n = n * -texdef.rotate;
 		VectorRotate(u, n, u);
@@ -344,6 +350,33 @@ void Face::Transform(mat4 mat, bool bTexLock)
 {
 	dvec3	p1, p2, p3;
 
+	if (texdef.valve)
+	{
+		for (int i = 0; i < 3; i++)
+			plane.pts[i] = mat * glm::vec4(plane.pts[i], 1);
+		plane.Make();
+
+		// unlocked textures stay put in the world; locked ones follow the transform
+		if (bTexLock)
+		{
+			glm::dmat4 m(mat);
+			glm::dmat3 normalMat = glm::transpose(glm::inverse(glm::dmat3(m)));
+			dvec3 move(m[3]);
+			for (int i = 0; i < 2; i++)
+			{
+				double sc = texdef.scale[i] ? texdef.scale[i] : 1;
+				dvec3 grad = normalMat * (texdef.axis[i] / sc);
+				double len = glm::length(grad);
+				if (len < 0.000001)
+					continue;
+				texdef.scale[i] = (float)((sc < 0 ? -1 : 1) / len);
+				texdef.axis[i] = grad * (double)texdef.scale[i];
+				texdef.shift[i] -= (float)glm::dot(move, grad);
+			}
+		}
+		return;
+	}
+
 	if (bTexLock)
 		Surface::ComputeAbsolute(this, p1, p2, p3);
 
@@ -371,6 +404,14 @@ void Face::MoveTexture(const vec3 move)
 	float		s, t, ns, nt;
 	float		ang, sinv, cosv;
 
+	if (texdef.valve)
+	{
+		for (int i = 0; i < 2; i++)
+			texdef.shift[i] -= (float)(glm::dot(dvec3(move), texdef.axis[i]) / (texdef.scale[i] ? texdef.scale[i] : 1));
+		texdef.Clamp();
+		return;
+	}
+
 	plane.GetTextureAxis(pvecs[0], pvecs[1]);
 	ang = texdef.rotate / 180 * Q_PI;
 	sinv = sin(ang);
@@ -396,11 +437,42 @@ void Face::MoveTexture(const vec3 move)
 
 /*
 =================
+Face::NormalizeProjection
+
+in a Valve220 map every face has axes; in a standard map none do
+=================
+*/
+void Face::NormalizeProjection()
+{
+	if (!g_map.valve220)
+	{
+		texdef.valve = false;
+		return;
+	}
+
+	// also replace axes copied from a face at right angles, which would smear
+	if (texdef.valve)
+	{
+		dvec3 facing = glm::cross(texdef.axis[0], texdef.axis[1]);
+		double len = glm::length(facing);
+		if (len > 0.0001 && fabs(glm::dot(facing / len, dvec3(plane.normal))) > 0.05)
+			return;
+	}
+
+	// standard to Valve220 is exact
+	plane.GetTextureAxis(texdef.axis[0], texdef.axis[1]);
+	texdef.valve = true;
+	texdef.RotateAxes(texdef.rotate);
+}
+
+/*
+=================
 Face::ColorAndTexture
 =================
 */
 void Face::ColorAndTexture()
 {
+	NormalizeProjection();
 	SetColor();
 	winding.TextureCoordinates(*texdef.Tex(), *this);
 }

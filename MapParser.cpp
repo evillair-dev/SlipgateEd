@@ -130,12 +130,28 @@ void MapParser::ParseFace(Brush& b)
 
 	// SOMEDAY: test face definition first, then decide if the map is std or v220
 	if (ftk == "[")
-		Error("Couldn't parse map (Valve220 format is not supported yet :( )");
-
-	f->texdef.shift[0] = std::stof(ftk);
-	ftk = tokr.Next();
-	f->texdef.shift[1] = std::stof(ftk);
-	ftk = tokr.Next();
+	{
+		// Valve220: [ ux uy uz uoffset ] [ vx vy vz voffset ] rotation xscale yscale
+		for (int i = 0; i < 2; i++)
+		{
+			if (i && tokr.Next() != "[")
+				Error(_S("Couldn't parse map (expected [ on line %d)") << tokr.CurrentLine());
+			for (int k = 0; k < 3; k++)
+				f->texdef.axis[i][k] = std::stod(std::string(tokr.Next()));
+			f->texdef.shift[i] = std::stof(std::string(tokr.Next()));
+			if (tokr.Next() != "]")
+				Error(_S("Couldn't parse map (expected ] on line %d)") << tokr.CurrentLine());
+		}
+		f->texdef.valve = true;
+		ftk = tokr.Next();
+	}
+	else
+	{
+		f->texdef.shift[0] = std::stof(ftk);
+		ftk = tokr.Next();
+		f->texdef.shift[1] = std::stof(ftk);
+		ftk = tokr.Next();
+	}
 	f->texdef.rotate = std::stof(ftk);
 	ftk = tokr.Next();
 	f->texdef.scale[0] = std::stof(ftk);

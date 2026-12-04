@@ -235,6 +235,17 @@ void Map::Load(const std::string& filename)
 		world = CreateWorldspawn();
 	}
 
+	// must be known before the faces are built
+	valve220 = world->GetKeyValueInt("mapversion") == 220;
+	for (Brush* b = brActive.Next(); b != &brActive && !valve220; b = b->Next())
+		for (Face* f = b->faces; f; f = f->fnext)
+			valve220 = valve220 || (f->texdef.valve && !b->owner->IsPoint());
+	if (valve220)
+	{
+		world->SetKeyValue("mapversion", "220");
+		Log::Print("Valve220 map\n");
+	}
+
 	std::string wads = world->GetKeyValue("wad");
 	if (wads.empty())
 		Log::Warning("No \"wad\" key.");
@@ -287,6 +298,7 @@ trashes all map data, but does not restore a workable blank state (use New() for
 */
 void Map::Free()
 {
+	valve220 = false;
 	Pointfile_Clear();
 	targetGraph.Clear();
 
