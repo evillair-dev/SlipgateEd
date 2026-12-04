@@ -285,6 +285,7 @@ BEGIN
         MENUITEM "C&onsole View\tO",            ID_VIEW_CONSOLE
         MENUITEM "E&ntity View\tN",             ID_VIEW_ENTITY
         MENUITEM "&Texture View\tT",            ID_VIEW_TEXTURE
+        MENUITEM "Show &Models",                ID_VIEW_SHOWMODELS
         MENUITEM "XY View (Top)\tAlt+1",        ID_VIEW_TOGGLE_XY
         MENUITEM "XZ View (Front)\tAlt+2",      ID_VIEW_TOGGLE_XZ
         MENUITEM "&YZ View (Side)\tAlt+3",      ID_VIEW_TOGGLE_YZ

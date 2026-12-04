@@ -6,6 +6,9 @@
 #include "qe3.h"
 #include "parse.h"
 #include "winding.h"
+#include "Models.h"
+
+bool g_bShowModels = true;	// Window > Show Models
 #include <iostream>
 
 /*
@@ -683,6 +686,21 @@ void Brush::Draw ()
 		if (owner->eclass->form & EntClass::ECF_ANGLE)
 			DrawFacingAngle();
 
+		if (g_bShowModels)
+		{
+			float angle = owner->GetKeyValueFloat("angle");
+			bool textured = g_cfgUI.DrawMode == CD_TEXTURED;
+			// position from the box rather than the key, so it follows a drag
+			if (Models::Draw(g_project.basePath, owner->eclass->name, mins - owner->eclass->mins,
+				angle < 0 ? 0 : angle, owner->eclass->color, textured))
+			{
+				glBindTexture(GL_TEXTURE_2D, 0);
+				if (textured)
+					glEnable(GL_TEXTURE_2D);
+				return;
+			}
+		}
+
 		if (g_cfgUI.RadiantLights && (owner->eclass->showFlags & EFL_LIGHT))
 		{
 			DrawLight();
@@ -931,7 +949,8 @@ void Brush::DrawEntityName ()
 			
 			if (!owner->GetKeyValue("style").empty())
 			{
-				snprintf(sz, sizeof(sz), "%s (style: %s)", owner->GetKeyValue("classname").c_str(), owner->GetKeyValue("style").c_str());				glRasterPos3f(mins[0] + 4, mins[1] + 4, mins[2] + 4);
+				snprintf(sz, sizeof(sz), "%s (style: %s)", owner->GetKeyValue("classname").c_str(), owner->GetKeyValue("style").c_str());
+				glRasterPos3f(mins[0] + 4, mins[1] + 4, mins[2] + 4);
 				glCallLists(strlen(sz), GL_UNSIGNED_BYTE, sz);
 			}
 			else

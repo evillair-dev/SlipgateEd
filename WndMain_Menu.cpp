@@ -4,6 +4,7 @@
 
 #include "pre.h"
 #include "qe3.h"
+extern bool g_bShowModels;
 #include "WndMain.h"
 #include "WndFiles.h"
 #include "win_dlg.h"
@@ -342,6 +343,12 @@ LONG WINAPI WndMain_Command(
 
 	case ID_VIEW_ENTITY:
 		g_wndEntity->Toggle();
+		break;
+	case ID_VIEW_SHOWMODELS:
+		g_bShowModels = !g_bShowModels;
+		Sys_RegistrySaveInfo("ShowModels", &g_bShowModels, sizeof(g_bShowModels));
+		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		WndMain_UpdateWindows(W_CAMERA);
 		break;
 	case ID_VIEW_CONSOLE:
 		WndMain_ToggleConsole();
@@ -939,6 +946,7 @@ void WndMain_UpdateMenu ()
 	// XY Windows
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CAMERA,	IsWindowVisible(g_hwndCamera));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CONSOLE,	WndMain_ConsoleShown());
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMODELS,	g_bShowModels);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XY,	IsWindowVisible(g_hwndGrid[0]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XZ,	IsWindowVisible(g_hwndGrid[2]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_YZ,	IsWindowVisible(g_hwndGrid[1]));

@@ -739,6 +739,14 @@ void WndMain_Create()
 	WndMain_CreateReBar(g_hwndMain, hInstance);
 	WndMain_CreateStatusBar(g_hwndMain);
 
+	{
+		extern bool g_bShowModels;
+		bool shown;
+		long size = sizeof(shown);
+		if (Sys_RegistryLoadInfo("ShowModels", &shown, &size))
+			g_bShowModels = shown;
+	}
+
 	if ((hMenu = GetMenu(g_hwndMain)) != 0)
 	{
 		WndMain_UpdateMenuFilters(hMenu);
