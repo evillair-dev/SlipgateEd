@@ -20,6 +20,7 @@ public:
 	virtual void Draw();
 protected:
 	void	DrawPathLines();
+	void	DrawLifts(bool fill);	// where each func_plat travels to
 	void	GLSelectionColor();
 	void	GLSelectionColorAlpha(float alpha);
 	void	Text(const char* str, int x, int y);

@@ -233,6 +233,11 @@ BOOL WndEntity::FieldProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
 	switch (uMsg)
 	{
+	case WM_MOUSEWHEEL:
+		if (hWnd == w_hwndCtrls[ENT_VALUEFIELD] && WheelValue((short)HIWORD(wParam) > 0))
+			return 0;
+		break;
+
 	case WM_CHAR:
 		if (LOWORD(wParam) == VK_TAB)
 			return FALSE;
@@ -967,6 +972,51 @@ void WndEntity::SetKeyValue()
 	SendMessage(w_hwndCtrls[ENT_VALUEFIELD], WM_GETTEXT, sizeof(value) - 1, (LPARAM)value);
 
 	Modify::SetKeyValue(key, value);
+}
+
+/*
+===============
+WndEntity::WheelValue
+
+step a numeric value with the mouse wheel and apply it. distances move between
+multiples of the grid size, angles by 15, speeds by 10, anything else by 1
+===============
+*/
+bool WndEntity::WheelValue(bool up)
+{
+	char	key[1024];
+	char	value[1024];
+
+	SendMessage(w_hwndCtrls[ENT_KEYFIELD], WM_GETTEXT, sizeof(key) - 1, (LPARAM)key);
+	SendMessage(w_hwndCtrls[ENT_VALUEFIELD], WM_GETTEXT, sizeof(value) - 1, (LPARAM)value);
+
+	if (!key[0] || !Selection::HasBrushes())
+		return false;
+
+	// only a single number
+	char *end;
+	const double now = strtod(value, &end);
+	if (end == value || *end)
+		return false;
+
+	const std::string k = key;
+	double step = 1;
+	if (k == "height" || k == "lip")
+		step = g_qeglobals.d_nGridSize;
+	else if (k == "angle")
+		step = 15;
+	else if (k == "speed")
+		step = 10;
+
+	const double next = (up ? floor(now / step + 1e-6) + 1 : ceil(now / step - 1e-6) - 1) * step;
+	snprintf(value, sizeof(value), "%g", next);
+
+	Modify::SetKeyValue(key, value);
+
+	// the refresh may have cleared the fields: put them back for the next notch
+	SendMessage(w_hwndCtrls[ENT_KEYFIELD], WM_SETTEXT, 0, (LPARAM)key);
+	SendMessage(w_hwndCtrls[ENT_VALUEFIELD], WM_SETTEXT, 0, (LPARAM)value);
+	return true;
 }
 
 /*

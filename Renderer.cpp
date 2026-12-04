@@ -6,6 +6,7 @@
 #include "qe3.h"
 #include "Renderer.h"
 #include "map.h"
+#include "select.h"
 
 
 Renderer::Renderer() : timing(false)
@@ -69,6 +70,107 @@ void Renderer::DrawPathLines()
 		}
 		glEnd();
 	}
+}
+
+/*
+==================
+Renderer::DrawLifts
+
+a func_plat is built at the top of its travel: show the column it moves through
+and an outline where it waits at the bottom. selected lifts are drawn brighter
+==================
+*/
+void Renderer::DrawLifts(bool fill)
+{
+	std::vector<Entity*> done;
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_CULL_FACE);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+	// selected ones first, so a lift with any brush selected counts as selected
+	Brush *lists[2] = { &g_brSelectedBrushes, &g_map.brActive };
+	for (int l = 0; l < 2; l++)
+	{
+		for (Brush *br = lists[l]->Next(); br != lists[l]; br = br->Next())
+		{
+			Entity *e = br->owner;
+			if (!e || br->IsFiltered() || e->GetKeyValue("classname") != "func_plat")
+				continue;
+			if (std::find(done.begin(), done.end(), e) != done.end())
+				continue;
+			done.push_back(e);
+
+			vec3 mins, maxs;
+			ClearBounds(mins, maxs);
+			for (Brush *b = e->brushes.ENext(); b != &e->brushes; b = b->ENext())
+			{
+				mins = glm::min(mins, b->mins);
+				maxs = glm::max(maxs, b->maxs);
+			}
+
+			// as the game works it out: the "height" key, or its own height less 8
+			float travel = e->GetKeyValueFloat("height");
+			if (!travel)
+				travel = maxs.z - mins.z - 8;
+			if (!travel)
+				continue;
+
+			// corners 0-3 at one end, 4-7 the same ones at the other
+			auto corner = [](const vec3 &lo, const vec3 &hi, int i, float z) {
+				return vec3((i == 1 || i == 2) ? hi.x : lo.x, (i >= 2) ? hi.y : lo.y, z);
+			};
+			const vec3 low(mins.x, mins.y, mins.z - travel);
+			const float top = maxs.z, bottom = maxs.z - travel;	// travel of the walking surface
+
+			const float alpha = (l == 0) ? 1.0f : 0.45f;
+
+			if (fill)
+			{
+				// see-through sides, behind everything solid but hiding nothing
+				glDepthMask(GL_FALSE);
+				glColor4f(1.0f, 0.55f, 0.1f, 0.18f * alpha);
+				glBegin(GL_QUADS);
+				for (int i = 0; i < 4; i++)
+				{
+					const int j = (i + 1) % 4;
+					const vec3 a = corner(mins, maxs, i, mins.z), b = corner(mins, maxs, j, mins.z);
+					const vec3 c = corner(mins, maxs, j, low.z), d = corner(mins, maxs, i, low.z);
+					glVertex3fv(&a.x);
+					glVertex3fv(&b.x);
+					glVertex3fv(&c.x);
+					glVertex3fv(&d.x);
+				}
+				glEnd();
+				glDepthMask(GL_TRUE);
+			}
+
+			glColor4f(1.0f, 0.55f, 0.1f, alpha);
+			glBegin(GL_LINES);
+			for (int i = 0; i < 4; i++)
+			{
+				const int j = (i + 1) % 4;
+				// the platform where it waits at the bottom
+				for (float z : { low.z, maxs.z - travel })
+				{
+					const vec3 a = corner(mins, maxs, i, z), b = corner(mins, maxs, j, z);
+					glVertex3fv(&a.x);
+					glVertex3fv(&b.x);
+				}
+				const vec3 up = corner(mins, maxs, i, std::max(top, bottom));
+				const vec3 down = corner(mins, maxs, i, std::min(low.z, mins.z));
+				glVertex3fv(&up.x);
+				glVertex3fv(&down.x);
+			}
+			glEnd();
+		}
+	}
+
+	glPopAttrib();
 }
 
 void Renderer::GLSelectionColor()

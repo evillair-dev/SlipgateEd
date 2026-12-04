@@ -79,6 +79,7 @@ private:
 	void SetKeyValue(const char * key, const char * value);
 	void SetKeyValue();
 	void RemoveKeyValue();
+	bool WheelValue(bool up);
 	void EditKeyValue();
 	void CreateEntity();
 	void RefreshKeyValues();

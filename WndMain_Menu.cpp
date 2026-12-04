@@ -562,6 +562,10 @@ LONG WINAPI WndMain_Command(
 	case ID_SELECTION_DELETE:
 		Modify::Delete();
 		break;
+	case ID_SELECTION_DROPLIFT:
+		Selection::DropLift();
+		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+		break;
 	case ID_SELECTION_DROPTOFLOOR:
 		Selection::DropToFloor();
 		WndMain_UpdateWindows(W_SCENE);

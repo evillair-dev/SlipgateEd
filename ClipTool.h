@@ -43,6 +43,7 @@ private:
 	CmdBrushClip *g_pcmdBC;
 	int axis;
 	bool backside;
+	int segments;	// of a rounded cut, 1 = flat
 	double toggleTime;
 
 	bool InputCommand(WPARAM w);
@@ -53,6 +54,7 @@ private:
 	void Clip();
 	void Split();
 	void Flip();
+	bool WheelSegments(bool up);
 
 	void StartCommand();
 	clippoint_t* StartNextPoint();

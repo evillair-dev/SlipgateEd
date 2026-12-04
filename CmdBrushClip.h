@@ -20,6 +20,8 @@ public:
 	void SetPoints(vec3 p1, vec3 p2, vec3 p3);
 	void UnsetPoints();
 	void SetSide(clipside s);
+	void SetSegments(int n);	// more than 1 rounds off the cut edge
+	int SegmentsMade() const { return segmentsMade; }	// 0 if nothing could be rounded
 
 	std::vector<Brush*> brIn, brFront, brBack;
 
@@ -30,9 +32,11 @@ private:
 	clipside side;
 	vec3 cp1, cp2, cp3;
 	bool pointsSet;
+	int segments, segmentsMade;
 
 	void CreateSplitLists();
 	void ClearSplitLists();
+	Brush *RoundedCut(Brush *original, Brush *flatKept);
 
 	void Do_Impl();
 	void Undo_Impl();

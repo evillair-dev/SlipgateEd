@@ -320,6 +320,10 @@ void CameraRenderer::DrawFaceGrid(Brush *pList)
 						return strength * glm::clamp((pixels - 4.0f) / 6.0f, 0.0f, 1.0f);
 					};
 
+					// drawn a hair toward the eye, so the face doesn't hide them. (moving
+					// the faces back instead lets hidden ones bleed through at edges)
+					auto nudge = [&](const vec3 &p) { return p + (eye - p) * 0.002f; };
+
 					// long lines are cut up so the fade follows the distance
 					const int pieces = glm::clamp((int)(glm::length(b - a) / 128.0f) + 1, 1, 64);
 					vec3 from = a;
@@ -331,9 +335,10 @@ void CameraRenderer::DrawFaceGrid(Brush *pList)
 						if (fromAlpha > 0 || toAlpha > 0)
 						{
 							glColor4f(ink, ink, ink, fromAlpha);
-							glVertex3f(from.x, from.y, from.z);
+							const vec3 p0 = nudge(from), p1 = nudge(to);
+							glVertex3f(p0.x, p0.y, p0.z);
 							glColor4f(ink, ink, ink, toAlpha);
-							glVertex3f(to.x, to.y, to.z);
+							glVertex3f(p1.x, p1.y, p1.z);
 						}
 						from = to;
 						fromAlpha = toAlpha;
@@ -511,19 +516,15 @@ void CameraRenderer::Draw()
 	DrawBoundary();
 	// <---sikk
 
-	// push the faces back a hair so the grid lines on them aren't hidden
-	glPolygonOffset(1.0f, 1.0f);
-	glEnable(GL_POLYGON_OFFSET_FILL);
-
 	DrawActive();
 	DrawFaceGrid(&g_map.brActive);
 	if (!DrawTools())
 		DrawSelected(&g_brSelectedBrushes, g_colors.selection);
 	SelectTool::DrawFaceDrag();
-	glDisable(GL_POLYGON_OFFSET_FILL);
 
 	glEnable(GL_DEPTH_TEST);
 	DrawPathLines();
+	DrawLifts(true);
 	if (g_qeglobals.d_nPointfileDisplayList)
 		Pointfile_Draw();
 	DrawAxis();

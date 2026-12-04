@@ -53,6 +53,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Clone\tSpace",               ID_SELECTION_CLONE
         MENUITEM "Drop to Floo&r\tShift+D",      ID_SELECTION_DROPTOFLOOR
+        MENUITEM "Drop Lift to Floor\tCtrl+Shift+D", ID_SELECTION_DROPLIFT
         MENUITEM "&Delete\tBackspace",          ID_SELECTION_DELETE
         MENUITEM SEPARATOR
         MENUITEM "&Find...\tCtrl+F",            ID_EDIT_FINDBRUSH
@@ -1138,6 +1139,7 @@ BEGIN
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL, NOINVERT
     "X",            ID_EDIT_CUT,            VIRTKEY, CONTROL, NOINVERT
     "F",            ID_EDIT_FINDBRUSH,      VIRTKEY, CONTROL, NOINVERT
+    "D",            ID_SELECTION_DROPLIFT,  VIRTKEY, SHIFT, CONTROL, NOINVERT
     "V",            ID_EDIT_PASTE,          VIRTKEY, CONTROL, NOINVERT
     "Y",            ID_EDIT_REDO,           VIRTKEY, CONTROL, NOINVERT
     "Z",            ID_EDIT_UNDO,           VIRTKEY, CONTROL, NOINVERT

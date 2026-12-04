@@ -11,6 +11,7 @@
 #include "winding.h"
 #include "modify.h"
 #include "CmdTranslate.h"
+#include "CmdSetKeyvalue.h"
 
 Brush	g_brSelectedBrushes;	// highlighted
 bool	g_bSelectionChanged;
@@ -686,6 +687,71 @@ void Selection::DropToFloor()
 	cmd->TextureLock(g_qeglobals.d_bTextureLock);
 	cmd->Translate(vec3(0, 0, -best), true);
 	g_cmdQueue.Complete(cmd);
+}
+
+/*
+===============
+Selection::DropLift
+
+set "height" on each selected func_plat so that, lowered, its top rests 8 units
+above the floor under it (the step a default plat makes)
+===============
+*/
+void Selection::DropLift()
+{
+	std::vector<Entity*> done;
+	bool found = false;
+
+	for (Brush *s = g_brSelectedBrushes.Next(); s != &g_brSelectedBrushes; s = s->Next())
+	{
+		Entity *e = s->owner;
+		if (e->GetKeyValue("classname") != "func_plat" || std::find(done.begin(), done.end(), e) != done.end())
+			continue;
+		done.push_back(e);
+
+		vec3 mins, maxs;
+		ClearBounds(mins, maxs);
+		for (Brush *b = e->brushes.ENext(); b != &e->brushes; b = b->ENext())
+		{
+			mins = glm::min(mins, b->mins);
+			maxs = glm::max(maxs, b->maxs);
+		}
+
+		// the highest world surface under a 3x3 grid of spots below the plat
+		float best = -1;
+		for (int i = 0; i < 9; i++)
+		{
+			vec3 from;
+			from.x = mins.x + 0.5f + (maxs.x - mins.x - 1) * ((i % 3) * 0.5f);
+			from.y = mins.y + 0.5f + (maxs.y - mins.y - 1) * ((i / 3) * 0.5f);
+			from.z = maxs.z - 1;
+
+			for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
+			{
+				float dist;
+				if (b->IsFiltered() || !b->owner->IsWorld())
+					continue;
+				if (!b->RayTest(from, vec3(0, 0, -1), &dist) || dist <= 0)
+					continue;
+				if (best < 0 || dist < best)
+					best = dist;
+			}
+		}
+		if (best < 0)
+			continue;
+
+		const int height = (int)floor(best + 1 - 8 + 0.5f);	// ray started 1 below the top
+		if (height <= 0)
+			continue;
+
+		CmdSetKeyvalue *cmd = new CmdSetKeyvalue("height", std::to_string(height));
+		cmd->AddEntity(e);
+		g_cmdQueue.Complete(cmd);
+		found = true;
+	}
+
+	if (!found)
+		WndMain_Status("Drop Lift: select a func_plat with a floor below its top", 0);
 }
 
 /*

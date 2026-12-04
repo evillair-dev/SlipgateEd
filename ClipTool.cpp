@@ -22,6 +22,7 @@ ClipTool::ClipTool() :
 	ptMoving(nullptr),
 	g_pcmdBC(nullptr),
 	backside(true),
+	segments(1),
 	Tool("Clipper", true)	// clip tool is modal
 {
 	Selection::DeselectAllFaces();
@@ -49,6 +50,17 @@ bool ClipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, W
 	{
 	case WM_COMMAND:
 		return InputCommand(wParam);
+	case WM_MOUSEWHEEL:
+	{
+		// over the brush with a cut ready, the wheel rounds it off
+		if ((wParam & (MK_CONTROL | MK_SHIFT)) || AltDown() || !points[1].set)
+			return false;
+		vec3 hit;
+		vWnd.GetMsgXY(lParam, x, y);
+		if (!CamPointOnSelection(x, y, hit))
+			return false;
+		return WheelSegments((short)HIWORD(wParam) > 0);
+	}
 	case WM_KEYUP:
 		if (wParam != 'X')
 			return false;
@@ -115,6 +127,21 @@ bool ClipTool::Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, Wnd
 	{
 	case WM_COMMAND:
 		return InputCommand(wParam);
+	case WM_MOUSEWHEEL:
+	{
+		if ((wParam & (MK_CONTROL | MK_SHIFT)) || AltDown() || !points[1].set || !g_pcmdBC)
+			return false;
+		vec3 at;
+		vWnd.GetMsgXY(lParam, x, y);
+		v.ScreenToWorld(x, y, at);
+		for (Brush *b : g_pcmdBC->brIn)
+		{
+			const int u = v.DimU(), w = v.DimV();
+			if (at[u] >= b->mins[u] && at[u] <= b->maxs[u] && at[w] >= b->mins[w] && at[w] <= b->maxs[w])
+				return WheelSegments((short)HIWORD(wParam) > 0);
+		}
+		return false;
+	}
 	case WM_KEYUP:
 		if (wParam != 'X')
 			return false;
@@ -243,6 +270,7 @@ void ClipTool::StartCommand()
 	g_pcmdBC = new CmdBrushClip();
 	g_pcmdBC->SetSide(backside ? CmdBrushClip::clipside::CLIP_BACK : CmdBrushClip::clipside::CLIP_FRONT);
 	g_pcmdBC->StartBrushes(&g_brSelectedBrushes);
+	g_pcmdBC->SetSegments(segments);
 }
 
 /*
@@ -255,6 +283,7 @@ void ClipTool::Reset ()
 	for (int i = 0; i < 3; i++)
 		points[i].Reset();
 	ptHover.Reset();
+	segments = 1;
 
 	if (ptMoving)
 	{
@@ -413,6 +442,32 @@ void ClipTool::Flip ()
 	g_pcmdBC->SetSide(backside ? CmdBrushClip::clipside::CLIP_BACK : CmdBrushClip::clipside::CLIP_FRONT);
 
 	WndMain_UpdateWindows(W_SCENE);
+}
+
+/*
+==================
+ClipTool::WheelSegments
+
+wheel down adds a segment to the cut, wheel up removes one
+==================
+*/
+bool ClipTool::WheelSegments(bool up)
+{
+	if (!g_pcmdBC || (up && segments == 1))
+		return false;	// leave the wheel to the view
+
+	segments = up ? segments - 1 : std::min(segments + 1, 16);
+	g_pcmdBC->SetSegments(segments);
+
+	if (segments == 1)
+		WndMain_Status("Flat clip", 0);
+	else if (!g_pcmdBC->SegmentsMade())
+		WndMain_Status("Can't round this cut: cut off one edge (a very small cut has no room)", 0);
+	else
+		WndMain_Status((_S("Rounded clip: %i segments") << g_pcmdBC->SegmentsMade()).Emit().data(), 0);
+
+	WndMain_UpdateWindows(W_XY | W_CAMERA);
+	return true;
 }
 
 /*
