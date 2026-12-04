@@ -646,7 +646,10 @@ void WndEntity::UpdateUI()
 {
 	int i;
 
-	SendMessage(g_hwndEntity, WM_SETREDRAW, 0, 0);
+	// WM_SETREDRAW TRUE would show a closed window, so only use it on an open one
+	bool open = IsWindowVisible(g_hwndEntity) != 0;
+	if (open)
+		SendMessage(g_hwndEntity, WM_SETREDRAW, 0, 0);
 	ev->Refresh();
 
 	if (!Selection::HasBrushes())
@@ -693,8 +696,11 @@ void WndEntity::UpdateUI()
 	RefreshKeyValues();
 	ResizeControls();
 
-	SendMessage(g_hwndEntity, WM_SETREDRAW, 1, 0);
-	RedrawWindow(g_hwndEntity, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_FRAME | RDW_ERASENOW | RDW_UPDATENOW | RDW_ALLCHILDREN);
+	if (open)
+	{
+		SendMessage(g_hwndEntity, WM_SETREDRAW, 1, 0);
+		RedrawWindow(g_hwndEntity, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_FRAME | RDW_ERASENOW | RDW_UPDATENOW | RDW_ALLCHILDREN);
+	}
 }
 
 void WndEntity::ForceUpdate()
@@ -755,7 +761,10 @@ void WndEntity::ResizeControls()
 	int		width = max(64, (int)clientRect.right - 2 * pad);
 	RECT	rectAngle = { pad, clientRect.bottom - angleH - pad, 300, angleH };	// right/bottom are sizes
 
-	SendMessage(g_hwndEntity, WM_SETREDRAW, 0, 0);
+	// WM_SETREDRAW TRUE would show a closed window, so only use it on an open one
+	bool open = IsWindowVisible(g_hwndEntity) != 0;
+	if (open)
+		SendMessage(g_hwndEntity, WM_SETREDRAW, 0, 0);
 	MoveRect(w_hwndEntDialog, clientRect);
 
 	// only the spawnflags this selection actually has get a checkbox
@@ -824,8 +833,11 @@ void WndEntity::ResizeControls()
 	createX += (room - createW) / 2;	// centered in the space left over
 	MoveRect(w_hwndCtrls[ENT_CREATE], createX, rectAngle.top + y * 0.5, createW, y * 2);	// sikk - Entity Window Addition
 
-	SendMessage(g_hwndEntity, WM_SETREDRAW, 1, 0);
-	RedrawWindow(g_hwndEntity, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_FRAME | RDW_ERASENOW | RDW_UPDATENOW | RDW_ALLCHILDREN);
+	if (open)
+	{
+		SendMessage(g_hwndEntity, WM_SETREDRAW, 1, 0);
+		RedrawWindow(g_hwndEntity, NULL, NULL, RDW_ERASE | RDW_INVALIDATE | RDW_FRAME | RDW_ERASENOW | RDW_UPDATENOW | RDW_ALLCHILDREN);
+	}
 }
 
 

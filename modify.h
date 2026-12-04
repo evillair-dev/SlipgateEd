@@ -17,6 +17,7 @@ void	HideSelected();
 void	HideUnselected();
 void	ShowHidden();
 void	ToggleIsolate();
+void FrameViews();
 
 void	ConnectEntities();
 void	SetKeyValue(const char *key, const char *value);

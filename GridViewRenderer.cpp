@@ -313,13 +313,13 @@ void GridViewRenderer::DrawCoords()
 
 	for (x = xb; x <= xe; x += nSize)	// sikk - 'x <= xe' instead of 'x < xe' so last coord is drawn 
 	{
-		glRasterPos2f(x, gv.GetMaxs()[gv.DimV()] - 6 / gv.GetScale());
+		glRasterPos2f(x, gv.GetMaxs()[gv.DimV()] - 16 / gv.GetScale());
 		sprintf(text, "%d", (int)x);
 		glCallLists(strlen(text), GL_UNSIGNED_BYTE, text);
 	}
 	for (y = yb; y <= ye; y += nSize)	// sikk - 'y <= ye' instead of 'y < ye' so last coord is drawn
 	{
-		glRasterPos2f(gv.GetMins()[gv.DimU()] + 1 / gv.GetScale(), y);
+		glRasterPos2f(gv.GetMins()[gv.DimU()] + 7 / gv.GetScale(), y);
 		sprintf(text, "%d", (int)y);
 		glCallLists(strlen(text), GL_UNSIGNED_BYTE, text);
 	}
@@ -841,6 +841,8 @@ void GridViewRenderer::Draw()
 		DrawZIcon();
 	DrawCoords();	// sikk - Draw Coords last so they are on top
 	DrawViewName();
+	DrawViewLabel(gv.GetAxis() == GRID_XY ? "[Top]" : gv.GetAxis() == GRID_XZ ? "[Front]" : "[Left]",
+		gv.GetWidth(), gv.GetHeight(), true);
 
 	glFinish();
 

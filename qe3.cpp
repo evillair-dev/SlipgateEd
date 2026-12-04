@@ -450,7 +450,7 @@ bool QE_KeyDown(int key, int parms)
 			PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_HIDESHOW_HIDESELECTED, 0);
 		break;
 	case 'F':
-		PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_FLIPVIEW, 0);
+		PostMessage(g_hwndMain, WM_COMMAND, shift ? ID_SELECTION_FLIPVIEW : ID_VIEW_FRAME, 0);
 		break;
 	case 'R':
 		PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_ROTATEVIEW, 0);

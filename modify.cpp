@@ -200,6 +200,69 @@ void Modify::HideUnselected()
 
 /*
 ===============
+FrameFlatViews
+
+centers and zooms the grid and Z views on a box; the camera isn't touched
+===============
+*/
+static void FrameFlatViews(const vec3 &mins, const vec3 &maxs)
+{
+	// the grid views share one zoom, so it has to fit the box in all of them
+	vec3 size = maxs - mins + vec3(64);
+	vec3 mid = (mins + maxs) * 0.5f;
+	float scale = 8.0f;
+	for (int i = 0; i < 4; i++)
+	{
+		if (!IsWindowVisible(g_hwndGrid[i]))
+			continue;
+		scale = min(scale, g_vGrid[i].GetWidth() / size[g_vGrid[i].DimU()]);
+		scale = min(scale, g_vGrid[i].GetHeight() / size[g_vGrid[i].DimV()]);
+	}
+	scale = max(scale, 0.04f);
+	for (int i = 0; i < 4; i++)
+		g_vGrid[i].SetView(scale, mid);
+
+	vec3 z = g_vZ.GetOrigin();
+	z.z = mid.z;
+	g_vZ.SetOrigin(z);
+	if (g_vZ.GetHeight() > 0)
+		g_vZ.SetScale(max(0.05f, min(8.0f, g_vZ.GetHeight() / size.z)));
+}
+
+/*
+===============
+Modify::FrameViews
+
+fits the selection, or the whole visible map when nothing is selected
+===============
+*/
+void Modify::FrameViews()
+{
+	vec3 mins, maxs;
+	if (!Selection::HasBrushes() || !Selection::GetBounds(mins, maxs))
+	{
+		mins = vec3(999999);
+		maxs = vec3(-999999);
+		for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
+		{
+			if (b->IsFiltered())
+				continue;
+			for (int i = 0; i < 3; i++)
+			{
+				mins[i] = min(mins[i], b->mins[i]);
+				maxs[i] = max(maxs[i], b->maxs[i]);
+			}
+		}
+		if (mins.x > maxs.x)
+			return;		// empty map
+	}
+
+	FrameFlatViews(mins, maxs);
+	WndMain_UpdateWindows(W_XY | W_Z);
+}
+
+/*
+===============
 Modify::ToggleIsolate
 
 first press shows only the selection and frames it, second press shows everything
@@ -246,25 +309,8 @@ void Modify::ToggleIsolate()
 			b->showFlags &= ~BFL_ISOLATED;
 		g_cfgUI.ViewFilter |= BFL_ISOLATED;
 
-		// the grid views share one zoom, so it has to fit the selection in all of them
-		vec3 size = maxs - mins + vec3(64);
-		vec3 mid = (mins + maxs) * 0.5f;
-		float scale = 8.0f;
-		for (int i = 0; i < 4; i++)
-		{
-			if (!IsWindowVisible(g_hwndGrid[i]))
-				continue;
-			scale = min(scale, g_vGrid[i].GetWidth() / size[g_vGrid[i].DimU()]);
-			scale = min(scale, g_vGrid[i].GetHeight() / size[g_vGrid[i].DimV()]);
-		}
-		scale = max(scale, 0.04f);
-		for (int i = 0; i < 4; i++)
-			g_vGrid[i].SetView(scale, mid);
-
 		g_vCamera.PositionCenter();
-		g_vZ.PositionCenter();
-		if (g_vZ.GetHeight() > 0)
-			g_vZ.SetScale(max(0.05f, min(8.0f, g_vZ.GetHeight() / size.z)));
+		FrameFlatViews(mins, maxs);
 	}
 
 	WndMain_UpdateWindows(W_SCENE | W_TARGETGRAPH);

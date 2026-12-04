@@ -33,6 +33,8 @@ private:
 	int OnResized();
 	int nCamButtonState;
 	int buttonX, buttonY;
+	bool orbiting = false;	// the orbit pivot has been picked for this shift-drag
+	void StartOrbit();
 };
 
 #endif

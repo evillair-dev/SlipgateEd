@@ -120,14 +120,8 @@ BEGIN
         MENUITEM "&Up Floor\tPage Up",          ID_VIEW_UPFLOOR
         MENUITEM "&Down Floor\tPage Down",      ID_VIEW_DOWNFLOOR
         MENUITEM SEPARATOR
-        MENUITEM "Ne&xt (XY->XZ->YZ)\tTab",     ID_VIEW_NEXTVIEW
+        MENUITEM "Ne&xt View Under Mouse\tTab",  ID_VIEW_NEXTVIEW
         MENUITEM "Swap Grid/Cam\tShift-Tab",    ID_VIEW_SWAPGRIDCAM
-        POPUP "&Layout"
-        BEGIN
-            MENUITEM "&XY (Top)",                   ID_VIEW_XY
-            MENUITEM "X&Z (Front)",                 ID_VIEW_XZ
-            MENUITEM "&YZ (Side)",                  ID_VIEW_YZ
-        END
         POPUP "&Zoom"
         BEGIN
             MENUITEM "&XY 100%\tHome",              ID_VIEW_100
@@ -140,6 +134,7 @@ BEGIN
         END
         MENUITEM SEPARATOR
         MENUITEM "Center On &Selection\t\\",    ID_VIEW_CENTERONSELECTION
+        MENUITEM "Fra&me in 2D Views\tF",       ID_VIEW_FRAME
         MENUITEM "&Next Leak Spot\tCtrl+>",     ID_MISC_NEXTLEAKSPOT
         MENUITEM "&Previous Leak Spot\tCtrl+<", ID_MISC_PREVIOUSLEAKSPOT
         MENUITEM SEPARATOR
@@ -197,7 +192,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "Drag &Edges\tE",              ID_SELECTION_DRAGEDGES
         MENUITEM "Drag &Vertices\tV",           ID_SELECTION_DRAGVERTICES
-        MENUITEM "Drag &Faces\tF",              ID_SELECTION_DRAGFACES
+        MENUITEM "Drag &Faces",              ID_SELECTION_DRAGFACES
         MENUITEM SEPARATOR
         MENUITEM "&Select Entity Color...\tK",  ID_MISC_SELECTENTITYCOLOR
         MENUITEM "Se&t Entity Key/Values...",   ID_TOOLS_SETENTITYKEYS
@@ -318,18 +313,8 @@ BEGIN
         MENUITEM SEPARATOR
         POPUP "Presets"
         BEGIN
-            MENUITEM "eQuaked &Default",                ID_WINDOW_QE3DEFAULT
-            MENUITEM "eQuaked &Reverse",                ID_WINDOW_QE3REVERSE
-            MENUITEM SEPARATOR
-            MENUITEM "4 View w/ Z (Cam Left)",      ID_WINDOW_4WINDOWZCAMLEFT
-            MENUITEM "4 View w/ Z (Cam Right)",     ID_WINDOW_4WINDOWZCAMRIGHT
-            MENUITEM "4 View w/o Z (Cam Left)",     ID_WINDOW_4WINDOWNOZCAMLEFT
-            MENUITEM "4 View w/o Z (Cam Right)",    ID_WINDOW_4WINDOWNOZCAMRIGHT
-            MENUITEM SEPARATOR
-            MENUITEM "4 View Reverse w/ Z (Cam Left)", ID_WINDOW_4REVERSEZCAMLEFT
-            MENUITEM "4 View Reverse w/ Z (Cam Right)", ID_WINDOW_4REVERSEZCAMRIGHT
-            MENUITEM "4 View Reverse w/o Z (Cam Left)", ID_WINDOW_4REVERSENOZCAMLEFT
-            MENUITEM "4 View Reverse w/o Z (Cam Right)", ID_WINDOW_4REVERSENOZCAMRIGHT
+            MENUITEM "Viewport &A (four views)",    ID_WINDOW_VIEWPORTA
+            MENUITEM "Viewport &B (camera and three views)", ID_WINDOW_VIEWPORTB
         END
     END
     POPUP "&Help"
@@ -1856,7 +1841,7 @@ END
 
 STRINGTABLE
 BEGIN
-    ID_VIEW_NEXTVIEW        "Cycle 2D View (Tab)"
+    ID_VIEW_NEXTVIEW        "Cycle View Under Mouse (Tab)"
 END
 
 STRINGTABLE
@@ -1967,7 +1952,7 @@ END
 
 STRINGTABLE
 BEGIN
-    ID_SELECTION_DRAGFACES  "Set Drag Faces Mode (F)"
+    ID_SELECTION_DRAGFACES  "Set Drag Faces Mode"
 END
 
 STRINGTABLE

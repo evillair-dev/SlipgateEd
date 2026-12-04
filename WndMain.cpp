@@ -93,16 +93,6 @@ void WndSplash_Destroy()
 
 /*
 ==================
-WndMain_SwapGridCam
-==================
-*/
-void WndMain_SwapGridCam()
-{
-	g_wndCamera->Swap(*g_wndGrid[0]);
-}
-
-/*
-==================
 WndMain_SetInspectorMode
 
 console is docked; textures and entities are floating windows
@@ -147,6 +137,46 @@ static struct dockSplit_t {
 	float main, console, topgrid, lowgrids;
 } g_dock = { 0.565f, 0.87f, 0.54f, 0.5f };
 
+// viewport A keeps its own splits; lowgrids is unused there
+static const dockSplit_t g_defaultDockA = { 0.5f, 0.87f, 0.5f, 0.5f };
+static dockSplit_t g_dockA = g_defaultDockA;
+static int	g_nLayout = LAYOUT_B;
+
+static dockSplit_t &Dock() { return g_nLayout == LAYOUT_A ? g_dockA : g_dock; }
+
+// which view sits in each pane of each layout. panes are numbered camera spot
+// first, then the other three in reading order
+enum { VIEW_PERSPECTIVE, VIEW_TOP, VIEW_FRONT, VIEW_LEFT, NUM_VIEWS };
+static const int g_defaultPanes[2][NUM_VIEWS] = {
+	{ VIEW_PERSPECTIVE, VIEW_TOP, VIEW_FRONT, VIEW_LEFT },	// A
+	{ VIEW_PERSPECTIVE, VIEW_TOP, VIEW_LEFT, VIEW_FRONT }	// B
+};
+static int g_panes[2][NUM_VIEWS] = {
+	{ VIEW_PERSPECTIVE, VIEW_TOP, VIEW_FRONT, VIEW_LEFT },
+	{ VIEW_PERSPECTIVE, VIEW_TOP, VIEW_LEFT, VIEW_FRONT }
+};
+
+static Window *WndMain_ViewWindow(int view)
+{
+	switch (view)
+	{
+	case VIEW_TOP:		return g_wndGrid[0];
+	case VIEW_FRONT:	return g_wndGrid[2];
+	case VIEW_LEFT:		return g_wndGrid[1];
+	}
+	return g_wndCamera;
+}
+
+static Window *WndMain_PaneWindow(int pane) { return WndMain_ViewWindow(g_panes[g_nLayout][pane]); }
+
+static int WndMain_PaneShowing(int view)
+{
+	for (int i = 0; i < NUM_VIEWS; i++)
+		if (g_panes[g_nLayout][i] == view)
+			return i;
+	return 0;
+}
+
 static bool	g_bDockReady = false;
 static bool	g_bDockConsole = true;	// console panel shown
 static int	g_nDragDivider = DIV_NONE;
@@ -184,6 +214,31 @@ static void WndMain_ApplyDock()
 		return;
 
 	RECT a = WndMain_DockArea();
+
+	if (g_nLayout == LAYOUT_A)
+	{
+		// four equal views, console strip across the bottom
+		int x = DockLerp(a.left, a.right, g_dockA.main);
+		int bot = g_bDockConsole ? DockLerp(a.top, a.bottom, g_dockA.console) : a.bottom;
+		int mid = DockLerp(a.top, bot, g_dockA.topgrid);
+		int g = DOCK_GAP / 2, g2 = DOCK_GAP - g;
+		int end = g_bDockConsole ? bot - g : bot;
+
+		g_wndZ->SetPosition(a.left, a.top, a.left + 64, a.bottom, false);
+		if (g_bDockConsole)
+			WndMain_DockPanel(g_wndConsole, a.left, bot + g2, a.right, a.bottom);
+		else
+			g_wndConsole->Hide();
+		WndMain_DockPanel(WndMain_PaneWindow(0), a.left, a.top, x - g, mid - g);
+		WndMain_DockPanel(WndMain_PaneWindow(1), x + g2, a.top, a.right, mid - g);
+		WndMain_DockPanel(WndMain_PaneWindow(2), a.left, mid + g2, x - g, end);
+		WndMain_DockPanel(WndMain_PaneWindow(3), x + g2, mid + g2, a.right, end);
+
+		InvalidateRect(g_hwndMain, NULL, TRUE);
+		UpdateWindow(g_hwndMain);
+		return;
+	}
+
 	int x = DockLerp(a.left, a.right, g_dock.main);
 	int con = DockLerp(a.top, a.bottom, g_dock.console);
 	int mid = DockLerp(a.top, a.bottom, g_dock.topgrid);
@@ -193,22 +248,66 @@ static void WndMain_ApplyDock()
 	g_wndZ->SetPosition(a.left, a.top, a.left + 64, a.bottom, false);
 	if (g_bDockConsole)
 	{
-		WndMain_DockPanel(g_wndCamera, a.left, a.top, x - g, con - g);
+		WndMain_DockPanel(WndMain_PaneWindow(0), a.left, a.top, x - g, con - g);
 		WndMain_DockPanel(g_wndConsole, a.left, con + g2, x - g, a.bottom);
 	}
 	else
 	{
-		// the camera takes over the console's space
+		// the big pane takes over the console's space
 		g_wndConsole->Hide();
-		WndMain_DockPanel(g_wndCamera, a.left, a.top, x - g, a.bottom);
+		WndMain_DockPanel(WndMain_PaneWindow(0), a.left, a.top, x - g, a.bottom);
 	}
-	WndMain_DockPanel(g_wndGrid[0], x + g2, a.top, a.right, mid - g);
-	WndMain_DockPanel(g_wndGrid[1], x + g2, mid + g2, low - g, a.bottom);
-	WndMain_DockPanel(g_wndGrid[2], low + g2, mid + g2, a.right, a.bottom);
+	WndMain_DockPanel(WndMain_PaneWindow(1), x + g2, a.top, a.right, mid - g);
+	WndMain_DockPanel(WndMain_PaneWindow(2), x + g2, mid + g2, low - g, a.bottom);
+	WndMain_DockPanel(WndMain_PaneWindow(3), low + g2, mid + g2, a.right, a.bottom);
 
 	// clear the gaps; the main window clips its children, so panels aren't erased
 	InvalidateRect(g_hwndMain, NULL, TRUE);
 	UpdateWindow(g_hwndMain);
+}
+
+// exchange the views in two panes, so every view stays on screen
+static void WndMain_SwapPanes(int i, int j)
+{
+	int *panes = g_panes[g_nLayout];
+	int view = panes[i];
+	panes[i] = panes[j];
+	panes[j] = view;
+	WndMain_ApplyDock();
+	WndMain_UpdateWindows(W_XY | W_CAMERA);
+}
+
+/*
+==================
+WndMain_CyclePane
+
+the pane under the mouse moves on to the next view: perspective, top, front,
+left. with the mouse elsewhere (toolbar, menu) it's the upper right pane
+==================
+*/
+void WndMain_CyclePane()
+{
+	POINT p;
+	GetCursorPos(&p);
+	HWND under = WndMain_WindowForPoint(p);
+
+	int pane = 1;
+	for (int i = 0; i < NUM_VIEWS; i++)
+		if (WndMain_PaneWindow(i)->wHwnd == under)
+			pane = i;
+
+	int next = (g_panes[g_nLayout][pane] + 1) % NUM_VIEWS;
+	WndMain_SwapPanes(pane, WndMain_PaneShowing(next));
+}
+
+/*
+==================
+WndMain_SwapGridCam
+==================
+*/
+void WndMain_SwapGridCam()
+{
+	WndMain_SwapPanes(WndMain_PaneShowing(VIEW_PERSPECTIVE), WndMain_PaneShowing(VIEW_TOP));
 }
 
 static int WndMain_DividerAt(POINT p)
@@ -219,6 +318,18 @@ static int WndMain_DividerAt(POINT p)
 	RECT a = WndMain_DockArea();
 	if (!PtInRect(&a, p))
 		return DIV_NONE;
+
+	if (g_nLayout == LAYOUT_A)
+	{
+		int bot = g_bDockConsole ? DockLerp(a.top, a.bottom, g_dockA.console) : a.bottom;
+		if (g_bDockConsole && abs(p.y - bot) <= DOCK_GAP)
+			return DIV_CONSOLE;
+		if (p.y > bot)
+			return DIV_NONE;
+		if (abs(p.x - DockLerp(a.left, a.right, g_dockA.main)) <= DOCK_GAP)
+			return DIV_MAIN;
+		return abs(p.y - DockLerp(a.top, bot, g_dockA.topgrid)) <= DOCK_GAP ? DIV_TOPGRID : DIV_NONE;
+	}
 
 	int x = DockLerp(a.left, a.right, g_dock.main);
 	if (abs(p.x - x) <= DOCK_GAP)
@@ -246,11 +357,15 @@ static void WndMain_DragDivider(POINT p)
 	float *target = nullptr;
 	float f = fy;
 
+	// in viewport A the horizontal split is a fraction of the space above the console
+	if (g_nLayout == LAYOUT_A && g_nDragDivider == DIV_TOPGRID && g_bDockConsole)
+		f = fy / g_dockA.console;
+
 	switch (g_nDragDivider)
 	{
-	case DIV_MAIN:		target = &g_dock.main; f = fx; break;
-	case DIV_CONSOLE:	target = &g_dock.console; break;
-	case DIV_TOPGRID:	target = &g_dock.topgrid; break;
+	case DIV_MAIN:		target = &Dock().main; f = fx; break;
+	case DIV_CONSOLE:	target = &Dock().console; break;
+	case DIV_TOPGRID:	target = &Dock().topgrid; break;
 	case DIV_LOWGRIDS:	target = &g_dock.lowgrids; f = (float)(p.x - x) / max(1, (int)(a.right - x)); break;
 	default: return;
 	}
@@ -282,15 +397,27 @@ bool WndMain_ConsoleShown() { return g_bDockConsole; }
 ==============
 WndMain_DefaultLayout
 
-every preset menu item now restores the docked layout
-=============
+switches viewport layouts; each one keeps its own sizes. picking the layout
+that's already up resets it
+==============
 */
 void WndMain_DefaultLayout(int nStyle)
 {
-	g_dock = { 0.565f, 0.87f, 0.54f, 0.5f };
-	g_bDockConsole = true;
+	int layout = nStyle == LAYOUT_A ? LAYOUT_A : LAYOUT_B;
+	if (layout == g_nLayout)
+	{
+		if (layout == LAYOUT_A)
+			g_dockA = g_defaultDockA;
+		else
+			g_dock = { 0.565f, 0.87f, 0.54f, 0.5f };
+		g_bDockConsole = true;
+		memcpy(g_panes[layout], g_defaultPanes[layout], sizeof(g_panes[layout]));
+	}
+	g_nLayout = layout;
 	WndMain_ApplyDock();
 }
+
+int WndMain_Layout() { return g_nLayout; }
 
 /*
 ==============
@@ -300,6 +427,9 @@ WndMain_SaveWindowStates
 bool WndMain_SaveWindowStates()
 {
 	Sys_RegistrySaveInfo("DockSplits", &g_dock, sizeof(g_dock));
+	Sys_RegistrySaveInfo("DockSplitsA", &g_dockA, sizeof(g_dockA));
+	Sys_RegistrySaveInfo("DockLayout", &g_nLayout, sizeof(g_nLayout));
+	Sys_RegistrySaveInfo("DockPanes", g_panes, sizeof(g_panes));
 	Sys_RegistrySaveInfo("DockConsole", &g_bDockConsole, sizeof(g_bDockConsole));
 	for (auto wvIt = Window::windex.begin(); wvIt != Window::windex.end(); ++wvIt)
 		(*wvIt)->SavePosition();
@@ -443,6 +573,30 @@ void WndMain_CreateViews()
 	dockSplit_t saved;
 	if (Sys_RegistryLoadInfo("DockSplits", &saved, &lSize))
 		g_dock = saved;
+	lSize = sizeof(saved);
+	if (Sys_RegistryLoadInfo("DockSplitsA", &saved, &lSize))
+		g_dockA = saved;
+	int layout;
+	lSize = sizeof(layout);
+	if (Sys_RegistryLoadInfo("DockLayout", &layout, &lSize))
+		g_nLayout = layout == LAYOUT_A ? LAYOUT_A : LAYOUT_B;
+	int panes[2][NUM_VIEWS];
+	lSize = sizeof(panes);
+	if (Sys_RegistryLoadInfo("DockPanes", panes, &lSize))
+	{
+		// only accept it if each layout names every view once
+		bool good = true;
+		for (int i = 0; i < 2; i++)
+		{
+			int seen = 0;
+			for (int j = 0; j < NUM_VIEWS; j++)
+				if (panes[i][j] >= 0 && panes[i][j] < NUM_VIEWS)
+					seen |= 1 << panes[i][j];
+			good = good && seen == (1 << NUM_VIEWS) - 1;
+		}
+		if (good)
+			memcpy(g_panes, panes, sizeof(g_panes));
+	}
 	bool shown;
 	lSize = sizeof(shown);
 	if (Sys_RegistryLoadInfo("DockConsole", &shown, &lSize))

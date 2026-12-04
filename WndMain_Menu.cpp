@@ -404,17 +404,12 @@ LONG WINAPI WndMain_Command(
 		}
 		break;
 
+	case ID_VIEW_FRAME:
+		Modify::FrameViews();
+		break;
+
 	case ID_VIEW_NEXTVIEW:
-		g_wndGrid[0]->CycleAxis();
-		break;
-	case ID_VIEW_XY:
-		g_wndGrid[0]->SetAxis(GRID_XY);
-		break;
-	case ID_VIEW_XZ:
-		g_wndGrid[0]->SetAxis(GRID_XZ);
-		break;
-	case ID_VIEW_YZ:
-		g_wndGrid[0]->SetAxis(GRID_YZ);
+		WndMain_CyclePane();
 		break;
 	case ID_VIEW_SWAPGRIDCAM:
 		WndMain_SwapGridCam();
@@ -802,35 +797,11 @@ LONG WINAPI WndMain_Command(
 	//===================================
 	// Window menu
 	//===================================
-	case ID_WINDOW_QE3DEFAULT:
-		WndMain_DefaultLayout(0);
+	case ID_WINDOW_VIEWPORTA:
+		WndMain_DefaultLayout(LAYOUT_A);
 		break;
-	case ID_WINDOW_QE3REVERSE:
-		WndMain_DefaultLayout(1);
-		break;
-	case ID_WINDOW_4WINDOWZCAMLEFT:
-		WndMain_DefaultLayout(2);
-		break;
-	case ID_WINDOW_4WINDOWZCAMRIGHT:
-		WndMain_DefaultLayout(3);
-		break;
-	case ID_WINDOW_4WINDOWNOZCAMLEFT:
-		WndMain_DefaultLayout(4);
-		break;
-	case ID_WINDOW_4WINDOWNOZCAMRIGHT:
-		WndMain_DefaultLayout(5);
-		break;
-	case ID_WINDOW_4REVERSEZCAMLEFT:
-		WndMain_DefaultLayout(6);
-		break;
-	case ID_WINDOW_4REVERSEZCAMRIGHT:
-		WndMain_DefaultLayout(7);
-		break;
-	case ID_WINDOW_4REVERSENOZCAMLEFT:
-		WndMain_DefaultLayout(8);
-		break;
-	case ID_WINDOW_4REVERSENOZCAMRIGHT:
-		WndMain_DefaultLayout(9);
+	case ID_WINDOW_VIEWPORTB:
+		WndMain_DefaultLayout(LAYOUT_B);
 		break;
 
 	//===================================
@@ -960,6 +931,8 @@ void WndMain_UpdateMenu ()
 	// Status Bar
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_STATUSBAR,	IsWindowVisible(g_hwndStatus));
 	// XY Windows
+	WndMain_CheckMenuItem(hMenu, ID_WINDOW_VIEWPORTA,	WndMain_Layout() == LAYOUT_A);
+	WndMain_CheckMenuItem(hMenu, ID_WINDOW_VIEWPORTB,	WndMain_Layout() == LAYOUT_B);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CAMERA,	IsWindowVisible(g_hwndCamera));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CONSOLE,	WndMain_ConsoleShown());
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMODELS,	g_bShowModels);

@@ -122,6 +122,8 @@ void WndCamera::RealtimeControl(float dtime)
 			if (GetKeyState('D') < 0 || GetKeyState(VK_RIGHT) < 0) yaw -= 1;
 			if (GetKeyState('A') < 0 || GetKeyState(VK_LEFT) < 0) yaw += 1;
 			if (yaw)
+				StartOrbit();
+			if (yaw)
 				cv->Orbit(0, yaw * dtime * (float)g_cfgEditor.CameraSpeed * 0.0625f);
 		}
 		else	// flying
@@ -141,6 +143,22 @@ void WndCamera::RealtimeControl(float dtime)
 }
 
 /*
+================
+WndCamera::StartOrbit
+
+shift pressed partway through a drag: pivot on whatever is in the middle of the
+view, not wherever the last orbit was
+================
+*/
+void WndCamera::StartOrbit()
+{
+	if (orbiting)
+		return;
+	cv->SetOrbit((int)clientRect.right / 2, (int)clientRect.bottom / 2);
+	orbiting = true;
+}
+
+/*
 ==============
 WndCamera::MouseDown
 ==============
@@ -157,8 +175,11 @@ void WndCamera::MouseDown(const int x, const int y, const int btndown, const int
 	if (btndown == MK_RBUTTON && buttons == (MK_RBUTTON | MK_SHIFT))
 	{
 		cv->SetOrbit(x, y);
+		orbiting = true;
 		WndMain_UpdateWindows(W_CAMERA);
 	}
+	else
+		orbiting = false;
 }
 
 /*
@@ -171,6 +192,7 @@ void WndCamera::MouseUp(const int x, const int y, const int btnup, const int but
 	//Drag_MouseUp();
 	WndMain_UpdateWindows(W_SCENE);
 	nCamButtonState = 0;
+	orbiting = false;
 }
 
 /*
@@ -186,6 +208,8 @@ void WndCamera::MouseMoved(const int x, const int y, const int buttons)
 	int			nx, ny;
 
 	nCamButtonState = buttons;
+	if (!(buttons & MK_SHIFT))
+		orbiting = false;
 
 	if (!buttons)
 	{
@@ -233,6 +257,7 @@ void WndCamera::MouseMoved(const int x, const int y, const int buttons)
 		}
 		else if (buttons == (MK_RBUTTON | MK_SHIFT))
 		{
+			StartOrbit();
 			float s = 0.3f * g_cfgEditor.MouseSpeed * 0.01f;
 			cv->Orbit(dX * s, dY * s);
 		}

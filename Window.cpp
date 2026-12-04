@@ -237,7 +237,9 @@ void Window::Toggle()
 {
 	if (IsWindowVisible(wHwnd))
 	{
-		if (floating ? GetActiveWindow() != wHwnd : !IsOnTop())
+		// floating windows always sit above the main window, and clicking a toolbar
+		// button activates the main window, so for them just close
+		if (floating ? IsIconic(wHwnd) : !IsOnTop())
 		{
 			Focus();
 		}

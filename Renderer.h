@@ -6,6 +6,9 @@
 #define __RENDERER_H__
 
 
+// "[Top]" style name in the upper left or lower right of a view
+void DrawViewLabel(const char *name, int width, int height, bool lowerRight = false);
+
 class Renderer
 {
 public:

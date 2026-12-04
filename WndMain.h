@@ -30,11 +30,14 @@ void	WndSplash_Create();
 void	WndSplash_Destroy();
 
 void	WndMain_SwapGridCam();
+void	WndMain_CyclePane();
 void	WndMain_SetInspectorMode(int nType);
 HWND	WndMain_WindowForPoint(POINT point);
 void WndMain_ToggleConsole();
 bool WndMain_ConsoleShown();
-void	WndMain_DefaultLayout(int nStyle = 0);
+enum { LAYOUT_A, LAYOUT_B };	// viewport layouts
+void	WndMain_DefaultLayout(int nStyle);
+int		WndMain_Layout();
 bool	WndMain_SaveWindowStates();
 bool	WndMain_LoadStateForWindow(HWND hWnd, const char *pszName);
 

@@ -33,8 +33,9 @@ void WindowGL::MakeFont()
 	HFONT	hfont;
 
 	// create GL font
-	hfont = CreateFont(-13, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-		OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH, "Source Sans Pro Semibold");
+	// Tahoma is hinted to stay clean without smoothing, which these bitmap lists can't do
+	hfont = CreateFont(-11, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+		OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH, "Tahoma");
 
 	if (!hfont)
 		Error("Could not create font.");
@@ -46,11 +47,8 @@ void WindowGL::MakeFont()
 
 	// create the bitmap display lists
 	// we're making images of glyphs 0 thru 255
-	if (!wglUseFontBitmaps(WindowGL::wBaseHDC, 1, 255, nFontList))
+	if (!wglUseFontBitmaps(WindowGL::wBaseHDC, 0, 256, nFontList))
 		Error("WCam_WndProc: wglUseFontBitmaps failed.");
-
-	// indicate start of glyph display lists
-	glListBase(nFontList);
 }
 
 /*
@@ -174,6 +172,9 @@ int WindowGL::OnPaint()
 	static swapInterval_t swapInterval = (swapInterval_t)wglGetProcAddress("wglSwapIntervalEXT");
 	if (swapInterval)
 		swapInterval(0);
+
+	// the glyph lists are shared, but the list base is per context
+	glListBase(nFontList);
 
 	QE_CheckOpenGLForErrors();
 	Render();

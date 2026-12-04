@@ -303,6 +303,9 @@
 #define ID_MISC_BUILDSETTINGS           40996
 #define ID_SELECTION_DROPTOFLOOR        40995
 #define ID_VIEW_ISOLATE                 40994
+#define ID_VIEW_FRAME                   40991
+#define ID_WINDOW_VIEWPORTA             40993
+#define ID_WINDOW_VIEWPORTB             40992
 #define ID_MISC_BUILD                   40997
 #define ID_VIEW_CONSOLE                 40108
 #define ID_VIEW_ENTITY                  40109

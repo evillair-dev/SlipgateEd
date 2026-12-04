@@ -105,3 +105,47 @@ void Renderer::Text(const char *str, int x, int y)
 	glCallLists(strlen(str), GL_UNSIGNED_BYTE, str);
 }
 
+/*
+==============
+DrawViewLabel
+==============
+*/
+void DrawViewLabel(const char *name, int width, int height, bool lowerRight)
+{
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_TRANSFORM_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_BLEND);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0, width, 0, height, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+
+	// clear of the grid coordinates along the top and left edges
+	glColor3f(1.0f, 1.0f, 1.0f);
+	GLsizei len = (GLsizei)strlen(name);
+	if (lowerRight)
+	{
+		// draw once invisibly to measure how far the text moves the raster position
+		GLfloat end[4];
+		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+		glRasterPos2i(0, 10);
+		glCallLists(len, GL_UNSIGNED_BYTE, name);
+		glGetFloatv(GL_CURRENT_RASTER_POSITION, end);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		glRasterPos2i(width - (int)end[0] - 10, 10);
+	}
+	else
+		glRasterPos2i(40, height - 28);
+	glCallLists(len, GL_UNSIGNED_BYTE, name);
+
+	glPopMatrix();
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glPopAttrib();
+}
