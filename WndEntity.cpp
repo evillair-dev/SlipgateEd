@@ -18,6 +18,33 @@
 #include "EntKeys.h"
 
 #define IDC_E_DEFAULTS	5050
+#define IDC_E_FILTER	5051
+#define IDC_E_CATEGORY	5052
+
+// class name prefixes for the category dropdown; entry 0 is All, the last is Others
+static const char *entCategories[] = {
+	"All", "ambient", "func", "info", "item", "light", "misc", "monster", "trigger", "weapon", "Others"
+};
+static const int numEntCategories = sizeof(entCategories) / sizeof(entCategories[0]);
+
+// "light" matches light and light_*, never lightning
+static bool HasClassPrefix(const std::string &name, const char *prefix)
+{
+	size_t n = strlen(prefix);
+	return !_strnicmp(name.c_str(), prefix, n) && (name.size() == n || name[n] == '_');
+}
+
+static bool InEntCategory(const std::string &name, int cat)
+{
+	if (cat <= 0 || cat >= numEntCategories)
+		return true;
+	if (cat < numEntCategories - 1)
+		return HasClassPrefix(name, entCategories[cat]);
+	for (int i = 1; i < numEntCategories - 1; i++)
+		if (HasClassPrefix(name, entCategories[i]))
+			return false;
+	return true;
+}
 
 static bool ShowDefaultKeys()
 {
@@ -321,6 +348,63 @@ BOOL WndEntity::EntityListProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 
 /*
 =========================
+WndEntity::FilterProc
+
+Esc clears the filter (or leaves it when already empty),
+Down/Enter go to the class list
+=========================
+*/
+static LRESULT CALLBACK WndFilterProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+	return g_wndEntity->FilterProc(hWnd, uMsg, wParam, lParam);
+}
+
+LRESULT WndEntity::FilterProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+	switch (uMsg)
+	{
+	case WM_GETDLGCODE:
+		return CallWindowProc(DefaultFilterProc, hWnd, uMsg, wParam, lParam) | DLGC_WANTALLKEYS;
+
+	case WM_CHAR:
+		if (wParam == VK_RETURN || wParam == VK_ESCAPE || wParam == VK_TAB)
+			return 0;	// no beep
+		break;
+
+	case WM_KEYDOWN:
+		if (wParam == VK_ESCAPE)
+		{
+			if (GetWindowTextLength(hWnd) > 0)
+				SetWindowText(hWnd, "");
+			else
+				g_wndCamera->Focus();
+			return 0;
+		}
+		if (wParam == VK_DOWN || wParam == VK_RETURN)
+		{
+			HWND list = w_hwndCtrls[ENT_CLASSLIST];
+			if (SendMessage(list, LB_GETCOUNT, 0, 0) > 0)
+			{
+				if (SendMessage(list, LB_GETCURSEL, 0, 0) == LB_ERR)
+				{
+					SendMessage(list, LB_SETCURSEL, 0, 0);
+					UpdateListSel();
+				}
+				SetFocus(list);
+			}
+			return 0;
+		}
+		break;
+
+	case WM_LBUTTONDOWN:
+		g_wndEntity->BringToTop();
+		break;
+	}
+	return CallWindowProc(DefaultFilterProc, hWnd, uMsg, wParam, lParam);
+}
+
+/*
+=========================
 EntityWndProc
 =========================
 */
@@ -433,6 +517,22 @@ BOOL CALLBACK WndEntity::EntityDlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 			case LBN_SELCHANGE:
 				EditKeyValue();
 				return TRUE;
+			}
+			break;
+
+		case IDC_E_CATEGORY:
+			if (HIWORD(wParam) == CBN_SELCHANGE)
+			{
+				FillClassList();
+				SelectCurrentClass();
+			}
+			break;
+
+		case IDC_E_FILTER:
+			if (HIWORD(wParam) == EN_CHANGE)
+			{
+				FillClassList();
+				SelectCurrentClass();
 			}
 			break;
 
@@ -572,13 +672,45 @@ void WndEntity::FillClassList()
 {
 	int			iIndex;
 
+	// only classes whose name contains the filter text (any case)
+	char filter[64] = "";
+	if (w_hwndFilter)
+		GetWindowTextA(w_hwndFilter, filter, sizeof(filter));
+	for (char *c = filter; *c; c++)
+		*c = (char)tolower((unsigned char)*c);
+	int cat = w_hwndCategory ? (int)SendMessage(w_hwndCategory, CB_GETCURSEL, 0, 0) : 0;
+
+	SendMessage(w_hwndCtrls[ENT_CLASSLIST], WM_SETREDRAW, FALSE, 0);
 	SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_RESETCONTENT, 0, 0);
 
 	for (auto ecIt = EntClass::cbegin(); ecIt != EntClass::cend(); ecIt++)
 	{
+		if (!InEntCategory(std::string((*ecIt)->name), cat))
+			continue;
+		if (filter[0])
+		{
+			std::string name((*ecIt)->name);
+			for (char &c : name)
+				c = (char)tolower((unsigned char)c);
+			if (name.find(filter) == std::string::npos)
+				continue;
+		}
 		iIndex = SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_ADDSTRING, 0, (LPARAM)(*ecIt)->name.data());
 		SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_SETITEMDATA, iIndex, (LPARAM)(*ecIt));
 	}
+	SendMessage(w_hwndCtrls[ENT_CLASSLIST], WM_SETREDRAW, TRUE, 0);
+	InvalidateRect(w_hwndCtrls[ENT_CLASSLIST], NULL, TRUE);
+}
+
+// after refilling, highlight the selected entity's class again if it's still listed
+void WndEntity::SelectCurrentClass()
+{
+	if (!Selection::HasBrushes())
+		return;
+	EntClass *pec = g_brSelectedBrushes.Next()->owner->eclass;
+	int nIndex = (int)SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)pec->name.data());
+	if (nIndex != LB_ERR)
+		SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_SETCURSEL, nIndex, 0);
 }
 
 /*
@@ -626,6 +758,23 @@ void WndEntity::CreateControls()
 
 	DefaultEntityListProc = (WNDPROC)GetWindowLongPtr(w_hwndCtrls[ENT_CLASSLIST], GWLP_WNDPROC);
 	SetWindowLongPtr(w_hwndCtrls[ENT_CLASSLIST], GWLP_WNDPROC, (LONG_PTR)&WndEntityListProc);
+
+	// themed with the rest of the dialog by Theme::DarkDialog
+	w_hwndFilter = CreateWindowA("EDIT", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+		0, 0, 10, 10, w_hwndEntDialog, (HMENU)IDC_E_FILTER, g_qeglobals.d_hInstance, NULL);
+	SendMessage(w_hwndFilter, WM_SETFONT, (WPARAM)Theme::UIFont(), (LPARAM)TRUE);
+	SendMessageW(w_hwndFilter, 0x1501 /*EM_SETCUEBANNER*/, TRUE, (LPARAM)L"Filter entities...");
+	SetWindowPos(w_hwndFilter, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);	// first in tab order
+	DefaultFilterProc = (WNDPROC)GetWindowLongPtr(w_hwndFilter, GWLP_WNDPROC);
+	SetWindowLongPtr(w_hwndFilter, GWLP_WNDPROC, (LONG_PTR)&WndFilterProc);
+
+	w_hwndCategory = CreateWindowA("COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
+		0, 0, 10, 300, w_hwndEntDialog, (HMENU)IDC_E_CATEGORY, g_qeglobals.d_hInstance, NULL);
+	SendMessage(w_hwndCategory, WM_SETFONT, (WPARAM)Theme::UIFont(), (LPARAM)TRUE);
+	for (int i = 0; i < numEntCategories; i++)
+		SendMessageA(w_hwndCategory, CB_ADDSTRING, 0, (LPARAM)entCategories[i]);
+	SendMessage(w_hwndCategory, CB_SETCURSEL, 0, 0);
+	SetWindowPos(w_hwndCategory, w_hwndFilter, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);	// next in tab order
 
 	SendMessage(w_hwndCtrls[ENT_PROPS], LB_SETITEMHEIGHT, 0, 22);
 	w_hwndDefaults = CreateWindowA("BUTTON", "Show default properties", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
@@ -804,7 +953,16 @@ void WndEntity::ResizeControls()
 
 	// top to bottom: class list, description, key/value table, entry boxes, flags, buttons
 	int flagsH = (numShown + 1) / 2 * row;
-	int avail = max(150, rectAngle.top - flagsH - 3 * row - 4 * pad - 2 * bar);
+	// filter row: as tall as the dropdown's closed box, which the font decides
+	int filterH = row;
+	if (w_hwndCategory)
+	{
+		RECT cr;
+		GetWindowRect(w_hwndCategory, &cr);
+		filterH = max(row, (int)(cr.bottom - cr.top));
+	}
+	int top = pad + filterH + pad;	// filter box above the class list
+	int avail = max(150, rectAngle.top - flagsH - 3 * row - 4 * pad - 2 * bar - (top - pad));
 	availH = avail;
 	int listH = avail * listPct / 10000;
 	int commentH = avail * commentPct / 10000;
@@ -818,7 +976,7 @@ void WndEntity::ResizeControls()
 			w_hwndSplit[1], w_hwndCtrls[ENT_PROPS] };
 		const int height[5] = { listH, bar, commentH, bar, propsH };
 		HDWP defer = BeginDeferWindowPos(5);
-		y = pad;
+		y = top;
 		for (i = 0; i < 5 && defer; i++)
 		{
 			defer = DeferWindowPos(defer, moved[i], NULL, pad, y, width, height[i], SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
@@ -830,7 +988,12 @@ void WndEntity::ResizeControls()
 		return;
 	}
 
-	y = pad;
+	const int catW = min(100, width / 3);
+	if (w_hwndFilter)
+		MoveRect(w_hwndFilter, pad, pad, width - catW - pad, filterH);
+	if (w_hwndCategory)
+		MoveWindow(w_hwndCategory, pad + width - catW, pad, catW, 300, TRUE);	// height includes the drop list
+	y = top;
 	MoveRect(w_hwndCtrls[ENT_CLASSLIST], pad, y, width, listH);
 	if (w_hwndSplit[0])
 		MoveRect(w_hwndSplit[0], pad, y + listH, width, bar);

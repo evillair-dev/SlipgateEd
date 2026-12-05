@@ -13,6 +13,7 @@
 #include "Theme.h"
 #include "Window.h"
 #include "CmdTextureMod.h"
+#include "WindowGL.h"
 
 
 /*
@@ -43,12 +44,14 @@ enum
 	SI_LEFT, SI_RIGHT, SI_TOP, SI_BOTTOM, SI_CENTER,
 	SI_FIT, SI_FITW, SI_FITH, SI_SPINFITW, SI_SPINFITH,
 	SI_AXIAL, SI_FACE,
+	SI_UVVIEW,
 	SI_LABEL			// first of the plain labels
 };
 enum { LB_TEXTURE, LB_SHIFTX, LB_SHIFTY, LB_SCALEX, LB_SCALEY, LB_ANGLE,
 	LB_STEP, LB_STEPSHIFT, LB_STEPSCALE, LB_STEPANGLE, LB_JUSTIFY, LB_WIDTH, LB_HEIGHT, LB_PROJECT, NUM_LABELS };
 #define SURF_WIDTH	380		// floating client size
-#define SURF_HEIGHT	284
+#define SURF_FIELDS	284		// height of the controls under the UV view
+#define SURF_HEIGHT	(SURF_FIELDS + 260)
 
 TexDef		g_texdefEdit;
 unsigned	g_nEditSurfMixed;
@@ -436,6 +439,1275 @@ static void WndSurf_CreateControls(HWND dlg)
 }
 
 /*
+=====================================================================
+
+UV VIEW
+
+The selected face seen straight on, with its texture tiled across the
+whole view, like TrenchBroom's. The face stays still and upright; the
+texture moves, turns and stretches around it.
+Wheel zooms, right or middle drag pans, double-click fits the face again.
+Left drag shifts the texture; its edges snap to the face's corners, and
+Ctrl drags freely (still whole texels).
+The square is the pivot: drag it to move it (it snaps to corners, edge
+middles and the center). Drag the ring around it to turn the texture about
+the pivot, in 15 degree steps or lined up with a face edge; Ctrl turns freely.
+The pivot starts on the lower left corner of the texture tile under the
+face's center.
+Inside the ring is the scale widget: drag the X or Y knob to stretch that
+way, or the corner knob for both, about the pivot. Scales snap to 0.05 steps
+(Ctrl: free), and Shift keeps the X/Y ratio.
+
+=====================================================================
+*/
+
+#define SURF_UVCLASS	"SurfUVView"
+#define SURF_UVMIN		110		// the view never gets shorter than this
+
+static struct
+{
+	HWND	wnd = NULL;
+	HDC		dc = NULL;
+	HGLRC	rc = NULL;
+	Face	*face = nullptr;	// the face the view was last fitted to
+	float	zoom = 1;			// screen pixels per world unit
+	float	panX = 0, panY = 0;	// view center, from the face's center
+	bool	panning = false;
+	POINT	last = {};
+
+	// the pivot, on the face, and the screen layout it was last drawn with
+	glm::dvec2	pivot;
+	double	cx = 0, cy = 0;			// view center on the face
+	int		w = 0, h = 0;
+	glm::dvec2	uDir = glm::dvec2(1, 0);	// the texture's X direction on screen
+	int		hover = 0;				// UVHIT_*, to light up what the mouse is over
+
+	// left drag: move the pivot
+	bool	pivoting = false;
+	glm::dvec2	pivotGrab;			// pivot minus the cursor, on the face
+	std::vector<glm::dvec2> snaps;	// corners, edge middles, center
+
+	// left drag on the ring: turn the texture
+	bool	rotating = false;
+	double	angle0 = 0, uAngle0 = 0, angleNow = 0;	// screen degrees
+	float	rot0 = 0, rotApplied = 0;
+	int		rotSign = 1;
+	std::vector<double> edgeAngles;
+	std::vector<std::pair<Face*, TexDef>> origTex;
+	dvec3	pivotWorld;
+
+	// left drag on a scale knob: stretch the texture
+	bool	scaling = false;
+	int		scaleAxis = 0;			// 0 X, 1 Y, 2 both
+	glm::dvec2	scaleU, scaleV;		// the texture's X and Y on screen when the drag began
+	double	grab[2] = { 1, 1 };		// the cursor in those terms when the drag began
+	float	scaleRatio[2] = { 1, 1 };
+	glm::dvec2	vDir = glm::dvec2(0, 1);	// the texture's Y direction on screen
+
+	// left drag: shift the texture
+	bool	shifting = false;
+	POINT	start = {};
+	CmdTextureMod *cmd = nullptr;	// one undo step for the whole drag
+	int		appliedU = 0, appliedV = 0;	// texels shifted so far
+	double	grad[2][2] = {};			// texels per world unit, from the face's x and y
+	std::vector<glm::dvec2> startTex;	// the face's corners in texels when the drag began
+	int		tileW = 1, tileH = 1;
+} g_uv;
+
+// face plane coordinates: x to the right, y down, both in world units
+struct SurfUVBasis
+{
+	dvec3	origin, ex, ey;
+	// texels from plane coordinates: u = a[0][0] x + a[0][1] y + a[0][2], v likewise
+	double	a[2][3];
+	double	inv[2][3];	// and back
+	bool	ok;
+};
+
+// texture position of a world point, in texels, the same math as Winding::TextureCoordinates
+static void WndSurf_UVTexel(Face *f, const TexDef &td, const dvec3 &p, double &u, double &v)
+{
+	double s, t;
+	if (td.valve)
+	{
+		s = glm::dot(p, td.axis[0]);
+		t = glm::dot(p, td.axis[1]);
+	}
+	else
+	{
+		dvec3 vecs[2];
+		f->plane.GetTextureAxis(vecs[0], vecs[1]);
+		double ss = glm::dot(p, vecs[0]), tt = glm::dot(p, vecs[1]);
+		double ang = td.rotate / 180.0 * Q_PI;
+		s = cos(ang) * ss - sin(ang) * tt;
+		t = sin(ang) * ss + cos(ang) * tt;
+	}
+	u = s / (td.scale[0] ? td.scale[0] : 1) + td.shift[0];
+	v = t / (td.scale[1] ? td.scale[1] : 1) + td.shift[1];
+}
+
+static void WndSurf_UVTexel(Face *f, const dvec3 &p, double &u, double &v)
+{
+	WndSurf_UVTexel(f, f->texdef, p, u, v);
+}
+
+static SurfUVBasis WndSurf_UVBasis(Face *f, const TexDef &td)
+{
+	SurfUVBasis b = {};
+	dvec3 n = f->plane.normal, xv, yv;
+	f->plane.GetTextureAxis(xv, yv);
+	// the natural axes laid flat on the face, so an unrotated texture looks upright
+	b.ex = xv - n * glm::dot(xv, n);
+	if (glm::length(b.ex) < 0.001)
+		b.ex = glm::cross(yv, n);
+	b.ex = glm::normalize(b.ex);
+	b.ey = yv - n * glm::dot(yv, n);
+	b.ey = b.ey - b.ex * glm::dot(b.ey, b.ex);
+	if (glm::length(b.ey) < 0.001)
+		b.ey = glm::cross(n, b.ex);
+	b.ey = glm::normalize(b.ey);
+	b.origin = n * f->plane.dist;
+
+	double u0, v0, ux, vx, uy, vy;
+	WndSurf_UVTexel(f, td, b.origin, u0, v0);
+	WndSurf_UVTexel(f, td, b.origin + b.ex, ux, vx);
+	WndSurf_UVTexel(f, td, b.origin + b.ey, uy, vy);
+	b.a[0][0] = ux - u0; b.a[0][1] = uy - u0; b.a[0][2] = u0;
+	b.a[1][0] = vx - v0; b.a[1][1] = vy - v0; b.a[1][2] = v0;
+
+	double det = b.a[0][0] * b.a[1][1] - b.a[0][1] * b.a[1][0];
+	b.ok = fabs(det) > 1e-9;
+	if (b.ok)
+	{
+		b.inv[0][0] = b.a[1][1] / det;  b.inv[0][1] = -b.a[0][1] / det;
+		b.inv[1][0] = -b.a[1][0] / det; b.inv[1][1] = b.a[0][0] / det;
+		b.inv[0][2] = -(b.inv[0][0] * u0 + b.inv[0][1] * v0);
+		b.inv[1][2] = -(b.inv[1][0] * u0 + b.inv[1][1] * v0);
+	}
+	return b;
+}
+
+static SurfUVBasis WndSurf_UVBasis(Face *f)
+{
+	return WndSurf_UVBasis(f, f->texdef);
+}
+
+// which way the texture's X runs on the face, in face coordinates
+static glm::dvec2 WndSurf_UVDir(const SurfUVBasis &b)
+{
+	glm::dvec2 d(b.inv[0][0], b.inv[1][0]);
+	return glm::length(d) > 1e-12 ? glm::normalize(d) : glm::dvec2(1, 0);
+}
+
+static double WndSurf_UVAngle(glm::dvec2 d)
+{
+	return atan2(d.y, d.x) * 180.0 / Q_PI;
+}
+
+// into -180..180
+static double WndSurf_UVWrap(double a)
+{
+	a = fmod(a, 360.0);
+	if (a > 180) a -= 360;
+	if (a <= -180) a += 360;
+	return a;
+}
+
+enum { UVHIT_NONE, UVHIT_FACE, UVHIT_PIVOT, UVHIT_RING, UVHIT_SCALEX, UVHIT_SCALEY, UVHIT_SCALEXY };
+#define SURF_UVRING		44		// ring radius, in pixels
+#define SURF_UVSCALE	26		// scale knobs, from the pivot: well inside the ring
+
+// the texture's Y on screen, from the basis
+static glm::dvec2 WndSurf_UVDirV(const SurfUVBasis &b)
+{
+	glm::dvec2 d(b.inv[0][1], b.inv[1][1]);
+	return glm::length(d) > 1e-12 ? glm::normalize(d) : glm::dvec2(0, 1);
+}
+
+// scale knob positions on screen: X, Y, corner
+static glm::dvec2 WndSurf_UVScaleKnob(glm::dvec2 pivot, int which)
+{
+	glm::dvec2 x = g_uv.uDir * (double)SURF_UVSCALE, y = g_uv.vDir * (double)SURF_UVSCALE;
+	return pivot + (which == 0 ? x : which == 1 ? y : x + y);
+}
+
+static glm::dvec2 WndSurf_UVToScreen(glm::dvec2 p)
+{
+	return glm::dvec2(g_uv.w * 0.5 + (p.x - g_uv.cx) * g_uv.zoom, g_uv.h * 0.5 + (p.y - g_uv.cy) * g_uv.zoom);
+}
+
+static glm::dvec2 WndSurf_UVFromScreen(POINT p)
+{
+	return glm::dvec2(g_uv.cx + (p.x - g_uv.w * 0.5) / g_uv.zoom, g_uv.cy + (p.y - g_uv.h * 0.5) / g_uv.zoom);
+}
+
+static int WndSurf_UVHit(POINT p)
+{
+	if (!g_uv.face)
+		return UVHIT_NONE;
+	glm::dvec2 s = WndSurf_UVToScreen(g_uv.pivot);
+	double dx = p.x - s.x, dy = p.y - s.y;
+	if (fabs(dx) <= 7 && fabs(dy) <= 7)
+		return UVHIT_PIVOT;
+	for (int i = 0; i < 3; i++)
+	{
+		glm::dvec2 k = WndSurf_UVScaleKnob(s, i);
+		if (fabs(p.x - k.x) <= 6 && fabs(p.y - k.y) <= 6)
+			return UVHIT_SCALEX + i;
+	}
+	double r = sqrt(dx * dx + dy * dy);
+	if (fabs(r - SURF_UVRING) <= 6)
+		return UVHIT_RING;
+	return UVHIT_FACE;
+}
+
+static Face *WndSurf_UVFace()
+{
+	if (!Selection::NumFaces())
+		return nullptr;
+	Face *f = Selection::faces.front();
+	return (f && f->HasWinding() && f->owner) ? f : nullptr;
+}
+
+static void WndSurf_UVColor(COLORREF c, float bright = 1, float alpha = 1)
+{
+	glColor4f(GetRValue(c) / 255.0f * bright, GetGValue(c) / 255.0f * bright, GetBValue(c) / 255.0f * bright, alpha);
+}
+
+static void WndSurf_UVCircle(glm::dvec2 c, double r, GLenum mode, double from = 0, double to = 360)
+{
+	int steps = (std::max)(2, (int)(fabs(to - from) / 6));
+	glBegin(mode);
+	if (mode == GL_TRIANGLE_FAN)
+		glVertex2d(c.x, c.y);
+	for (int i = 0; i <= steps; i++)
+	{
+		double a = (from + (to - from) * i / steps) * Q_PI / 180.0;
+		glVertex2d(c.x + cos(a) * r, c.y + sin(a) * r);
+	}
+	glEnd();
+}
+
+static void WndSurf_UVText(int x, int y, const char *text)
+{
+	if (WindowGL::nFontList <= 0)
+		return;
+	glRasterPos2i(x, y);
+	glListBase(WindowGL::nFontList);
+	glCallLists((GLsizei)strlen(text), GL_UNSIGNED_BYTE, text);
+}
+
+// a small label on a dark plate, kept inside the view
+static void WndSurf_UVReadout(glm::dvec2 at, const char *text, int w, int h)
+{
+	int tw = (int)strlen(text) * 6 + 8;
+	int x = (int)at.x - tw / 2, y = (int)at.y - 8;
+	x = (std::max)(2, (std::min)(x, w - tw - 2));
+	y = (std::max)(2, (std::min)(y, h - 18));
+	WndSurf_UVColor(Theme::Field, 1, 0.85f);
+	glBegin(GL_QUADS);
+	glVertex2i(x, y); glVertex2i(x + tw, y); glVertex2i(x + tw, y + 16); glVertex2i(x, y + 16);
+	glEnd();
+	WndSurf_UVColor(Theme::Accent);
+	WndSurf_UVText(x + 4, y + 12, text);
+}
+
+static void WndSurf_UVSquare(glm::dvec2 c, double r, COLORREF fill, COLORREF line)
+{
+	WndSurf_UVColor(fill);
+	glBegin(GL_QUADS);
+	glVertex2d(c.x - r, c.y - r); glVertex2d(c.x + r, c.y - r);
+	glVertex2d(c.x + r, c.y + r); glVertex2d(c.x - r, c.y + r);
+	glEnd();
+	WndSurf_UVColor(line);
+	glBegin(GL_LINE_LOOP);
+	glVertex2d(c.x - r, c.y - r); glVertex2d(c.x + r, c.y - r);
+	glVertex2d(c.x + r, c.y + r); glVertex2d(c.x - r, c.y + r);
+	glEnd();
+}
+
+// pivot square, rotation ring and knob, scale widget, in pixels
+static void WndSurf_UVDrawHandles(int w, int h)
+{
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0, w, h, 0, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+
+	glm::dvec2 s = WndSurf_UVToScreen(g_uv.pivot);
+	s = glm::floor(s) + 0.5;	// crisp lines
+	bool ringLit = g_uv.rotating || (!g_uv.pivoting && !g_uv.shifting && !g_uv.scaling && g_uv.hover == UVHIT_RING);
+	bool pivotLit = g_uv.pivoting || (!g_uv.rotating && !g_uv.shifting && !g_uv.scaling && g_uv.hover == UVHIT_PIVOT);
+
+	// the turn so far, as a wedge
+	if (g_uv.rotating)
+	{
+		WndSurf_UVColor(Theme::Accent, 1, 0.18f);
+		WndSurf_UVCircle(s, SURF_UVRING, GL_TRIANGLE_FAN, g_uv.uAngle0, g_uv.uAngle0 + WndSurf_UVWrap(g_uv.angleNow - g_uv.uAngle0));
+	}
+
+	// ring: dark under light, so it shows on any texture
+	glLineWidth(3);
+	WndSurf_UVColor(Theme::Field, 1, 0.5f);
+	WndSurf_UVCircle(s, SURF_UVRING, GL_LINE_STRIP);
+	glLineWidth(ringLit ? 2.0f : 1.0f);
+	WndSurf_UVColor(Theme::Accent, 1, ringLit ? 1.0f : 0.7f);
+	WndSurf_UVCircle(s, SURF_UVRING, GL_LINE_STRIP);
+	glLineWidth(1);
+
+	// scale widget: X and Y knobs on the texture's axes, a corner knob for both,
+	// joined into a small box. The squares scale, the ring turns
+	bool busy = g_uv.pivoting || g_uv.rotating || g_uv.shifting;
+	glm::dvec2 kx = glm::floor(WndSurf_UVScaleKnob(s, 0)) + 0.5;
+	glm::dvec2 ky = glm::floor(WndSurf_UVScaleKnob(s, 1)) + 0.5;
+	glm::dvec2 kxy = glm::floor(WndSurf_UVScaleKnob(s, 2)) + 0.5;
+	glEnable(GL_LINE_STIPPLE);
+	glLineStipple(1, 0xCCCC);
+	WndSurf_UVColor(Theme::Text, 1, 0.6f);
+	glBegin(GL_LINE_STRIP);
+	glVertex2d(kx.x, kx.y);
+	glVertex2d(kxy.x, kxy.y);
+	glVertex2d(ky.x, ky.y);
+	glEnd();
+	glDisable(GL_LINE_STIPPLE);
+	const COLORREF axisX = RGB(230, 70, 60), axisY = RGB(90, 200, 70);
+	glLineWidth(2);
+	glBegin(GL_LINES);
+	WndSurf_UVColor(axisX);
+	glVertex2d(s.x, s.y); glVertex2d(kx.x, kx.y);
+	WndSurf_UVColor(axisY);
+	glVertex2d(s.x, s.y); glVertex2d(ky.x, ky.y);
+	glEnd();
+	glLineWidth(1);
+	const glm::dvec2 knobs[3] = { kx, ky, kxy };
+	for (int i = 0; i < 3; i++)
+	{
+		bool lit = (g_uv.scaling && (g_uv.scaleAxis == i || g_uv.scaleAxis == 2))
+			|| (!busy && !g_uv.scaling && g_uv.hover == UVHIT_SCALEX + i);
+		// X red, Y green, both orange
+		COLORREF fill = i == 0 ? axisX : i == 1 ? axisY : Theme::Accent;
+		COLORREF line = lit ? RGB(255, 255, 255) : Theme::Field;
+		WndSurf_UVSquare(knobs[i], lit ? 4.5 : 3.5, fill, line);
+	}
+
+	// pivot square
+	const double p = pivotLit ? 6 : 5;
+	WndSurf_UVColor(pivotLit ? Theme::Accent : Theme::Field);
+	glBegin(GL_QUADS);
+	glVertex2d(s.x - p, s.y - p); glVertex2d(s.x + p, s.y - p);
+	glVertex2d(s.x + p, s.y + p); glVertex2d(s.x - p, s.y + p);
+	glEnd();
+	WndSurf_UVColor(pivotLit ? Theme::Field : Theme::Accent);
+	glBegin(GL_LINE_LOOP);
+	glVertex2d(s.x - p, s.y - p); glVertex2d(s.x + p, s.y - p);
+	glVertex2d(s.x + p, s.y + p); glVertex2d(s.x - p, s.y + p);
+	glEnd();
+
+	// readouts while dragging
+	if (g_uv.rotating && g_uv.face)
+	{
+		char text[32];
+		sprintf(text, "%g\xB0", (double)g_uv.face->texdef.rotate);
+		WndSurf_UVReadout(s + g_uv.uDir * (SURF_UVRING + 16.0), text, w, h);
+	}
+	if (g_uv.scaling && g_uv.face)
+	{
+		char text[48];
+		sprintf(text, "%g x %g", (double)g_uv.face->texdef.scale[0], (double)g_uv.face->texdef.scale[1]);
+		WndSurf_UVReadout(s - (g_uv.uDir + g_uv.vDir) * (double)(SURF_UVRING * 0.75), text, w, h);
+	}
+
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	glPopMatrix();
+}
+
+static void WndSurf_UVRender(int w, int h)
+{
+	glViewport(0, 0, w, h);
+	WndSurf_UVColor(Theme::Field);
+	glClearColor(GetRValue(Theme::Field) / 255.0f, GetGValue(Theme::Field) / 255.0f, GetBValue(Theme::Field) / 255.0f, 1);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_LIGHTING);
+
+	Face *f = WndSurf_UVFace();
+	Texture *tex = f ? f->texdef.Tex() : nullptr;
+	SurfUVBasis b;
+	if (f && tex && tex->width > 0 && tex->height > 0 && (b = WndSurf_UVBasis(f)).ok)
+	{
+		Winding &wd = f->GetWinding();
+		int count = wd.Count();
+		std::vector<glm::dvec2> pts(count);
+		glm::dvec2 mins(1e30), maxs(-1e30);
+		for (int i = 0; i < count; i++)
+		{
+			dvec3 d = dvec3(wd[i]->point) - b.origin;
+			pts[i] = glm::dvec2(glm::dot(d, b.ex), glm::dot(d, b.ey));
+			mins = glm::min(mins, pts[i]);
+			maxs = glm::max(maxs, pts[i]);
+		}
+		glm::dvec2 center = (mins + maxs) * 0.5;
+
+		if (f != g_uv.face)
+		{	// a new face: fit it, with some texture around it
+			g_uv.face = f;
+			g_uv.panX = g_uv.panY = 0;
+			// pivot on the lower left corner of the tile under the face's center
+			double uc = b.a[0][0] * center.x + b.a[0][1] * center.y + b.a[0][2];
+			double vc = b.a[1][0] * center.x + b.a[1][1] * center.y + b.a[1][2];
+			double u = floor(uc / tex->width) * tex->width;
+			double v = (floor(vc / tex->height) + 1) * tex->height;
+			g_uv.pivot = glm::dvec2(b.inv[0][0] * u + b.inv[0][1] * v + b.inv[0][2],
+				b.inv[1][0] * u + b.inv[1][1] * v + b.inv[1][2]);
+			double fw = (std::max)(maxs.x - mins.x, 1.0), fh = (std::max)(maxs.y - mins.y, 1.0);
+			g_uv.zoom = (float)(std::min)(w / (fw * 1.4), h / (fh * 1.4));
+			g_uv.zoom = (std::max)(1 / 64.0f, (std::min)(g_uv.zoom, 64.0f));
+		}
+
+		double cx = center.x + g_uv.panX, cy = center.y + g_uv.panY;
+		double hw = w * 0.5 / g_uv.zoom, hh = h * 0.5 / g_uv.zoom;
+		g_uv.cx = cx;
+		g_uv.cy = cy;
+		g_uv.w = w;
+		g_uv.h = h;
+		g_uv.uDir = WndSurf_UVDir(b);
+		g_uv.vDir = WndSurf_UVDirV(b);
+		glMatrixMode(GL_PROJECTION);
+		glLoadIdentity();
+		glOrtho(cx - hw, cx + hw, cy + hh, cy - hh, -1, 1);	// y down
+		glMatrixMode(GL_MODELVIEW);
+		glLoadIdentity();
+
+		auto texel = [&](double x, double y, double &u, double &v) {
+			u = b.a[0][0] * x + b.a[0][1] * y + b.a[0][2];
+			v = b.a[1][0] * x + b.a[1][1] * y + b.a[1][2];
+		};
+
+		// the texture tiled over the whole view, dimmed, then the face at full brightness
+		glEnable(GL_TEXTURE_2D);
+		tex->glTex.Bind();
+		glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+		const double corner[4][2] = { { cx - hw, cy - hh }, { cx + hw, cy - hh }, { cx + hw, cy + hh }, { cx - hw, cy + hh } };
+		double umin = 1e30, umax = -1e30, vmin = 1e30, vmax = -1e30;
+		glColor3f(0.6f, 0.6f, 0.6f);
+		glBegin(GL_QUADS);
+		for (int i = 0; i < 4; i++)
+		{
+			double u, v;
+			texel(corner[i][0], corner[i][1], u, v);
+			umin = (std::min)(umin, u); umax = (std::max)(umax, u);
+			vmin = (std::min)(vmin, v); vmax = (std::max)(vmax, v);
+			glTexCoord2d(u / tex->width, v / tex->height);
+			glVertex2d(corner[i][0], corner[i][1]);
+		}
+		glEnd();
+		glColor3f(1, 1, 1);
+		glBegin(GL_POLYGON);
+		for (int i = 0; i < count; i++)
+		{
+			double u, v;
+			texel(pts[i].x, pts[i].y, u, v);
+			glTexCoord2d(u / tex->width, v / tex->height);
+			glVertex2d(pts[i].x, pts[i].y);
+		}
+		glEnd();
+		tex->glTex.Unbind();
+		glDisable(GL_TEXTURE_2D);
+
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+		// texture edges, drawn in texel space: these turn and stretch with the texture
+		double tileU = tex->width, tileV = tex->height;
+		double pxPerTileU = tileU * g_uv.zoom / (std::max)(1e-6, sqrt(b.a[0][0] * b.a[0][0] + b.a[0][1] * b.a[0][1]));
+		double pxPerTileV = tileV * g_uv.zoom / (std::max)(1e-6, sqrt(b.a[1][0] * b.a[1][0] + b.a[1][1] * b.a[1][1]));
+		if (pxPerTileU > 6 && pxPerTileV > 6)
+		{
+			const GLdouble toPlane[16] = {
+				b.inv[0][0], b.inv[1][0], 0, 0,
+				b.inv[0][1], b.inv[1][1], 0, 0,
+				0, 0, 1, 0,
+				b.inv[0][2], b.inv[1][2], 0, 1 };
+			glPushMatrix();
+			glMultMatrixd(toPlane);
+			WndSurf_UVColor(Theme::Text, 1, 0.3f);
+			glBegin(GL_LINES);
+			for (double u = floor(umin / tileU) * tileU; u <= umax; u += tileU)
+			{
+				glVertex2d(u, vmin);
+				glVertex2d(u, vmax);
+			}
+			for (double v = floor(vmin / tileV) * tileV; v <= vmax; v += tileV)
+			{
+				glVertex2d(umin, v);
+				glVertex2d(umax, v);
+			}
+			glEnd();
+			glPopMatrix();
+		}
+
+		// face outline, with a dark edge under it so it reads on light textures
+		glLineWidth(4);
+		WndSurf_UVColor(Theme::Field, 1, 0.6f);
+		glBegin(GL_LINE_LOOP);
+		for (int i = 0; i < count; i++)
+			glVertex2d(pts[i].x, pts[i].y);
+		glEnd();
+		glLineWidth(2);
+		WndSurf_UVColor(Theme::Accent);
+		glBegin(GL_LINE_LOOP);
+		for (int i = 0; i < count; i++)
+			glVertex2d(pts[i].x, pts[i].y);
+		glEnd();
+		glLineWidth(1);
+
+		WndSurf_UVDrawHandles(w, h);
+		glDisable(GL_BLEND);
+	}
+	else
+		g_uv.face = nullptr;
+
+	// border, in pixels
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	glOrtho(0, w, h, 0, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
+	WndSurf_UVColor(Theme::Edge);
+	glBegin(GL_LINE_LOOP);
+	glVertex2f(0.5f, 0.5f);
+	glVertex2f(w - 0.5f, 0.5f);
+	glVertex2f(w - 0.5f, h - 0.5f);
+	glVertex2f(0.5f, h - 0.5f);
+	glEnd();
+}
+
+static void WndSurf_UVPaint()
+{
+	RECT r;
+	GetClientRect(g_uv.wnd, &r);
+	if (r.right <= 0 || r.bottom <= 0)
+		return;
+
+	// the textures live in the main views' context, so wait until it exists
+	if (!g_uv.rc)
+	{
+		if (!WindowGL::wBaseHGLRC)
+		{
+			FillRect(g_uv.dc, &r, Theme::Brush(Theme::Field));
+			return;
+		}
+		g_uv.rc = wglCreateContext(g_uv.dc);
+		if (!g_uv.rc)
+			return;
+		if (!wglShareLists(WindowGL::wBaseHGLRC, g_uv.rc))
+		{
+			wglDeleteContext(g_uv.rc);
+			g_uv.rc = NULL;
+			return;
+		}
+	}
+
+	HDC prevDC = wglGetCurrentDC();
+	HGLRC prevRC = wglGetCurrentContext();
+	if (!wglMakeCurrent(g_uv.dc, g_uv.rc))
+		return;
+	WndSurf_UVRender(r.right, r.bottom);
+	SwapBuffers(g_uv.dc);
+	if (prevRC)
+		wglMakeCurrent(prevDC, prevRC);
+}
+
+// zoom about the point under the cursor, in view client coordinates
+static void WndSurf_UVZoom(int x, int y, int delta)
+{
+	if (!g_uv.face)
+		return;
+	RECT r;
+	GetClientRect(g_uv.wnd, &r);
+	float old = g_uv.zoom;
+	g_uv.zoom = (std::max)(1 / 64.0f, (std::min)(old * powf(1.25f, delta / (float)WHEEL_DELTA), 64.0f));
+	float dx = x - r.right * 0.5f, dy = y - r.bottom * 0.5f;
+	g_uv.panX += dx / old - dx / g_uv.zoom;
+	g_uv.panY += dy / old - dy / g_uv.zoom;
+	InvalidateRect(g_uv.wnd, NULL, FALSE);
+}
+
+static void WndSurf_UVShiftBegin(POINT p);
+static void WndSurf_UVShiftMove(POINT p);
+static void WndSurf_UVShiftEnd();
+static void WndSurf_UVPivotBegin(POINT p);
+static void WndSurf_UVPivotMove(POINT p);
+static void WndSurf_UVRotateBegin(POINT p);
+static void WndSurf_UVRotateMove(POINT p);
+static void WndSurf_UVDragEnd();
+static void WndSurf_UVScaleBegin(POINT p, int axis);
+static void WndSurf_UVScaleMove(POINT p);
+
+static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	switch (msg)
+	{
+	case WM_CREATE:
+	{
+		// the same pixel format as the other views, so the contexts can share textures
+		PIXELFORMATDESCRIPTOR pfd = { sizeof(pfd), 1, PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
+			PFD_TYPE_RGBA, 24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 0, 0, PFD_MAIN_PLANE, 0, 0, 0, 0 };
+		g_uv.dc = GetDC(wnd);
+		int format = ChoosePixelFormat(g_uv.dc, &pfd);
+		if (!format || !SetPixelFormat(g_uv.dc, format, &pfd))
+			return -1;
+		return 0;
+	}
+
+	case WM_DESTROY:
+		WndSurf_UVDragEnd();
+		if (g_uv.rc)
+		{
+			if (wglGetCurrentContext() == g_uv.rc)
+				wglMakeCurrent(NULL, NULL);
+			wglDeleteContext(g_uv.rc);
+		}
+		if (g_uv.dc)
+			ReleaseDC(wnd, g_uv.dc);
+		g_uv.rc = NULL;
+		g_uv.dc = NULL;
+		g_uv.wnd = NULL;
+		g_uv.face = nullptr;
+		return 0;
+
+	case WM_ERASEBKGND:
+		return 1;
+
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		BeginPaint(wnd, &ps);
+		WndSurf_UVPaint();
+		EndPaint(wnd, &ps);
+		return 0;
+	}
+
+	case WM_SIZE:
+	{
+		// a smaller view draws the face smaller, rather than cutting it off
+		static int oldW, oldH;
+		int nw = LOWORD(lParam), nh = HIWORD(lParam);
+		if (oldW > 0 && oldH > 0 && nw > 0 && nh > 0 && g_uv.face)
+		{
+			float k = (float)(std::min)(nw, nh) / (float)(std::min)(oldW, oldH);
+			g_uv.zoom = (std::max)(1 / 64.0f, (std::min)(g_uv.zoom * k, 64.0f));
+		}
+		if (nw > 0 && nh > 0)
+		{
+			oldW = nw;
+			oldH = nh;
+		}
+		InvalidateRect(wnd, NULL, FALSE);
+		return 0;
+	}
+
+	case WM_LBUTTONDOWN:
+		if (!g_uv.panning)
+		{
+			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			switch (WndSurf_UVHit(p))
+			{
+			case UVHIT_PIVOT:	WndSurf_UVPivotBegin(p); break;
+			case UVHIT_RING:	WndSurf_UVRotateBegin(p); break;
+			case UVHIT_SCALEX:	WndSurf_UVScaleBegin(p, 0); break;
+			case UVHIT_SCALEY:	WndSurf_UVScaleBegin(p, 1); break;
+			case UVHIT_SCALEXY:	WndSurf_UVScaleBegin(p, 2); break;
+			case UVHIT_FACE:	WndSurf_UVShiftBegin(p); break;
+			}
+		}
+		return 0;
+
+	case WM_LBUTTONUP:
+		if ((g_uv.shifting || g_uv.pivoting || g_uv.rotating || g_uv.scaling) && GetCapture() == wnd)
+			ReleaseCapture();
+		return 0;
+
+	case WM_SETCURSOR:
+		if (LOWORD(lParam) == HTCLIENT)
+		{
+			POINT p;
+			GetCursorPos(&p);
+			ScreenToClient(wnd, &p);
+			int hit = g_uv.pivoting ? UVHIT_PIVOT : g_uv.rotating ? UVHIT_RING : g_uv.shifting ? UVHIT_FACE
+				: g_uv.scaling ? UVHIT_SCALEX + g_uv.scaleAxis : WndSurf_UVHit(p);
+			LPCTSTR cursor = IDC_ARROW;
+			if (hit == UVHIT_PIVOT)
+				cursor = IDC_SIZEALL;
+			else if (hit == UVHIT_RING)
+				cursor = IDC_HAND;
+			else if (hit >= UVHIT_SCALEX)
+				cursor = IDC_CROSS;
+			SetCursor(LoadCursor(NULL, cursor));
+			return TRUE;
+		}
+		break;
+
+	case WM_RBUTTONDOWN:
+	case WM_MBUTTONDOWN:
+		if (g_uv.shifting || g_uv.pivoting || g_uv.rotating || g_uv.scaling)
+			return 0;
+		g_uv.panning = true;
+		g_uv.last = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		SetCapture(wnd);
+		return 0;
+
+	case WM_MOUSEMOVE:
+		if (GetCapture() != wnd)
+		{	// light up what's under the mouse
+			int hit = WndSurf_UVHit({ (short)LOWORD(lParam), (short)HIWORD(lParam) });
+			if (hit != g_uv.hover)
+			{
+				g_uv.hover = hit;
+				InvalidateRect(wnd, NULL, FALSE);
+				TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, wnd, 0 };
+				TrackMouseEvent(&tme);
+			}
+		}
+		if (g_uv.shifting && GetCapture() == wnd)
+			WndSurf_UVShiftMove({ (short)LOWORD(lParam), (short)HIWORD(lParam) });
+		else if (g_uv.pivoting && GetCapture() == wnd)
+			WndSurf_UVPivotMove({ (short)LOWORD(lParam), (short)HIWORD(lParam) });
+		else if (g_uv.rotating && GetCapture() == wnd)
+			WndSurf_UVRotateMove({ (short)LOWORD(lParam), (short)HIWORD(lParam) });
+		else if (g_uv.scaling && GetCapture() == wnd)
+			WndSurf_UVScaleMove({ (short)LOWORD(lParam), (short)HIWORD(lParam) });
+		else if (g_uv.panning && GetCapture() == wnd)
+		{
+			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			g_uv.panX -= (p.x - g_uv.last.x) / g_uv.zoom;
+			g_uv.panY -= (p.y - g_uv.last.y) / g_uv.zoom;
+			g_uv.last = p;
+			InvalidateRect(wnd, NULL, FALSE);
+			UpdateWindow(wnd);
+		}
+		return 0;
+
+	case WM_RBUTTONUP:
+	case WM_MBUTTONUP:
+		if (g_uv.panning && GetCapture() == wnd)
+			ReleaseCapture();
+		return 0;
+
+	case WM_MOUSELEAVE:
+		if (g_uv.hover)
+		{
+			g_uv.hover = UVHIT_NONE;
+			InvalidateRect(wnd, NULL, FALSE);
+		}
+		return 0;
+
+	case WM_CAPTURECHANGED:
+		g_uv.panning = false;
+		WndSurf_UVDragEnd();
+		return 0;
+
+	case WM_LBUTTONDBLCLK:
+		g_uv.face = nullptr;	// fit again
+		InvalidateRect(wnd, NULL, FALSE);
+		return 0;
+
+	case WM_MOUSEWHEEL:
+	{
+		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		ScreenToClient(wnd, &p);
+		WndSurf_UVZoom(p.x, p.y, (short)HIWORD(wParam));
+		return 0;
+	}
+	}
+	return DefWindowProc(wnd, msg, wParam, lParam);
+}
+
+/*
+=================
+WndSurf_UVShift
+
+left drag: the texture follows the cursor
+=================
+*/
+static void WndSurf_UVShiftBegin(POINT p)
+{
+	Face *f = WndSurf_UVFace();
+	Texture *tex = f ? f->texdef.Tex() : nullptr;
+	if (!f || f != g_uv.face || !tex)
+		return;
+	SurfUVBasis b = WndSurf_UVBasis(f);
+	if (!b.ok)
+		return;
+
+	Winding &wd = f->GetWinding();
+	g_uv.startTex.resize(wd.Count());
+	for (int i = 0; i < wd.Count(); i++)
+	{
+		double u, v;
+		WndSurf_UVTexel(f, dvec3(wd[i]->point), u, v);
+		g_uv.startTex[i] = glm::dvec2(u, v);
+	}
+	g_uv.grad[0][0] = b.a[0][0]; g_uv.grad[0][1] = b.a[0][1];
+	g_uv.grad[1][0] = b.a[1][0]; g_uv.grad[1][1] = b.a[1][1];
+	g_uv.tileW = (std::max)(1, tex->width);
+	g_uv.tileH = (std::max)(1, tex->height);
+	g_uv.start = p;
+	g_uv.appliedU = g_uv.appliedV = 0;
+	g_uv.cmd = nullptr;
+	g_uv.shifting = true;
+	SetCapture(g_uv.wnd);
+}
+
+// move a texture edge onto a face corner when it comes within a few pixels
+static double WndSurf_UVSnap(double delta, int axis, int tile, double pxPerTexel)
+{
+	const double reach = 6;
+	double best = 0, bestPx = reach;
+	for (auto &t : g_uv.startTex)
+	{
+		double at = t[axis] + delta;
+		double diff = floor(at / tile + 0.5) * tile - at;
+		double px = fabs(diff) * pxPerTexel;
+		if (px < bestPx)
+		{
+			bestPx = px;
+			best = diff;
+		}
+	}
+	return delta + best;
+}
+
+static void WndSurf_UVShiftMove(POINT p)
+{
+	// cursor movement on the face, in world units
+	double dx = (p.x - g_uv.start.x) / g_uv.zoom;
+	double dy = (p.y - g_uv.start.y) / g_uv.zoom;
+
+	// moving the texture by d means each point now shows what was at p - d
+	double du = -(g_uv.grad[0][0] * dx + g_uv.grad[0][1] * dy);
+	double dv = -(g_uv.grad[1][0] * dx + g_uv.grad[1][1] * dy);
+
+	if (GetKeyState(VK_CONTROL) >= 0)
+	{
+		double lu = sqrt(g_uv.grad[0][0] * g_uv.grad[0][0] + g_uv.grad[0][1] * g_uv.grad[0][1]);
+		double lv = sqrt(g_uv.grad[1][0] * g_uv.grad[1][0] + g_uv.grad[1][1] * g_uv.grad[1][1]);
+		if (lu > 1e-9)
+			du = WndSurf_UVSnap(du, 0, g_uv.tileW, g_uv.zoom / lu);
+		if (lv > 1e-9)
+			dv = WndSurf_UVSnap(dv, 1, g_uv.tileH, g_uv.zoom / lv);
+	}
+
+	int u = (int)floor(du + 0.5), v = (int)floor(dv + 0.5);
+	if (u == g_uv.appliedU && v == g_uv.appliedV)
+		return;
+	if (!g_uv.cmd)
+	{
+		if (!Selection::NumFaces())
+			return;
+		g_uv.cmd = new CmdTextureMod();
+		g_uv.cmd->UseFaces(Selection::faces);
+	}
+	g_uv.cmd->Shift(u - g_uv.appliedU, v - g_uv.appliedV);
+	g_uv.appliedU = u;
+	g_uv.appliedV = v;
+
+	WndSurf_RefreshEditTexdef();
+	WndSurf_FromEditTexdef();
+	WndMain_UpdateWindows(W_CAMERA);
+	InvalidateRect(g_uv.wnd, NULL, FALSE);
+	UpdateWindow(g_uv.wnd);
+}
+
+static void WndSurf_UVShiftEnd()
+{
+	if (!g_uv.shifting)
+		return;
+	g_uv.shifting = false;
+	if (g_uv.cmd)
+	{
+		g_cmdQueue.Complete(g_uv.cmd);
+		g_uv.cmd = nullptr;
+		WndSurf_Redraw();
+	}
+}
+
+/*
+=================
+WndSurf_UVPivot
+
+left drag on the square: move the point the texture turns about
+=================
+*/
+static void WndSurf_UVPivotBegin(POINT p)
+{
+	Face *f = WndSurf_UVFace();
+	if (!f || f != g_uv.face)
+		return;
+	SurfUVBasis b = WndSurf_UVBasis(f);
+	Winding &wd = f->GetWinding();
+	int count = wd.Count();
+	std::vector<glm::dvec2> pts(count);
+	glm::dvec2 mins(1e30), maxs(-1e30);
+	for (int i = 0; i < count; i++)
+	{
+		dvec3 d = dvec3(wd[i]->point) - b.origin;
+		pts[i] = glm::dvec2(glm::dot(d, b.ex), glm::dot(d, b.ey));
+		mins = glm::min(mins, pts[i]);
+		maxs = glm::max(maxs, pts[i]);
+	}
+	g_uv.snaps.clear();
+	for (int i = 0; i < count; i++)
+	{
+		g_uv.snaps.push_back(pts[i]);
+		g_uv.snaps.push_back((pts[i] + pts[(i + 1) % count]) * 0.5);
+	}
+	g_uv.snaps.push_back((mins + maxs) * 0.5);
+
+	g_uv.pivotGrab = g_uv.pivot - WndSurf_UVFromScreen(p);
+	g_uv.pivoting = true;
+	SetCapture(g_uv.wnd);
+}
+
+static void WndSurf_UVPivotMove(POINT p)
+{
+	glm::dvec2 at = WndSurf_UVFromScreen(p) + g_uv.pivotGrab;
+	if (GetKeyState(VK_CONTROL) >= 0)
+	{
+		double best = 8 / g_uv.zoom;	// 8 pixels
+		glm::dvec2 snapped = at;
+		for (auto &s : g_uv.snaps)
+		{
+			double d = glm::length(s - at);
+			if (d < best)
+			{
+				best = d;
+				snapped = s;
+			}
+		}
+		at = snapped;
+	}
+	g_uv.pivot = at;
+	InvalidateRect(g_uv.wnd, NULL, FALSE);
+	UpdateWindow(g_uv.wnd);
+}
+
+/*
+=================
+WndSurf_UVRotate
+
+left drag on the ring: turn the texture about the pivot
+=================
+*/
+static void WndSurf_UVRotateFace(Face *f, int)
+{
+	for (auto &o : g_uv.origTex)
+	{
+		if (o.first != f)
+			continue;
+		// keep whatever texel is under the pivot where it is
+		double u0, v0, u1, v1;
+		WndSurf_UVTexel(f, o.second, g_uv.pivotWorld, u0, v0);
+		f->texdef = o.second;
+		f->texdef.SetRotation((float)WndSurf_UVWrap(o.second.rotate + g_uv.rotApplied));
+		WndSurf_UVTexel(f, f->texdef, g_uv.pivotWorld, u1, v1);
+		f->texdef.shift[0] = roundf((float)(f->texdef.shift[0] + u0 - u1) * 1000) / 1000;
+		f->texdef.shift[1] = roundf((float)(f->texdef.shift[1] + v0 - v1) * 1000) / 1000;
+		return;
+	}
+}
+
+static void WndSurf_UVRotateBegin(POINT p)
+{
+	Face *f = WndSurf_UVFace();
+	if (!f || f != g_uv.face || !Selection::NumFaces())
+		return;
+	SurfUVBasis b = WndSurf_UVBasis(f);
+	if (!b.ok)
+		return;
+
+	glm::dvec2 s = WndSurf_UVToScreen(g_uv.pivot);
+	g_uv.angle0 = WndSurf_UVAngle(glm::dvec2(p.x - s.x, p.y - s.y));
+	g_uv.uAngle0 = WndSurf_UVAngle(WndSurf_UVDir(b));
+	g_uv.angleNow = g_uv.uAngle0;
+	g_uv.rot0 = f->texdef.rotate;
+	g_uv.rotApplied = 0;
+	g_uv.pivotWorld = b.origin + b.ex * g_uv.pivot.x + b.ey * g_uv.pivot.y;
+
+	// which way a bigger angle turns it on screen (mirrored textures turn backwards)
+	TexDef test = f->texdef;
+	test.SetRotation(test.rotate + 10);
+	SurfUVBasis tb = WndSurf_UVBasis(f, test);
+	g_uv.rotSign = (tb.ok && WndSurf_UVWrap(WndSurf_UVAngle(WndSurf_UVDir(tb)) - g_uv.uAngle0) < 0) ? -1 : 1;
+
+	// the face's edges, to line the texture up with
+	g_uv.edgeAngles.clear();
+	Winding &wd = f->GetWinding();
+	for (int i = 0; i < wd.Count(); i++)
+	{
+		dvec3 d = dvec3(wd[(i + 1) % wd.Count()]->point) - dvec3(wd[i]->point);
+		double x = glm::dot(d, b.ex), y = glm::dot(d, b.ey);
+		if (x * x + y * y > 1e-6)
+			g_uv.edgeAngles.push_back(atan2(y, x) * 180.0 / Q_PI);
+	}
+
+	g_uv.origTex.clear();
+	for (Face *sf : Selection::faces)
+		g_uv.origTex.push_back(std::make_pair(sf, sf->texdef));
+	g_uv.cmd = nullptr;
+	g_uv.rotating = true;
+	SetCapture(g_uv.wnd);
+	InvalidateRect(g_uv.wnd, NULL, FALSE);
+}
+
+static void WndSurf_UVRotateMove(POINT p)
+{
+	glm::dvec2 s = WndSurf_UVToScreen(g_uv.pivot);
+	if (fabs(p.x - s.x) + fabs(p.y - s.y) < 3)
+		return;		// too close to the middle to tell an angle
+	double turn = WndSurf_UVWrap(WndSurf_UVAngle(glm::dvec2(p.x - s.x, p.y - s.y)) - g_uv.angle0);
+	double target = g_uv.uAngle0 + turn;	// where the texture's X should point
+	bool free = GetKeyState(VK_CONTROL) < 0;
+
+	bool lined = false;
+	if (!free)
+	{
+		// line up with a face edge, any quarter turn of it
+		for (double e : g_uv.edgeAngles)
+		{
+			double d = fmod(target - e, 90.0);
+			if (d >= 45) d -= 90;
+			if (d < -45) d += 90;
+			if (fabs(d) < 4)
+			{
+				target -= d;
+				lined = true;
+				break;
+			}
+		}
+	}
+
+	double rot = g_uv.rot0 + g_uv.rotSign * WndSurf_UVWrap(target - g_uv.uAngle0);
+	if (!lined)
+		rot = free ? floor(rot * 10 + 0.5) / 10 : floor(rot / 15 + 0.5) * 15;
+	float delta = (float)WndSurf_UVWrap(rot - g_uv.rot0);
+	if (lined)
+		delta = roundf(delta * 1000) / 1000;
+	if (delta == g_uv.rotApplied && g_uv.cmd)
+		return;
+
+	if (!g_uv.cmd)
+	{
+		if (delta == 0)
+			return;
+		g_uv.cmd = new CmdTextureMod();
+		g_uv.cmd->UseFaces(Selection::faces);
+	}
+	g_uv.rotApplied = delta;
+	g_uv.cmd->Modify(WndSurf_UVRotateFace, 0);
+
+	Face *f = WndSurf_UVFace();
+	if (f)
+	{
+		SurfUVBasis b = WndSurf_UVBasis(f);
+		if (b.ok)
+			g_uv.angleNow = WndSurf_UVAngle(WndSurf_UVDir(b));
+	}
+	WndSurf_RefreshEditTexdef();
+	WndSurf_FromEditTexdef();
+	WndMain_UpdateWindows(W_CAMERA);
+	InvalidateRect(g_uv.wnd, NULL, FALSE);
+	UpdateWindow(g_uv.wnd);
+}
+
+/*
+=================
+WndSurf_UVScale
+
+left drag on a scale knob: stretch the texture about the pivot
+=================
+*/
+// v in terms of the texture's screen axes, which needn't be square to each other
+static void WndSurf_UVInAxes(glm::dvec2 v, double &a, double &b)
+{
+	glm::dvec2 x = g_uv.scaleU, y = g_uv.scaleV;
+	double det = x.x * y.y - x.y * y.x;
+	if (fabs(det) < 1e-9)
+	{
+		a = glm::dot(v, x);
+		b = glm::dot(v, y);
+		return;
+	}
+	a = (v.x * y.y - v.y * y.x) / det;
+	b = (x.x * v.y - x.y * v.x) / det;
+}
+
+static void WndSurf_UVScaleFace(Face *f, int)
+{
+	for (auto &o : g_uv.origTex)
+	{
+		if (o.first != f)
+			continue;
+		double u0, v0, u1, v1;
+		WndSurf_UVTexel(f, o.second, g_uv.pivotWorld, u0, v0);
+		f->texdef = o.second;
+		for (int i = 0; i < 2; i++)
+			f->texdef.scale[i] = o.second.scale[i] * g_uv.scaleRatio[i];
+		WndSurf_UVTexel(f, f->texdef, g_uv.pivotWorld, u1, v1);
+		f->texdef.shift[0] = roundf((float)(f->texdef.shift[0] + u0 - u1) * 1000) / 1000;
+		f->texdef.shift[1] = roundf((float)(f->texdef.shift[1] + v0 - v1) * 1000) / 1000;
+		return;
+	}
+}
+
+static void WndSurf_UVScaleBegin(POINT p, int axis)
+{
+	Face *f = WndSurf_UVFace();
+	if (!f || f != g_uv.face || !Selection::NumFaces())
+		return;
+	SurfUVBasis b = WndSurf_UVBasis(f);
+	if (!b.ok)
+		return;
+
+	g_uv.scaleU = g_uv.uDir;
+	g_uv.scaleV = g_uv.vDir;
+	glm::dvec2 s = WndSurf_UVToScreen(g_uv.pivot);
+	WndSurf_UVInAxes(glm::dvec2(p.x - s.x, p.y - s.y), g_uv.grab[0], g_uv.grab[1]);
+	for (int i = 0; i < 2; i++)
+		if (fabs(g_uv.grab[i]) < 4)
+			g_uv.grab[i] = SURF_UVSCALE;	// grabbed off the knob's axis: measure from the knob
+	g_uv.scaleAxis = axis;
+	g_uv.scaleRatio[0] = g_uv.scaleRatio[1] = 1;
+	g_uv.pivotWorld = b.origin + b.ex * g_uv.pivot.x + b.ey * g_uv.pivot.y;
+	g_uv.origTex.clear();
+	for (Face *sf : Selection::faces)
+		g_uv.origTex.push_back(std::make_pair(sf, sf->texdef));
+	g_uv.cmd = nullptr;
+	g_uv.scaling = true;
+	SetCapture(g_uv.wnd);
+	InvalidateRect(g_uv.wnd, NULL, FALSE);
+}
+
+static void WndSurf_UVScaleMove(POINT p)
+{
+	if (g_uv.origTex.empty())
+		return;
+	glm::dvec2 s = WndSurf_UVToScreen(g_uv.pivot);
+	double a, b;
+	WndSurf_UVInAxes(glm::dvec2(p.x - s.x, p.y - s.y), a, b);
+
+	// how far out the cursor is, against where it took hold; no flipping through the pivot
+	double r[2] = { a / g_uv.grab[0], b / g_uv.grab[1] };
+	for (int i = 0; i < 2; i++)
+		r[i] = (std::max)(0.02, r[i]);
+	if (g_uv.scaleAxis == 0)
+		r[1] = 1;
+	else if (g_uv.scaleAxis == 1)
+		r[0] = 1;
+
+	if (GetKeyState(VK_SHIFT) < 0)
+	{	// keep the ratio: both follow the knob being dragged
+		double k = g_uv.scaleAxis == 0 ? r[0] : g_uv.scaleAxis == 1 ? r[1] : (r[0] + r[1]) * 0.5;
+		r[0] = r[1] = k;
+	}
+
+	// snap the first face's resulting scales, and use the same ratios for the rest
+	const TexDef &first = g_uv.origTex.front().second;
+	bool free = GetKeyState(VK_CONTROL) < 0;
+	float ratio[2];
+	for (int i = 0; i < 2; i++)
+	{
+		double o = first.scale[i] ? first.scale[i] : 1;
+		double want = fabs(o) * r[i];
+		want = free ? floor(want * 1000 + 0.5) / 1000 : floor(want / 0.05 + 0.5) * 0.05;
+		want = (std::max)(free ? 0.001 : 0.05, want);
+		ratio[i] = (float)(want / fabs(o));
+	}
+	if (GetKeyState(VK_SHIFT) < 0 && fabs(first.scale[0]) == fabs(first.scale[1]))
+		ratio[1] = ratio[0];	// rounding mustn't pull them apart
+
+	if (g_uv.cmd && ratio[0] == g_uv.scaleRatio[0] && ratio[1] == g_uv.scaleRatio[1])
+		return;
+	if (!g_uv.cmd)
+	{
+		if (ratio[0] == 1 && ratio[1] == 1)
+			return;
+		g_uv.cmd = new CmdTextureMod();
+		g_uv.cmd->UseFaces(Selection::faces);
+	}
+	g_uv.scaleRatio[0] = ratio[0];
+	g_uv.scaleRatio[1] = ratio[1];
+	g_uv.cmd->Modify(WndSurf_UVScaleFace, 0);
+
+	WndSurf_RefreshEditTexdef();
+	WndSurf_FromEditTexdef();
+	WndMain_UpdateWindows(W_CAMERA);
+	InvalidateRect(g_uv.wnd, NULL, FALSE);
+	UpdateWindow(g_uv.wnd);
+}
+
+static void WndSurf_UVDragEnd()
+{
+	WndSurf_UVShiftEnd();
+	if (g_uv.scaling)
+	{
+		g_uv.scaling = false;
+		g_uv.origTex.clear();
+		if (g_uv.cmd)
+		{
+			g_cmdQueue.Complete(g_uv.cmd);
+			g_uv.cmd = nullptr;
+			WndSurf_Redraw();
+		}
+		if (g_uv.wnd)
+			InvalidateRect(g_uv.wnd, NULL, FALSE);
+	}
+	if (g_uv.pivoting)
+	{
+		g_uv.pivoting = false;
+		if (g_uv.wnd)
+			InvalidateRect(g_uv.wnd, NULL, FALSE);
+	}
+	if (g_uv.rotating)
+	{
+		g_uv.rotating = false;
+		g_uv.origTex.clear();
+		if (g_uv.cmd)
+		{
+			g_cmdQueue.Complete(g_uv.cmd);
+			g_uv.cmd = nullptr;
+			WndSurf_Redraw();
+		}
+		if (g_uv.wnd)
+			InvalidateRect(g_uv.wnd, NULL, FALSE);
+	}
+}
+
+static void WndSurf_CreateUVView(HWND dlg)
+{
+	static bool registered;
+	if (!registered)
+	{
+		WNDCLASSA wc = {};
+		wc.style = CS_OWNDC | CS_DBLCLKS;
+		wc.lpfnWndProc = WndSurf_UVProc;
+		wc.hInstance = g_qeglobals.d_hInstance;
+		wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+		wc.lpszClassName = SURF_UVCLASS;
+		registered = RegisterClassA(&wc) != 0;
+	}
+	SetWindowLong(dlg, GWL_STYLE, GetWindowLong(dlg, GWL_STYLE) | WS_CLIPCHILDREN);
+	g_uv.wnd = CreateWindowA(SURF_UVCLASS, "", WS_CHILD | WS_CLIPSIBLINGS,
+		0, 0, 10, 10, dlg, (HMENU)SI_UVVIEW, g_qeglobals.d_hInstance, NULL);
+}
+
+/*
 =================
 WndSurf_Layout
 =================
@@ -472,6 +1744,15 @@ static void WndSurf_Layout()
 	int half = (w - 12) / 2;
 	int x2 = x + half + 12;
 	int y = 8;
+
+	// the UV view gets whatever height the controls don't need, but always some
+	if (g_uv.wnd)
+	{
+		int viewH = max(SURF_UVMIN, (int)rc.bottom - SURF_FIELDS - 8);
+		MoveWindow(g_uv.wnd, 4, 4, max(0, (int)rc.right - 8), viewH, TRUE);
+		ShowWindow(g_uv.wnd, SW_SHOWNA);
+		y = 4 + viewH + 8;
+	}
 
 	WndSurf_Place(SI_LABEL + LB_TEXTURE, x, y, label);
 	WndSurf_Place(SI_TEXTURE, x + label, y, w - label - 84);
@@ -546,6 +1827,7 @@ INT_PTR CALLBACK SurfaceDlgProc(
 		g_hwndSurfaceDlg = hwndDlg;
 		WndSurf_CreateControls(hwndDlg);
 		Theme::DarkDialog(hwndDlg);
+		WndSurf_CreateUVView(hwndDlg);	// after theming, which would give it a border
 		Window::DarkTitleBar(hwndDlg);
 		{
 			RECT r = { 0, 0, SURF_WIDTH, SURF_HEIGHT };
@@ -559,14 +1841,37 @@ INT_PTR CALLBACK SurfaceDlgProc(
 	case WM_SIZE:
 	{
 		static HWND laidOut;
-		static int width;
-		if (g_hwndSurfaceDlg == hwndDlg && (laidOut != hwndDlg || width != LOWORD(lParam)))
+		static int width, height;
+		if (g_hwndSurfaceDlg == hwndDlg && (laidOut != hwndDlg || width != LOWORD(lParam) || height != HIWORD(lParam)))
 		{
 			laidOut = hwndDlg;
 			width = LOWORD(lParam);
+			height = HIWORD(lParam);
+			// the controls move when the UV view grows: draw them once, in their new places
+			bool shown = IsWindowVisible(hwndDlg) != 0;
+			if (shown)
+				SendMessage(hwndDlg, WM_SETREDRAW, FALSE, 0);
 			WndSurf_Layout();
+			if (shown)
+			{
+				SendMessage(hwndDlg, WM_SETREDRAW, TRUE, 0);
+				RedrawWindow(hwndDlg, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+			}
 		}
 	}
+		return TRUE;
+
+	case WM_MOUSEWHEEL:
+		if (g_uv.wnd && IsWindowVisible(g_uv.wnd))
+		{
+			// the message loop hands the wheel to the dialog, in its client coordinates
+			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			MapWindowPoints(hwndDlg, g_uv.wnd, &p, 1);
+			RECT r;
+			GetClientRect(g_uv.wnd, &r);
+			if (PtInRect(&r, p))
+				WndSurf_UVZoom(p.x, p.y, (short)HIWORD(wParam));
+		}
 		return TRUE;
 
 	case WM_CLOSE:
@@ -639,6 +1944,8 @@ void WndSurf_UpdateUI()
 
 	WndSurf_RefreshEditTexdef();
 	WndSurf_FromEditTexdef();
+	if (g_uv.wnd)
+		InvalidateRect(g_uv.wnd, NULL, FALSE);
 }
 
 /*
@@ -661,6 +1968,11 @@ void WndSurf_Close()
 int WndSurf_Height()
 {
 	return SURF_HEIGHT;
+}
+
+int WndSurf_MinHeight()
+{
+	return 4 + SURF_UVMIN + 8 + SURF_FIELDS - 8;	// smallest UV view, then every control
 }
 
 /*

@@ -152,6 +152,7 @@ static const dockSplit_t g_defaultDockC = { 0.72f, 0.87f, 0.54f, 0.5f };
 static dockSplit_t g_dockC = g_defaultDockC;
 static int	g_nSideTab = SIDE_SURFACES;
 static int	g_nSurfHeight;		// 0: just tall enough for the controls
+static bool	g_bTexFolded;		// Textures folded away under its heading
 static bool	g_bSideDocked;
 #define SIDE_TABHEIGHT 30
 #define SIDE_HEADER (DOCK_GAP + 24)	// splitter and "Textures" heading, drag to resize
@@ -321,7 +322,27 @@ static void WndMain_PaintSideTabs(HDC dc)
 			lf.lfWeight = FW_BOLD;
 			bold = CreateFontIndirect(&lf);
 		}
-		bar.left += 10;		// lines up with the labels above
+		// fold triangle: pointing down when open, right when folded
+		int tx = bar.left + 14, ty = (bar.top + bar.bottom) / 2;
+		POINT tri[3];
+		if (g_bTexFolded)
+		{
+			tri[0] = { tx - 3, ty - 5 }; tri[1] = { tx + 3, ty }; tri[2] = { tx - 3, ty + 5 };
+		}
+		else
+		{
+			tri[0] = { tx - 5, ty - 2 }; tri[1] = { tx + 5, ty - 2 }; tri[2] = { tx, ty + 4 };
+		}
+		HBRUSH triBrush = CreateSolidBrush(Theme::Text);
+		HPEN triPen = CreatePen(PS_SOLID, 1, Theme::Text);
+		HGDIOBJ oldBrush = SelectObject(dc, triBrush), oldPen = SelectObject(dc, triPen);
+		Polygon(dc, tri, 3);
+		SelectObject(dc, oldBrush);
+		SelectObject(dc, oldPen);
+		DeleteObject(triBrush);
+		DeleteObject(triPen);
+
+		bar.left += 26;
 		SelectObject(dc, bold);
 		SetTextColor(dc, Theme::Text);
 		DrawText(dc, "Textures", -1, &bar, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -353,9 +374,30 @@ static void WndMain_ParkInspectors(bool park)
 static int WndMain_SurfSplit()
 {
 	RECT a = WndMain_SideArea();
+	// the Textures heading never rises over the surface controls or the smallest UV view
+	int least = WndSurf_MinHeight();
+	if (g_bTexFolded)	// the heading sits at the bottom, the controls get the rest
+		return max(a.top + SIDE_TABHEIGHT + least, (int)a.bottom - SIDE_HEADER);
 	int most = (a.bottom - a.top) - SIDE_TABHEIGHT - SIDE_HEADER - 120;	// leave some textures
 	int h = g_nSurfHeight > 0 ? g_nSurfHeight : WndSurf_Height();
-	return a.top + SIDE_TABHEIGHT + max(40, min(h, most));
+	return a.top + SIDE_TABHEIGHT + max(least, min(h, most));
+}
+
+// the fold triangle and "Textures" label: click to fold or unfold
+static RECT WndMain_TexFoldRect()
+{
+	RECT a = WndMain_SideArea();
+	int split = WndMain_SurfSplit();
+	RECT r = { a.left, split + DOCK_GAP, a.left + 110, split + SIDE_HEADER };
+	return r;
+}
+
+static bool WndMain_OverTexFold(POINT p)
+{
+	if (g_nLayout != LAYOUT_C || !g_bDockReady || g_nSideTab != SIDE_SURFACES)
+		return false;
+	RECT r = WndMain_TexFoldRect();
+	return PtInRect(&r, p) != 0;
 }
 
 static void WndMain_PlaceSidePanel()
@@ -400,7 +442,10 @@ static void WndMain_PlaceSidePanel()
 				RedrawWindow(g_hwndSurfaceDlg, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 			}
 		}
-		WndMain_DockPanel(g_wndTexture, a.left, split + SIDE_HEADER, a.right, a.bottom);
+		if (g_bTexFolded)
+			g_wndTexture->Hide();
+		else
+			WndMain_DockPanel(g_wndTexture, a.left, split + SIDE_HEADER, a.right, a.bottom);
 	}
 	else
 	{
@@ -668,6 +713,7 @@ static void WndMain_DragDivider(POINT p)
 	if (g_nLayout == LAYOUT_C && g_nDragDivider == DIV_TOPGRID)
 	{
 		RECT side = WndMain_SideArea();
+		g_bTexFolded = false;	// dragging the heading opens it again
 		g_nSurfHeight = max(40, (int)(p.y - side.top - SIDE_TABHEIGHT - SIDE_HEADER / 2));
 		g_nSurfHeight = WndMain_SurfSplit() - side.top - SIDE_TABHEIGHT;	// within limits
 		WndMain_PlaceSidePanel();	// nothing else moves
@@ -762,6 +808,7 @@ bool WndMain_SaveWindowStates()
 	Sys_RegistrySaveInfo("DockSplitsC", &g_dockC, sizeof(g_dockC));
 	Sys_RegistrySaveInfo("DockTab", &g_nSideTab, sizeof(g_nSideTab));
 	Sys_RegistrySaveInfo("DockSurfHeight", &g_nSurfHeight, sizeof(g_nSurfHeight));
+	Sys_RegistrySaveInfo("DockTexFolded", &g_bTexFolded, sizeof(g_bTexFolded));
 	Sys_RegistrySaveInfo("DockConsole", &g_bDockConsole, sizeof(g_bDockConsole));
 	for (auto wvIt = Window::windex.begin(); wvIt != Window::windex.end(); ++wvIt)
 		(*wvIt)->SavePosition();
@@ -813,7 +860,7 @@ HWND WndMain_WindowForPoint(POINT point)
 
 	// floating inspectors aren't children of the main window
 	hwnd = GetAncestor(WindowFromPoint(point), GA_ROOT);
-	if (hwnd == g_wndTexture->wHwnd || hwnd == g_wndEntity->wHwnd)
+	if (hwnd == g_wndTexture->wHwnd || hwnd == g_wndEntity->wHwnd || (hwnd && hwnd == g_hwndSurfaceDlg))
 		return hwnd;
 
 	ScreenToClient(g_hwndMain, &point);
@@ -923,6 +970,10 @@ void WndMain_CreateViews()
 	lSize = sizeof(height);
 	if (Sys_RegistryLoadInfo("DockSurfHeight", &height, &lSize))
 		g_nSurfHeight = height;
+	bool folded;
+	lSize = sizeof(folded);
+	if (Sys_RegistryLoadInfo("DockTexFolded", &folded, &lSize))
+		g_bTexFolded = folded;
 	int panes[NUM_LAYOUTS][NUM_VIEWS];
 	memcpy(panes, g_panes, sizeof(panes));	// older saves only have A and B
 	lSize = sizeof(panes);
@@ -1048,6 +1099,11 @@ LONG WINAPI WMain_WndProc(
 		POINT p;
 		GetCursorPos(&p);
 		ScreenToClient(hWnd, &p);
+		if ((HWND)wParam == hWnd && WndMain_OverTexFold(p))
+		{
+			SetCursor(LoadCursor(NULL, IDC_HAND));
+			return TRUE;
+		}
 		int div = (HWND)wParam == hWnd ? WndMain_DividerAt(p) : DIV_NONE;
 		if (div == DIV_NONE)
 			break;
@@ -1085,6 +1141,14 @@ LONG WINAPI WMain_WndProc(
 					return 0;
 				}
 			}
+		}
+		if (WndMain_OverTexFold(p))
+		{
+			g_bTexFolded = !g_bTexFolded;
+			WndMain_PlaceSidePanel();
+			RECT side = WndMain_SideArea();
+			InvalidateRect(g_hwndMain, &side, TRUE);
+			return 0;
 		}
 		g_nDragDivider = WndMain_DividerAt(p);
 		if (g_nDragDivider == DIV_NONE)

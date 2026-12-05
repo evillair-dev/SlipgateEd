@@ -14,6 +14,7 @@
 #include "win_dlg.h"
 #include "IO.h"
 #include "BuildDlg.h"
+#include "WndEntity.h"
 
 std::string g_qeAppName;
 std::string g_qePath;
@@ -138,7 +139,8 @@ void Main_Loop()
 					)
 				{
 					// sikk - We don't want QE3 to handle accelerator shortcuts when editing text in the Entity & Console Windows
-					bool searching = g_wndTexture && msg.hwnd == g_wndTexture->w_hwndSearch;
+					bool searching = (g_wndTexture && msg.hwnd == g_wndTexture->w_hwndSearch)
+						|| (g_wndEntity && msg.hwnd == g_wndEntity->w_hwndFilter);
 					if (searching && msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
 						SetWindowText(msg.hwnd, "");
 					if (searching || !TranslateAccelerator(g_hwndMain, accelerators, &msg))
