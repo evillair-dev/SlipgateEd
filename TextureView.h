@@ -43,6 +43,10 @@ public:
 	bool	FoldTextureGroup(const int cx, const int cy);
 
 	void	SetScale(float inscale);
+	void	SetSize(float inscale);		// from the size slider: keeps the scroll in proportion
+	float	GetScale() const { return scale; }
+	void	SetOnlyGroup(const std::string &name);	// empty shows every group
+	const std::string &OnlyGroup() const { return onlyGroup; }
 	void	Scale(float inscale);
 	void	Scroll(int dist, bool fast);
 	void	ResetScroll();
@@ -74,6 +78,7 @@ private:
 
 	bool	sortByUsage = false, grouped = true;
 	std::string search;		// lowercase
+	std::string onlyGroup;	// the group picked in the Textures tab list, empty for all
 	void	SaveFilters();
 	void	CollectGroup(TextureGroup &txGrp, std::vector<Texture*> &out);
 	void	ArrangeGroup(TextureGroup &txGrp, std::vector<Texture*> &textures);

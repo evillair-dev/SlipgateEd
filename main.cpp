@@ -165,6 +165,7 @@ void Main_Loop()
 			Selection::HandleChange();
 			// some consequences of texture library changes are also best kept out of the loop
 			Textures::HandleChange();
+			Textures::SyncMapWads();	// after commands: wads gained or lost a use
 
 			if (Log::CheckWarningOrError())
 			{

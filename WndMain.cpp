@@ -23,6 +23,7 @@
 #include "WndFiles.h"
 #include "ManipTool.h"
 #include "WndLevel.h"
+#include "WndTexList.h"
 
 HWND	g_hwndMain;
 HWND	g_hwndSplash;
@@ -137,7 +138,7 @@ void WndMain_SetInspectorMode(int nType)
 
 #define DOCK_GAP 8
 
-enum { DIV_NONE, DIV_MAIN, DIV_CONSOLE, DIV_TOPGRID, DIV_LOWGRIDS, DIV_LAYERS };
+enum { DIV_NONE, DIV_MAIN, DIV_CONSOLE, DIV_TOPGRID, DIV_LOWGRIDS, DIV_LAYERS, DIV_TEXLIST };
 
 // divider positions as fractions of the docking area
 static struct dockSplit_t {
@@ -229,6 +230,7 @@ static void WndMain_DockPanel(Window *w, int l, int t, int r, int b)
 
 static float g_fLayersSplit = 0.33f;	// layers list height, as a fraction of the side panel
 static bool	g_bLayersFolded;			// folded up to just the "Layers" heading
+static int	g_nTexListW;				// Textures tab: wad list width as dragged, 0 for the default
 #define LAYERS_FOLDED_H 24				// the heading, as WndLevel draws it
 
 // the whole side panel: layers on top, then the tabs
@@ -313,7 +315,7 @@ static void WndMain_PaintSideTabs(HDC dc)
 	if (g_nLayout != LAYOUT_C || !g_bDockReady)
 		return;
 
-	static const char *names[NUM_SIDETABS] = { "Entities", "Surfaces" };
+	static const char *names[NUM_SIDETABS] = { "Entities", "Surfaces", "Textures" };
 	// splitter between the layers and the tabs
 	{
 		RECT full = WndMain_SideFull();
@@ -340,47 +342,14 @@ static void WndMain_PaintSideTabs(HDC dc)
 		SetTextColor(dc, active ? Theme::Text : RGB(160, 162, 164));
 		DrawText(dc, names[i], -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 	}
-	if (g_nSideTab == SIDE_SURFACES)
+	if (g_nSideTab == SIDE_TEXTURES)
 	{
+		// draggable gap between the wad list and the previews
 		RECT a = WndMain_SideArea();
-		int split = WndMain_SurfSplit();
-		RECT strip = { a.left, split, a.right, split + DOCK_GAP };
-		RECT bar = { a.left, split + DOCK_GAP, a.right, split + SIDE_HEADER };
+		int gap = a.left + WndTexList_Width(a.right - a.left, g_nTexListW);
+		RECT strip = { gap, a.top + SIDE_TABHEIGHT, gap + DOCK_GAP, a.bottom };
 		Theme::Fill(dc, strip, Theme::Edge);
-		Theme::Grip(dc, (a.left + a.right) / 2, split + DOCK_GAP / 2, false);
-		Theme::Fill(dc, bar, Theme::Panel);
-		static HFONT bold;
-		if (!bold)
-		{
-			LOGFONT lf;
-			GetObject(Theme::UIFont(), sizeof(lf), &lf);
-			lf.lfWeight = FW_BOLD;
-			bold = CreateFontIndirect(&lf);
-		}
-		// fold triangle: pointing down when open, right when folded
-		int tx = bar.left + 14, ty = (bar.top + bar.bottom) / 2;
-		POINT tri[3];
-		if (g_bTexFolded)
-		{
-			tri[0] = { tx - 3, ty - 5 }; tri[1] = { tx + 3, ty }; tri[2] = { tx - 3, ty + 5 };
-		}
-		else
-		{
-			tri[0] = { tx - 5, ty - 2 }; tri[1] = { tx + 5, ty - 2 }; tri[2] = { tx, ty + 4 };
-		}
-		HBRUSH triBrush = CreateSolidBrush(Theme::Text);
-		HPEN triPen = CreatePen(PS_SOLID, 1, Theme::Text);
-		HGDIOBJ oldBrush = SelectObject(dc, triBrush), oldPen = SelectObject(dc, triPen);
-		Polygon(dc, tri, 3);
-		SelectObject(dc, oldBrush);
-		SelectObject(dc, oldPen);
-		DeleteObject(triBrush);
-		DeleteObject(triPen);
-
-		bar.left += 26;
-		SelectObject(dc, bold);
-		SetTextColor(dc, Theme::Text);
-		DrawText(dc, "Textures", -1, &bar, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+		Theme::Grip(dc, gap + DOCK_GAP / 2, (strip.top + strip.bottom) / 2, true);
 	}
 	SelectObject(dc, oldFont);
 }
@@ -397,6 +366,7 @@ static void WndMain_ParkInspectors(bool park)
 		g_wndTexture->Park();
 		WndSurf_Dock();
 		WndLevel_Create();
+		WndTexList_Create();
 	}
 	else
 	{
@@ -405,37 +375,21 @@ static void WndMain_ParkInspectors(bool park)
 		WndSurf_Undock();
 		if (g_hwndLevel)
 			ShowWindow(g_hwndLevel, SW_HIDE);
+		if (g_hwndTexList)
+			ShowWindow(g_hwndTexList, SW_HIDE);
 	}
 }
 
-// the Surfaces tab: face controls on top, texture browser below, draggable between
+// the Surfaces tab is all face controls and UV view now; textures have their own tab
 static int WndMain_SurfSplit()
 {
-	RECT a = WndMain_SideArea();
-	// the Textures heading never rises over the surface controls or the smallest UV view
-	int least = WndSurf_MinHeight();
-	if (g_bTexFolded)	// the heading sits at the bottom, the controls get the rest
-		return max(a.top + SIDE_TABHEIGHT + least, (int)a.bottom - SIDE_HEADER);
-	int most = (a.bottom - a.top) - SIDE_TABHEIGHT - SIDE_HEADER - 120;	// leave some textures
-	int h = g_nSurfHeight > 0 ? g_nSurfHeight : WndSurf_Height();
-	return a.top + SIDE_TABHEIGHT + max(least, min(h, most));
+	return WndMain_SideArea().bottom;
 }
 
-// the fold triangle and "Textures" label: click to fold or unfold
-static RECT WndMain_TexFoldRect()
-{
-	RECT a = WndMain_SideArea();
-	int split = WndMain_SurfSplit();
-	RECT r = { a.left, split + DOCK_GAP, a.left + 110, split + SIDE_HEADER };
-	return r;
-}
 
 static bool WndMain_OverTexFold(POINT p)
 {
-	if (g_nLayout != LAYOUT_C || !g_bDockReady || g_nSideTab != SIDE_SURFACES)
-		return false;
-	RECT r = WndMain_TexFoldRect();
-	return PtInRect(&r, p) != 0;
+	return false;	// the fold went away with the Textures tab
 }
 
 static void WndMain_PlaceSidePanel()
@@ -443,6 +397,7 @@ static void WndMain_PlaceSidePanel()
 	RECT a = WndMain_SideArea();
 	a.top += SIDE_TABHEIGHT;
 	bool surfaces = g_nSideTab == SIDE_SURFACES;
+	bool textures = g_nSideTab == SIDE_TEXTURES;
 
 	// the layers list always sits on top of the tabs
 	if (g_hwndLevel)
@@ -461,10 +416,31 @@ static void WndMain_PlaceSidePanel()
 
 	// don't leave the keyboard on a hidden page
 	HWND focus = GetFocus();
-	HWND hidden[2] = { surfaces ? g_wndEntity->wHwnd : g_wndTexture->wHwnd, surfaces ? NULL : g_hwndSurfaceDlg };
-	for (int i = 0; i < 2; i++)
+	HWND hidden[3] = {
+		g_nSideTab != SIDE_ENTITIES ? g_wndEntity->wHwnd : NULL,
+		!surfaces ? g_hwndSurfaceDlg : NULL,
+		!textures ? g_wndTexture->wHwnd : NULL };
+	for (int i = 0; i < 3; i++)
 		if (focus && hidden[i] && (focus == hidden[i] || IsChild(hidden[i], focus)))
 			SetFocus(g_hwndMain);
+
+	if (textures)
+	{
+		// wad list on the left, the browser on the right
+		g_wndEntity->Hide();
+		if (g_hwndSurfaceDlg)
+			ShowWindow(g_hwndSurfaceDlg, SW_HIDE);
+		int listW = WndTexList_Width(a.right - a.left, g_nTexListW);
+		if (g_hwndTexList)
+		{
+			SetWindowPos(g_hwndTexList, HWND_TOP, a.left, a.top, listW, a.bottom - a.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+			WndTexList_Refresh();
+		}
+		WndMain_DockPanel(g_wndTexture, a.left + listW + DOCK_GAP, a.top, a.right, a.bottom);
+		return;
+	}
+	if (g_hwndTexList)
+		ShowWindow(g_hwndTexList, SW_HIDE);
 
 	if (surfaces)
 	{
@@ -495,10 +471,7 @@ static void WndMain_PlaceSidePanel()
 				RedrawWindow(g_hwndSurfaceDlg, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 			}
 		}
-		if (g_bTexFolded)
-			g_wndTexture->Hide();
-		else
-			WndMain_DockPanel(g_wndTexture, a.left, split + SIDE_HEADER, a.right, a.bottom);
+		g_wndTexture->Hide();
 	}
 	else
 	{
@@ -707,7 +680,8 @@ void WndMain_SelectionChanged()
 	else if (Selection::HasBrushes() && !g_brSelectedBrushes.Next()->owner->IsWorld())
 		tab = SIDE_ENTITIES;
 
-	if (tab != last && tab != -1)
+	// picking faces to texture them leaves the Textures tab where it is
+	if (tab != last && tab != -1 && !(tab == SIDE_SURFACES && g_nSideTab == SIDE_TEXTURES))
 		WndMain_ShowSideTab(tab, false);
 	last = tab;
 }
@@ -739,7 +713,14 @@ static int WndMain_DividerAt(POINT p)
 		int lb = WndMain_LayersBottom();
 		if (p.x > x && p.y >= lb && p.y < lb + DOCK_GAP)
 			return DIV_LAYERS;
-		if (p.x > x && g_nSideTab == SIDE_SURFACES)
+		if (p.x > x && g_nSideTab == SIDE_TEXTURES)
+		{
+			RECT side = WndMain_SideArea();
+			int gap = side.left + WndTexList_Width(side.right - side.left, g_nTexListW);
+			if (p.y > side.top + SIDE_TABHEIGHT && p.x >= gap - 1 && p.x <= gap + DOCK_GAP)
+				return DIV_TEXLIST;
+		}
+		if (false)	// the Surfaces/Textures splitter went with the Textures tab
 		{
 			int split = WndMain_SurfSplit();
 			if (p.y >= split && p.y < split + SIDE_HEADER)
@@ -785,6 +766,16 @@ static void WndMain_DragDivider(POINT p)
 	float fy = (float)(p.y - a.top) / (a.bottom - a.top);
 	float *target = nullptr;
 	float f = fy;
+
+	if (g_nLayout == LAYOUT_C && g_nDragDivider == DIV_TEXLIST)
+	{
+		RECT side = WndMain_SideArea();
+		g_nTexListW = WndTexList_Width(side.right - side.left, max(1, (int)(p.x - side.left - DOCK_GAP / 2)));
+		WndMain_PlaceSidePanel();
+		InvalidateRect(g_hwndMain, &side, TRUE);
+		UpdateWindow(g_hwndMain);
+		return;
+	}
 
 	if (g_nLayout == LAYOUT_C && g_nDragDivider == DIV_LAYERS)
 	{
@@ -896,6 +887,7 @@ bool WndMain_SaveWindowStates()
 	Sys_RegistrySaveInfo("DockTab", &g_nSideTab, sizeof(g_nSideTab));
 	Sys_RegistrySaveInfo("DockLayersSplit", &g_fLayersSplit, sizeof(g_fLayersSplit));
 	Sys_RegistrySaveInfo("DockLayersFolded", &g_bLayersFolded, sizeof(g_bLayersFolded));
+	Sys_RegistrySaveInfo("DockTexListW", &g_nTexListW, sizeof(g_nTexListW));
 	Sys_RegistrySaveInfo("DockSurfHeight", &g_nSurfHeight, sizeof(g_nSurfHeight));
 	Sys_RegistrySaveInfo("DockTexFolded", &g_bTexFolded, sizeof(g_bTexFolded));
 	Sys_RegistrySaveInfo("DockConsole", &g_bDockConsole, sizeof(g_bDockConsole));
@@ -1000,6 +992,8 @@ void WndMain_ForceUpdateWindows(int bits)
 		WndSurf_UpdateUI();
 	if (g_nUpdateBits & (W_SCENE | W_ENTITY))
 		WndLevel_Refresh();	// object counts
+	if (g_nUpdateBits & W_TEXTURE)
+		WndTexList_Refresh();
 	g_nUpdateBits = 0;
 }
 
@@ -1057,6 +1051,10 @@ void WndMain_CreateViews()
 	lSize = sizeof(tab);
 	if (Sys_RegistryLoadInfo("DockTab", &tab, &lSize) && tab >= 0 && tab < NUM_SIDETABS)
 		g_nSideTab = tab;
+	int texListW;
+	lSize = sizeof(texListW);
+	if (Sys_RegistryLoadInfo("DockTexListW", &texListW, &lSize) && texListW >= 0 && texListW < 2000)
+		g_nTexListW = texListW;
 	bool layersFolded;
 	lSize = sizeof(layersFolded);
 	if (Sys_RegistryLoadInfo("DockLayersFolded", &layersFolded, &lSize))
@@ -1207,7 +1205,7 @@ LONG WINAPI WMain_WndProc(
 		int div = (HWND)wParam == hWnd ? WndMain_DividerAt(p) : DIV_NONE;
 		if (div == DIV_NONE)
 			break;
-		SetCursor(LoadCursor(NULL, (div == DIV_MAIN || div == DIV_LOWGRIDS) ? IDC_SIZEWE : IDC_SIZENS));
+		SetCursor(LoadCursor(NULL, (div == DIV_MAIN || div == DIV_LOWGRIDS || div == DIV_TEXLIST) ? IDC_SIZEWE : IDC_SIZENS));
 		return TRUE;
 	}
 

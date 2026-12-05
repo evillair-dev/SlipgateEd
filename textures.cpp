@@ -18,6 +18,7 @@
 #include "TextureView.h"
 #include "WndMain.h"
 #include <algorithm>
+#include <set>
 
 
 int		g_nTextureMode = GL_LINEAR_MIPMAP_LINEAR; // default
@@ -65,6 +66,116 @@ void Textures::LibraryChanged()
 {
 	g_bTexturesChanged = true;
 	g_vTexture.Refresh();
+}
+
+/*
+==================
+Textures::SyncMapWads
+
+a wad goes into worldspawn's "wad" key as soon as a texture from it is used,
+and comes out again once nothing uses it, if it was put there this way. wads
+added by hand stay. runs after commands (and their undos), post-frame
+==================
+*/
+bool Textures::wadsDirty = false;
+static std::set<std::string> g_autoAddedWads;	// bases of the wads put in the key by this, for this map
+
+static std::string Wads_Base(const std::string &path)
+{
+	size_t slash = path.find_last_of("/\\");
+	std::string base = slash == std::string::npos ? path : path.substr(slash + 1);
+	for (char &c : base)
+		c = (char)tolower((unsigned char)c);
+	return base;
+}
+
+static void Wads_UsedBy(Brush &list, std::set<const Texture*> &used)
+{
+	for (Brush *b = list.Next(); b && b != &list; b = b->Next())
+	{
+		if (b->owner && b->owner->IsPoint())
+			continue;
+		for (Face *f = b->faces; f; f = f->fnext)
+			used.insert(f->texdef.Tex());
+	}
+}
+
+void Textures::SyncMapWads()
+{
+	if (!wadsDirty || !g_map.world)
+		return;
+	wadsDirty = false;
+	std::set<std::string> &autoAdded = g_autoAddedWads;
+
+	std::set<const Texture*> used;
+	Wads_UsedBy(g_map.brActive, used);
+	Wads_UsedBy(g_brSelectedBrushes, used);
+	Wads_UsedBy(g_map.brRegioned, used);
+
+	// the key as it stands
+	std::vector<std::string> key;
+	std::string keyStr = g_map.world->GetKeyValue("wad");
+	for (size_t start = 0; start <= keyStr.size();)
+	{
+		size_t end = keyStr.find(';', start);
+		if (end == std::string::npos)
+			end = keyStr.size();
+		std::string w = keyStr.substr(start, end - start);
+		while (!w.empty() && isspace((unsigned char)w.front())) w.erase(0, 1);
+		while (!w.empty() && isspace((unsigned char)w.back())) w.pop_back();
+		if (!w.empty())
+			key.push_back(w);
+		start = end + 1;
+	}
+
+	bool changed = false;
+	std::set<std::string> usedBases;
+	for (TextureGroup *tg : groups)
+	{
+		bool inUse = false;
+		for (Texture *t = tg->first; t && !inUse; t = t->next)
+		{
+			auto found = texMap.find(t->name);
+			inUse = used.count(t) && found != texMap.end() && found->second == t;	// not stomped by another wad
+		}
+		if (!inUse)
+			continue;
+		std::string base = Wads_Base(tg->name);
+		usedBases.insert(base);
+		bool listed = false;
+		for (const std::string &k : key)
+			listed = listed || Wads_Base(k) == base;
+		if (!listed)
+		{
+			std::string name = tg->name;
+			std::replace(name.begin(), name.end(), '\\', '/');
+			key.push_back(name);
+			autoAdded.insert(base);
+			changed = true;
+			Log::Print(_S("Added %s to the map's wads\n") << name);
+		}
+	}
+	for (auto it = key.begin(); it != key.end();)
+	{
+		std::string base = Wads_Base(*it);
+		if (autoAdded.count(base) && !usedBases.count(base))
+		{
+			Log::Print(_S("Removed %s from the map's wads (no longer used)\n") << *it);
+			autoAdded.erase(base);
+			it = key.erase(it);
+			changed = true;
+		}
+		else
+			++it;
+	}
+	if (!changed)
+		return;
+
+	std::string out;
+	for (size_t i = 0; i < key.size(); i++)
+		out += (i ? ";" : "") + key[i];
+	g_map.world->SetKeyValue("wad", out);
+	WndMain_UpdateWindows(W_ENTITY | W_TEXTURE);
 }
 
 /*
@@ -157,6 +268,7 @@ Textures::FlushAll
 */
 void Textures::FlushAll()
 {
+	g_autoAddedWads.clear();	// a new map starts with its own wad list
 	g_map.numTextures = 0;
 
 	// delete all texture groups

@@ -385,7 +385,7 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_TEXTURE:
 		if (WndMain_Layout() == LAYOUT_C)
 		{
-			WndMain_ShowSideTab(SIDE_SURFACES, false);
+			WndMain_ShowSideTab(SIDE_TEXTURES, false);
 			g_wndTexture->Focus();
 		}
 		else

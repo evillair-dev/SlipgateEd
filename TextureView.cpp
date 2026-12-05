@@ -69,6 +69,15 @@ void TextureView::SetSearch(const char *text)
 	stale = true;
 }
 
+void TextureView::SetOnlyGroup(const std::string &name)
+{
+	if (name == onlyGroup)
+		return;
+	onlyGroup = name;
+	scroll = 0;
+	stale = true;
+}
+
 void TextureView::SetSortByUsage(bool on)
 {
 	sortByUsage = on;
@@ -250,6 +259,8 @@ void TextureView::Arrange()
 	TextureGroup *first = nullptr;
 	for (auto tgIt = Textures::groups.begin(); tgIt != Textures::groups.end(); tgIt++)
 	{
+		if (!onlyGroup.empty() && (*tgIt)->name != onlyGroup)
+			continue;
 		if (grouped)
 			textures.clear();
 		CollectGroup(**tgIt, textures);
@@ -260,7 +271,8 @@ void TextureView::Arrange()
 	}
 	if (grouped)
 		textures.clear();
-	CollectGroup(Textures::group_unknown, textures);
+	if (onlyGroup.empty())
+		CollectGroup(Textures::group_unknown, textures);
 	ArrangeGroup((grouped || !first) ? Textures::group_unknown : *first, textures);
 
 	if (foldedGroups.size() > 0)
@@ -304,6 +316,16 @@ void TextureView::Resize(const int w, const int h)
 TextureView::SetScale
 ==============
 */
+void TextureView::SetSize(float inscale)
+{
+	inscale = max(0.25f, min(8.0f, inscale));
+	if (inscale == scale)
+		return;
+	scroll = (int)(scroll * inscale / scale);
+	scale = inscale;
+	stale = true;
+}
+
 void TextureView::Scale(float inscale)
 {
 	SetScale(scale * inscale);

@@ -34,6 +34,9 @@ namespace Textures
 	int UnloadWad(const std::string& wadfile);	// returns how many of its textures were in use, -1 if not loaded
 	int WadTexturesInUse(const std::string& wadfile);
 	void LoadPalette();
+
+	extern bool wadsDirty;	// the map changed: check which wads it needs
+	void SyncMapWads();
 	void RemoveFromNameMap(TextureGroup* tg);
 	void AddToNameMap(TextureGroup* tg);
 	void SelectFirstTexture();

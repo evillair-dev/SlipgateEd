@@ -189,6 +189,7 @@ the UI is done finalizing this command, seal it off and make it an undo
 */
 bool CommandQueue::Complete(Command *cmd)
 {
+	Textures::wadsDirty = true;	// may have used a texture from another wad, or the last of one
 	if (cmd->state == Command::NOOP)
 	{
 		// dead command that produces no changes in the scene, throw it away
@@ -274,6 +275,7 @@ void CommandQueue::Undo()
 
 	Command* cmd = undoQueue.back();
 	undoQueue.pop_back();
+	Textures::wadsDirty = true;
 	g_map.numBrushes -= cmd->BrushDelta();
 	g_map.numEntities -= cmd->EntityDelta();
 	g_map.autosaveTime = 0;
@@ -302,6 +304,7 @@ void CommandQueue::Redo()
 
 	Command* cmd = redoQueue.back();
 	redoQueue.pop_back();
+	Textures::wadsDirty = true;
 	g_map.numBrushes += cmd->BrushDelta();
 	g_map.numEntities += cmd->EntityDelta();
 	g_map.autosaveTime = 0;
