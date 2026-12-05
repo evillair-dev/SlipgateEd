@@ -28,6 +28,9 @@ public:
 	bool TryPaste();
 
 	void FillClassList();
+	HWND w_hwndWads = nullptr;	// the Wad Files section, shown while worldspawn's "wad" row is selected
+	bool wadsShown = false;
+	void UpdateWadsShown();
 	int WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam);
 	HWND w_hwndEntDialog;
 	HWND w_hwndFilter = nullptr;	// name filter above the class list

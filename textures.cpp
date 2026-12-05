@@ -27,6 +27,8 @@ bool	g_bTexturesChanged = false;
 //=====================================================
 
 std::vector<TextureGroup*>	Textures::groups;
+static std::string Wad_FullPath(const std::string& wadfile);
+static std::vector<TextureGroup*> detachedGroups;	// unloaded wads: faces and undo steps may still point at their textures until the map closes
 std::map<std::string, Texture*>	Textures::texMap;
 TextureGroup				Textures::group_solid;
 TextureGroup				Textures::group_unknown;
@@ -161,6 +163,9 @@ void Textures::FlushAll()
 	for (auto tgIt = groups.begin(); tgIt != groups.end(); tgIt++)
 		delete *tgIt;
 	groups.clear();
+	for (auto tg : detachedGroups)
+		delete tg;
+	detachedGroups.clear();
 	group_unknown.Flush();
 	g_qeglobals.d_workTexDef.SetTemp("none");
 	Textures::texMap.clear();
@@ -404,9 +409,7 @@ void Textures::ReloadGroup(std::vector<TextureGroup*>::iterator tgIt)
 	std::string wadpath;
 
 	oldwad = *tgIt;
-	if (!IO::IsPathAbsolute(oldwad->name))	// relative, append wad path
-		wadpath = g_project.wadPath;
-	wadpath.append(oldwad->name);
+	wadpath = Wad_FullPath(oldwad->name);
 	try
 	{
 		newwad = wl.Read(wadpath);
@@ -498,6 +501,48 @@ void Textures::MergeWadStrings(const std::string& wad1, const std::string& wad2,
 
 /*
 ==================
+Textures::UnloadWad
+
+takes a wad out of the browser and the name lookup. the textures themselves
+stay alive until the map is closed, so nothing that still points at them breaks
+==================
+*/
+int Textures::WadTexturesInUse(const std::string& wadfile)
+{
+	for (auto tg : groups)
+	{
+		if (tg->name != wadfile)
+			continue;
+		int used = 0;
+		for (Texture* t = tg->first; t; t = t->next)
+			if (t->used)
+				used++;
+		return used;
+	}
+	return -1;
+}
+
+int Textures::UnloadWad(const std::string& wadfile)
+{
+	for (auto tgIt = groups.begin(); tgIt != groups.end(); ++tgIt)
+	{
+		if ((*tgIt)->name != wadfile)
+			continue;
+		TextureGroup* tg = *tgIt;
+		int used = WadTexturesInUse(wadfile);
+		groups.erase(tgIt);
+		RemoveFromNameMap(tg);
+		for (auto other : groups)	// names it shared with other wads go back to them
+			AddToNameMap(other);
+		detachedGroups.push_back(tg);
+		LibraryChanged();
+		return used;
+	}
+	return -1;
+}
+
+/*
+==================
 Textures::LoadWadsFromWadstring
 ==================
 */
@@ -519,6 +564,42 @@ void Textures::LoadWadsFromWadstring(const std::string& wadstring)
 
 /*
 ==================
+Wad_FullPath
+
+relative wad names: the project's wad folder first, then the map's own folder
+(where qbsp looks)
+==================
+*/
+static std::string Wad_FullPath(const std::string& wadfile)
+{
+	if (IO::IsPathAbsolute(wadfile))
+		return wadfile;
+	// the wad manager can write names relative to the map file or to the
+	// Quake folder; older maps have names relative to the project's wad folder
+	std::string candidates[3];
+	candidates[0] = g_project.wadPath + wadfile;
+	if (!g_map.name.empty())
+	{
+		std::string mapDir = g_map.name;
+		size_t slash = mapDir.find_last_of("/\\");
+		if (slash != std::string::npos)
+			candidates[1] = mapDir.substr(0, slash + 1) + wadfile;
+	}
+	if (!g_cfgEditor.QuakePath.empty())
+	{
+		std::string q = g_cfgEditor.QuakePath;
+		if (q.back() != '/' && q.back() != '\\')
+			q.push_back('/');
+		candidates[2] = q + wadfile;
+	}
+	for (auto& c : candidates)
+		if (!c.empty() && IO::FileExists(c))
+			return c;
+	return candidates[0];
+}
+
+/*
+==================
 Textures::LoadWad
 ==================
 */
@@ -529,9 +610,7 @@ void Textures::LoadWad(const std::string& wadfile)
 	bool refresh = false;
 	std::string wadpath;
 
-	if (!IO::IsPathAbsolute(wadfile))	// relative, append wad path
-		wadpath = g_project.wadPath;
-	wadpath.append(wadfile);
+	wadpath = Wad_FullPath(wadfile);
 
 	Log::Print(_S("Loading all textures from %s\n") << wadpath);
 

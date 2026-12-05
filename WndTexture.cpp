@@ -215,6 +215,14 @@ void WndTexture::DoPopupMenu(int x, int y)
 	hMenu = GetSubMenu(LoadMenu(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDR_CONTEXT_TEXGRP)), mnum);
 
 	WndMain_CheckMenuItem(hMenu, ID_TEXTURES_HIDEUNUSED, g_cfgUI.HideUnusedTextures);
+	const int removeWad = 49950;
+	if (tg && mnum == 1)
+	{
+		std::string label = "Remove " + tg->name + " from Map";
+		for (size_t i = 0; (i = label.find('&', i)) != std::string::npos; i += 2)
+			label.insert(i, "&");
+		InsertMenuA(hMenu, 3, MF_BYPOSITION | MF_STRING, removeWad, label.c_str());
+	}
 
 	retval = TrackPopupMenu(hMenu, TPM_LEFTALIGN | TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON, point.x, point.y, 0, wHwnd, NULL);
 
@@ -222,6 +230,9 @@ void WndTexture::DoPopupMenu(int x, int y)
 	{
 	case ID_TEXTURES_RELOADWAD:
 		Textures::MenuReloadGroup(tg);
+		break;
+	case removeWad:
+		g_texTool->RemoveWad(tg->name);
 		break;
 	case ID_TEXTURES_SELECTMATCHINGCTX:
 		Selection::MatchingTextures(tx);

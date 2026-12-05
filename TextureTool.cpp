@@ -25,6 +25,7 @@
 #include "WindowGL.h"
 #include "TextureGroup.h"
 #include "strlib.h"
+#include "IO.h"
 
 TextureTool* g_texTool;
 
@@ -1276,27 +1277,688 @@ bool TextureTool::SelectWadDlg(std::string& outstr)
 	return true;
 }
 
+// ================================================================
+
+/*
+========================
+
+WADs
+
+the map's wads live in the worldspawn "wad" key, separated by ;
+new entries are written as full paths with forward slashes, like the key
+already uses; relative names in old maps still load (see Textures::LoadWad)
+========================
+*/
+
+// a picked file as it goes in the wad key: the full path with forward slashes
+// (E:/QuakeDev/id1/QBE.wad), the form qbsp and other editors read without
+// needing to know our wad folder
+static std::string Wad_KeyName(const std::string& picked)
+{
+	std::string file = picked;
+	std::replace(file.begin(), file.end(), '\\', '/');
+	for (size_t i; (i = file.find("//")) != std::string::npos; )
+		file.erase(i, 1);
+	return file;
+}
+
+std::vector<std::string> TextureTool::MapWads()
+{
+	std::vector<std::string> out;
+	if (!g_map.world)
+		return out;
+	std::string key = g_map.world->GetKeyValue("wad");
+	size_t start = 0;
+	while (start <= key.size())
+	{
+		size_t end = key.find(';', start);
+		if (end == std::string::npos)
+			end = key.size();
+		std::string w = key.substr(start, end - start);
+		while (!w.empty() && isspace((unsigned char)w.front())) w.erase(0, 1);
+		while (!w.empty() && isspace((unsigned char)w.back())) w.pop_back();
+		if (!w.empty())
+			out.push_back(w);
+		start = end + 1;
+	}
+	return out;
+}
+
+static void Wad_SetKey(const std::vector<std::string>& wads)
+{
+	std::string key;
+	for (size_t i = 0; i < wads.size(); i++)
+	{
+		if (i)
+			key.push_back(';');
+		key.append(wads[i]);
+	}
+	CmdSetKeyvalue* cmdKV = new CmdSetKeyvalue("wad", key);
+	cmdKV->AddEntity(g_map.world);
+	g_cmdQueue.Complete(cmdKV);
+}
+
+// ---- path type ----
+
+// a relative path from folder 'from' to file 'to' (both full, / separated), or "" if they're on different drives
+static std::string Wad_Relative(const std::string& fromDir, const std::string& to)
+{
+	auto split = [](const std::string& s) {
+		std::vector<std::string> parts;
+		size_t start = 0;
+		while (start <= s.size())
+		{
+			size_t end = s.find('/', start);
+			if (end == std::string::npos) end = s.size();
+			if (end > start)
+				parts.push_back(s.substr(start, end - start));
+			start = end + 1;
+		}
+		return parts;
+	};
+	std::string f = fromDir, t = to;
+	std::replace(f.begin(), f.end(), '\\', '/');
+	std::replace(t.begin(), t.end(), '\\', '/');
+	std::vector<std::string> a = split(f), b = split(t);
+	if (a.empty() || b.empty() || _stricmp(a[0].c_str(), b[0].c_str()))
+		return "";
+	size_t common = 0;
+	while (common < a.size() && common < b.size() - 1 && !_stricmp(a[common].c_str(), b[common].c_str()))
+		common++;
+	std::string out;
+	for (size_t i = common; i < a.size(); i++)
+		out += "../";
+	for (size_t i = common; i < b.size(); i++)
+	{
+		out += b[i];
+		if (i + 1 < b.size())
+			out += "/";
+	}
+	return out;
+}
+
+enum { WPT_ABSOLUTE, WPT_MAP, WPT_QUAKE, WPT_COUNT };
+enum { WPT_RADIO = 6300, WPT_PATH = 6310, WPT_HEAD = 6320, WPT_TEXT };
+static int wptChoice = -1;	// remembered between adds (and runs)
+
+// what one file becomes in each path type; "" where that type can't be used
+static void Wad_PathForms(const std::string& absPath, std::string forms[WPT_COUNT])
+{
+	forms[WPT_ABSOLUTE] = absPath;
+	forms[WPT_MAP] = forms[WPT_QUAKE] = "";
+	if (!g_map.name.empty() && IO::IsPathAbsolute(g_map.name))
+	{
+		std::string dir = g_map.name;
+		size_t slash = dir.find_last_of("/\\");
+		if (slash != std::string::npos)
+			forms[WPT_MAP] = Wad_Relative(dir.substr(0, slash), absPath);
+	}
+	if (!g_cfgEditor.QuakePath.empty())
+		forms[WPT_QUAKE] = Wad_Relative(g_cfgEditor.QuakePath, absPath);
+}
+
+struct wptDlg_t { std::string forms[WPT_COUNT]; int files; int choice; };
+
+static INT_PTR CALLBACK Wad_PathTypeProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	wptDlg_t* d = (wptDlg_t*)GetWindowLongPtr(dlg, DWLP_USER);
+	switch (msg)
+	{
+	case WM_INITDIALOG:
+	{
+		d = (wptDlg_t*)lParam;
+		SetWindowLongPtr(dlg, DWLP_USER, (LONG_PTR)d);
+		SetWindowTextA(dlg, "Path Type");
+		const int W = 480, pad = 20;
+		HINSTANCE inst = g_qeglobals.d_hInstance;
+		auto make = [&](const char* cls, const char* text, DWORD style, int id, int x, int y, int w, int h) {
+			HWND c = CreateWindowExA(0, cls, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, dlg, (HMENU)(INT_PTR)id, inst, NULL);
+			SendMessage(c, WM_SETFONT, (WPARAM)(id == WPT_HEAD ? FR_BoldFont() : Theme::UIFont()), FALSE);
+			return c;
+		};
+		int y = 16;
+		make("STATIC", "Choose Path Type", SS_LEFT, WPT_HEAD, pad, y, W - 2 * pad, 24);
+		y += 30;
+		std::string text = "Absolute paths always work on this computer. Paths relative to the map file or the Quake folder make it easier to share a map.";
+		if (d->files > 1)
+			text += (_S(" Applies to all %i files.") << d->files).Emit();
+		make("STATIC", text.c_str(), SS_LEFT, WPT_TEXT, pad, y, W - 2 * pad, 40);
+		y += 50;
+		static const char* labels[WPT_COUNT] = { "Absolute", "Relative to map file", "Relative to Quake folder" };
+		static const char* missing[WPT_COUNT] = { "", "(save the map first, on the same drive)", "(set the Quake path in Preferences, on the same drive)" };
+		for (int i = 0; i < WPT_COUNT; i++)
+		{
+			bool ok = !d->forms[i].empty();
+			HWND r = make("BUTTON", labels[i], BS_AUTORADIOBUTTON | WS_TABSTOP | (i == 0 ? WS_GROUP : 0), WPT_RADIO + i, pad, y, W - 2 * pad, 22);
+			EnableWindow(r, ok);
+			make("STATIC", ok ? d->forms[i].c_str() : missing[i], SS_LEFT | SS_NOPREFIX | SS_PATHELLIPSIS, WPT_PATH + i, pad + 22, y + 22, W - 2 * pad - 22, 18);
+			y += 48;
+		}
+		int choice = d->choice >= 0 && d->choice < WPT_COUNT && !d->forms[d->choice].empty() ? d->choice : WPT_ABSOLUTE;
+		CheckRadioButton(dlg, WPT_RADIO, WPT_RADIO + WPT_COUNT - 1, WPT_RADIO + choice);
+		y += 8;
+		make("BUTTON", "OK", BS_DEFPUSHBUTTON | WS_TABSTOP, IDOK, W - pad - 2 * 88 - 8, y, 88, 28);
+		make("BUTTON", "Cancel", BS_PUSHBUTTON | WS_TABSTOP, IDCANCEL, W - pad - 88, y, 88, 28);
+		y += 28 + 16;
+
+		RECT wr = { 0, 0, W, y };
+		AdjustWindowRectEx(&wr, GetWindowLong(dlg, GWL_STYLE), FALSE, GetWindowLong(dlg, GWL_EXSTYLE));
+		RECT owner;
+		GetWindowRect(g_hwndMain, &owner);
+		int w = wr.right - wr.left, h = wr.bottom - wr.top;
+		SetWindowPos(dlg, NULL, (owner.left + owner.right - w) / 2, (owner.top + owner.bottom - h) / 2, w, h, SWP_NOZORDER);
+		Theme::DarkDialog(dlg);
+		Window::DarkTitleBar(dlg);
+		SetFocus(GetDlgItem(dlg, WPT_RADIO + choice));
+		return FALSE;
+	}
+	case WM_CTLCOLORSTATIC:
+	{
+		int id = GetDlgCtrlID((HWND)lParam);
+		if (id >= WPT_PATH && id < WPT_PATH + WPT_COUNT)
+		{
+			SetTextColor((HDC)wParam, RGB(130, 133, 137));
+			SetBkColor((HDC)wParam, Theme::Panel);
+			return (INT_PTR)Theme::Brush(Theme::Panel);
+		}
+		break;
+	}
+	case WM_COMMAND:
+		if (LOWORD(wParam) == IDOK)
+		{
+			for (int i = 0; i < WPT_COUNT; i++)
+				if (IsDlgButtonChecked(dlg, WPT_RADIO + i) == BST_CHECKED)
+					d->choice = i;
+			EndDialog(dlg, IDOK);
+			return TRUE;
+		}
+		if (LOWORD(wParam) == IDCANCEL)
+		{
+			EndDialog(dlg, IDCANCEL);
+			return TRUE;
+		}
+		break;
+	}
+	INT_PTR result = 0;
+	if (Theme::DialogMessage(dlg, msg, wParam, lParam, result))
+		return result;
+	return FALSE;
+}
+
+// ask how the picked wads go in the key; -1 if cancelled
+static int Wad_ChoosePathType(const std::string& example, int files, std::string forms[WPT_COUNT])
+{
+	if (wptChoice < 0)
+	{
+		long size = sizeof(wptChoice);
+		int saved;
+		wptChoice = Sys_RegistryLoadInfo("WadPathType", &saved, &size) ? saved : WPT_ABSOLUTE;
+	}
+	wptDlg_t d;
+	Wad_PathForms(example, d.forms);
+	for (int i = 0; i < WPT_COUNT; i++)
+		forms[i] = d.forms[i];
+	d.files = files;
+	d.choice = wptChoice;
+
+	struct alignas(4) { DLGTEMPLATE t; WORD menu, cls, title, pad; } tpl = {};
+	tpl.t.style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | WS_CLIPCHILDREN;
+	tpl.t.dwExtendedStyle = WS_EX_DLGMODALFRAME;
+	if (DialogBoxIndirectParamA(g_qeglobals.d_hInstance, &tpl.t, g_hwndMain, Wad_PathTypeProc, (LPARAM)&d) != IDOK)
+		return -1;
+	wptChoice = d.choice;
+	Sys_RegistrySaveInfo("WadPathType", &wptChoice, sizeof(wptChoice));
+	return wptChoice;
+}
+
+// pick one or more wads, load them and add them to the map in one undo step
+void TextureTool::AddWads()
+{
+	if (!g_map.world)
+		return;
+	static char files[8192];
+	files[0] = 0;
+	std::string dir = g_project.wadPath;
+	std::replace(dir.begin(), dir.end(), '/', '\\');
+	while (dir.size() > 3 && dir.back() == '\\')
+		dir.pop_back();	// windows wants no trailing slash here
+
+	OPENFILENAMEA ofn = {};
+	ofn.lStructSize = sizeof(ofn);
+	ofn.hwndOwner = g_hwndMain;
+	ofn.lpstrFilter = "Quake Texture Wad (*.wad)\0*.wad\0All Files (*.*)\0*.*\0";
+	ofn.lpstrFile = files;
+	ofn.nMaxFile = sizeof(files);
+	ofn.lpstrInitialDir = dir.c_str();
+	ofn.lpstrTitle = "Add WAD(s) to Map";
+	ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_LONGNAMES | OFN_EXPLORER | OFN_ALLOWMULTISELECT | OFN_NOCHANGEDIR;
+	if (!GetOpenFileNameA(&ofn))
+		return;
+
+	// one file: the full path. several: the folder, then each name, all 0-separated
+	std::vector<std::string> picked;
+	const char* p = files + strlen(files) + 1;
+	if (!*p)
+		picked.push_back(files);
+	else
+	{
+		for (; *p; p += strlen(p) + 1)
+			picked.push_back(std::string(files) + "\\" + p);
+	}
+
+	// absolute, or relative to the map or the Quake folder
+	std::string forms[WPT_COUNT];
+	int type = Wad_ChoosePathType(Wad_KeyName(picked[0]), (int)picked.size(), forms);
+	if (type < 0)
+		return;
+
+	std::vector<std::string> wads = MapWads();
+	int added = 0;
+	Sys_BeginWait();
+	for (auto& file : picked)
+	{
+		std::string name = Wad_KeyName(file);
+		if (type != WPT_ABSOLUTE)
+		{
+			std::string f[WPT_COUNT];
+			Wad_PathForms(name, f);
+			if (!f[type].empty())
+				name = f[type];
+		}
+		bool have = false;
+		for (auto& w : wads)
+			have = have || !_stricmp(w.c_str(), name.c_str());
+		Textures::LoadWad(name);	// (re)loads it either way
+		if (!have)
+		{
+			wads.push_back(name);
+			added++;
+		}
+	}
+	if (added)
+		Wad_SetKey(wads);
+	Textures::LibraryChanged();
+	g_map.BuildBrushData();		// faces that were missing these textures find them now
+	Sys_EndWait();
+	WndMain_UpdateWindows(W_SCENE | W_TEXTURE | W_SURF | W_ENTITY);
+}
+
+// take a wad out of the map's key and the texture browser
+void TextureTool::RemoveWad(const std::string& name)
+{
+	if (!g_map.world)
+		return;
+	int used = Textures::WadTexturesInUse(name);
+	if (used > 0)
+	{
+		std::string text = _S("%i texture(s) from %s are used in this map.\n\nRemove it anyway? Those faces will show as missing the next time the map is opened.") << used << name;
+		if (Theme::Message(g_hwndMain, text.c_str(), "eQuaked: Remove WAD", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+			return;
+	}
+	std::vector<std::string> wads = MapWads(), keep;
+	for (auto& w : wads)
+		if (w != name)
+			keep.push_back(w);
+	if (keep.size() != wads.size())
+		Wad_SetKey(keep);
+	Textures::UnloadWad(name);
+	WndMain_UpdateWindows(W_SCENE | W_TEXTURE | W_SURF | W_ENTITY);
+}
+
+/*
+========================
+
+Wad Files panel, in the entity window: a foldable header, the map's wads in
+key order (full paths), and a slim bar of icon buttons: add, remove, up,
+down, reload
+========================
+*/
+
+enum { WP_LIST = 6200, WP_ADD, WP_REMOVE, WP_UP, WP_DOWN, WP_RELOAD };
+#define WP_HEADER	24
+#define WP_ROW		20
+#define WP_BUTTONS	28
+#define WP_SEP		8	// a plain divider under the section, like the tab's splitters but fixed
+
+static HWND wpWnd, wpList;
+static bool wpFolded;
+static std::string wpKey = "\x01";	// the wad key the list was filled from
+static std::vector<std::string> wpWads;
+
+// the least it can be squeezed to: header, two rows, the button bar
+int WadPanel_Height()
+{
+	return WP_HEADER + 2 * WP_ROW + 4 + WP_BUTTONS + WP_SEP;
+}
+
+static void WadPanel_Layout()
+{
+	RECT r;
+	GetClientRect(wpWnd, &r);
+	int show = wpFolded ? SW_HIDE : SW_SHOW;
+	SetWindowPos(wpList, NULL, 0, WP_HEADER, r.right, r.bottom - WP_HEADER - WP_BUTTONS - WP_SEP, SWP_NOZORDER | SWP_NOACTIVATE);
+	ShowWindow(wpList, show);
+	// small square icon buttons, a gap between the edit pair and the order pair
+	static const int gapAfter[5] = { 0, 10, 0, 10, 0 };
+	int x = 4, y = r.bottom - WP_SEP - WP_BUTTONS + 3;
+	for (int i = 0; i < 5; i++)
+	{
+		HWND b = GetDlgItem(wpWnd, WP_ADD + i);
+		SetWindowPos(b, NULL, x, y, 22, 22, SWP_NOZORDER | SWP_NOACTIVATE);
+		ShowWindow(b, show);
+		x += 24 + gapAfter[i];
+	}
+}
+
+static void WadPanel_UpdateButtons()
+{
+	int sel = (int)SendMessage(wpList, LB_GETCURSEL, 0, 0);
+	bool any = sel != LB_ERR;
+	EnableWindow(GetDlgItem(wpWnd, WP_REMOVE), any);
+	EnableWindow(GetDlgItem(wpWnd, WP_UP), any && sel > 0);
+	EnableWindow(GetDlgItem(wpWnd, WP_DOWN), any && sel < (int)wpWads.size() - 1);
+	EnableWindow(GetDlgItem(wpWnd, WP_RELOAD), any);
+	for (int id = WP_ADD; id <= WP_RELOAD; id++)
+		InvalidateRect(GetDlgItem(wpWnd, id), NULL, FALSE);
+}
+
+// refill from the wad key when it changed (add/remove here, undo, typing in the entity panel, a new map)
+static void WadPanel_Sync(bool force = false)
+{
+	if (!wpWnd)
+		return;
+	std::string key = g_map.world ? g_map.world->GetKeyValue("wad") : "";
+	if (!force && key == wpKey)
+		return;
+	std::string selName;
+	int sel = (int)SendMessage(wpList, LB_GETCURSEL, 0, 0);
+	if (sel != LB_ERR && sel < (int)wpWads.size())
+		selName = wpWads[sel];
+
+	wpKey = key;
+	wpWads = g_texTool->MapWads();
+	SendMessage(wpList, LB_RESETCONTENT, 0, 0);
+	for (size_t i = 0; i < wpWads.size(); i++)
+	{
+		SendMessageA(wpList, LB_ADDSTRING, 0, (LPARAM)wpWads[i].c_str());
+		if (wpWads[i] == selName)
+			SendMessage(wpList, LB_SETCURSEL, i, 0);
+	}
+	WadPanel_UpdateButtons();
+	InvalidateRect(wpWnd, NULL, FALSE);
+}
+
+static void WadPanel_Select(int i)
+{
+	SendMessage(wpList, LB_SETCURSEL, i, 0);
+	WadPanel_UpdateButtons();
+}
+
+static void WadPanel_Move(int dir)
+{
+	int sel = (int)SendMessage(wpList, LB_GETCURSEL, 0, 0);
+	int to = sel + dir;
+	if (sel == LB_ERR || to < 0 || to >= (int)wpWads.size())
+		return;
+	std::vector<std::string> wads = wpWads;
+	std::swap(wads[sel], wads[to]);
+	Wad_SetKey(wads);
+	// later wads win when two have the same texture name, so load again in the new order
+	Sys_BeginWait();
+	for (auto& w : wads)
+		Textures::LoadWad(w);
+	Textures::LibraryChanged();
+	g_map.BuildBrushData();
+	Sys_EndWait();
+	WadPanel_Sync();
+	WadPanel_Select(to);
+	WndMain_UpdateWindows(W_SCENE | W_TEXTURE | W_SURF | W_ENTITY);
+}
+
+static void WadPanel_DrawGlyph(HDC dc, RECT r, int id, COLORREF ink)
+{
+	int cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+	HBRUSH brush = CreateSolidBrush(ink);
+	HPEN pen = CreatePen(PS_SOLID, 2, ink);
+	HGDIOBJ oldPen = SelectObject(dc, pen), oldBrush = SelectObject(dc, brush);
+	switch (id)
+	{
+	case WP_ADD:
+	{
+		RECT h = { cx - 5, cy - 1, cx + 6, cy + 1 }, v = { cx - 1, cy - 5, cx + 1, cy + 6 };
+		FillRect(dc, &h, brush);
+		FillRect(dc, &v, brush);
+		break;
+	}
+	case WP_REMOVE:
+	{
+		RECT h = { cx - 5, cy - 1, cx + 6, cy + 1 };
+		FillRect(dc, &h, brush);
+		break;
+	}
+	case WP_UP:
+	{
+		SelectObject(dc, GetStockObject(NULL_PEN));
+		POINT t[3] = { { cx - 5, cy + 3 }, { cx + 6, cy + 3 }, { cx, cy - 3 } };
+		Polygon(dc, t, 3);
+		break;
+	}
+	case WP_DOWN:
+	{
+		SelectObject(dc, GetStockObject(NULL_PEN));
+		POINT t[3] = { { cx - 5, cy - 2 }, { cx + 6, cy - 2 }, { cx, cy + 4 } };
+		Polygon(dc, t, 3);
+		break;
+	}
+	case WP_RELOAD:
+	{
+		// a circle with a gap at the top right, arrowhead on the gap
+		SelectObject(dc, GetStockObject(NULL_BRUSH));
+		Arc(dc, cx - 6, cy - 6, cx + 6, cy + 6, cx + 6, cy - 2, cx + 2, cy - 6);
+		SelectObject(dc, brush);
+		SelectObject(dc, GetStockObject(NULL_PEN));
+		POINT t[3] = { { cx + 2, cy - 6 }, { cx + 8, cy - 7 }, { cx + 6, cy - 1 } };
+		Polygon(dc, t, 3);
+		break;
+	}
+	}
+	SelectObject(dc, oldPen);
+	SelectObject(dc, oldBrush);
+	DeleteObject(pen);
+	DeleteObject(brush);
+}
+
+static void WadPanel_PaintHeader(HWND wnd, HDC dc)
+{
+	RECT r;
+	GetClientRect(wnd, &r);
+	RECT head = { 0, 0, r.right, WP_HEADER };
+	Theme::Fill(dc, head, Theme::Panel);
+
+	SetBkMode(dc, TRANSPARENT);
+	HGDIOBJ oldFont = SelectObject(dc, FR_BoldFont());
+	SetTextColor(dc, Theme::Text);
+	RECT t = { 2, 0, r.right - 8, WP_HEADER };
+	DrawTextA(dc, "Wad Files", -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+	SIZE sz;
+	GetTextExtentPoint32A(dc, "Wad Files", 9, &sz);
+	SelectObject(dc, Theme::UIFont());
+	SetTextColor(dc, RGB(140, 143, 147));
+	t.left += sz.cx + 8;
+	char count[16];
+	sprintf(count, "%d", (int)wpWads.size());
+	DrawTextA(dc, count, -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+	SelectObject(dc, oldFont);
+
+	if (!wpFolded)
+	{
+		RECT bar = { 0, r.bottom - WP_SEP - WP_BUTTONS, r.right, r.bottom - WP_SEP };
+		Theme::Fill(dc, bar, Theme::Field);
+		RECT sep = { 0, r.bottom - WP_SEP, r.right, r.bottom };
+		Theme::Fill(dc, sep, Theme::Edge);
+	}
+}
+
+// one row: the file name, then its folder dimmed; missing files in red
+static void WadPanel_DrawRow(DRAWITEMSTRUCT* dis)
+{
+	if (dis->itemID == (UINT)-1 || dis->itemID >= wpWads.size())
+	{
+		Theme::Fill(dis->hDC, dis->rcItem, Theme::Field);
+		return;
+	}
+	const std::string& w = wpWads[dis->itemID];
+	bool sel = (dis->itemState & ODS_SELECTED) != 0;
+	Theme::Fill(dis->hDC, dis->rcItem, sel ? Theme::Hot : Theme::Field);
+	if (sel)
+	{
+		RECT bar = { dis->rcItem.left, dis->rcItem.top, dis->rcItem.left + 2, dis->rcItem.bottom };
+		Theme::Fill(dis->hDC, bar, Theme::Accent);
+	}
+	bool loaded = Textures::WadTexturesInUse(w) >= 0;
+
+	HGDIOBJ oldFont = SelectObject(dis->hDC, Theme::UIFont());
+	SetBkMode(dis->hDC, TRANSPARENT);
+	RECT t = dis->rcItem;
+	t.left += 8;
+	t.right -= 4;
+	SetTextColor(dis->hDC, loaded ? Theme::Text : RGB(230, 90, 80));
+	std::string text = loaded ? w : w + "  (not found)";
+	DrawTextA(dis->hDC, text.c_str(), -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_PATH_ELLIPSIS);
+	SelectObject(dis->hDC, oldFont);
+}
+
+static LRESULT CALLBACK WadPanel_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	switch (msg)
+	{
+	case WM_CREATE:
+	{
+		wpWnd = wnd;
+		HINSTANCE inst = g_qeglobals.d_hInstance;
+		wpList = CreateWindowExA(0, "LISTBOX", "", WS_CHILD | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS,
+			0, 0, 10, 10, wnd, (HMENU)WP_LIST, inst, NULL);
+		SetWindowTheme(wpList, L"DarkMode_Explorer", NULL);
+		const char* tips[5] = { "Add WAD...", "Remove from map", "Move up", "Move down", "Reload" };
+		HWND tt = CreateWindowExA(WS_EX_TOPMOST, TOOLTIPS_CLASSA, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+			0, 0, 0, 0, wnd, NULL, inst, NULL);
+		for (int i = 0; i < 5; i++)
+		{
+			HWND b = CreateWindowExA(0, "BUTTON", "", WS_CHILD | BS_OWNERDRAW, 0, 0, 10, 10, wnd, (HMENU)(INT_PTR)(WP_ADD + i), inst, NULL);
+			Theme::NoErase(b);
+			TOOLINFOA ti = { sizeof(ti) };
+			ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+			ti.hwnd = wnd;
+			ti.uId = (UINT_PTR)b;
+			ti.lpszText = (LPSTR)tips[i];
+			SendMessageA(tt, TTM_ADDTOOLA, 0, (LPARAM)&ti);
+		}
+		WadPanel_Sync(true);
+		SetTimer(wnd, 1, 500, NULL);	// catches key changes made anywhere else
+		return 0;
+	}
+	case WM_TIMER:
+		if (IsWindowVisible(wnd))
+			WadPanel_Sync();
+		return 0;
+	case WM_SIZE:
+		WadPanel_Layout();
+		return 0;
+	case WM_ERASEBKGND:
+		return 1;
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		HDC dc = BeginPaint(wnd, &ps);
+		WadPanel_PaintHeader(wnd, dc);
+		EndPaint(wnd, &ps);
+		return 0;
+	}
+	case WM_MEASUREITEM:
+		((MEASUREITEMSTRUCT*)lParam)->itemHeight = WP_ROW;
+		return TRUE;
+	case WM_DRAWITEM:
+	{
+		DRAWITEMSTRUCT* dis = (DRAWITEMSTRUCT*)lParam;
+		if (dis->CtlID == WP_LIST)
+		{
+			WadPanel_DrawRow(dis);
+			return TRUE;
+		}
+		// icon buttons: flat on the bar, lit while pressed, dim when they don't apply
+		bool off = !IsWindowEnabled(dis->hwndItem);
+		Theme::Fill(dis->hDC, dis->rcItem, (dis->itemState & ODS_SELECTED) ? Theme::Hot : Theme::Field);
+		WadPanel_DrawGlyph(dis->hDC, dis->rcItem, dis->CtlID, off ? RGB(95, 97, 100) : Theme::Text);
+		return TRUE;
+	}
+	case WM_CTLCOLORLISTBOX:
+		SetBkColor((HDC)wParam, Theme::Field);
+		SetTextColor((HDC)wParam, Theme::Text);
+		return (LRESULT)Theme::Brush(Theme::Field);
+	case WM_COMMAND:
+	{
+		int id = LOWORD(wParam), sel = (int)SendMessage(wpList, LB_GETCURSEL, 0, 0);
+		std::string name = sel != LB_ERR && sel < (int)wpWads.size() ? wpWads[sel] : "";
+		switch (id)
+		{
+		case WP_LIST:
+			if (HIWORD(wParam) == LBN_SELCHANGE)
+				WadPanel_UpdateButtons();
+			break;
+		case WP_ADD:
+			g_texTool->AddWads();
+			WadPanel_Sync();
+			break;
+		case WP_REMOVE:
+			if (!name.empty())
+			{
+				g_texTool->RemoveWad(name);
+				WadPanel_Sync();
+				if (!wpWads.empty())
+					WadPanel_Select(sel < (int)wpWads.size() ? sel : (int)wpWads.size() - 1);
+			}
+			break;
+		case WP_UP:
+			WadPanel_Move(-1);
+			break;
+		case WP_DOWN:
+			WadPanel_Move(1);
+			break;
+		case WP_RELOAD:
+			if (!name.empty())
+			{
+				Sys_BeginWait();
+				Textures::LoadWad(name);
+				Textures::LibraryChanged();
+				g_map.BuildBrushData();
+				Sys_EndWait();
+				InvalidateRect(wpList, NULL, FALSE);
+				WndMain_UpdateWindows(W_SCENE | W_TEXTURE | W_SURF);
+			}
+			break;
+		}
+		if (id != WP_LIST)
+			SetFocus(g_hwndMain);	// keep the editor hotkeys working (not from the list: it would drop the click)
+		return 0;
+	}
+	}
+	return DefWindowProc(wnd, msg, wParam, lParam);
+}
+
+HWND WadPanel_Create(HWND parent)
+{
+	if (wpWnd)
+		return wpWnd;
+	WNDCLASSA wc = {};
+	wc.lpfnWndProc = WadPanel_Proc;
+	wc.hInstance = g_qeglobals.d_hInstance;
+	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+	wc.lpszClassName = "eqWadPanel";
+	RegisterClassA(&wc);
+	return CreateWindowExA(0, "eqWadPanel", "", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 10, 10, parent, NULL, g_qeglobals.d_hInstance, NULL);
+}
+
 void TextureTool::DoAddWad()
 {
-	std::string wadfile, wadstr;
-	if (SelectWadDlg(wadfile))
-	{
-		Sys_BeginWait();
-		Textures::LoadWad(wadfile);
-
-		// TODO: don't ask if wad name is already in the key
-		// ask after to add to world wad key
-		if (Theme::Message(g_hwndMain, "Add wad to worldspawn key?", "eQuaked", MB_YESNO | MB_ICONQUESTION) == IDYES)
-		{
-			Textures::MergeWadStrings(g_map.world->GetKeyValue("wad"), wadfile, wadstr);
-
-			CmdSetKeyvalue* cmdKV = new CmdSetKeyvalue("wad", wadstr);
-			cmdKV->AddEntity(g_map.world);
-			g_cmdQueue.Complete(cmdKV);
-		}
-
-		g_map.BuildBrushData();
-		Sys_EndWait();
-		WndMain_SetInspectorMode(W_TEXTURE);
-	}
+	AddWads();
 }

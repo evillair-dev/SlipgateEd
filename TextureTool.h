@@ -29,6 +29,11 @@ public:
 	void ShiftTexture(int x, int y);
 	void ScaleTexture(float x, float y);
 	void RotateTexture(float r);
+
+	// the map's wads (worldspawn "wad" key)
+	std::vector<std::string> MapWads();
+	void AddWads();
+	void RemoveWad(const std::string& name);
 private:
 	CmdTextureMod *lastTexMod;
 	CmdCompound *cmdCmp;
@@ -49,6 +54,10 @@ private:
 };
 
 extern TextureTool* g_texTool;
+
+// the foldable Wad Files section in the entity window
+HWND	WadPanel_Create(HWND parent);
+int		WadPanel_Height();	// smallest useful height
 extern HWND g_hwndTexPick;	// the Find/Replace texture picker, while open
 
 #endif

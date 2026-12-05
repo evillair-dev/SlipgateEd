@@ -6,6 +6,7 @@
 #include "qe3.h"
 #include "Theme.h"
 #include "WndEntity.h"
+#include "TextureTool.h"
 #include "EntityView.h"
 #include "WndCamera.h"
 #include "win_dlg.h"
@@ -200,6 +201,8 @@ void WndEntity::Initialize()
 	CreateControls();
 	Theme::DarkDialog(w_hwndEntDialog);
 	CreateSplitters();	// after theming, which would give them borders
+	w_hwndWads = WadPanel_Create(w_hwndEntDialog);	// also after theming; hidden until the wad row is picked
+	ResizeControls();
 	RestorePosition();	// something in ResizeControls forces the window to visible
 }
 
@@ -924,6 +927,26 @@ RECT WndEntity::WndEntRect(int left, int top, int right, int bottom)
 	return r;
 }
 
+// the Wad Files section only appears while worldspawn's "wad" row is selected
+void WndEntity::UpdateWadsShown()
+{
+	bool show = false;
+	int i = (int)SendMessage(w_hwndCtrls[ENT_PROPS], LB_GETCURSEL, 0, 0);
+	if (i != LB_ERR && (!Selection::HasBrushes() || Selection::OnlyWorldBrushes()))
+	{
+		char text[4096] = "";
+		if (SendMessageA(w_hwndCtrls[ENT_PROPS], LB_GETTEXTLEN, i, 0) < (LRESULT)sizeof(text))
+			SendMessageA(w_hwndCtrls[ENT_PROPS], LB_GETTEXT, i, (LPARAM)text);
+		if (char *tab = strchr(text, '\t'))
+			*tab = 0;
+		show = !_stricmp(text, "wad");
+	}
+	if (show == wadsShown)
+		return;
+	wadsShown = show;
+	ResizeControls();
+}
+
 void WndEntity::ResizeControls()
 {
 	const int pad = 4, row = 20, angleH = 70, bar = 8;
@@ -962,7 +985,8 @@ void WndEntity::ResizeControls()
 		filterH = max(row, (int)(cr.bottom - cr.top));
 	}
 	int top = pad + filterH + pad;	// filter box above the class list
-	int avail = max(150, rectAngle.top - flagsH - 3 * row - 4 * pad - 2 * bar - (top - pad));
+	int wadsH = w_hwndWads && wadsShown ? WadPanel_Height() + 20 + pad : 0;	// Wad Files under the key/value boxes
+	int avail = max(150, rectAngle.top - flagsH - 3 * row - 4 * pad - 2 * bar - (top - pad) - wadsH);
 	availH = avail;
 	int listH = avail * listPct / 10000;
 	int commentH = avail * commentPct / 10000;
@@ -1012,6 +1036,15 @@ void WndEntity::ResizeControls()
 	MoveRect(w_hwndCtrls[ENT_VALUELABEL], pad, y + row + 3, 40, row - 3);
 	MoveRect(w_hwndCtrls[ENT_VALUEFIELD], pad + 44, y + row, width - 44, row);
 	y += 2 * row + pad;
+	if (w_hwndWads)
+	{
+		ShowWindow(w_hwndWads, wadsShown ? SW_SHOWNA : SW_HIDE);
+		if (wadsShown)
+		{
+			MoveRect(w_hwndWads, pad, y, width, wadsH - pad);
+			y += wadsH;
+		}
+	}
 
 	for (i = 0; i < numShown; i++)
 		MoveRect(w_hwndCtrls[ENT_CHECK1 + shown[i]], pad + (i % 2) * (width / 2), y + (i / 2) * row, width / 2, row);
@@ -1224,6 +1257,7 @@ void WndEntity::EditKeyValue ()
 		SetWindowTextA(w_hwndCtrls[ENT_KEYFIELD], text);
 		SetWindowTextA(w_hwndCtrls[ENT_VALUEFIELD], "");
 		SetFocus(w_hwndCtrls[ENT_VALUEFIELD]);
+		UpdateWadsShown();
 		return;
 	}
 	SendMessage(w_hwndCtrls[ENT_KEYFIELD], WM_SETTEXT, 0, (LPARAM)evep->kv.GetKey().c_str());
@@ -1231,6 +1265,7 @@ void WndEntity::EditKeyValue ()
 		SendMessage(w_hwndCtrls[ENT_VALUEFIELD], WM_SETTEXT, 0, (LPARAM)"");
 	else
 		SendMessage(w_hwndCtrls[ENT_VALUEFIELD], WM_SETTEXT, 0, (LPARAM)evep->kv.GetValue().c_str());
+	UpdateWadsShown();
 }
 
 /*
@@ -1292,6 +1327,30 @@ void WndEntity::RefreshKeyValues()
 	int nTabs[] = { 64 };	// sikk - Tab fix
 	int ep;
 
+	// keep the same key selected across the refill (so the Wad Files stay up while they edit the key)
+	std::string selKey;
+	int selRow = (int)SendMessage(w_hwndCtrls[ENT_PROPS], LB_GETCURSEL, 0, 0);
+	if (selRow != LB_ERR && SendMessageA(w_hwndCtrls[ENT_PROPS], LB_GETTEXTLEN, selRow, 0) < (LRESULT)sizeof(sz))
+	{
+		SendMessageA(w_hwndCtrls[ENT_PROPS], LB_GETTEXT, selRow, (LPARAM)sz);
+		if (char *tab = strchr(sz, '\t'))
+			*tab = 0;
+		selKey = sz;
+	}
+	auto reselect = [&]() {
+		int n = (int)SendMessage(w_hwndCtrls[ENT_PROPS], LB_GETCOUNT, 0, 0);
+		for (int r = 0; !selKey.empty() && r < n; r++)
+		{
+			EntityView::entEpair_t *row = (EntityView::entEpair_t*)SendMessage(w_hwndCtrls[ENT_PROPS], LB_GETITEMDATA, r, 0);
+			if (row && row != (EntityView::entEpair_t*)LB_ERR && row->kv.GetKey() == selKey)
+			{
+				SendMessage(w_hwndCtrls[ENT_PROPS], LB_SETCURSEL, r, 0);
+				break;
+			}
+		}
+		UpdateWadsShown();
+	};
+
 	SendMessage(w_hwndCtrls[ENT_PROPS], LB_RESETCONTENT, 0, 0);
 
 	// set key/value pair list
@@ -1315,7 +1374,10 @@ void WndEntity::RefreshKeyValues()
 
 	// greyed rows for keys that could be set but aren't
 	if (!ShowDefaultKeys() || !Selection::HasBrushes())
+	{
+		reselect();
 		return;
+	}
 	for (const std::string &key : EntKeys_ForClass(std::string(g_brSelectedBrushes.Next()->owner->eclass->name)))
 	{
 		if (ev->FindKV(key.c_str()))
@@ -1324,6 +1386,7 @@ void WndEntity::RefreshKeyValues()
 		int i = (int)SendMessageA(w_hwndCtrls[ENT_PROPS], LB_ADDSTRING, 0, (LPARAM)row.c_str());
 		SendMessage(w_hwndCtrls[ENT_PROPS], LB_SETITEMDATA, i, 0);
 	}
+	reselect();
 }
 
 /*

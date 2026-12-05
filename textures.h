@@ -31,6 +31,8 @@ namespace Textures
 	void MergeWadStrings(const std::string& wad1, const std::string& wad2, std::string& out);
 	void LoadWadsFromWadstring(const std::string& wadstring);
 	void LoadWad(const std::string& wadfile);
+	int UnloadWad(const std::string& wadfile);	// returns how many of its textures were in use, -1 if not loaded
+	int WadTexturesInUse(const std::string& wadfile);
 	void LoadPalette();
 	void RemoveFromNameMap(TextureGroup* tg);
 	void AddToNameMap(TextureGroup* tg);
