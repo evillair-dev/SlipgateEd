@@ -49,5 +49,6 @@ private:
 };
 
 extern TextureTool* g_texTool;
+extern HWND g_hwndTexPick;	// the Find/Replace texture picker, while open
 
 #endif

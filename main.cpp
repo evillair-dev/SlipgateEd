@@ -140,7 +140,8 @@ void Main_Loop()
 				{
 					// sikk - We don't want QE3 to handle accelerator shortcuts when editing text in the Entity & Console Windows
 					bool searching = (g_wndTexture && msg.hwnd == g_wndTexture->w_hwndSearch)
-						|| (g_wndEntity && msg.hwnd == g_wndEntity->w_hwndFilter);
+						|| (g_wndEntity && msg.hwnd == g_wndEntity->w_hwndFilter)
+						|| (g_hwndTexPick && (msg.hwnd == g_hwndTexPick || IsChild(g_hwndTexPick, msg.hwnd)));
 					if (searching && msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
 						SetWindowText(msg.hwnd, "");
 					if (searching || !TranslateAccelerator(g_hwndMain, accelerators, &msg))

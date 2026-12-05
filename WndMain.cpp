@@ -13,6 +13,7 @@
 #include "WndEntity.h"
 #include "WndConsole.h"
 #include "WndSurf.h"
+#include "TextureTool.h"
 #include "select.h"
 
 #include "TextureView.h"
@@ -860,7 +861,7 @@ HWND WndMain_WindowForPoint(POINT point)
 
 	// floating inspectors aren't children of the main window
 	hwnd = GetAncestor(WindowFromPoint(point), GA_ROOT);
-	if (hwnd == g_wndTexture->wHwnd || hwnd == g_wndEntity->wHwnd || (hwnd && hwnd == g_hwndSurfaceDlg))
+	if (hwnd == g_wndTexture->wHwnd || hwnd == g_wndEntity->wHwnd || (hwnd && (hwnd == g_hwndSurfaceDlg || hwnd == g_hwndTexPick)))
 		return hwnd;
 
 	ScreenToClient(g_hwndMain, &point);
