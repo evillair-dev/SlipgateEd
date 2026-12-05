@@ -1898,65 +1898,150 @@ void DoScale ()
 
 /*
 ============
-CamSpeedDlgProc
+camera speed popup
+
+a small flat slider under the toolbar button, the same steps as Camera Speed in
+Preferences (10% to 400% of the old default) and the same setting, applied live.
+closes with Esc, Enter, or a click anywhere else
 ============
 */
-INT_PTR CALLBACK CamSpeedDlgProc( 
-    HWND	hwndDlg,// handle to dialog box
-    UINT	uMsg,	// message
-    WPARAM	wParam,	// first message parameter
-    LPARAM	lParam 	// second message parameter
-   )
+#define CAMSPD_W	260
+#define CAMSPD_H	62
+#define CAMSPD_100	1024	// CameraSpeed at 100%
+#define CAMSPD_MAX	40		// steps of 10%
+
+static DWORD g_camSpeedClosed;	// when the popup last closed
+
+static int CamSpeed_Pos() { return min(max(1, (int)lroundf(g_cfgEditor.CameraSpeed * 10.0f / CAMSPD_100)), CAMSPD_MAX); }
+
+static RECT CamSpeed_Track(HWND wnd)
 {
-	POINT	point;
-//	char	sz[8];
+	RECT c;
+	GetClientRect(wnd, &c);
+	RECT t = { c.left + 18, 38, c.right - 18, 42 };
+	return t;
+}
 
-	INT_PTR themed;
-	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
-		return themed;
+static int CamSpeed_X(HWND wnd, int pos)
+{
+	RECT t = CamSpeed_Track(wnd);
+	return t.left + (t.right - t.left) * (pos - 1) / (CAMSPD_MAX - 1);
+}
 
-	switch (uMsg)
-    {
-	case WM_INITDIALOG:
-		GetCursorPos(&point);
-		MoveWindow(hwndDlg, point.x - 4, point.y - 4, 42, 134, TRUE);
+static void CamSpeed_Set(HWND wnd, int pos)
+{
+	pos = min(max(1, pos), CAMSPD_MAX);
+	if (pos == CamSpeed_Pos())
+		return;
+	g_cfgEditor.CameraSpeed = pos * CAMSPD_100 / 10;
+	InvalidateRect(wnd, NULL, FALSE);
+}
 
-		SendDlgItemMessage(hwndDlg, IDC_SLIDER_CAMSPEED, TBM_SETRANGE, (WPARAM)TRUE, (LPARAM)MAKELONG(0, 4096));
-		// Sets the interval frequency for tick marks in a trackbar
-		// WPARAM: frequency 
-		SendDlgItemMessage(hwndDlg, IDC_SLIDER_CAMSPEED, TBM_SETTICFREQ, (WPARAM)409.6f, (LPARAM)0);
-		// Sets the number of logical positions the trackbar's slider moves with arrow keys
-		// LPARAM: new line size
-		SendDlgItemMessage(hwndDlg, IDC_SLIDER_CAMSPEED, TBM_SETLINESIZE, (WPARAM)0, (LPARAM)64);
-		// Sets the number of logical positions the trackbar's slider moves with PgUp/PgDn keys
-		// LPARAM: new page size
-		SendDlgItemMessage(hwndDlg, IDC_SLIDER_CAMSPEED, TBM_SETPAGESIZE, (WPARAM)0, (LPARAM)256);
-		// Sets the current logical position of the slider in a trackbar. 
-		// WPARAM: Redraw flag 
-		// LPARAM: New logical position of the slider
-		SendDlgItemMessage(hwndDlg, IDC_SLIDER_CAMSPEED, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)g_cfgEditor.CameraSpeed);
-		return TRUE;
+static void CamSpeed_SetFromX(HWND wnd, int x)
+{
+	RECT t = CamSpeed_Track(wnd);
+	CamSpeed_Set(wnd, 1 + (int)lroundf((x - t.left) * (CAMSPD_MAX - 1) / (float)max(1, (int)(t.right - t.left))));
+}
 
-	case WM_COMMAND:
-		switch (LOWORD(wParam))
-		{
-		case IDCANCEL:
-			g_cfgEditor.CameraSpeed = SendDlgItemMessage(hwndDlg, IDC_SLIDER_CAMSPEED, TBM_GETPOS, 0, 0);
-			ReleaseCapture();
-			EndDialog(hwndDlg, 1);
-			break;
-		}
-		return 0;
+static void CamSpeed_Paint(HWND wnd, HDC dc)
+{
+	RECT c;
+	GetClientRect(wnd, &c);
+	Theme::Fill(dc, c, Theme::Panel);
+	Theme::Frame(dc, c, Theme::Edge);
+	SetBkMode(dc, TRANSPARENT);
+	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
 
-	case WM_NCHITTEST:
-		if (DefWindowProc(hwndDlg, uMsg, wParam, lParam) != HTCLIENT)
-		{
-			g_cfgEditor.CameraSpeed = SendDlgItemMessage(hwndDlg, IDC_SLIDER_CAMSPEED, TBM_GETPOS, 0, 0);
-			EndDialog(hwndDlg, 1);
-		}
+	int pos = CamSpeed_Pos();
+	char pct[16];
+	sprintf(pct, "%d%%", pos * 10);
+	RECT label = { c.left + 14, 6, c.right - 14, 28 };
+	SetTextColor(dc, Theme::Text);
+	DrawTextA(dc, "Camera Speed", -1, &label, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+	SetTextColor(dc, Theme::Accent);
+	DrawTextA(dc, pct, -1, &label, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+
+	RECT t = CamSpeed_Track(wnd);
+	int cy = (t.top + t.bottom) / 2;
+	for (int v = 1; v <= CAMSPD_MAX; v++)
+	{
+		int x = CamSpeed_X(wnd, v);
+		RECT tick = { x, cy + 8, x + 1, cy + (v % 5 ? 11 : 13) };
+		Theme::Fill(dc, tick, Theme::Hot);
+	}
+	int tx = CamSpeed_X(wnd, pos);
+	Theme::Fill(dc, t, Theme::Field);
+	RECT fill = { t.left, t.top, tx, t.bottom };
+	Theme::Fill(dc, fill, Theme::Accent);
+	RECT knob = { tx - 6, cy - 9, tx + 6, cy + 9 };
+	Theme::Fill(dc, knob, RGB(200, 202, 205));
+	Theme::Frame(dc, knob, Theme::Accent);
+
+	SelectObject(dc, oldFont);
+}
+
+static LRESULT CALLBACK CamSpeed_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	switch (msg)
+	{
+	case WM_ERASEBKGND:
+		return 1;
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		HDC dc = BeginPaint(wnd, &ps);
+		RECT c;
+		GetClientRect(wnd, &c);
+		HDC mem = CreateCompatibleDC(dc);
+		HBITMAP bmp = CreateCompatibleBitmap(dc, c.right, c.bottom);
+		HGDIOBJ oldBmp = SelectObject(mem, bmp);
+		CamSpeed_Paint(wnd, mem);
+		BitBlt(dc, 0, 0, c.right, c.bottom, mem, 0, 0, SRCCOPY);
+		SelectObject(mem, oldBmp);
+		DeleteObject(bmp);
+		DeleteDC(mem);
+		EndPaint(wnd, &ps);
 		return 0;
 	}
-	return FALSE;
+	case WM_LBUTTONDOWN:
+		SetCapture(wnd);
+		CamSpeed_SetFromX(wnd, (short)LOWORD(lParam));
+		return 0;
+	case WM_MOUSEMOVE:
+		if (GetCapture() == wnd)
+			CamSpeed_SetFromX(wnd, (short)LOWORD(lParam));
+		return 0;
+	case WM_LBUTTONUP:
+		if (GetCapture() == wnd)
+			ReleaseCapture();
+		return 0;
+	case WM_MOUSEWHEEL:
+		CamSpeed_Set(wnd, CamSpeed_Pos() + (GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? 1 : -1));
+		return 0;
+	case WM_KEYDOWN:
+		switch (wParam)
+		{
+		case VK_LEFT: case VK_DOWN:		CamSpeed_Set(wnd, CamSpeed_Pos() - 1); break;
+		case VK_RIGHT: case VK_UP:		CamSpeed_Set(wnd, CamSpeed_Pos() + 1); break;
+		case VK_PRIOR:					CamSpeed_Set(wnd, CamSpeed_Pos() + 5); break;
+		case VK_NEXT:					CamSpeed_Set(wnd, CamSpeed_Pos() - 5); break;
+		case VK_HOME:					CamSpeed_Set(wnd, 1); break;
+		case VK_END:					CamSpeed_Set(wnd, CAMSPD_MAX); break;
+		case VK_ESCAPE: case VK_RETURN:	DestroyWindow(wnd); break;
+		}
+		return 0;
+	case WM_ACTIVATE:
+		if (LOWORD(wParam) == WA_INACTIVE)
+			PostMessage(wnd, WM_CLOSE, 0, 0);	// clicked somewhere else
+		return 0;
+	case WM_CLOSE:
+		DestroyWindow(wnd);
+		return 0;
+	case WM_DESTROY:
+		g_camSpeedClosed = GetTickCount();
+		break;
+	}
+	return DefWindowProc(wnd, msg, wParam, lParam);
 }
 
 /*
@@ -1966,7 +2051,40 @@ DoCamSpeed
 */
 void DoCamSpeed ()
 {
-	DialogBox(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_CAMSPEED), g_hwndMain, CamSpeedDlgProc);
+	static HWND popup;
+	if (popup && IsWindow(popup))
+	{
+		DestroyWindow(popup);	// the button again closes it
+		popup = NULL;
+		return;
+	}
+	// clicking the button while it's open already closed it on the way here
+	if (GetTickCount() - g_camSpeedClosed < 300)
+		return;
+
+	static bool registered;
+	if (!registered)
+	{
+		WNDCLASSA wc = {};
+		wc.lpfnWndProc = CamSpeed_Proc;
+		wc.hInstance = g_qeglobals.d_hInstance;
+		wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+		wc.lpszClassName = "EqdCamSpeed";
+		registered = RegisterClassA(&wc) != 0;
+	}
+
+	// open just below the cursor, kept on the monitor
+	POINT p;
+	GetCursorPos(&p);
+	MONITORINFO mi = { sizeof(mi) };
+	GetMonitorInfo(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &mi);
+	int x = min(max((int)mi.rcWork.left, (int)p.x - CAMSPD_W / 2), (int)mi.rcWork.right - CAMSPD_W);
+	int y = min((int)p.y + 14, (int)mi.rcWork.bottom - CAMSPD_H);
+
+	popup = CreateWindowExA(WS_EX_TOOLWINDOW, "EqdCamSpeed", "Camera Speed", WS_POPUP,
+		x, y, CAMSPD_W, CAMSPD_H, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
+	ShowWindow(popup, SW_SHOW);
+	SetFocus(popup);
 }
 // <---sikk
 

@@ -315,6 +315,8 @@ namespace Models
 	}
 
 	// returns false if there's no model, so the caller draws the box instead
+	inline float dim = 1.0f;	// below 1 darkens the next draws (frozen layers)
+
 	inline bool Draw(const std::string &base, const std::string &classname, int spawnflags, int worldtype,
 		const vec3 origin, float angle, const vec3 flatColor, bool textured)
 	{
@@ -388,7 +390,7 @@ namespace Models
 			for (size_t i = 0; i < part.verts.size(); i++)
 			{
 				const vert_t &v = part.verts[i];
-				float light = part.shade[i / 3];
+				float light = part.shade[i / 3] * dim;
 				if (skinned)
 					glColor3f(light, light, light);
 				else

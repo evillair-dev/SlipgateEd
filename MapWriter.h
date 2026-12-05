@@ -23,6 +23,7 @@ public:
 	const static int WRITE_VISIBLE = ((int)BrushListFlag::ACTIVE | (int)BrushListFlag::SELECTED);
 
 	void WriteMap(Map& map, std::ostream& dest, const int subset = WRITE_ALL );
+	bool forCompile = false;	// leave out layers marked "omit from compile"
 
 
 private:

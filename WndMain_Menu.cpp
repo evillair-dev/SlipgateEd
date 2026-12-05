@@ -364,9 +364,7 @@ LONG WINAPI WndMain_Command(
 			g_wndEntity->Toggle();
 		break;
 	case ID_VIEW_LEVEL:
-		if (WndMain_Layout() == LAYOUT_C)
-			WndMain_ShowSideTab(SIDE_LEVEL, false);
-		else
+		if (WndMain_Layout() != LAYOUT_C)	// in the side panel layout it's always showing
 			WndLevel_ShowFloating();
 		break;
 	case ID_VIEW_SHOWMODELS:

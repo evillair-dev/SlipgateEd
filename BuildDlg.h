@@ -14,6 +14,7 @@
 #include "qe3.h"
 #include "map.h"
 #include "MapWriter.h"
+#include "Layers.h"
 #include "Window.h"
 #include "Theme.h"
 #include "FilePick.h"
@@ -406,10 +407,28 @@ namespace Build
 		job.gameArgs = expand(p.gameArgs);
 		job.workDir = settings.maps;
 
+		std::string source = map;	// what the compiler reads
 		if (compile)
 		{
 			if (g_map.hasFilename && !_stricmp(FullPath(g_map.name).c_str(), map.c_str()))
+			{
 				QE_SaveMap();	// building the file being edited
+				if (Layers::AnyOmitted())
+				{
+					// keep the whole map in the file, compile a copy without the omitted layers
+					source = map.substr(0, map.size() - 4) + "_compile.map";
+					std::ofstream out(source, std::ios::out | std::ios::trunc);
+					if (out.fail())
+					{
+						Print("Couldn't write " + source + "\n");
+						return;
+					}
+					MapWriter writer;
+					writer.forCompile = true;
+					writer.WriteMap(g_map, out);
+					Print("Compiling " + source + " (layers marked \"omit from compile\" left out)\n");
+				}
+			}
 			else
 			{
 				// don't lose whatever was there under this name
@@ -421,8 +440,9 @@ namespace Build
 					return;
 				}
 				MapWriter writer;
+				writer.forCompile = true;
 				writer.WriteMap(g_map, out);
-				Print("Copied the map to " + map + "\n");
+				Print("Copied the map to " + map + (Layers::AnyOmitted() ? " (layers marked \"omit from compile\" left out)\n" : "\n"));
 			}
 			// relative wad paths are relative to where the map is being edited
 			if (g_map.hasFilename && !FolderOf(g_map.name).empty())
@@ -435,6 +455,13 @@ namespace Build
 				step_t step = s;
 				if (step.program.find(':') == std::string::npos)
 					step.program = settings.tools + "\\" + step.program;
+				if (source != map && step.args.find("{map}") != std::string::npos)
+				{
+					// the compiler reads the copy but must still write the real .bsp
+					if (step.args.find("{bsp}") == std::string::npos)
+						step.args += " \"{bsp}\"";
+					step.args = Replace(step.args, "{map}", source);
+				}
 				step.args = expand(step.args);
 				job.steps.push_back(step);
 			}

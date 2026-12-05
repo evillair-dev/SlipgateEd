@@ -137,7 +137,7 @@ void WndMain_SetInspectorMode(int nType)
 
 #define DOCK_GAP 8
 
-enum { DIV_NONE, DIV_MAIN, DIV_CONSOLE, DIV_TOPGRID, DIV_LOWGRIDS };
+enum { DIV_NONE, DIV_MAIN, DIV_CONSOLE, DIV_TOPGRID, DIV_LOWGRIDS, DIV_LAYERS };
 
 // divider positions as fractions of the docking area
 static struct dockSplit_t {
@@ -227,10 +227,34 @@ static void WndMain_DockPanel(Window *w, int l, int t, int r, int b)
 	RedrawWindow(w->wHwnd, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
 
-static RECT WndMain_SideArea()
+static float g_fLayersSplit = 0.33f;	// layers list height, as a fraction of the side panel
+static bool	g_bLayersFolded;			// folded up to just the "Layers" heading
+#define LAYERS_FOLDED_H 24				// the heading, as WndLevel draws it
+
+// the whole side panel: layers on top, then the tabs
+static RECT WndMain_SideFull()
 {
 	RECT a = WndMain_DockArea();
 	a.left = DockLerp(a.left, a.right, g_dockC.main) + DOCK_GAP - DOCK_GAP / 2;
+	return a;
+}
+
+// bottom edge of the layers list; the splitter strip sits under it
+static int WndMain_LayersBottom()
+{
+	RECT a = WndMain_SideFull();
+	if (g_bLayersFolded)
+		return a.top + LAYERS_FOLDED_H;
+	int h = a.bottom - a.top;
+	int most = max(90, h - 240);	// leave the tabs some room
+	return a.top + max(90, min(most, (int)(h * g_fLayersSplit)));
+}
+
+// the tabbed part, under the layers
+static RECT WndMain_SideArea()
+{
+	RECT a = WndMain_SideFull();
+	a.top = WndMain_LayersBottom() + DOCK_GAP;
 	return a;
 }
 
@@ -289,7 +313,16 @@ static void WndMain_PaintSideTabs(HDC dc)
 	if (g_nLayout != LAYOUT_C || !g_bDockReady)
 		return;
 
-	static const char *names[NUM_SIDETABS] = { "Entities", "Surfaces", "Level" };
+	static const char *names[NUM_SIDETABS] = { "Entities", "Surfaces" };
+	// splitter between the layers and the tabs
+	{
+		RECT full = WndMain_SideFull();
+		int lb = WndMain_LayersBottom();
+		RECT strip = { full.left, lb, full.right, lb + DOCK_GAP };
+		Theme::Fill(dc, strip, Theme::Edge);
+		Theme::Grip(dc, (full.left + full.right) / 2, lb + DOCK_GAP / 2, false);
+	}
+
 	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
 	SetBkMode(dc, TRANSPARENT);
 	for (int i = 0; i < NUM_SIDETABS; i++)
@@ -410,34 +443,28 @@ static void WndMain_PlaceSidePanel()
 	RECT a = WndMain_SideArea();
 	a.top += SIDE_TABHEIGHT;
 	bool surfaces = g_nSideTab == SIDE_SURFACES;
-	bool level = g_nSideTab == SIDE_LEVEL;
+
+	// the layers list always sits on top of the tabs
+	if (g_hwndLevel)
+	{
+		RECT full = WndMain_SideFull();
+		int lb = WndMain_LayersBottom();
+		RECT now;
+		GetWindowRect(g_hwndLevel, &now);
+		MapWindowPoints(NULL, g_hwndMain, (POINT*)&now, 2);
+		if (!IsWindowVisible(g_hwndLevel) || now.left != full.left || now.top != full.top || now.right != full.right || now.bottom != lb)
+		{
+			SetWindowPos(g_hwndLevel, HWND_TOP, full.left, full.top, full.right - full.left, lb - full.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+			WndLevel_Refresh();
+		}
+	}
 
 	// don't leave the keyboard on a hidden page
 	HWND focus = GetFocus();
-	HWND hidden[4] = {
-		g_nSideTab != SIDE_ENTITIES ? g_wndEntity->wHwnd : NULL,
-		!surfaces ? g_wndTexture->wHwnd : NULL,
-		!surfaces ? g_hwndSurfaceDlg : NULL,
-		!level ? g_hwndLevel : NULL };
-	for (int i = 0; i < 4; i++)
+	HWND hidden[2] = { surfaces ? g_wndEntity->wHwnd : g_wndTexture->wHwnd, surfaces ? NULL : g_hwndSurfaceDlg };
+	for (int i = 0; i < 2; i++)
 		if (focus && hidden[i] && (focus == hidden[i] || IsChild(hidden[i], focus)))
 			SetFocus(g_hwndMain);
-
-	if (level)
-	{
-		g_wndEntity->Hide();
-		g_wndTexture->Hide();
-		if (g_hwndSurfaceDlg)
-			ShowWindow(g_hwndSurfaceDlg, SW_HIDE);
-		if (g_hwndLevel)
-		{
-			SetWindowPos(g_hwndLevel, HWND_TOP, a.left, a.top, a.right - a.left, a.bottom - a.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-			WndLevel_Refresh();
-		}
-		return;
-	}
-	if (g_hwndLevel)
-		ShowWindow(g_hwndLevel, SW_HIDE);
 
 	if (surfaces)
 	{
@@ -644,6 +671,26 @@ void WndMain_ShowSideTab(int tab, bool focus)
 
 /*
 ==================
+WndMain_FoldLayers
+
+the layers list folds up to its heading, giving the tabs the space
+==================
+*/
+bool WndMain_LayersFolded() { return g_bLayersFolded && g_nLayout == LAYOUT_C; }
+
+void WndMain_FoldLayers(bool fold)
+{
+	if (g_nLayout != LAYOUT_C || fold == g_bLayersFolded)
+		return;
+	g_bLayersFolded = fold;
+	WndMain_PlaceSidePanel();
+	RECT full = WndMain_SideFull();
+	InvalidateRect(g_hwndMain, &full, TRUE);
+	UpdateWindow(g_hwndMain);
+}
+
+/*
+==================
 WndMain_SelectionChanged
 
 switch the panel when a different sort of thing gets selected: faces open
@@ -660,8 +707,7 @@ void WndMain_SelectionChanged()
 	else if (Selection::HasBrushes() && !g_brSelectedBrushes.Next()->owner->IsWorld())
 		tab = SIDE_ENTITIES;
 
-	// the Level tab stays put: it's opened on purpose, to sort the selection into layers
-	if (tab != last && tab != -1 && g_nSideTab != SIDE_LEVEL)
+	if (tab != last && tab != -1)
 		WndMain_ShowSideTab(tab, false);
 	last = tab;
 }
@@ -690,6 +736,9 @@ static int WndMain_DividerAt(POINT p)
 		int x = DockLerp(a.left, a.right, g_dockC.main);
 		if (abs(p.x - x) <= DOCK_GAP)
 			return DIV_MAIN;
+		int lb = WndMain_LayersBottom();
+		if (p.x > x && p.y >= lb && p.y < lb + DOCK_GAP)
+			return DIV_LAYERS;
 		if (p.x > x && g_nSideTab == SIDE_SURFACES)
 		{
 			int split = WndMain_SurfSplit();
@@ -736,6 +785,17 @@ static void WndMain_DragDivider(POINT p)
 	float fy = (float)(p.y - a.top) / (a.bottom - a.top);
 	float *target = nullptr;
 	float f = fy;
+
+	if (g_nLayout == LAYOUT_C && g_nDragDivider == DIV_LAYERS)
+	{
+		RECT full = WndMain_SideFull();
+		g_bLayersFolded = false;	// dragging opens it again
+		g_fLayersSplit = max(0.05f, min(0.9f, (float)(p.y - full.top - DOCK_GAP / 2) / max(1, (int)(full.bottom - full.top))));
+		WndMain_PlaceSidePanel();
+		InvalidateRect(g_hwndMain, &full, TRUE);
+		UpdateWindow(g_hwndMain);
+		return;
+	}
 
 	if (g_nLayout == LAYOUT_C && g_nDragDivider == DIV_TOPGRID)
 	{
@@ -834,6 +894,8 @@ bool WndMain_SaveWindowStates()
 	Sys_RegistrySaveInfo("DockPanes", g_panes, sizeof(g_panes));
 	Sys_RegistrySaveInfo("DockSplitsC", &g_dockC, sizeof(g_dockC));
 	Sys_RegistrySaveInfo("DockTab", &g_nSideTab, sizeof(g_nSideTab));
+	Sys_RegistrySaveInfo("DockLayersSplit", &g_fLayersSplit, sizeof(g_fLayersSplit));
+	Sys_RegistrySaveInfo("DockLayersFolded", &g_bLayersFolded, sizeof(g_bLayersFolded));
 	Sys_RegistrySaveInfo("DockSurfHeight", &g_nSurfHeight, sizeof(g_nSurfHeight));
 	Sys_RegistrySaveInfo("DockTexFolded", &g_bTexFolded, sizeof(g_bTexFolded));
 	Sys_RegistrySaveInfo("DockConsole", &g_bDockConsole, sizeof(g_bDockConsole));
@@ -995,6 +1057,14 @@ void WndMain_CreateViews()
 	lSize = sizeof(tab);
 	if (Sys_RegistryLoadInfo("DockTab", &tab, &lSize) && tab >= 0 && tab < NUM_SIDETABS)
 		g_nSideTab = tab;
+	bool layersFolded;
+	lSize = sizeof(layersFolded);
+	if (Sys_RegistryLoadInfo("DockLayersFolded", &layersFolded, &lSize))
+		g_bLayersFolded = layersFolded;
+	float layersSplit;
+	lSize = sizeof(layersSplit);
+	if (Sys_RegistryLoadInfo("DockLayersSplit", &layersSplit, &lSize) && layersSplit > 0.0f && layersSplit < 1.0f)
+		g_fLayersSplit = layersSplit;
 	int height;
 	lSize = sizeof(height);
 	if (Sys_RegistryLoadInfo("DockSurfHeight", &height, &lSize))

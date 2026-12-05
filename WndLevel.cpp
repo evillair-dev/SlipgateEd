@@ -17,11 +17,12 @@ static int	g_renameIndex = -1;
 static int	g_levelSel = 0;		// highlighted row
 static int	g_levelScroll = 0;	// pixels scrolled off the top of the list
 
-#define LEVEL_HEAD	26		// "Layers" heading
-#define LEVEL_ROW	40
+#define LEVEL_HEAD	24		// "Layers" heading
+#define LEVEL_ROW	24
 #define LEVEL_BAR	26		// + - up down buttons under the list
 #define LEVEL_BTN	26
-enum { LBTN_ADD, LBTN_REMOVE, LBTN_UP, LBTN_DOWN, LBTN_COUNT };
+enum { LBTN_ADD, LBTN_REMOVE, LBTN_UP, LBTN_DOWN, LBTN_TOLAYER, LBTN_COUNT };
+#define LEVEL_TOLAYER_W	92	// "+ To Layer" button, right of the bar
 
 static const char *LEVEL_CLASS = "EqdLevelPanel";
 
@@ -49,23 +50,29 @@ static RECT Level_RowRect(HWND wnd, int i)
 	return r;
 }
 
+// one line per layer: active dot, name and count, then omit, eye and freeze icons
+static RECT Level_IconRect(const RECT &row, int slot)	// 0 rightmost
+{
+	int cy = (row.top + row.bottom) / 2;
+	RECT r = { row.right - 30 - slot * 26, cy - 11, row.right - 6 - slot * 26, cy + 11 };
+	return r;
+}
+
 static RECT Level_RadioRect(const RECT &row)
 {
 	int cy = (row.top + row.bottom) / 2;
-	RECT r = { row.left + 10, cy - 7, row.left + 24, cy + 7 };
+	RECT r = { row.left + 8, cy - 6, row.left + 20, cy + 6 };
 	return r;
 }
 
-static RECT Level_EyeRect(const RECT &row)
-{
-	int cy = (row.top + row.bottom) / 2;
-	RECT r = { row.right - 34, cy - 10, row.right - 10, cy + 10 };
-	return r;
-}
+static RECT Level_LockRect(const RECT &row) { return Level_IconRect(row, 0); }
+static RECT Level_EyeRect(const RECT &row) { return Level_IconRect(row, 1); }
+// TrenchBroom's circle: filled when the layer is left out of compiles
+static RECT Level_OmitRect(const RECT &row) { return Level_IconRect(row, 2); }
 
 static RECT Level_NameRect(const RECT &row)
 {
-	RECT r = { row.left + 34, row.top + 3, row.right - 40, row.top + LEVEL_ROW / 2 + 1 };
+	RECT r = { row.left + 26, row.top + 1, row.right - 88, row.bottom - 1 };
 	return r;
 }
 
@@ -73,6 +80,11 @@ static RECT Level_ButtonRect(HWND wnd, int b)
 {
 	RECT c;
 	GetClientRect(wnd, &c);
+	if (b == LBTN_TOLAYER)
+	{
+		RECT r = { c.right - 4 - LEVEL_TOLAYER_W, c.bottom - LEVEL_BAR + 3, c.right - 4, c.bottom - 3 };
+		return r;
+	}
 	RECT r = { c.left + 4 + b * LEVEL_BTN, c.bottom - LEVEL_BAR, c.left + 4 + (b + 1) * LEVEL_BTN, c.bottom };
 	return r;
 }
@@ -101,6 +113,7 @@ static bool Level_ButtonOn(int b)
 	case LBTN_REMOVE:	return g_levelSel > 0;
 	case LBTN_UP:		return g_levelSel > 1;
 	case LBTN_DOWN:		return g_levelSel > 0 && g_levelSel < n - 1;
+	case LBTN_TOLAYER:	return Selection::HasBrushes() && g_levelSel >= 0 && g_levelSel < n;
 	}
 	return true;
 }
@@ -137,26 +150,58 @@ static void Level_Ellipse(HDC dc, const RECT &r, COLORREF line, COLORREF fill, b
 	DeleteObject(pen);
 }
 
+// an almond with a round pupil, drawn as polylines so it reads as an eye at
+// this size; crossed out when the layer is hidden
 static void Level_DrawEye(HDC dc, const RECT &r, bool open)
 {
 	COLORREF ink = open ? Theme::Text : RGB(110, 112, 114);
 	int cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
-	HPEN pen = CreatePen(PS_SOLID, 2, ink);
+	const int hw = 9, hh = 5;	// half width, lid height
+	POINT upper[9], lower[9];
+	for (int i = 0; i < 9; i++)
+	{
+		float t = -1.0f + i * 0.25f;	// -1..1 across the eye
+		int dy = (int)lroundf(hh * (1.0f - t * t));
+		upper[i] = { cx + (int)lroundf(t * hw), cy - dy };
+		lower[i] = { cx + (int)lroundf(t * hw), cy + dy };
+	}
+	HPEN pen = CreatePen(PS_SOLID, 1, ink);
 	HGDIOBJ oldPen = SelectObject(dc, pen);
-	HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-	// lids: two shallow arcs meeting at the corners
-	Arc(dc, cx - 9, cy - 9, cx + 9, cy + 13, cx + 8, cy - 1, cx - 8, cy - 1);
-	Arc(dc, cx - 9, cy - 13, cx + 9, cy + 9, cx - 8, cy + 1, cx + 8, cy + 1);
+	Polyline(dc, upper, 9);
+	Polyline(dc, lower, 9);
 	if (open)
 	{
-		RECT pupil = { cx - 3, cy - 3, cx + 4, cy + 4 };
-		SelectObject(dc, Theme::Brush(ink));
-		Ellipse(dc, pupil.left, pupil.top, pupil.right, pupil.bottom);
+		HGDIOBJ oldBrush = SelectObject(dc, Theme::Brush(ink));
+		Ellipse(dc, cx - 3, cy - 3, cx + 4, cy + 4);
+		SelectObject(dc, oldBrush);
 	}
 	else
 	{
-		MoveToEx(dc, cx - 8, cy + 7, NULL);
-		LineTo(dc, cx + 9, cy - 8);
+		MoveToEx(dc, cx - 7, cy + 6, NULL);
+		LineTo(dc, cx + 8, cy - 7);
+	}
+	SelectObject(dc, oldPen);
+	DeleteObject(pen);
+}
+
+// padlock: shackle closed when frozen, swung open when not
+static void Level_DrawLock(HDC dc, const RECT &r, bool locked)
+{
+	COLORREF ink = locked ? Theme::Accent : RGB(150, 152, 154);
+	int cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+	RECT body = { cx - 6, cy - 1, cx + 7, cy + 7 };
+	Theme::Fill(dc, body, ink);
+	HPEN pen = CreatePen(PS_SOLID, 2, ink);
+	HGDIOBJ oldPen = SelectObject(dc, pen);
+	HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+	int sx = locked ? cx - 4 : cx;	// open: the shackle shifts right
+	Arc(dc, sx - 0, cy - 9, sx + 9, cy + 1, sx + 9, cy - 4, sx, cy - 4);
+	MoveToEx(dc, sx + 1, cy - 4, NULL);
+	LineTo(dc, sx + 1, cy - 1);
+	if (locked)
+	{
+		MoveToEx(dc, sx + 8, cy - 4, NULL);
+		LineTo(dc, sx + 8, cy - 1);
 	}
 	SelectObject(dc, oldBrush);
 	SelectObject(dc, oldPen);
@@ -177,6 +222,16 @@ static void Level_DrawButton(HDC dc, const RECT &r, int b, bool on)
 	case LBTN_REMOVE:
 		bar = { cx - 5, cy - 1, cx + 6, cy + 1 }; Theme::Fill(dc, bar, ink);
 		break;
+	case LBTN_TOLAYER:
+	{
+		RECT box = r;
+		Theme::Fill(dc, box, on ? Theme::Button : Theme::Panel);
+		Theme::Frame(dc, box, Theme::Edge);
+		SetTextColor(dc, ink);
+		SelectObject(dc, Theme::UIFont());
+		DrawTextA(dc, "+ To Layer", -1, &box, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+		break;
+	}
 	default:
 	{
 		POINT tri[3];
@@ -206,12 +261,40 @@ static void Level_Paint(HWND wnd, HDC dc)
 	SetBkMode(dc, TRANSPARENT);
 	HGDIOBJ oldFont = SelectObject(dc, Level_BoldFont());
 
-	RECT head = { c.left + 10, c.top, c.right, c.top + LEVEL_HEAD };
+	// fold triangle (docked only): pointing down when open, right when folded
+	bool docked = wnd == g_hwndLevel;
+	bool folded = docked && WndMain_LayersFolded();
+	RECT head = { c.left + (docked ? 26 : 10), c.top, c.right, c.top + LEVEL_HEAD };
+	if (docked)
+	{
+		int tx = c.left + 13, ty = c.top + LEVEL_HEAD / 2;
+		POINT tri[3];
+		if (folded)
+		{
+			tri[0] = { tx - 3, ty - 5 }; tri[1] = { tx + 3, ty }; tri[2] = { tx - 3, ty + 5 };
+		}
+		else
+		{
+			tri[0] = { tx - 5, ty - 2 }; tri[1] = { tx + 5, ty - 2 }; tri[2] = { tx, ty + 4 };
+		}
+		HPEN pen = CreatePen(PS_SOLID, 1, Theme::Text);
+		HGDIOBJ oldPen = SelectObject(dc, pen), oldBrush = SelectObject(dc, Theme::Brush(Theme::Text));
+		Polygon(dc, tri, 3);
+		SelectObject(dc, oldBrush);
+		SelectObject(dc, oldPen);
+		DeleteObject(pen);
+	}
 	SetTextColor(dc, Theme::Text);
 	DrawText(dc, "Layers", -1, &head, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+	if (folded)
+	{
+		SelectObject(dc, oldFont);
+		return;
+	}
 
 	RECT list = Level_ListRect(wnd);
 	Theme::Fill(dc, list, Theme::Field);
+	std::vector<int> counts = Layers::CountAll();
 	int saved = SaveDC(dc);
 	IntersectClipRect(dc, list.left, list.top, list.right, list.bottom);
 	for (int i = 0; i < (int)Layers::list.size(); i++)
@@ -229,30 +312,41 @@ static void Level_Paint(HWND wnd, HDC dc)
 		RECT under = { row.left, row.bottom - 1, row.right, row.bottom };
 		Theme::Fill(dc, under, Theme::Panel);
 
-		// active layer: filled radio dot
+		// active layer: orange dot, the others a dim one
 		RECT radio = Level_RadioRect(row);
 		bool act = l.id == Layers::active;
-		Level_Ellipse(dc, radio, act ? Theme::Accent : RGB(130, 132, 134), 0, false);
-		if (act)
-		{
-			RECT dot = { radio.left + 4, radio.top + 4, radio.right - 4, radio.bottom - 4 };
-			Level_Ellipse(dc, dot, Theme::Accent, Theme::Accent, true);
-		}
+		RECT dot = { radio.left + 2, radio.top + 2, radio.right - 2, radio.bottom - 2 };
+		Level_Ellipse(dc, dot, act ? Theme::Accent : RGB(105, 107, 109), act ? Theme::Accent : RGB(105, 107, 109), true);
 
-		COLORREF ink = l.hidden ? RGB(130, 132, 134) : Theme::Text;
+		COLORREF ink = (l.hidden || l.locked) ? RGB(130, 132, 134) : Theme::Text;
 		RECT name = Level_NameRect(row);
-		SelectObject(dc, act ? Level_BoldFont() : Theme::UIFont());
-		SetTextColor(dc, ink);
-		DrawTextA(dc, l.name.c_str(), -1, &name, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
-
-		int n = Layers::Count(l.id);
-		std::string count = std::to_string(n) + (n == 1 ? " object" : " objects");
-		RECT sub = { name.left, name.bottom - 2, name.right, row.bottom - 3 };
 		SelectObject(dc, Theme::UIFont());
+		SetTextColor(dc, ink);
+		RECT measured = name;
+		DrawTextA(dc, l.name.c_str(), -1, &measured, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX | DT_CALCRECT);
+		int countW = 44;
+		if (measured.right > name.right - countW)
+			measured.right = name.right - countW;
+		RECT nameDraw = { name.left, name.top, measured.right, name.bottom };
+		DrawTextA(dc, l.name.c_str(), -1, &nameDraw, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+
+		std::string count = std::to_string(i < (int)counts.size() ? counts[i] : 0);
+		RECT sub = { measured.right + 8, name.top, name.right, name.bottom };
 		SetTextColor(dc, RGB(140, 142, 144));
 		DrawTextA(dc, count.c_str(), -1, &sub, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
 		Level_DrawEye(dc, Level_EyeRect(row), !l.hidden);
+		Level_DrawLock(dc, Level_LockRect(row), l.locked);
+		if (i > 0)	// the default layer always compiles
+		{
+			RECT o = Level_OmitRect(row);
+			int ocx = (o.left + o.right) / 2, ocy = (o.top + o.bottom) / 2;
+			RECT ring = { ocx - 6, ocy - 6, ocx + 7, ocy + 7 };
+			if (l.omit)
+				Level_Ellipse(dc, ring, Theme::Accent, Theme::Accent, true);
+			else
+				Level_Ellipse(dc, ring, RGB(150, 152, 154), 0, false);
+		}
 	}
 	RestoreDC(dc, saved);
 
@@ -383,11 +477,14 @@ static void Level_Button(HWND wnd, int b)
 		Layers::Move(g_levelSel, 1);
 		g_levelSel++;
 		break;
+	case LBTN_TOLAYER:
+		Layers::MoveSelectionTo(g_levelSel);
+		break;
 	}
 	WndLevel_Refresh();
 }
 
-enum { LMENU_ACTIVE = 1, LMENU_MOVEHERE, LMENU_HIDE, LMENU_RENAME, LMENU_DELETE };
+enum { LMENU_ACTIVE = 1, LMENU_SELECT, LMENU_MOVEHERE, LMENU_HIDE, LMENU_FREEZE, LMENU_OMIT, LMENU_RENAME, LMENU_DELETE };
 
 static void Level_RowMenu(HWND wnd, int i, POINT screen)
 {
@@ -395,8 +492,12 @@ static void Level_RowMenu(HWND wnd, int i, POINT screen)
 	auto on = [](bool b) { return (UINT)(MF_STRING | (b ? MF_ENABLED : MF_GRAYED)); };
 	HMENU menu = CreatePopupMenu();
 	AppendMenuA(menu, on(l.id != Layers::active), LMENU_ACTIVE, "Make Active");
+	AppendMenuA(menu, on(!l.hidden && !l.locked), LMENU_SELECT, "Select Objects");
 	AppendMenuA(menu, on(Selection::HasBrushes()), LMENU_MOVEHERE, "Move Selection Here");
+	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	AppendMenuA(menu, MF_STRING, LMENU_HIDE, l.hidden ? "Show" : "Hide");
+	AppendMenuA(menu, MF_STRING | (l.locked ? MF_CHECKED : 0), LMENU_FREEZE, "Freeze");
+	AppendMenuA(menu, on(i > 0) | (l.omit ? MF_CHECKED : 0), LMENU_OMIT, "Omit Layer from Compile");
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	AppendMenuA(menu, MF_STRING, LMENU_RENAME, "Rename");
 	AppendMenuA(menu, on(i > 0), LMENU_DELETE, "Delete");
@@ -407,6 +508,9 @@ static void Level_RowMenu(HWND wnd, int i, POINT screen)
 	case LMENU_ACTIVE:		Layers::SetActive(i); break;
 	case LMENU_MOVEHERE:	Layers::MoveSelectionTo(i); break;
 	case LMENU_HIDE:		Layers::SetHidden(i, !Layers::list[i].hidden); break;
+	case LMENU_OMIT:		Layers::SetOmit(i, !Layers::list[i].omit); break;
+	case LMENU_SELECT:		Layers::SelectObjects(i); break;
+	case LMENU_FREEZE:		Layers::SetLocked(i, !Layers::list[i].locked); break;
 	case LMENU_RENAME:		Level_BeginRename(wnd, i); return;
 	case LMENU_DELETE:		Level_Button(wnd, LBTN_REMOVE); return;
 	}
@@ -415,6 +519,12 @@ static void Level_RowMenu(HWND wnd, int i, POINT screen)
 
 static void Level_Click(HWND wnd, POINT p, bool dbl)
 {
+	if (wnd == g_hwndLevel && p.y < LEVEL_HEAD)
+	{
+		WndMain_FoldLayers(!WndMain_LayersFolded());	// the heading folds the list
+		return;
+	}
+
 	for (int b = 0; b < LBTN_COUNT; b++)
 	{
 		RECT r = Level_ButtonRect(wnd, b);
@@ -429,9 +539,13 @@ static void Level_Click(HWND wnd, POINT p, bool dbl)
 	if (i < 0)
 		return;
 	RECT row = Level_RowRect(wnd, i);
-	RECT radio = Level_RadioRect(row), eye = Level_EyeRect(row);
+	RECT radio = Level_RadioRect(row), eye = Level_EyeRect(row), omit = Level_OmitRect(row), lock = Level_LockRect(row);
 	InflateRect(&radio, 4, 4);
-	if (PtInRect(&eye, p))
+	if (PtInRect(&lock, p))
+		Layers::SetLocked(i, !Layers::list[i].locked);
+	else if (i > 0 && PtInRect(&omit, p))
+		Layers::SetOmit(i, !Layers::list[i].omit);
+	else if (PtInRect(&eye, p))
 		Layers::SetHidden(i, !Layers::list[i].hidden);
 	else if (PtInRect(&radio, p))
 		Layers::SetActive(i);
@@ -454,6 +568,82 @@ static void Level_Click(HWND wnd, POINT p, bool dbl)
 /*
 ========================================================================
 
+TOOLTIPS
+
+one tool covers the whole panel; its text depends on what's under the mouse
+
+========================================================================
+*/
+
+enum { LTIP_NONE, LTIP_ACTIVE, LTIP_OMIT, LTIP_EYE, LTIP_LOCK, LTIP_ADD, LTIP_REMOVE, LTIP_UP, LTIP_DOWN, LTIP_TOLAYER };
+
+static int Level_TipAt(HWND wnd, POINT p)
+{
+	for (int b = 0; b < LBTN_COUNT; b++)
+	{
+		RECT r = Level_ButtonRect(wnd, b);
+		if (PtInRect(&r, p))
+			return LTIP_ADD + b;
+	}
+	int i = Level_RowAt(wnd, p);
+	if (i < 0)
+		return LTIP_NONE;
+	RECT row = Level_RowRect(wnd, i);
+	RECT radio = Level_RadioRect(row), eye = Level_EyeRect(row), omit = Level_OmitRect(row), lock = Level_LockRect(row);
+	InflateRect(&radio, 4, 4);
+	if (PtInRect(&lock, p))		return LTIP_LOCK;
+	if (PtInRect(&radio, p))	return LTIP_ACTIVE;
+	if (i > 0 && PtInRect(&omit, p))	return LTIP_OMIT;
+	if (PtInRect(&eye, p))		return LTIP_EYE;
+	return LTIP_NONE;
+}
+
+static const char *Level_TipText(int tip)
+{
+	switch (tip)
+	{
+	case LTIP_ACTIVE:	return "Active layer: new brushes go here";
+	case LTIP_OMIT:		return "Omit layer from compile";
+	case LTIP_EYE:		return "Show or hide layer";
+	case LTIP_ADD:		return "Add layer";
+	case LTIP_REMOVE:	return "Delete layer";
+	case LTIP_UP:		return "Move layer up";
+	case LTIP_DOWN:		return "Move layer down";
+	case LTIP_LOCK:		return "Freeze layer: drawn darker, can't be selected";
+	case LTIP_TOLAYER:	return "Move the selection to the highlighted layer";
+	}
+	return NULL;
+}
+
+static void Level_CreateTip(HWND wnd)
+{
+	HWND tip = CreateWindowExA(WS_EX_TOPMOST, TOOLTIPS_CLASSA, NULL, WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP,
+		CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, wnd, NULL, g_qeglobals.d_hInstance, NULL);
+	TOOLINFOA ti = { sizeof(ti) };
+	ti.uFlags = TTF_SUBCLASS;
+	ti.hwnd = wnd;
+	ti.uId = 1;
+	ti.lpszText = LPSTR_TEXTCALLBACKA;
+	GetClientRect(wnd, &ti.rect);
+	SendMessageA(tip, TTM_ADDTOOLA, 0, (LPARAM)&ti);
+	SetWindowLongPtr(wnd, GWLP_USERDATA, (LONG_PTR)tip);
+}
+
+static void Level_TipResize(HWND wnd)
+{
+	HWND tip = (HWND)GetWindowLongPtr(wnd, GWLP_USERDATA);
+	if (!tip)
+		return;
+	TOOLINFOA ti = { sizeof(ti) };
+	ti.hwnd = wnd;
+	ti.uId = 1;
+	GetClientRect(wnd, &ti.rect);
+	SendMessageA(tip, TTM_NEWTOOLRECTA, 0, (LPARAM)&ti);
+}
+
+/*
+========================================================================
+
 WINDOW
 
 ========================================================================
@@ -461,8 +651,39 @@ WINDOW
 
 static LRESULT CALLBACK Level_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
+	static int hotTip = LTIP_NONE;
 	switch (msg)
 	{
+	case WM_CREATE:
+		Level_CreateTip(wnd);
+		return 0;
+	case WM_MOUSEMOVE:
+	{
+		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		int tip = Level_TipAt(wnd, p);
+		if (tip != hotTip)
+		{
+			hotTip = tip;
+			HWND tipWnd = (HWND)GetWindowLongPtr(wnd, GWLP_USERDATA);
+			if (tipWnd)
+				SendMessage(tipWnd, TTM_POP, 0, 0);	// show the new text on the next hover
+		}
+		return 0;
+	}
+	case WM_NOTIFY:
+	{
+		NMHDR *nm = (NMHDR*)lParam;
+		if (nm->code == TTN_GETDISPINFOA)
+		{
+			POINT p;
+			GetCursorPos(&p);
+			ScreenToClient(wnd, &p);
+			const char *text = Level_TipText(Level_TipAt(wnd, p));
+			((NMTTDISPINFOA*)lParam)->lpszText = (LPSTR)(text ? text : "");
+			return 0;
+		}
+		break;
+	}
 	case WM_ERASEBKGND:
 		return 1;
 	case WM_PAINT:
@@ -484,6 +705,7 @@ static LRESULT CALLBACK Level_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lPa
 		return 0;
 	}
 	case WM_SIZE:
+		Level_TipResize(wnd);
 		Level_EndRename(true);
 		Level_ClampScroll(wnd);
 		InvalidateRect(wnd, NULL, FALSE);

@@ -13,6 +13,7 @@
 #include "SelectTool.h"
 #include "winding.h"
 #include "Texture.h"
+#include "Layers.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -189,9 +190,41 @@ CameraRenderer::DrawActive
 draw active (unselected) brushes, sorting out the transparent ones for a separate draw
 ==============
 */
+// frozen layers: a dark film laid over their faces, at the same depth
+static void DrawFrozenShade(const std::vector<Brush*> &frozen)
+{
+	if (frozen.empty() || g_cfgUI.DrawMode == CD_WIRE)
+		return;
+	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LEQUAL);
+	glDepthMask(GL_FALSE);
+	glColor4f(0.05f, 0.05f, 0.06f, 0.6f);
+	for (Brush *b : frozen)
+	{
+		for (Face *f = b->faces; f; f = f->fnext)
+		{
+			Winding &w = f->GetWinding();
+			if (w.Count() < 3 || (g_cfgUI.ViewFilter & f->texdef.Tex()->showflags & BFL_SKIP))
+				continue;
+			glBegin(GL_POLYGON);
+			for (int i = 0; i < w.Count(); i++)
+				glVertex3f(w[i]->point[0], w[i]->point[1], w[i]->point[2]);
+			glEnd();
+		}
+	}
+	glPopAttrib();
+}
+
 void CameraRenderer::DrawActive()
 {
 	transBrushes.clear();
+	std::vector<Brush*> frozen;
+	bool anyFrozen = Layers::AnyFrozen();
 
 	for (Brush *brush = g_map.brActive.Next(); brush != &g_map.brActive; brush = brush->Next())
 	{
@@ -199,6 +232,8 @@ void CameraRenderer::DrawActive()
 			continue;
 		if (cv.CullBrush(brush))
 			continue;
+		if (anyFrozen && !brush->owner->IsPoint() && Layers::IsFrozen(brush->layer))
+			frozen.push_back(brush);
 		//assert(brush->faces->texdef.tex);
 		// TODO: Make toggle via Preferences Option. 
 		if (brush->showFlags & BFL_TRANS)
@@ -221,6 +256,7 @@ void CameraRenderer::DrawActive()
 	//glDepthMask(GL_TRUE);
 	glDisable(GL_BLEND);
 
+	DrawFrozenShade(frozen);
 }
 
 bool g_bShowFaceGrid = true;	// Window > Show Grid on Faces

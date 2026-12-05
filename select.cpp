@@ -5,6 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 #include "select.h"
+#include "Layers.h"
 #include "map.h"
 #include "TextureView.h"
 #include "Tool.h"
@@ -32,6 +33,8 @@ ui updates are consistent, centralized, and not repeated unnecessarily
 void Selection::HandleChange()
 {
 	if (!g_bSelectionChanged) return;
+
+	Layers::DeselectFrozen();	// box selects, select all and the like can pick them up
 
 	vec3 vSize;
 
@@ -472,6 +475,8 @@ bool Test_BrushFilter(Brush *brush, int flags)
 		return false;
 	if (brush->IsFiltered())
 		return false;
+	if (Layers::IsFrozen(brush->layer))
+		return false;	// frozen layers can be seen through for picking
 	return true;
 }
 
@@ -984,6 +989,7 @@ void Selection::SelectAll()
 	DeselectAllFaces();
 
 	g_map.brActive.MergeListIntoList(g_brSelectedBrushes);
+	Layers::DeselectFrozen();
 
 	Selection::Changed();
 }
@@ -1241,6 +1247,7 @@ void Selection::Invert()
 	g_brSelectedBrushes.MergeListIntoList(temp);
 	g_map.brActive.MergeListIntoList(g_brSelectedBrushes);
 	temp.MergeListIntoList(g_map.brActive);
+	Layers::DeselectFrozen();
 
 	/*
 	Brush *next, *prev;

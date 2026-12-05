@@ -701,6 +701,8 @@ void Brush::Draw ()
 
 		if (g_bShowModels)
 		{
+			struct dimScope { dimScope(float d) { Models::dim = d; } ~dimScope() { Models::dim = 1.0f; } };
+			dimScope dimmed(Layers::IsFrozen(layer) ? 0.4f : 1.0f);
 			float angle = owner->GetKeyValueFloat("angle");
 			bool textured = g_cfgUI.DrawMode == CD_TEXTURED;
 			// position from the box rather than the key, so it follows a drag
@@ -728,6 +730,9 @@ void Brush::Draw ()
 			glDisable(GL_TEXTURE_2D);
 	}
 
+	// frozen point entities: darker boxes (frozen brushes get a film over them instead)
+	const float dim = owner->IsPoint() && Layers::IsFrozen(layer) ? 0.4f : 1.0f;
+
 	// guarantee the texture will be set first
 	tprev = NULL;
 	for (face = faces, order = 0; face; face = face->fnext, order++)
@@ -749,7 +754,7 @@ void Brush::Draw ()
 		}
 
 //		glColor3fv(face->d_color);
-		glColor4f(face->d_color[0], face->d_color[1], face->d_color[2], 0.6f);	// lunaran TODO: pref for alpha
+		glColor4f(face->d_color[0] * dim, face->d_color[1] * dim, face->d_color[2] * dim, 0.6f);	// lunaran TODO: pref for alpha
 
 		// draw the polygon
 		glBegin(GL_POLYGON);

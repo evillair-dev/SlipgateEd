@@ -13,6 +13,7 @@
 #include "Tool.h"
 #include "select.h"
 #include "map.h"
+#include "Layers.h"
 
 // a renderer is bound to one view for its entire lifetime
 GridViewRenderer::GridViewRenderer(GridView &view) : gv(view) {}
@@ -815,10 +816,10 @@ void GridViewRenderer::Draw()
 		if (gv.CullBrush(brush))
 			continue;
 
-		if (brush->owner != e && brush->owner)
-			glColor3fv(&brush->owner->eclass->color.r);
-		else
-			glColor3fv(&g_colors.brush.r);
+		vec3 col = (brush->owner != e && brush->owner) ? brush->owner->eclass->color : g_colors.brush;
+		if (Layers::IsFrozen(brush->layer))
+			col = col * 0.35f + g_colors.gridBackground * 0.65f;	// frozen: faded into the background
+		glColor3fv(&col.r);
 
 		brush->DrawXY(gv.GetAxis());
 	}

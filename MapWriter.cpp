@@ -35,9 +35,11 @@ void MapWriter::WriteMap(Map& map, std::ostream& out, const int subset)
 		writeLayers = true;
 		WriteCompleteEntity(*map.world, map, out);
 		for (int i = 1; i < (int)Layers::list.size(); i++)
-			WriteLayer(i, map, out);
+			if (!forCompile || !Layers::list[i].omit)
+				WriteLayer(i, map, out);
 		for (Entity* e = map.entities.Next(); e != &map.entities; e = e->Next())
-			WriteCompleteEntity(*e, map, out);
+			if (!forCompile || !Layers::IsOmitted(Layers::EntityLayer(e)))
+				WriteCompleteEntity(*e, map, out);
 		return;
 	}
 
@@ -92,7 +94,8 @@ void MapWriter::WriteCompleteEntity(Entity& e, Map& map, std::ostream& out)
 		writtenEntBrushes = 0;
 		for (Brush* b = e.brushes.ENext(); b != &e.brushes; b = b->ENext())
 			if (!writeLayers || !e.IsWorld() || Layers::IndexOf(b->layer) <= 0)
-				WriteBrush(*b, out);
+				if (!forCompile || !e.IsWorld() || !Layers::list[0].omit)
+					WriteBrush(*b, out);
 	}
 
 	CloseEntity(out);
@@ -111,6 +114,8 @@ void MapWriter::WriteLayer(int index, Map& map, std::ostream& out)
 		out << "\"_tb_layer_hidden\" \"1\"\n";
 	if (l.locked)
 		out << "\"_tb_layer_locked\" \"1\"\n";
+	if (l.omit)
+		out << "\"_tb_layer_omit_from_export\" \"1\"\n";
 	writtenEntBrushes = 0;
 	for (Brush* b = map.world->brushes.ENext(); b != &map.world->brushes; b = b->ENext())
 		if (b->layer == l.id)

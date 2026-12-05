@@ -95,6 +95,55 @@ bool Layers::IsHidden(int id)
 	return list[i].hidden;
 }
 
+bool Layers::IsOmitted(int id)
+{
+	int i = IndexOf(id);
+	return list[i < 0 ? 0 : i].omit;
+}
+
+bool Layers::IsFrozen(int id)
+{
+	if (list.size() < 2 && (list.empty() || !list[0].locked))
+		return false;
+	int i = IndexOf(id);
+	return list[i < 0 ? 0 : i].locked;
+}
+
+bool Layers::AnyFrozen()
+{
+	for (auto &l : list)
+		if (l.locked)
+			return true;
+	return false;
+}
+
+// frozen things never stay selected, however they got there
+void Layers::DeselectFrozen()
+{
+	if (!AnyFrozen())
+		return;
+	Brush *next;
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = next)
+	{
+		next = b->Next();
+		if (IsFrozen(b->layer))
+		{
+			Selection::DeselectFaces(b);
+			b->RemoveFromList();
+			b->AddToList(g_map.brActive);
+			Selection::Changed();
+		}
+	}
+}
+
+bool Layers::AnyOmitted()
+{
+	for (auto &l : list)
+		if (l.omit)
+			return true;
+	return false;
+}
+
 // brushes left tagged with a deleted layer belong to the default one
 static int Layers_Resolve(int id) { return Layers::IndexOf(id) < 0 ? 0 : id; }
 
@@ -116,6 +165,21 @@ int Layers::Count(int id)
 		if (EntityLayer(e) == id)
 			n++;
 	return n;
+}
+
+std::vector<int> Layers::CountAll()
+{
+	std::vector<int> counts(list.size(), 0);
+	auto add = [&](int id) {
+		int i = IndexOf(id);
+		counts[i < 0 ? 0 : i]++;
+	};
+	if (g_map.world)
+		for (Brush *b = g_map.world->brushes.ENext(); b != &g_map.world->brushes; b = b->ENext())
+			add(b->layer);
+	for (Entity *e = g_map.entities.Next(); e != &g_map.entities; e = e->Next())
+		add(EntityLayer(e));
+	return counts;
 }
 
 std::string Layers::NewName()
@@ -213,6 +277,47 @@ void Layers::SetHidden(int index, bool hidden)
 	WndMain_UpdateWindows(W_SCENE | W_TARGETGRAPH);
 }
 
+void Layers::SetOmit(int index, bool omit)
+{
+	if (index <= 0 || index >= (int)list.size())
+		return;	// the default layer always compiles
+	list[index].omit = omit;
+	Layers_Changed(true);
+}
+
+void Layers::SetLocked(int index, bool locked)
+{
+	if (index < 0 || index >= (int)list.size())
+		return;
+	list[index].locked = locked;
+	if (locked)
+		DeselectFrozen();
+	Layers_Changed(false);	// saved with the map, like hiding
+	WndMain_UpdateWindows(W_SCENE);
+}
+
+/*
+==================
+Layers::SelectObjects
+
+replaces the selection with everything visible in the layer
+==================
+*/
+void Layers::SelectObjects(int index)
+{
+	if (index < 0 || index >= (int)list.size() || list[index].hidden || list[index].locked)
+		return;
+	int id = list[index].id;
+	Selection::DeselectAll();
+	std::vector<Brush*> pick;
+	for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
+		if (Layers_Resolve(b->layer) == id && !b->IsFiltered())
+			pick.push_back(b);
+	for (Brush *b : pick)
+		Selection::SelectBrushSorted(b);
+	WndMain_UpdateWindows(W_SCENE);
+}
+
 void Layers::SetActive(int index)
 {
 	if (index < 0 || index >= (int)list.size())
@@ -220,6 +325,8 @@ void Layers::SetActive(int index)
 	active = list[index].id;
 	if (list[index].hidden)
 		SetHidden(index, false);	// or new brushes would vanish as they're made
+	if (list[index].locked)
+		SetLocked(index, false);	// or they'd drop out of the selection
 	Layers_Changed(false);
 }
 
@@ -288,6 +395,7 @@ void Layers::AfterLoad(Map &map)
 			l.name = NewName();
 		l.hidden = f.e->GetKeyValue("_tb_layer_hidden") == "1";
 		l.locked = f.e->GetKeyValue("_tb_layer_locked") == "1";
+		l.omit = f.e->GetKeyValue("_tb_layer_omit_from_export") == "1";
 		list.push_back(l);
 		layerEnts.push_back({ f.e, l.id });
 	}

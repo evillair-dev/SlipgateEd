@@ -21,7 +21,8 @@ namespace Layers
 		int id;
 		std::string name;
 		bool hidden = false;
-		bool locked = false;	// kept from the file, not used yet
+		bool locked = false;	// frozen: drawn darker, can't be selected
+		bool omit = false;		// left out of the map the compilers get
 	};
 
 	extern std::vector<Layer> list;	// [0] is always the default layer, id 0
@@ -31,14 +32,23 @@ namespace Layers
 	void	Reset();
 	int		IndexOf(int id);		// -1 if no such layer
 	bool	IsHidden(int id);
+	bool	IsOmitted(int id);
+	bool	IsFrozen(int id);
+	bool	AnyFrozen();
+	void	DeselectFrozen();
+	bool	AnyOmitted();
 	int		EntityLayer(const Entity *e);
 	int		Count(int id);			// world brushes plus entities in it
+	std::vector<int> CountAll();	// the same for every layer, by index, in one pass
 
 	int		Add(const std::string &name);	// returns its index
 	void	Remove(int index);		// its contents go to the default layer
 	void	Move(int index, int dir);
 	void	Rename(int index, const std::string &name);
 	void	SetHidden(int index, bool hidden);
+	void	SetOmit(int index, bool omit);
+	void	SetLocked(int index, bool locked);
+	void	SelectObjects(int index);
 	void	SetActive(int index);
 	void	MoveSelectionTo(int index);
 	std::string NewName();
