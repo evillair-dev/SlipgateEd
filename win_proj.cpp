@@ -171,7 +171,7 @@ static char szDirName[MAX_PATH];			// directory string
 static char szFile[MAX_PATH];				// filename string
 static char szFileTitle[_MAX_FNAME];		// file title string
 static char szProjectFilter[260] = 
-	"QuakeEd project (*.qe3)\0*.qe3\0\0";	// filter string
+	"eQuaked Project (*.qe3)\0*.qe3\0\0";	// filter string
 
 
 
@@ -355,7 +355,7 @@ void SaveSettings (HWND hwndDlg)
 	fprintf(file, "\"defaultwads\" \"%s\"\n", buf);
 
 	fprintf(file, "\n");
-	fprintf(file, "// The \"BSP\" menu in QuakeEd is filled with the following bsp_* commands when\n");
+	fprintf(file, "// The \"BSP\" menu in eQuaked is filled with the following bsp_* commands when\n");
 	fprintf(file, "// selected, the value string will be expanded then executed in the background.\n");
 	fprintf(file, "// ! will be replaced with <rshcmd>\n");
 	fprintf(file, "// $ will be replaced with <remotebasepath>/maps/<currentmap>\n");

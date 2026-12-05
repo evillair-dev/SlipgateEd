@@ -25,7 +25,10 @@ Config	g_qeconfig;
 // here we are, a big dumbass flat global list of cvars, just like every id engine
 
 // ui/drawing vars:
-ConfigVarInt	cfgv_RenderMode(g_cfgUI.TextureMode, "TextureMode", 1);
+ConfigVarInt	cfgv_RenderMode(g_cfgUI.TextureMode, "TextureMode", 2);	// pixelated
+ConfigVarInt	cfgv_Anisotropy(g_cfgUI.Anisotropy, "Anisotropy", 1);
+ConfigVarInt	cfgv_FieldOfView(g_cfgUI.FieldOfView, "FieldOfView", 90);
+ConfigVarInt	cfgv_Antialiasing(g_cfgUI.Antialiasing, "Antialiasing", 0);
 ConfigVarInt	cfgv_DrawMode(g_cfgUI.DrawMode, "DrawMode", 2);
 ConfigVarInt	cfgv_ViewFilter(g_cfgUI.ViewFilter, "ViewFilter", BFL_HIDDEN);
 ConfigVarInt	cfgv_Stipple(g_cfgUI.Stipple, "Stipple", 1);
@@ -52,6 +55,9 @@ ConfigVarBool	cfgv_ShowGrid(g_cfgUI.ShowGrid, "ShowGrid", 1);
 
 ConfigVar* const cfgUIVars[] = {
 	&cfgv_RenderMode,
+	&cfgv_Anisotropy,
+	&cfgv_FieldOfView,
+	&cfgv_Antialiasing,
 	&cfgv_DrawMode,
 	&cfgv_ViewFilter,
 	&cfgv_Stipple,
@@ -257,7 +263,8 @@ void Config::ExpandProjectPath(const std::string& src, std::string& dest, const 
 			last = ofs;
 			continue;
 		}
-		if (std::strncmp(&src[ofs], "QE3", 3) == 0)
+		// $EQD is the folder eQuaked runs from; $QE3, its old name, still works in saved projects
+		if (std::strncmp(&src[ofs], "EQD", 3) == 0 || std::strncmp(&src[ofs], "QE3", 3) == 0)
 		{
 			dest.append(g_qePath);
 			ofs += 3;

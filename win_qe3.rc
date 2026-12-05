@@ -1101,13 +1101,13 @@ BEGIN
         BEGIN
             VALUE "Comments", "Level Editing Software for id Software's Quake™"
             VALUE "CompanyName", "id Software"
-            VALUE "FileDescription", "QuakeEd 3.2 (build 54)"
+            VALUE "FileDescription", "eQuaked"
             VALUE "FileVersion", "3.2.54.0"
-            VALUE "InternalName", "QuakeEd 3.2 (build 54)"
+            VALUE "InternalName", "eQuaked"
             VALUE "LegalCopyright", "Copyright © 1997-2020"
             VALUE "LegalTrademarks", "Quake™ 1996-2020"
-            VALUE "OriginalFilename", "qe3.exe"
-            VALUE "ProductName", "id Software QuakeEd 3"
+            VALUE "OriginalFilename", "eQuaked.exe"
+            VALUE "ProductName", "eQuaked"
             VALUE "ProductVersion", "3.2.54.0"
         END
     END
@@ -1877,7 +1877,7 @@ END
 STRINGTABLE
 BEGIN
     ID_VIEW_CENTERONSELECTION "Center Views on Selection (\\)"
-    ID_HELP_HELP            "Open QuakeEd Manual (F1)"
+    ID_HELP_HELP            "Open the eQuaked Manual (F1)"
     40997                   "Build and Run (F9)"
     40996                   "Build Settings (Shift+F9)"
     ID_EDIT_PREFERENCES     "Open Preferences Dialog (F4)"

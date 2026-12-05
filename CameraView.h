@@ -10,6 +10,8 @@ class CameraView : public DisplayView
 {
 public:
 	void Init();
+	// vertical field of view in radians, from the horizontal one in the preferences
+	float VerticalFov() const;
 	// the projection depends on the aspect ratio, so rebuild it when the panel changes shape
 	void Resize(const int w, const int h) override { width = w > 0 ? w : 1; height = h > 0 ? h : 1; BuildMatrix(); }
 	void ChangeFloor(bool up);

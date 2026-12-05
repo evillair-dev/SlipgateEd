@@ -9,7 +9,10 @@ enum class drawMode { WIRE, FLAT, TEXTURED };
 
 struct qecfgUI_t
 {
-	int		TextureMode;	// filtering
+	int		TextureMode;	// filtering: index into g_textureModes (GLTexture.cpp)
+	int		Anisotropy;		// 1 (off), 2, 4, 8 or 16
+	int		FieldOfView;	// 3D view, horizontal, degrees
+	int		Antialiasing;	// multisample count: 0, 2, 4 or 8; read at startup
 	int		DrawMode;		// wireframe/flat/textured
 	int		ViewFilter;
 	int		Stipple;
@@ -94,7 +97,7 @@ struct qecfgProject_t
 	qecfgProject_t() :
 		name("Quake"), basePath("$QUAKE/id1/"), mapPath("$QUAKE/id1/maps/"), 
 		autosaveFile("$QUAKE/id1/maps/autosave.map"), 
-		entityFiles("$QE3/defs/quake.def"), entityFiles2(""),
+		entityFiles("$EQD/defs/quake.def"), entityFiles2(""),
 		wadPath("$QUAKE/gfx/"), defaultWads("common.wad"), paletteFile(""),
 		extTargets(false)
 	{}

@@ -11,6 +11,7 @@
 #include "IO.h"
 #include "Theme.h"
 #include "Command.h"
+#include "CameraView.h"
 #include <algorithm>
 #include <Shlobj.h>
 
@@ -158,7 +159,7 @@ bool WndCfg_GetEntityFiles(HWND hwndDlg)
 
 	ofn.lStructSize = sizeof(OPENFILENAME);
 	ofn.hwndOwner = hwndDlg;
-	ofn.lpstrFilter = "QuakeEd Entity Definition File (*.qc)\0*.qc\0QuakeEd Entity Definition File (*.def)\0*.def\0QuakeEd Entity Definition File (*.c)\0*.c\0All Files\0*.*\0\0";
+	ofn.lpstrFilter = "Entity Definitions (*.def)\0*.def\0QuakeC Source (*.qc)\0*.qc\0C Source (*.c)\0*.c\0All Files\0*.*\0\0";
 	ofn.nFilterIndex = 1;
 	ofn.lpstrFile = szFile;
 	ofn.nMaxFile = sizeof(szFile);
@@ -194,7 +195,7 @@ bool WndCfg_GetDefaultWads(HWND hwndDlg)
 
 	ofn.lStructSize = sizeof(OPENFILENAME);
 	ofn.hwndOwner = hwndDlg;
-	ofn.lpstrFilter = "QuakeEd Wad File (*.wad)\0*.wad\0\0";
+	ofn.lpstrFilter = "Wad Files (*.wad)\0*.wad\0\0";
 	ofn.nFilterIndex = 1;
 	ofn.lpstrFile = szFile;
 	ofn.nMaxFile = sizeof(szFile);
@@ -686,6 +687,22 @@ void WndCfg_ColorComboChanged()
 #define IDC_PREF_TURNVAL	4922
 #define IDC_PREF_CAMSPEEDVAL	4923
 #define PREF_CAMSPEED_100	1024	// CameraSpeed at 100%, its old default
+#define IDC_PREF_ANISO		4924	// anisotropic filtering slider: 0 off, 1-4 = 2x-16x
+#define IDC_PREF_ANISOVAL	4925
+#define IDC_PREF_FOV		4926	// field of view slider: 12-24 = 60-120 degrees
+#define IDC_PREF_FOVVAL		4927
+#define IDC_PREF_MSAA		4928	// antialiasing: Off, 2x, 4x, 8x
+
+// texture filtering choices and the g_textureModes entry each one uses
+static const struct { const char *name; int mode; bool aniso; } prefFilters[] = {
+	{ "Pixelated", 2, true },			// nearest texels, mip levels blended far away
+	{ "Retro", 1, false },				// nearest texels and one mip level, like software Quake
+	{ "Smooth", 3, false },				// linear, no mipmaps (anisotropic does nothing)
+	{ "Smooth + mipmaps", 5, true } };	// trilinear
+#define PREF_FILTERS	4
+// the choice that shows a saved mode, old values too
+static int Pref_FilterChoice(int mode) { return mode == 1 ? 1 : mode <= 2 ? 0 : mode == 3 ? 2 : 3; }
+static int Pref_AnisoPos(int a) { int p = 0; while (p < 4 && (1 << p) < a) p++; return p; }
 
 // viewport layouts, in the order the cards show them (the default first)
 static const struct { int layout; const char *name; } prefLayouts[NUM_LAYOUTS] = {
@@ -928,10 +945,19 @@ struct prefLayout_t
 	{
 		Static(IDC_PREF_LABEL, text, x, y, w, rowH, SS_LEFT | SS_CENTERIMAGE);
 	}
+	// wraps onto as many lines as it needs
 	void Hint(const char *text)
 	{
-		Static(IDC_PREF_HINT, text, ctrlX, y - 4, PREF_W - ctrlX - 24, 20, SS_LEFT);
-		y += 18;
+		const int w = PREF_W - ctrlX - 24;
+		RECT r = { 0, 0, w, 0 };
+		HDC dc = GetDC(page);
+		HGDIOBJ old = SelectObject(dc, Theme::UIFont());
+		DrawTextA(dc, text, -1, &r, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+		SelectObject(dc, old);
+		ReleaseDC(page, dc);
+		int h = max(20, (int)r.bottom + 2);
+		Static(IDC_PREF_HINT, text, ctrlX, y - 4, w, h, SS_LEFT);
+		y += h - 2;
 	}
 	// centered vertically in the current row; dropdowns pick their own height
 	HWND Place(int id, int x, int w, int h = 24)
@@ -1273,6 +1299,40 @@ static void Pref_LayoutUI(HWND p)
 	L.Label("Texture Filtering");
 	L.Place(IDC_COMBO_RENDERMODE, x, 220);
 	L.Next();
+	L.Label("Anisotropic");
+	{
+		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
+			0, 0, 10, 10, p, (HMENU)(INT_PTR)IDC_PREF_ANISO, g_qeglobals.d_hInstance, NULL);
+		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(0, 4));
+		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
+		SendMessage(tb, TBM_SETPAGESIZE, 0, 1);
+		Theme::Paint(L.Place(IDC_PREF_ANISO, x, 220, 30), Pref_PaintSlider);
+		L.Static(IDC_PREF_ANISOVAL, "", x + 232, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+
+		// antialiasing beside it: it picks how the GL windows are made, so it needs a restart
+		L.Static(IDC_PREF_LABEL, "Antialiasing", x + 286, L.y, 90, L.rowH, SS_RIGHT | SS_CENTERIMAGE);
+		HWND cb = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
+			0, 0, 10, 200, p, (HMENU)(INT_PTR)IDC_PREF_MSAA, g_qeglobals.d_hInstance, NULL);
+		SendMessage(cb, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+		static const char *msaa[] = { "Off", "2x", "4x", "8x" };
+		for (auto m : msaa)
+			SendMessage(cb, CB_ADDSTRING, 0, (LPARAM)m);
+		Theme::DarkChild(cb, 0);
+		L.Place(IDC_PREF_MSAA, x + 384, 90);
+	}
+	L.Next();
+	L.Hint("Anisotropic keeps surfaces sharp at an angle. Antialiasing applies after restarting eQuaked.");
+	L.Label("Field of View");
+	{
+		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
+			0, 0, 10, 10, p, (HMENU)(INT_PTR)IDC_PREF_FOV, g_qeglobals.d_hInstance, NULL);
+		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(12, 24));
+		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
+		SendMessage(tb, TBM_SETPAGESIZE, 0, 2);
+		Theme::Paint(L.Place(IDC_PREF_FOV, x, 380, 30), Pref_PaintSlider);
+		L.Static(IDC_PREF_FOVVAL, "", x + 392, L.y, 60, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+	}
+	L.Next();
 	L.Label("Gamma");
 	Theme::Paint(L.Place(IDC_SLIDER_GAMMA, x, 380, 30), Pref_PaintSlider);
 	L.Static(IDC_PREF_GAMMAVAL, "", x + 392, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
@@ -1310,7 +1370,7 @@ static void Pref_LayoutProject(HWND p)
 	L.PathRow("Default Wads", IDC_EDIT_DEFAULTWADS, IDC_BUTTON_DEFAULTWADS);
 	L.PathRow("Color Palette", IDC_EDIT_PALETTEFILE, IDC_BUTTON_PALETTEFILE);
 	L.Next(8);
-	L.Hint("$QUAKE is the Quake Path from the Editor tab. $QE3 is the folder eQuaked runs from.");
+	L.Hint("$QUAKE is the Quake Path from the Editor tab. $EQD is the folder eQuaked runs from.");
 	L.Hint("Entity Definitions takes .def files or a progs source; use wildcards for several (*.def, *.qc).");
 	L.Hint("Leave Default Wads blank for none, and Color Palette blank for the Quake palette.");
 }
@@ -1432,6 +1492,27 @@ static void Pref_UpdateSliderValues()
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_BRIGHTVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_SLIDER_GAMMA), NULL, FALSE);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_SLIDER_BRIGHTNESS), NULL, FALSE);
+
+	// anisotropic filtering, where the card has it and the filter uses it
+	bool aniso = GLEW_EXT_texture_filter_anisotropic != 0;
+	int choice = (int)SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_GETCURSEL, 0, 0);
+	bool used = choice < 0 || choice >= PREF_FILTERS || prefFilters[choice].aniso;
+	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_ANISO), aniso && used);
+	int pos = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_GETPOS, 0, 0);
+	if (!aniso)
+		strcpy(sz, "n/a");
+	else if (!used)
+		strcpy(sz, "-");
+	else if (pos <= 0)
+		strcpy(sz, "Off");
+	else
+		sprintf(sz, "%dx", 1 << pos);
+	SetDlgItemTextA(hwndCfgUI, IDC_PREF_ANISOVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_ANISO), NULL, FALSE);
+
+	sprintf(sz, "%d\xB0", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_GETPOS, 0, 0) * 5);
+	SetDlgItemTextA(hwndCfgUI, IDC_PREF_FOVVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_FOV), NULL, FALSE);
 }
 
 /*
@@ -1532,7 +1613,10 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 {
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_NOSTIPPLE, BM_SETCHECK, (ui.Stipple ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_SETCHECK, (ui.RadiantLights ? BST_CHECKED : BST_UNCHECKED), 0);
-	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_SETCURSEL, ui.TextureMode, 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_SETCURSEL, Pref_FilterChoice(ui.TextureMode), 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_SETPOS, TRUE, Pref_AnisoPos(ui.Anisotropy));
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_SETPOS, TRUE, min(max(12, (ui.FieldOfView + 2) / 5), 24));
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_SETCURSEL, ui.Antialiasing >= 8 ? 3 : ui.Antialiasing >= 4 ? 2 : ui.Antialiasing >= 2 ? 1 : 0, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Gamma * 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Brightness * 10));
 	Pref_UpdateSliderValues();
@@ -1645,7 +1729,17 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.RadiantLights = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_GETCHECK, 0, 0);
 	cfgUI.Gamma = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_GETPOS, 0, 0) * 0.1f;
 	cfgUI.Brightness = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_GETPOS, 0, 0) * 0.1f;
-	cfgUI.TextureMode = min(max(0, SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_GETCURSEL, 0, 0)), 5);
+	{	// keep an old saved mode unless a different choice was picked
+		int choice = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_GETCURSEL, 0, 0)), PREF_FILTERS - 1);
+		if (choice != Pref_FilterChoice(g_cfgUI.TextureMode))
+			cfgUI.TextureMode = prefFilters[choice].mode;
+	}
+	cfgUI.Anisotropy = 1 << (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_GETPOS, 0, 0);
+	cfgUI.FieldOfView = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_GETPOS, 0, 0) * 5;
+	{
+		int m = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_GETCURSEL, 0, 0);
+		cfgUI.Antialiasing = m <= 0 ? 0 : 1 << m;
+	}
 }
 
 /*
@@ -1812,8 +1906,7 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 		reloadPalette = true;
 	}
 
-	if (cfgCtx.cfgUI.TextureMode != g_cfgUI.TextureMode)
-		Textures::SetTextureMode(g_cfgUI.TextureMode);
+	bool refilter = cfgCtx.cfgUI.TextureMode != g_cfgUI.TextureMode || cfgCtx.cfgUI.Anisotropy != g_cfgUI.Anisotropy;
 
 	if (g_prefLayout != WndMain_Layout())
 		WndMain_DefaultLayout(g_prefLayout);
@@ -1822,6 +1915,10 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	g_cfgEditor = cfgCtx.cfgEd;
 	g_cfgUI = cfgCtx.cfgUI;
 	g_colors = cfgCtx.cfgColor;
+	if (refilter)	// after the copy, so the new mode and anisotropy are used
+		Textures::SetTextureMode(g_cfgUI.TextureMode);
+	g_vCamera.Resize(g_vCamera.GetWidth(), g_vCamera.GetHeight());	// picks up the field of view
+	WndMain_UpdateWindows(W_SCENE);
 	SendDlgItemMessage(hwndCfgColor, IDC_COMBO_COLOR, CB_SETCURSEL, 0, 0);
 
 	if (reloadPalette)
@@ -1900,7 +1997,8 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			Pref_UpdateCameraValues();
 			return TRUE;
 		}
-		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_GAMMA) || 
+		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_ANISO) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOV) ||
+			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_GAMMA) || 
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_BRIGHTNESS))
 		{
 			g_needApply = true;
@@ -1934,6 +2032,9 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			switch (LOWORD(wParam))
 			{
 			case IDC_COMBO_RENDERMODE:
+				Pref_UpdateSliderValues();	// anisotropic only means something for some filters
+				// fall through
+			case IDC_PREF_MSAA:
 			case IDC_COMBO_MAPSIZE:
 				g_needApply = true;
 				return TRUE;
@@ -2120,12 +2221,8 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETLINESIZE, 0, (LPARAM)1);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETPAGESIZE, 0, (LPARAM)2);
 
-	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Nearest");
-	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Nearest Mipmap");
-	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Linear");
-	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Bilinear");
-	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Bilinear Mipmap");
-	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Trilinear");
+	for (auto &f : prefFilters)
+		SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)f.name);
 	Pref_LayoutUI(hwndCfgUI);
 
 

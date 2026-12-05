@@ -19,6 +19,15 @@ CameraView g_vCamera;
 CameraView::Init
 ============
 */
+float CameraView::VerticalFov() const
+{
+	int fov = g_cfgUI.FieldOfView;
+	if (fov < 50 || fov > 130)
+		fov = 90;
+	float aspect = (float)width / (height > 0 ? height : 1);
+	return 2.0f * atanf(tanf(fov * 0.5f * (float)Q_PI / 180.0f) / aspect);
+}
+
 void CameraView::Init()
 {
 	Reset();
@@ -64,7 +73,7 @@ void CameraView::BuildMatrix ()
     mvRight[0] = mvForward[1];
     mvRight[1] = -mvForward[0];
 
-	float yfov = atan((float)width / height);
+	float yfov = VerticalFov();
 	matProj = glm::perspective(yfov, (float)width / height, 2.0f, (float)g_cfgEditor.MapSize);
 	matProj = RotateMatrix(matProj, angles[PITCH], angles[YAW]);
 	matProj = glm::translate(matProj, -origin);
@@ -344,7 +353,7 @@ void CameraView::PointToRay(int x, int y, vec3 &rayOut)
 
 	// precisely match whatever wonky way GL feels like creating a projection from the 
 	// window size by snatching v_up/v_right scaling directly from an unrotated frustum
-	float yfov = atan((float)width / height);// *180 / Q_PI;
+	float yfov = VerticalFov();
 	glm::mat4 mat = glm::perspectiveFov(yfov, (float)width, (float)height, 2.0f, (float)g_cfgEditor.MapSize);
 
 	u /= mat[0][0];
@@ -422,7 +431,7 @@ void CameraView::InitCull ()
 
 	// side planes must match the projection in BuildMatrix, or brushes
 	// vanish at the left/right edges of wide viewports
-	float yfov = atan((float)width / height);
+	float yfov = VerticalFov();
 	float t = tan(yfov * 0.5f) * ((float)width / height);
 
 	v3Cull1 = vpn * t - vright;

@@ -242,7 +242,7 @@ void CameraRenderer::DrawFaceGrid(Brush *pList)
 	const vec3 eye = cv.GetOrigin();
 	const int step = g_qeglobals.d_nGridSize;
 	// pixels covered by one unit at a distance of one unit (matches the view's fov)
-	const float focal = cv.GetHeight() * 0.5f / tan(atan((float)cv.GetWidth() / cv.GetHeight()) * 0.5f);
+	const float focal = cv.GetHeight() * 0.5f / tan(cv.VerticalFov() * 0.5f);
 
 	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_LINE_BIT);
 	glDisable(GL_TEXTURE_2D);

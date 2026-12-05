@@ -18,6 +18,10 @@ public:
 	static int		nFontList;
 	static HDC		wBaseHDC;
 	static HGLRC	wBaseHGLRC;
+	// pick and set the pixel format every GL window uses (they share textures, so
+	// they must match): multisampled when antialiasing is on and the card has it
+	static bool		SetFormat(HDC hDC);
+	static int		Samples();	// antialiasing samples in use, 0 for none
 	HDC		wHDC;
 	HGLRC	wHGLRC;
 

@@ -1192,11 +1192,8 @@ static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 	case WM_CREATE:
 	{
 		// the same pixel format as the other views, so the contexts can share textures
-		PIXELFORMATDESCRIPTOR pfd = { sizeof(pfd), 1, PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
-			PFD_TYPE_RGBA, 24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 0, 0, PFD_MAIN_PLANE, 0, 0, 0, 0 };
 		g_uv.dc = GetDC(wnd);
-		int format = ChoosePixelFormat(g_uv.dc, &pfd);
-		if (!format || !SetPixelFormat(g_uv.dc, format, &pfd))
+		if (!WindowGL::SetFormat(g_uv.dc))
 			return -1;
 		return 0;
 	}

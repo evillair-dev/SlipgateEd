@@ -46,6 +46,17 @@ void GLTexture::SetMode(const int mode)
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 			break;
 	}
+
+	// anisotropic filtering keeps surfaces seen at a grazing angle sharp
+	if (GLEW_EXT_texture_filter_anisotropic)
+	{
+		GLfloat most = 1;
+		glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &most);
+		GLfloat want = (GLfloat)(g_cfgUI.Anisotropy < 1 ? 1 : g_cfgUI.Anisotropy);
+		if (g_textureModes[mode] == GL_NEAREST_MIPMAP_NEAREST || g_textureModes[mode] == GL_NEAREST || g_textureModes[mode] == GL_LINEAR)
+			want = 1;	// retro keeps its hard mip steps; the others have no mips to sharpen
+		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, want < most ? want : most);
+	}
 }
 
 GLTexture::~GLTexture()
