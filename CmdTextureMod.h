@@ -21,7 +21,7 @@ public:
 
 	void Shift(int x, int y);
 	void Scale(float x, float y);
-	void Rotate(float r);
+	void Rotate(float r, bool absolute = false);	// absolute: r is the new angle
 	void Modify(void (*change)(Face*, int), int arg);	// anything else, per face
 
 	texModType_t action;

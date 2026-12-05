@@ -47,10 +47,10 @@ enum
 	SI_UVVIEW,
 	SI_LABEL			// first of the plain labels
 };
-enum { LB_TEXTURE, LB_SHIFTX, LB_SHIFTY, LB_SCALEX, LB_SCALEY, LB_ANGLE,
-	LB_STEP, LB_STEPSHIFT, LB_STEPSCALE, LB_STEPANGLE, LB_JUSTIFY, LB_WIDTH, LB_HEIGHT, LB_PROJECT, NUM_LABELS };
+enum { LB_TEXTURE, LB_OFFSET, LB_SCALE, LB_ANGLE,
+	LB_STEPSHIFT, LB_STEPSCALE, LB_STEPANGLE, LB_JUSTIFY, LB_WIDTH, LB_HEIGHT, LB_PROJECT, NUM_LABELS };
 #define SURF_WIDTH	380		// floating client size
-#define SURF_FIELDS	284		// height of the controls under the UV view
+#define SURF_FIELDS	190		// height of the controls under the UV view
 #define SURF_HEIGHT	(SURF_FIELDS + 260)
 
 TexDef		g_texdefEdit;
@@ -230,6 +230,18 @@ static void WndSurf_ApplyField(int id)
 		WndSurf_UpdateUI();		// put the old value back
 		return;
 	}
+	if (field == SFI_ROTATE && (Selection::NumFaces() || Selection::HasBrushes()))
+	{	// turn about each face's middle, like the buttons and spinner
+		CmdTextureMod *cmd = new CmdTextureMod();
+		if (Selection::HasBrushes())
+			cmd->UseBrushes(&g_brSelectedBrushes);
+		else
+			cmd->UseFaces(Selection::faces);
+		cmd->Rotate(value, true);
+		g_cmdQueue.Complete(cmd);
+		WndSurf_Redraw();
+		return;
+	}
 
 	Surface::SetTexdef(td, SFI_ALL & ~field);
 	WndSurf_Redraw();
@@ -251,9 +263,38 @@ static void WndSurf_ModifyFaces(void (*change)(Face*, int), int arg)
 	WndSurf_Redraw();
 }
 
+static void WndSurf_UVTexel(Face *f, const TexDef &td, const dvec3 &p, double &u, double &v);
+
+// mirror the texture about the middle of the face, so it stays where it was.
+// texel = projection / scale + shift: negating the scale alone mirrors about
+// texel 0, far off the face, which shifted the pattern
 static void WndSurf_FlipFace(Face *f, int axis)
 {
+	double lo = 1e30, hi = -1e30;
+	if (f->HasWinding())
+	{
+		Winding &w = f->GetWinding();
+		for (int i = 0; i < w.Count(); i++)
+		{
+			double uv[2];
+			WndSurf_UVTexel(f, f->texdef, dvec3(w[i]->point), uv[0], uv[1]);
+			lo = (std::min)(lo, uv[axis]);
+			hi = (std::max)(hi, uv[axis]);
+		}
+	}
 	f->texdef.scale[axis] = -f->texdef.scale[axis];
+	if (lo <= hi)
+	{	// keep the middle texel in place: shift' = 2 * middle - shift
+		double mid = (lo + hi) * 0.5;
+		f->texdef.shift[axis] = (float)(2 * mid - f->texdef.shift[axis]);
+		Texture *tex = f->texdef.Tex();
+		int size = tex ? (axis ? tex->height : tex->width) : 0;
+		if (size > 0)	// keep the number small
+			f->texdef.shift[axis] = fmodf(f->texdef.shift[axis], (float)size);
+		float r = roundf(f->texdef.shift[axis]);
+		if (fabsf(f->texdef.shift[axis] - r) < 0.01f)	// no float creep on whole texels
+			f->texdef.shift[axis] = r;
+	}
 }
 
 static void WndSurf_ResetFace(Face *f, int)
@@ -398,8 +439,8 @@ static HWND WndSurf_Control(HWND dlg, const char *cls, const char *text, DWORD s
 
 static void WndSurf_CreateControls(HWND dlg)
 {
-	static const char *labels[NUM_LABELS] = { "Texture", "Offset X", "Offset Y", "Scale X", "Scale Y", "Angle",
-		"Step", "offset", "scale", "angle", "Justify", "Width", "Height", "Project" };
+	static const char *labels[NUM_LABELS] = { "Texture", "Offset", "Scale", "Angle",
+		"step", "step", "step", "Justify", "W", "H", "Project" };
 	for (int i = 0; i < NUM_LABELS; i++)
 		WndSurf_Control(dlg, "STATIC", labels[i], SS_CENTERIMAGE, SI_LABEL + i);
 	WndSurf_Control(dlg, "STATIC", "", SS_CENTERIMAGE | SS_RIGHT, SI_SIZE);
@@ -446,7 +487,10 @@ UV VIEW
 The selected face seen straight on, with its texture tiled across the
 whole view, like TrenchBroom's. The face stays still and upright; the
 texture moves, turns and stretches around it.
-Wheel zooms, right or middle drag pans, double-click fits the face again.
+Wheel zooms, right or middle drag pans, double-click or the fit button in
+the top right corner fits the face again. A hint line along the bottom says
+what a drag on the thing under the mouse does. Other selected faces facing
+the same way are outlined faintly, where they sit on this face's plane.
 Left drag shifts the texture; its edges snap to the face's corners, and
 Ctrl drags freely (still whole texels).
 The square is the pivot: drag it to move it (it snaps to corners, edge
@@ -613,7 +657,15 @@ static double WndSurf_UVWrap(double a)
 	return a;
 }
 
-enum { UVHIT_NONE, UVHIT_FACE, UVHIT_PIVOT, UVHIT_RING, UVHIT_SCALEX, UVHIT_SCALEY, UVHIT_SCALEXY };
+enum { UVHIT_NONE, UVHIT_FACE, UVHIT_PIVOT, UVHIT_RING, UVHIT_SCALEX, UVHIT_SCALEY, UVHIT_SCALEXY, UVHIT_FIT };
+#define SURF_UVHINT		18		// hint line height, in pixels
+
+// the fit button, top right, in pixels
+static RECT WndSurf_UVFitRect()
+{
+	RECT r = { g_uv.w - 26, 4, g_uv.w - 4, 26 };
+	return r;
+}
 #define SURF_UVRING		44		// ring radius, in pixels
 #define SURF_UVSCALE	26		// scale knobs, from the pivot: well inside the ring
 
@@ -645,6 +697,9 @@ static int WndSurf_UVHit(POINT p)
 {
 	if (!g_uv.face)
 		return UVHIT_NONE;
+	RECT fit = WndSurf_UVFitRect();
+	if (PtInRect(&fit, p))
+		return UVHIT_FIT;
 	glm::dvec2 s = WndSurf_UVToScreen(g_uv.pivot);
 	double dx = p.x - s.x, dy = p.y - s.y;
 	if (fabs(dx) <= 7 && fabs(dy) <= 7)
@@ -724,6 +779,55 @@ static void WndSurf_UVSquare(glm::dvec2 c, double r, COLORREF fill, COLORREF lin
 	glVertex2d(c.x - r, c.y - r); glVertex2d(c.x + r, c.y - r);
 	glVertex2d(c.x + r, c.y + r); glVertex2d(c.x - r, c.y + r);
 	glEnd();
+}
+
+// fit button: a frame with corner brackets, lit when the mouse is over it
+static void WndSurf_UVDrawFit()
+{
+	RECT r = WndSurf_UVFitRect();
+	bool lit = g_uv.hover == UVHIT_FIT && !g_uv.shifting && !g_uv.pivoting && !g_uv.rotating && !g_uv.scaling;
+	WndSurf_UVColor(lit ? Theme::Accent : Theme::Field, 1, lit ? 1.0f : 0.85f);
+	glBegin(GL_QUADS);
+	glVertex2i(r.left, r.top); glVertex2i(r.right, r.top);
+	glVertex2i(r.right, r.bottom); glVertex2i(r.left, r.bottom);
+	glEnd();
+	WndSurf_UVColor(lit ? Theme::Field : Theme::Accent);
+	double x0 = r.left + 5.5, y0 = r.top + 5.5, x1 = r.right - 5.5, y1 = r.bottom - 5.5, k = 4;
+	glBegin(GL_LINES);
+	glVertex2d(x0, y0); glVertex2d(x0 + k, y0); glVertex2d(x0, y0); glVertex2d(x0, y0 + k);
+	glVertex2d(x1, y0); glVertex2d(x1 - k, y0); glVertex2d(x1, y0); glVertex2d(x1, y0 + k);
+	glVertex2d(x0, y1); glVertex2d(x0 + k, y1); glVertex2d(x0, y1); glVertex2d(x0, y1 - k);
+	glVertex2d(x1, y1); glVertex2d(x1 - k, y1); glVertex2d(x1, y1); glVertex2d(x1, y1 - k);
+	glEnd();
+	glBegin(GL_LINE_LOOP);	// the face, small, in the middle
+	glVertex2d(x0 + 3, y0 + 3); glVertex2d(x1 - 3, y0 + 3);
+	glVertex2d(x1 - 3, y1 - 3); glVertex2d(x0 + 3, y1 - 3);
+	glEnd();
+}
+
+// one line along the bottom: what a drag on the thing under the mouse does
+static void WndSurf_UVDrawHint(int w, int h)
+{
+	int hit = g_uv.pivoting ? UVHIT_PIVOT : g_uv.rotating ? UVHIT_RING : g_uv.shifting ? UVHIT_FACE
+		: g_uv.scaling ? UVHIT_SCALEX + g_uv.scaleAxis : g_uv.hover;
+	const char *text;
+	switch (hit)
+	{
+	case UVHIT_PIVOT:	text = "Drag: move the pivot (snaps to corners, edges, center)"; break;
+	case UVHIT_RING:	text = "Drag: rotate about the pivot   Ctrl: free"; break;
+	case UVHIT_SCALEX:	text = "Drag: scale X   Ctrl: free   Shift: keep ratio"; break;
+	case UVHIT_SCALEY:	text = "Drag: scale Y   Ctrl: free   Shift: keep ratio"; break;
+	case UVHIT_SCALEXY:	text = "Drag: scale X and Y   Ctrl: free   Shift: keep ratio"; break;
+	case UVHIT_FIT:		text = "Click: fit the face in the view"; break;
+	default:			text = "Drag: shift   Ctrl: free   Wheel: zoom   Right drag: pan"; break;
+	}
+	WndSurf_UVColor(Theme::Field, 1, 0.85f);
+	glBegin(GL_QUADS);
+	glVertex2i(1, h - SURF_UVHINT); glVertex2i(w - 1, h - SURF_UVHINT);
+	glVertex2i(w - 1, h - 1); glVertex2i(1, h - 1);
+	glEnd();
+	WndSurf_UVColor(Theme::Text, 1, 0.8f);
+	WndSurf_UVText(6, h - 5, text);
 }
 
 // pivot square, rotation ring and knob, scale widget, in pixels
@@ -820,6 +924,9 @@ static void WndSurf_UVDrawHandles(int w, int h)
 		WndSurf_UVReadout(s - (g_uv.uDir + g_uv.vDir) * (double)(SURF_UVRING * 0.75), text, w, h);
 	}
 
+	WndSurf_UVDrawFit();
+	WndSurf_UVDrawHint(w, h);
+
 	glMatrixMode(GL_PROJECTION);
 	glPopMatrix();
 	glMatrixMode(GL_MODELVIEW);
@@ -866,7 +973,7 @@ static void WndSurf_UVRender(int w, int h)
 			g_uv.pivot = glm::dvec2(b.inv[0][0] * u + b.inv[0][1] * v + b.inv[0][2],
 				b.inv[1][0] * u + b.inv[1][1] * v + b.inv[1][2]);
 			double fw = (std::max)(maxs.x - mins.x, 1.0), fh = (std::max)(maxs.y - mins.y, 1.0);
-			g_uv.zoom = (float)(std::min)(w / (fw * 1.4), h / (fh * 1.4));
+			g_uv.zoom = (float)(std::min)(w / (fw * 1.4), (h - SURF_UVHINT) / (fh * 1.4));
 			g_uv.zoom = (std::max)(1 / 64.0f, (std::min)(g_uv.zoom, 64.0f));
 		}
 
@@ -922,6 +1029,30 @@ static void WndSurf_UVRender(int w, int h)
 
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+		// other selected faces facing the same way, laid onto this face's plane
+		for (Face *o : Selection::faces)
+		{
+			if (o == f || !o || !o->HasWinding() || glm::dot(o->plane.normal, f->plane.normal) < 0.999)
+				continue;
+			Winding &ow = o->GetWinding();
+			std::vector<glm::dvec2> op(ow.Count());
+			for (int i = 0; i < ow.Count(); i++)
+			{
+				dvec3 d = dvec3(ow[i]->point) - b.origin;
+				op[i] = glm::dvec2(glm::dot(d, b.ex), glm::dot(d, b.ey));
+			}
+			WndSurf_UVColor(Theme::Accent, 1, 0.12f);
+			glBegin(GL_POLYGON);
+			for (auto &q : op)
+				glVertex2d(q.x, q.y);
+			glEnd();
+			WndSurf_UVColor(Theme::Accent, 1, 0.45f);
+			glBegin(GL_LINE_LOOP);
+			for (auto &q : op)
+				glVertex2d(q.x, q.y);
+			glEnd();
+		}
 
 		// texture edges, drawn in texel space: these turn and stretch with the texture
 		double tileU = tex->width, tileV = tex->height;
@@ -1125,6 +1256,10 @@ static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 			case UVHIT_SCALEY:	WndSurf_UVScaleBegin(p, 1); break;
 			case UVHIT_SCALEXY:	WndSurf_UVScaleBegin(p, 2); break;
 			case UVHIT_FACE:	WndSurf_UVShiftBegin(p); break;
+			case UVHIT_FIT:
+				g_uv.face = nullptr;	// fit again
+				InvalidateRect(wnd, NULL, FALSE);
+				break;
 			}
 		}
 		return 0;
@@ -1147,8 +1282,10 @@ static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 				cursor = IDC_SIZEALL;
 			else if (hit == UVHIT_RING)
 				cursor = IDC_HAND;
-			else if (hit >= UVHIT_SCALEX)
+			else if (hit >= UVHIT_SCALEX && hit <= UVHIT_SCALEXY)
 				cursor = IDC_CROSS;
+			else if (hit == UVHIT_FIT)
+				cursor = IDC_HAND;
 			SetCursor(LoadCursor(NULL, cursor));
 			return TRUE;
 		}
@@ -1717,19 +1854,19 @@ static void WndSurf_Place(int id, int x, int y, int w, int h = 24)
 	MoveWindow(GetDlgItem(g_hwndSurfaceDlg, id), x, y, max(0, w), h, TRUE);
 }
 
-static void WndSurf_PlaceNumber(int edit, int spin, int x, int y, int w)
+static void WndSurf_PlaceNumber(int edit, int spin, int x, int y, int w, int h = 24)
 {
-	WndSurf_Place(edit, x, y, w - 17);
-	WndSurf_Place(spin, x + w - 17, y, 17);
+	WndSurf_Place(edit, x, y, w - 17, h);
+	WndSurf_Place(spin, x + w - 17, y, 17, h);
 }
 
 // a row of equal width buttons
-static void WndSurf_PlaceRow(const int *ids, int count, int x, int y, int w)
+static void WndSurf_PlaceRow(const int *ids, int count, int x, int y, int w, int h = 26)
 {
 	for (int i = 0; i < count; i++)
 	{
 		int l = x + (w + 4) * i / count, r = x + (w + 4) * (i + 1) / count - 4;
-		WndSurf_Place(ids[i], l, y, r - l, 26);
+		WndSurf_Place(ids[i], l, y, r - l, h);
 	}
 }
 
@@ -1738,12 +1875,12 @@ static void WndSurf_Layout()
 	RECT rc;
 	GetClientRect(g_hwndSurfaceDlg, &rc);
 
-	const int m = 10, label = 58;
-	int w = max(300, min(520, (int)rc.right)) - m * 2;
+	// compact: seven rows of 22 px. Each value row carries its own step field
+	// at the end, so the spinner step sits next to what it steps
+	const int m = 8, label = 46, H = 22, P = 26, gap = 4;
+	int w = max(320, min(520, (int)rc.right)) - m * 2;
 	int x = max(m, ((int)rc.right - w) / 2);
-	int half = (w - 12) / 2;
-	int x2 = x + half + 12;
-	int y = 8;
+	int y = 6;
 
 	// the UV view gets whatever height the controls don't need, but always some
 	if (g_uv.wnd)
@@ -1751,56 +1888,66 @@ static void WndSurf_Layout()
 		int viewH = max(SURF_UVMIN, (int)rc.bottom - SURF_FIELDS - 8);
 		MoveWindow(g_uv.wnd, 4, 4, max(0, (int)rc.right - 8), viewH, TRUE);
 		ShowWindow(g_uv.wnd, SW_SHOWNA);
-		y = 4 + viewH + 8;
+		y = 4 + viewH + 6;
 	}
 
-	WndSurf_Place(SI_LABEL + LB_TEXTURE, x, y, label);
-	WndSurf_Place(SI_TEXTURE, x + label, y, w - label - 84);
-	WndSurf_Place(SI_SIZE, x + w - 80, y, 80);
-	y += 28;
+	// Texture [name ...........] 64 x 64
+	WndSurf_Place(SI_LABEL + LB_TEXTURE, x, y, label, H);
+	WndSurf_Place(SI_TEXTURE, x + label, y, w - label - 76, H);
+	WndSurf_Place(SI_SIZE, x + w - 72, y, 72, H);
+	y += P;
 
-	for (int i = 0; i < 5; i++)
+	// Offset / Scale / Angle rows: [value(s)] step [n]
+	const int stepW = 44, stepL = 30;
+	int valW = w - label - gap - stepL - stepW;		// room for the values
+	int half = (valW - gap) / 2;
+	int stepX = x + w - stepW;
+	for (int row = 0; row < 3; row++)
 	{
-		// offsets and scales side by side, angle on its own
-		int col = (i & 1) ? x2 : x;
-		WndSurf_Place(SI_LABEL + LB_SHIFTX + i, col, y, label);
-		WndSurf_PlaceNumber(SI_SHIFTX + i, SI_SPINSHIFTX + i, col + label, y, half - label);
-		if ((i & 1) || i == 4)
-			y += 28;
+		WndSurf_Place(SI_LABEL + LB_OFFSET + row, x, y, label, H);
+		if (row < 2)
+		{
+			int e = SI_SHIFTX + row * 2;
+			WndSurf_PlaceNumber(e, e - SI_SHIFTX + SI_SPINSHIFTX, x + label, y, half, H);
+			WndSurf_PlaceNumber(e + 1, e + 1 - SI_SHIFTX + SI_SPINSHIFTX, x + label + half + gap, y, half, H);
+		}
+		else
+		{	// Angle [value] [-90][+90]
+			WndSurf_PlaceNumber(SI_ANGLE, SI_SPINANGLE, x + label, y, half, H);
+			int bw = (half - gap) / 2;
+			WndSurf_Place(SI_ROTLEFT, x + label + half + gap, y, bw, H);
+			WndSurf_Place(SI_ROTRIGHT, x + label + half + gap * 2 + bw, y, half - bw - gap, H);
+		}
+		WndSurf_Place(SI_LABEL + LB_STEPSHIFT + row, stepX - stepL, y, stepL, H);
+		WndSurf_Place(SI_STEPSHIFT + row, stepX, y, stepW, H);
+		y += P;
 	}
-	WndSurf_Place(SI_MATCHGRID, x2 + label, y - 28, half - label);	// beside the angle
-	y += 4;
 
-	int third = (w - 40) / 3;
-	WndSurf_Place(SI_LABEL + LB_STEP, x, y, 40);
-	for (int i = 0; i < 3; i++)
-	{
-		int col = x + 40 + third * i;
-		WndSurf_Place(SI_LABEL + LB_STEPSHIFT + i, col, y, 40);
-		WndSurf_Place(SI_STEPSHIFT + i, col + 42, y, third - 48);
-	}
-	y += 32;
+	// [Flip H][Flip V][Reset][Match Grid]
+	static const int flips[] = { SI_FLIPH, SI_FLIPV, SI_RESET, SI_MATCHGRID };
+	WndSurf_PlaceRow(flips, 4, x, y, w, H);
+	y += P;
 
-	static const int flips[] = { SI_FLIPH, SI_FLIPV, SI_ROTLEFT, SI_ROTRIGHT, SI_RESET };
+	// Justify [Left][Right][Top][Bottom][Center]
 	static const int justify[] = { SI_LEFT, SI_RIGHT, SI_TOP, SI_BOTTOM, SI_CENTER };
-	WndSurf_PlaceRow(flips, 5, x, y, w);
-	y += 30;
+	WndSurf_Place(SI_LABEL + LB_JUSTIFY, x, y, label, H);
+	WndSurf_PlaceRow(justify, 5, x + label, y, w - label, H);
+	y += P;
 
-	WndSurf_Place(SI_LABEL + LB_JUSTIFY, x, y, label);
-	WndSurf_PlaceRow(justify, 5, x + label, y, w - label);
-	y += 32;
-
-	int fit = (w - 66) / 2;
-	WndSurf_Place(SI_FIT, x, y, 58, 26);
-	WndSurf_Place(SI_LABEL + LB_WIDTH, x + 66, y, 44);
-	WndSurf_PlaceNumber(SI_FITW, SI_SPINFITW, x + 110, y, fit - 50);
-	WndSurf_Place(SI_LABEL + LB_HEIGHT, x + 66 + fit, y, 46);
-	WndSurf_PlaceNumber(SI_FITH, SI_SPINFITH, x + 112 + fit, y, fit - 46);
-	y += 32;
-
-	WndSurf_Place(SI_LABEL + LB_PROJECT, x, y, label);
-	WndSurf_Place(SI_AXIAL, x + label, y, 70);
-	WndSurf_Place(SI_FACE, x + label + 78, y, 70);
+	// [Fit] W [n] H [n]    Project (o) Axial (o) Face
+	const int fitB = 36, wl = 14, proj = 44, axial = 50, face = 46;
+	int right = proj + axial + face;
+	int num = max(40, (w - fitB - gap - (wl + gap) * 2 - gap * 3 - right) / 2);
+	int cx = x;
+	WndSurf_Place(SI_FIT, cx, y, fitB, H);				cx += fitB + gap;
+	WndSurf_Place(SI_LABEL + LB_WIDTH, cx, y, wl, H);	cx += wl;
+	WndSurf_PlaceNumber(SI_FITW, SI_SPINFITW, cx, y, num, H);	cx += num + gap;
+	WndSurf_Place(SI_LABEL + LB_HEIGHT, cx, y, wl, H);	cx += wl;
+	WndSurf_PlaceNumber(SI_FITH, SI_SPINFITH, cx, y, num, H);
+	cx = x + w - right;
+	WndSurf_Place(SI_LABEL + LB_PROJECT, cx, y, proj, H);	cx += proj;
+	WndSurf_Place(SI_AXIAL, cx, y, axial, H);			cx += axial;
+	WndSurf_Place(SI_FACE, cx, y, face, H);
 
 	RedrawWindow(g_hwndSurfaceDlg, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
