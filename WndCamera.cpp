@@ -10,6 +10,14 @@
 #include "Tool.h"
 #include "select.h"
 #include "ManipTool.h"
+#include "map.h"
+#include "entity.h"
+#include "entclass.h"
+#include "TextureTool.h"
+#include "TextureView.h"
+#include "CmdTextureApply.h"
+#include "CmdTranslate.h"
+#include <algorithm>
 
 HWND g_hwndCamera;
 
@@ -136,6 +144,7 @@ void WndCamera::RealtimeControl(float dtime)
 		if (GetKeyState('S') < 0 || GetKeyState(VK_DOWN) < 0) fwd -= 1;
 		if (!fwd && !rt)
 			return;
+		rClick = false;	// flying with the keys, not a click
 		cv->Move(fwd * dtime * (float)g_cfgEditor.CameraSpeed, rt * dtime * (float)g_cfgEditor.CameraSpeed, 0);
 	}
 
@@ -171,6 +180,11 @@ void WndCamera::MouseDown(const int x, const int y, const int btndown, const int
 	buttonX = x;
 	buttonY = y;
 
+	// a plain right-click (no drag, no keys) opens the context menu on release
+	rClick = (btndown == MK_RBUTTON && buttons == MK_RBUTTON);
+	rDownTick = GetTickCount();
+	rTravel = 0;
+
 	// look-at for starting the camera orbit
 	if (btndown == MK_RBUTTON && buttons == (MK_RBUTTON | MK_SHIFT))
 	{
@@ -193,6 +207,11 @@ void WndCamera::MouseUp(const int x, const int y, const int btnup, const int but
 	WndMain_UpdateWindows(W_SCENE);
 	nCamButtonState = 0;
 	orbiting = false;
+
+	bool popup = rClick && btnup == MK_RBUTTON && !buttons && GetTickCount() - rDownTick < 400;
+	rClick = false;
+	if (popup)
+		DoPopupMenu(x, y);
 }
 
 /*
@@ -250,6 +269,14 @@ void WndCamera::MouseMoved(const int x, const int y, const int buttons)
 		// so return early if the comparison is 0 to throw away the second WM_MOUSEMOVE
 		if (!dX && !dY)
 			return;
+		rTravel += abs(dX) + abs(dY);
+		if (rTravel > 4)
+			rClick = false;
+		else if (rClick)
+		{	// a little jitter during a click shouldn't turn the camera
+			Sys_SetCursorPos(cursorX, cursorY);
+			return;
+		}
 
 		if (buttons == (MK_RBUTTON | MK_CONTROL))
 		{
@@ -286,6 +313,269 @@ void WndCamera::MouseMoved(const int x, const int y, const int buttons)
 		}
 	}
 	*/
+}
+
+/*
+==============
+3D VIEW CONTEXT MENU
+
+right-click without dragging: what's offered depends on what's under the
+cursor (a face, a brush, nothing) and what's selected
+==============
+*/
+
+enum {
+	CTX_PASTEHERE = 49900,
+	CTX_REVEALTEX,
+	CTX_COPYTEXNAME,
+	CTX_APPLYTEX,
+	CTX_SELECTTEX,
+	CTX_FINDREPLACETEX,
+	CTX_POINTENT = 50000,	// + index into the class list
+	CTX_BRUSHENT = 51000,
+	CTX_ENTMAX = 999
+};
+
+// where something of this size should sit to rest on the clicked surface:
+// moved out along the face normal, kept on the grid along the other axes
+static vec3 Ctx_RestingCenter(const vec3 hit, const vec3 normal, const vec3 size)
+{
+	int axis = 0;
+	for (int i = 1; i < 3; i++)
+		if (fabs(normal[i]) > fabs(normal[axis]))
+			axis = i;
+	vec3 c = hit;
+	vec3 snapped = pointOnGrid(hit);
+	for (int i = 0; i < 3; i++)
+		if (i != axis)
+			c[i] = snapped[i];
+	c[axis] += (normal[axis] > 0 ? 0.5f : -0.5f) * size[axis];
+	return c;
+}
+
+static void Ctx_PasteHere(const vec3 hit, const vec3 normal)
+{
+	g_map.Paste();
+	vec3 mins, maxs;
+	if (!Selection::HasBrushes() || !Selection::GetBounds(mins, maxs))
+		return;
+	vec3 center = (mins + maxs) * 0.5f;
+	vec3 to = Ctx_RestingCenter(hit, normal, maxs - mins);
+	// keep the pasted brushes on the grid they came from
+	vec3 delta = to - center;
+	vec3 snapped = pointOnGrid(delta);
+	int axis = 0;
+	for (int i = 1; i < 3; i++)
+		if (fabs(normal[i]) > fabs(normal[axis]))
+			axis = i;
+	for (int i = 0; i < 3; i++)
+		if (i != axis)
+			delta[i] = snapped[i];
+	if (delta == vec3(0))
+		return;
+	CmdTranslate *cmd = new CmdTranslate();
+	cmd->UseBrushes(&g_brSelectedBrushes);
+	cmd->TextureLock(g_qeglobals.d_bTextureLock);
+	cmd->Translate(delta, true);
+	g_cmdQueue.Complete(cmd);
+	WndMain_UpdateWindows(W_SCENE);
+}
+
+static void Ctx_CreatePointEntity(EntClass *ec, const vec3 hit, const vec3 normal, bool haveHit)
+{
+	vec3 origin;
+	if (haveHit)
+		origin = Ctx_RestingCenter(hit, normal, ec->maxs - ec->mins) - (ec->mins + ec->maxs) * 0.5f;
+	else
+		origin = pointOnGrid(g_vCamera.GetOrigin());
+	Selection::DeselectAll();
+	g_brSelectedBrushes.mins = origin;	// Entity::Create reads the spot from here
+	Entity::Create(ec);
+	WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+}
+
+static void Ctx_CopyText(const std::string &text)
+{
+	if (!OpenClipboard(g_hwndMain))
+		return;
+	EmptyClipboard();
+	HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, text.size() + 1);
+	if (mem)
+	{
+		memcpy(GlobalLock(mem), text.c_str(), text.size() + 1);
+		GlobalUnlock(mem);
+		SetClipboardData(CF_TEXT, mem);
+	}
+	CloseClipboard();
+}
+
+// entity classes grouped by their prefix (func_, info_, light...) as submenus
+static HMENU Ctx_EntityMenu(bool point, int baseId, std::vector<EntClass*> &classes)
+{
+	std::vector<std::pair<std::string, HMENU>> groups;
+	HMENU menu = CreatePopupMenu();
+	for (auto it = EntClass::cbegin(); it != EntClass::cend(); ++it)
+	{
+		EntClass *ec = *it;
+		if (ec->IsPointClass() != point || ec == EntClass::Worldspawn() || ec->name == "worldspawn")
+			continue;
+		if ((int)classes.size() >= CTX_ENTMAX)
+			break;
+		size_t us = ec->name.find('_');
+		std::string group = us == std::string::npos ? "other" : ec->name.substr(0, us);
+		HMENU sub = NULL;
+		for (auto &g : groups)
+			if (g.first == group)
+				sub = g.second;
+		if (!sub)
+		{
+			sub = CreatePopupMenu();
+			groups.push_back({ group, sub });
+		}
+		AppendMenuA(sub, MF_STRING, baseId + classes.size(), ec->name.c_str());
+		classes.push_back(ec);
+	}
+	std::sort(groups.begin(), groups.end(), [](const std::pair<std::string, HMENU> &a, const std::pair<std::string, HMENU> &b) {
+		if ((a.first == "other") != (b.first == "other"))
+			return b.first == "other";
+		return a.first < b.first;
+	});
+	for (auto &g : groups)
+		AppendMenuA(menu, MF_POPUP, (UINT_PTR)g.second, g.first.c_str());
+	return menu;
+}
+
+void WndCamera::DoPopupMenu(int x, int y)
+{
+	vec3 dir;
+	cv->PointToRay(x, y, dir);
+	trace_t t = Selection::TestRay(cv->GetOrigin(), dir, SF_NOFIXEDSIZE | SF_CAMERA);
+	bool haveHit = t.brush && t.face;
+	vec3 hit = haveHit ? cv->GetOrigin() + dir * t.dist : vec3(0);
+	vec3 normal = haveHit ? vec3(t.face->plane.normal) : vec3(0, 0, 1);
+
+	bool sel = Selection::HasBrushes() || Selection::NumFaces() > 0;
+	bool brushes = Selection::HasBrushes();
+	bool worldOnly = brushes && Selection::OnlyWorldBrushes();
+	bool pointOnly = brushes && Selection::OnlyPointEntities();
+	bool clip = IsClipboardFormatAvailable(CF_TEXT) != 0;
+	auto on = [](bool b) { return (UINT)(MF_STRING | (b ? MF_ENABLED : MF_GRAYED)); };
+
+	HMENU menu = CreatePopupMenu();
+	AppendMenuA(menu, on(brushes), ID_EDIT_CUT, "Cut\tCtrl+X");
+	AppendMenuA(menu, on(brushes), ID_EDIT_COPY, "Copy\tCtrl+C");
+	AppendMenuA(menu, on(clip), ID_EDIT_PASTE, "Paste\tCtrl+V");
+	AppendMenuA(menu, on(clip && haveHit), CTX_PASTEHERE, "Paste Here");
+	AppendMenuA(menu, on(brushes), ID_SELECTION_DELETE, "Delete\tBackspace");
+	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+	AppendMenuA(menu, on(brushes), ID_SELECTION_CLONE, "Clone\tSpace");
+	AppendMenuA(menu, on(brushes), ID_SELECTION_DROPTOFLOOR, "Drop to Floor\tShift+D");
+	AppendMenuA(menu, on(brushes && !worldOnly && !pointOnly), ID_SELECTION_DROPLIFT, "Drop Lift to Floor\tCtrl+Shift+D");
+
+	if (brushes && !pointOnly)
+	{
+		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+		AppendMenuA(menu, MF_STRING, ID_SELECTION_CSGHOLLOW, "CSG Hollow\tAlt+H");
+		AppendMenuA(menu, MF_STRING, ID_SELECTION_CSGSUBTRACT, "CSG Subtract\tAlt+S");
+		AppendMenuA(menu, on(Selection::NumBrushes() > 1), ID_SELECTION_CSGMERGE, "CSG Merge\tM");
+	}
+
+	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+	HMENU selMenu = CreatePopupMenu();
+	AppendMenuA(selMenu, MF_STRING, ID_SELECTION_SELECTALL, "Select All\tCtrl+A");
+	AppendMenuA(selMenu, on(sel), ID_SELECTION_INVERT, "Invert Selection\tI");
+	AppendMenuA(selMenu, on(sel), ID_SELECTION_DESELECT, "Deselect\tEsc");
+	AppendMenuA(selMenu, MF_SEPARATOR, 0, NULL);
+	AppendMenuA(selMenu, on(brushes), ID_SELECTION_SELECTTOUCHING, "Touching\tAlt+T");
+	AppendMenuA(selMenu, on(brushes), ID_SELECTION_SELECTINSIDE, "Inside\tAlt+I");
+	AppendMenuA(selMenu, on(brushes), ID_SELECTION_SELECTALLTYPE, "All of Type\tCtrl+Shift+A");
+	AppendMenuA(selMenu, on(sel), ID_SELECTION_SELECTMATCHINGTEXTURES, "Matching Textures\tCtrl+T");
+	AppendMenuA(menu, MF_POPUP, (UINT_PTR)selMenu, "Select");
+	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDESELECTED, "Hide Selected\tH");
+	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDEUNSELECTED, "Hide Unselected\tShift+H");
+	AppendMenuA(menu, MF_STRING, ID_VIEW_HIDESHOW_SHOWHIDDEN, "Show Hidden\tCtrl+H");
+
+	// the face under the cursor
+	std::string texName;
+	if (haveHit)
+	{
+		texName = t.face->texdef.Name();
+		std::string shown = texName.size() > 32 ? texName.substr(0, 32) + "..." : texName;
+		for (size_t i = 0; (i = shown.find('&', i)) != std::string::npos; i += 2)
+			shown.insert(i, "&");	// & would underline the next letter
+		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+		bool entTex = !texName.empty() && texName[0] == '#';
+		AppendMenuA(menu, on(!entTex), CTX_REVEALTEX, ("Reveal " + shown + " in Texture Browser").c_str());
+		AppendMenuA(menu, MF_STRING, CTX_COPYTEXNAME, "Copy Texture Name");
+		AppendMenuA(menu, MF_STRING, CTX_APPLYTEX, "Apply Current Texture Here");
+		AppendMenuA(menu, on(!entTex), CTX_SELECTTEX, ("Select Faces Using " + shown).c_str());
+		AppendMenuA(menu, on(!entTex), CTX_FINDREPLACETEX, ("Find / Replace " + shown + "...\tCtrl+R").c_str());
+		AppendMenuA(menu, MF_STRING, ID_TEXTURES_INSPECTOR, "Surface Inspector\tS");
+	}
+
+	// entities
+	std::vector<EntClass*> pointClasses, brushClasses;
+	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+	AppendMenuA(menu, MF_POPUP, (UINT_PTR)Ctx_EntityMenu(true, CTX_POINTENT, pointClasses), "Create Point Entity");
+	HMENU brushEnts = Ctx_EntityMenu(false, CTX_BRUSHENT, brushClasses);
+	AppendMenuA(menu, MF_POPUP | (worldOnly ? 0 : MF_GRAYED), (UINT_PTR)brushEnts, "Create Brush Entity");
+	if (brushes && !worldOnly)
+	{
+		AppendMenuA(menu, on(Selection::NumBrushes() > 1), ID_SELECTION_CONNECT, "Connect Entities\tCtrl+K");
+		AppendMenuA(menu, on(!pointOnly), ID_SELECTION_UNGROUPENTITY, "Move to World\tCtrl+U");
+	}
+	AppendMenuA(menu, on(sel), ID_VIEW_ENTITY, "Entity Properties\tN");
+
+	POINT pt;
+	GetCursorPos(&pt);
+	int cmd = TrackPopupMenu(menu, TPM_LEFTALIGN | TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, wHwnd, NULL);
+	DestroyMenu(menu);	// takes the submenus with it
+	if (!cmd)
+		return;
+
+	if (cmd >= CTX_POINTENT && cmd < CTX_POINTENT + (int)pointClasses.size())
+		Ctx_CreatePointEntity(pointClasses[cmd - CTX_POINTENT], hit, normal, haveHit);
+	else if (cmd >= CTX_BRUSHENT && cmd < CTX_BRUSHENT + (int)brushClasses.size())
+	{
+		Entity::Create(brushClasses[cmd - CTX_BRUSHENT]);
+		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+	}
+	else switch (cmd)
+	{
+	case CTX_PASTEHERE:
+		Ctx_PasteHere(hit, normal);
+		break;
+	case CTX_REVEALTEX:
+		g_vTexture.ChooseTexture(&t.face->texdef);
+		break;
+	case CTX_COPYTEXNAME:
+		Ctx_CopyText(texName);
+		break;
+	case CTX_APPLYTEX:
+	{
+		// onto the selection if the clicked face is part of it, otherwise just that face
+		CmdTextureApply *cmdTA = new CmdTextureApply();
+		if (Selection::NumFaces() && Selection::IsFaceSelected(t.face))
+			cmdTA->UseFaces(Selection::faces);
+		else if (Selection::IsBrushSelected(t.brush))
+			cmdTA->UseBrushes(&g_brSelectedBrushes);
+		else
+			cmdTA->UseFace(t.face);
+		cmdTA->Apply(g_qeglobals.d_workTexDef, SFI_ALL - SFI_NAME);
+		g_cmdQueue.Complete(cmdTA);
+		WndMain_UpdateWindows(W_SCENE | W_SURF);
+		break;
+	}
+	case CTX_SELECTTEX:
+		Selection::MatchingTextures(t.face->texdef.Tex());
+		WndMain_UpdateWindows(W_SCENE);
+		break;
+	case CTX_FINDREPLACETEX:
+		g_texTool->FindTextureDialog(t.face->texdef.Tex());
+		break;
+	default:
+		PostMessage(g_hwndMain, WM_COMMAND, cmd, 0);
+	}
 }
 
 /*

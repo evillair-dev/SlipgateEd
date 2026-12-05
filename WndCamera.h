@@ -27,6 +27,7 @@ public:
 	void	MouseMoved(const int x, const int y, const int buttons);
 	void	MouseWheel(const int x, const int y, bool up, const int buttons);
 	void	RealtimeControl(float dtime);
+	void	DoPopupMenu(int x, int y);
 private:
 	CameraRenderer *cr;
 	void Render();
@@ -35,6 +36,9 @@ private:
 	int buttonX, buttonY;
 	bool orbiting = false;	// the orbit pivot has been picked for this shift-drag
 	void StartOrbit();
+	bool rClick = false;	// right button went down and hasn't dragged yet
+	DWORD rDownTick = 0;
+	int rTravel = 0;
 };
 
 #endif
