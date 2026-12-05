@@ -17,7 +17,7 @@ void Log::Init()
 	if (g_cfgEditor.LogConsole)
 	{
 		std::string logPath;
-		logPath = "qe3.log";
+		logPath = "eqd.log";
 
 		g_logFile.open(logPath, std::ios::trunc | std::ios::out);
 

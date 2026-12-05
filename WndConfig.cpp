@@ -669,7 +669,7 @@ void WndCfg_ColorComboChanged()
 */
 
 #define PREF_W			720
-#define PREF_H			620
+#define PREF_H			664		// tall enough for the Editor page with the camera sliders
 #define PREF_TABS_H		56
 #define PREF_FOOTER_H	56
 #define PREF_PAGES		4
@@ -681,6 +681,11 @@ void WndCfg_ColorComboChanged()
 #define IDC_PREF_BRIGHTVAL	4905
 #define IDC_PREF_DEFAULTS	4906
 #define IDC_PREF_LAYOUT0	4910	// the layout cards, one id each
+#define IDC_PREF_TURN		4920	// camera sliders, in 10% steps from 10% to 400%
+#define IDC_PREF_CAMSPEED	4921
+#define IDC_PREF_TURNVAL	4922
+#define IDC_PREF_CAMSPEEDVAL	4923
+#define PREF_CAMSPEED_100	1024	// CameraSpeed at 100%, its old default
 
 // viewport layouts, in the order the cards show them (the default first)
 static const struct { int layout; const char *name; } prefLayouts[NUM_LAYOUTS] = {
@@ -1011,11 +1016,39 @@ static void Pref_LayoutEditor(HWND p)
 	L.Label("Camera Style");
 	L.Place(IDC_COMBO_CAMSTYLE, x, 220);
 	L.Next();
-	L.Label("Mouse Speed");
-	L.Place(IDC_EDIT_MOUSESPEED, x, 80);
-	L.Spin(IDC_SPIN_MOUSESPEED, IDC_EDIT_MOUSESPEED);
-	L.Unit("%", x + 86);
-	L.Next();
+	// mouse turn (MouseSpeed) and camera speed (CameraSpeed) as sliders; the old
+	// number field stays hidden
+	ShowWindow(GetDlgItem(p, IDC_EDIT_MOUSESPEED), SW_HIDE);
+	ShowWindow(GetDlgItem(p, IDC_SPIN_MOUSESPEED), SW_HIDE);
+	static const struct { int id, val; const char *label, *hint; } sliders[] = {
+		{ IDC_PREF_TURN, IDC_PREF_TURNVAL, "Mouse Turn", "How fast the 3D view turns and orbits when you look around with the mouse." },
+		{ IDC_PREF_CAMSPEED, IDC_PREF_CAMSPEEDVAL, "Camera Speed", "How fast the 3D camera moves: flying with the keys or right mouse, and wheel steps." } };
+	for (auto &s : sliders)
+	{
+		L.Label(s.label);
+		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
+			0, 0, 10, 10, p, (HMENU)(INT_PTR)s.id, g_qeglobals.d_hInstance, NULL);
+		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(1, 40));
+		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
+		SendMessage(tb, TBM_SETPAGESIZE, 0, 5);
+		Theme::Paint(L.Place(s.id, x, 380, 30), Pref_PaintSlider);
+		L.Static(s.val, "", x + 392, L.y, 60, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+		L.Next();
+		L.Hint(s.hint);
+	}
+}
+
+static int Pref_CamSpeedPos(int speed) { return min(max(1, (int)lroundf(speed * 10.0f / PREF_CAMSPEED_100)), 40); }
+
+static void Pref_UpdateCameraValues()
+{
+	char sz[16];
+	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_TURN, TBM_GETPOS, 0, 0) * 10);
+	SetDlgItemTextA(hwndCfgEditor, IDC_PREF_TURNVAL, sz);
+	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CAMSPEED, TBM_GETPOS, 0, 0) * 10);
+	SetDlgItemTextA(hwndCfgEditor, IDC_PREF_CAMSPEEDVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgEditor, IDC_PREF_TURN), NULL, FALSE);
+	InvalidateRect(GetDlgItem(hwndCfgEditor, IDC_PREF_CAMSPEED), NULL, FALSE);
 }
 
 // a layout card: a small flat drawing of the panes, the name under it.
@@ -1474,6 +1507,9 @@ void WndCfg_EditorToWnd(const qecfgEditor_t &ed)
 	SetDlgItemText(hwndCfgEditor, IDC_EDIT_UNDOLEVELS, sz);
 
 	SetDialogInt(hwndCfgEditor, IDC_EDIT_MOUSESPEED, ed.MouseSpeed);
+	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_TURN, TBM_SETPOS, TRUE, min(max(1, (int)lroundf(ed.MouseSpeed / 10.0f)), 40));
+	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CAMSPEED, TBM_SETPOS, TRUE, Pref_CamSpeedPos(ed.CameraSpeed));
+	Pref_UpdateCameraValues();
 
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_AUTOSAVE, BM_SETCHECK, (ed.Autosave ? BST_CHECKED : BST_UNCHECKED), 0);
 	sprintf(sz, "%d", (int)ed.AutosaveTime);
@@ -1579,7 +1615,12 @@ void WndCfg_WndToConfigEditor(qecfgEditor_t &cfgEd)
 	cfgEd.UndoLevels = GetDialogInt(hwndCfgEditor, IDC_EDIT_UNDOLEVELS);
 	g_cmdQueue.SetSize((int)cfgEd.UndoLevels);
 
-	cfgEd.MouseSpeed = min(max(10, (int)GetDialogInt(hwndCfgEditor, IDC_EDIT_MOUSESPEED)), 400);
+	cfgEd.MouseSpeed = (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_TURN, TBM_GETPOS, 0, 0) * 10;
+	{	// keep a speed set elsewhere (the camera speed slider) unless this one was moved
+		int pos = (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CAMSPEED, TBM_GETPOS, 0, 0);
+		if (pos != Pref_CamSpeedPos(g_cfgEditor.CameraSpeed))
+			cfgEd.CameraSpeed = pos * PREF_CAMSPEED_100 / 10;
+	}
 
 	cfgEd.MapSize = GetDialogInt(hwndCfgEditor, IDC_COMBO_MAPSIZE);
 
@@ -1853,6 +1894,12 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		return TRUE;
 
 	case WM_HSCROLL:
+		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_TURN) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CAMSPEED))
+		{
+			g_needApply = true;
+			Pref_UpdateCameraValues();
+			return TRUE;
+		}
 		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_GAMMA) || 
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_BRIGHTNESS))
 		{

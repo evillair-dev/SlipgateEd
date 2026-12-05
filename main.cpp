@@ -79,7 +79,7 @@ void Main_Init()
 #endif
 		Log::Init();
 		time(&lTime);
-		Log::Print(_S("%s\nSesson Started: %s\n")<< g_qeAppName<< ctime(&lTime));
+		Log::Print(_S("%s\nSession Started: %s\n")<< g_qeAppName<< ctime(&lTime));
 		Log::Print(_S("Running in %s\n")<< g_qePath);
 
 		g_qeconfig.Load();

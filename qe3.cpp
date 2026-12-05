@@ -199,7 +199,7 @@ QE_Init
 */
 void QE_Init ()
 {
-	Log::Print("Initializing QuakeEd\n");
+	Log::Print("Initializing eQuaked\n");
 
 	// check if registry key exists and do default windows if not
 	HKEY hKey;
