@@ -22,6 +22,7 @@
 #include "map.h"
 #include "WndFiles.h"
 #include "ManipTool.h"
+#include "WndLevel.h"
 
 HWND	g_hwndMain;
 HWND	g_hwndSplash;
@@ -155,7 +156,7 @@ static int	g_nSideTab = SIDE_SURFACES;
 static int	g_nSurfHeight;		// 0: just tall enough for the controls
 static bool	g_bTexFolded;		// Textures folded away under its heading
 static bool	g_bSideDocked;
-#define SIDE_TABHEIGHT 30
+#define SIDE_TABHEIGHT 22
 #define SIDE_HEADER (DOCK_GAP + 24)	// splitter and "Textures" heading, drag to resize
 
 static dockSplit_t &Dock() { return g_nLayout == LAYOUT_A ? g_dockA : g_nLayout == LAYOUT_C ? g_dockC : g_dock; }
@@ -288,7 +289,7 @@ static void WndMain_PaintSideTabs(HDC dc)
 	if (g_nLayout != LAYOUT_C || !g_bDockReady)
 		return;
 
-	static const char *names[NUM_SIDETABS] = { "Entities", "Surfaces" };
+	static const char *names[NUM_SIDETABS] = { "Entities", "Surfaces", "Level" };
 	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
 	SetBkMode(dc, TRANSPARENT);
 	for (int i = 0; i < NUM_SIDETABS; i++)
@@ -362,12 +363,15 @@ static void WndMain_ParkInspectors(bool park)
 		g_wndEntity->Park();
 		g_wndTexture->Park();
 		WndSurf_Dock();
+		WndLevel_Create();
 	}
 	else
 	{
 		g_wndEntity->Unpark();
 		g_wndTexture->Unpark();
 		WndSurf_Undock();
+		if (g_hwndLevel)
+			ShowWindow(g_hwndLevel, SW_HIDE);
 	}
 }
 
@@ -406,13 +410,34 @@ static void WndMain_PlaceSidePanel()
 	RECT a = WndMain_SideArea();
 	a.top += SIDE_TABHEIGHT;
 	bool surfaces = g_nSideTab == SIDE_SURFACES;
+	bool level = g_nSideTab == SIDE_LEVEL;
 
 	// don't leave the keyboard on a hidden page
 	HWND focus = GetFocus();
-	HWND hidden[2] = { surfaces ? g_wndEntity->wHwnd : g_wndTexture->wHwnd, surfaces ? NULL : g_hwndSurfaceDlg };
-	for (int i = 0; i < 2; i++)
+	HWND hidden[4] = {
+		g_nSideTab != SIDE_ENTITIES ? g_wndEntity->wHwnd : NULL,
+		!surfaces ? g_wndTexture->wHwnd : NULL,
+		!surfaces ? g_hwndSurfaceDlg : NULL,
+		!level ? g_hwndLevel : NULL };
+	for (int i = 0; i < 4; i++)
 		if (focus && hidden[i] && (focus == hidden[i] || IsChild(hidden[i], focus)))
 			SetFocus(g_hwndMain);
+
+	if (level)
+	{
+		g_wndEntity->Hide();
+		g_wndTexture->Hide();
+		if (g_hwndSurfaceDlg)
+			ShowWindow(g_hwndSurfaceDlg, SW_HIDE);
+		if (g_hwndLevel)
+		{
+			SetWindowPos(g_hwndLevel, HWND_TOP, a.left, a.top, a.right - a.left, a.bottom - a.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+			WndLevel_Refresh();
+		}
+		return;
+	}
+	if (g_hwndLevel)
+		ShowWindow(g_hwndLevel, SW_HIDE);
 
 	if (surfaces)
 	{
@@ -612,7 +637,7 @@ void WndMain_ShowSideTab(int tab, bool focus)
 	{
 		if (tab == SIDE_ENTITIES)
 			g_wndEntity->Focus();
-		else if (g_hwndSurfaceDlg)
+		else if (tab == SIDE_SURFACES && g_hwndSurfaceDlg)
 			SetFocus(g_hwndSurfaceDlg);
 	}
 }
@@ -635,7 +660,8 @@ void WndMain_SelectionChanged()
 	else if (Selection::HasBrushes() && !g_brSelectedBrushes.Next()->owner->IsWorld())
 		tab = SIDE_ENTITIES;
 
-	if (tab != last && tab != -1)
+	// the Level tab stays put: it's opened on purpose, to sort the selection into layers
+	if (tab != last && tab != -1 && g_nSideTab != SIDE_LEVEL)
 		WndMain_ShowSideTab(tab, false);
 	last = tab;
 }
@@ -910,6 +936,8 @@ void WndMain_ForceUpdateWindows(int bits)
 		WndMain_UpdateTitle();
 	if (g_nUpdateBits & W_SURF)
 		WndSurf_UpdateUI();
+	if (g_nUpdateBits & (W_SCENE | W_ENTITY))
+		WndLevel_Refresh();	// object counts
 	g_nUpdateBits = 0;
 }
 

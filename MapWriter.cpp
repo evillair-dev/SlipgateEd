@@ -10,13 +10,14 @@
 #include "Brush.h"
 #include "Face.h"
 #include "select.h"
+#include "Layers.h"
 
 #include <fstream>
 #include <algorithm>
 
 // TODO: something better than ostringstream
 
-MapWriter::MapWriter() : writtenEnts(0), writtenBrushes(0), writtenEntBrushes(0)
+MapWriter::MapWriter() : writtenEnts(0), writtenBrushes(0), writtenEntBrushes(0), writeLayers(false)
 {
 }
 
@@ -29,7 +30,12 @@ void MapWriter::WriteMap(Map& map, std::ostream& out, const int subset)
 	int count = 0;
 	if (subset == WRITE_ALL)	// ignore the test and write everything
 	{
+		// the whole document carries its layers, in TrenchBroom's layout:
+		// worldspawn is the default layer, then one func_group per layer
+		writeLayers = true;
 		WriteCompleteEntity(*map.world, map, out);
+		for (int i = 1; i < (int)Layers::list.size(); i++)
+			WriteLayer(i, map, out);
 		for (Entity* e = map.entities.Next(); e != &map.entities; e = e->Next())
 			WriteCompleteEntity(*e, map, out);
 		return;
@@ -85,9 +91,30 @@ void MapWriter::WriteCompleteEntity(Entity& e, Map& map, std::ostream& out)
 	{
 		writtenEntBrushes = 0;
 		for (Brush* b = e.brushes.ENext(); b != &e.brushes; b = b->ENext())
-			WriteBrush(*b, out);
+			if (!writeLayers || !e.IsWorld() || Layers::IndexOf(b->layer) <= 0)
+				WriteBrush(*b, out);
 	}
 
+	CloseEntity(out);
+}
+
+void MapWriter::WriteLayer(int index, Map& map, std::ostream& out)
+{
+	const Layers::Layer& l = Layers::list[index];
+	if (writtenEnts > 0)
+		out << "// entity " << writtenEnts << "\n";
+	out << "{\n\"classname\" \"func_group\"\n\"_tb_type\" \"_tb_layer\"\n";
+	out << "\"_tb_name\" \"" << l.name << "\"\n";
+	out << "\"_tb_id\" \"" << l.id << "\"\n";
+	out << "\"_tb_layer_sort_index\" \"" << index - 1 << "\"\n";
+	if (l.hidden)
+		out << "\"_tb_layer_hidden\" \"1\"\n";
+	if (l.locked)
+		out << "\"_tb_layer_locked\" \"1\"\n";
+	writtenEntBrushes = 0;
+	for (Brush* b = map.world->brushes.ENext(); b != &map.world->brushes; b = b->ENext())
+		if (b->layer == l.id)
+			WriteBrush(*b, out);
 	CloseEntity(out);
 }
 
@@ -113,7 +140,14 @@ void MapWriter::OpenEntity(Entity& e, std::ostream& out)
 	else
 		out << "{\n";
 	for (EPair* ep = e.epairs; ep; ep = ep->next)
-		WriteEPair(*ep, out);
+		if (!writeLayers || ep->GetKey() != "_tb_layer")
+			WriteEPair(*ep, out);
+	if (writeLayers && !e.IsWorld())
+	{
+		int layer = Layers::EntityLayer(&e);
+		if (layer)
+			out << "\"_tb_layer\" \"" << layer << "\"\n";
+	}
 }
 
 void MapWriter::CloseEntity(std::ostream& out)

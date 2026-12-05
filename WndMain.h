@@ -36,7 +36,7 @@ HWND	WndMain_WindowForPoint(POINT point);
 void WndMain_ToggleConsole();
 bool WndMain_ConsoleShown();
 enum { LAYOUT_A, LAYOUT_B, LAYOUT_C, NUM_LAYOUTS };	// viewport layouts
-enum { SIDE_ENTITIES, SIDE_SURFACES, NUM_SIDETABS };	// layout C panel
+enum { SIDE_ENTITIES, SIDE_SURFACES, SIDE_LEVEL, NUM_SIDETABS };	// layout C panel
 void	WndMain_ShowSideTab(int tab, bool focus);
 void	WndMain_ShowView(int view);	// 0 3D, 1 top, 2 front, 3 left
 void	WndMain_SelectionChanged();

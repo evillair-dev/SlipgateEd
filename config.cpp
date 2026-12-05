@@ -9,6 +9,7 @@
 #include "Config.h"
 #include "ConfigReader.h"
 #include "WndConfig.h"
+#include "IO.h"
 
 #include <algorithm>
 
@@ -499,19 +500,33 @@ void Config::StandardColorPresets()
 =====================================================================
 */
 
+// debug builds keep their own settings, so a test run can't spoil the real ones.
+// old: the names from before eQuaked, still read if the new file isn't there yet
+static const char *Config_FileName(bool old)
+{
+#ifdef _DEBUG
+	return old ? "qe3d.cfg" : "eqd_debug.cfg";
+#else
+	return old ? "qe3.cfg" : "eqd.cfg";
+#endif
+}
+
 bool Config::Load()
 {
 	std::string cfgPath, cfgNextLine;
 	bool	haveProject, haveColors, haveColorPresets;
 
-#ifdef _DEBUG
-	cfgPath = g_qePath + "\\qe3d.cfg";
-#else
-	cfgPath = g_qePath + "\\qe3.cfg";
-#endif
+	cfgPath = g_qePath + "\\" + Config_FileName(false);
+	if (!IO::FileExists(cfgPath) && IO::FileExists(g_qePath + "\\" + Config_FileName(true)))
+	{
+		// settings from before the rename: read them, the next save writes the new name
+		cfgPath = g_qePath + "\\" + Config_FileName(true);
+		Log::Print(_S("Reading old settings file %s\n") << Config_FileName(true));
+	}
 
+	// a missing file is a first run, not an error (opening one that isn't there throws)
 	ConfigReader cfgFile;
-	if (!cfgFile.Open(cfgPath) || cfgFile.Empty())
+	if (!IO::FileExists(cfgPath) || !cfgFile.Open(cfgPath) || cfgFile.Empty())
 	{
 		// cfg doesn't exist, do first run dialog song and dance
 		projectPresets.emplace_back();	// add one default project
@@ -612,11 +627,8 @@ void Config::Save()
 {
 	std::string cfgpath = g_qePath;
 
-#ifdef _DEBUG
-	cfgpath += "\\qe3d.cfg";
-#else
-	cfgpath += "\\qe3.cfg";
-#endif
+	cfgpath += "\\";
+	cfgpath += Config_FileName(false);
 
 	std::ofstream fs(cfgpath);
 
@@ -645,6 +657,6 @@ void Config::Save()
 
 	fs << "\n";
 
-	Log::Print("Settings saved to qe3.cfg\n");
+	Log::Print(_S("Settings saved to %s\n") << Config_FileName(false));
 }
 

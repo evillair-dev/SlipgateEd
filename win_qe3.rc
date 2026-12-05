@@ -292,6 +292,7 @@ BEGIN
         MENUITEM "C&onsole View\tO",            ID_VIEW_CONSOLE
         MENUITEM "E&ntity View\tN",             ID_VIEW_ENTITY
         MENUITEM "&Texture View\tT",            ID_VIEW_TEXTURE
+        MENUITEM "&Level (Layers)",             ID_VIEW_LEVEL
         MENUITEM "Show &Models",                ID_VIEW_SHOWMODELS
         MENUITEM "XY View (Top)\tAlt+1",        ID_VIEW_TOGGLE_XY
         MENUITEM "XZ View (Front)\tAlt+2",      ID_VIEW_TOGGLE_XZ
@@ -1900,6 +1901,7 @@ BEGIN
     ID_VIEW_CONSOLE         "View Console Window (O)"
     ID_VIEW_ENTITY          "View Entity Window (N)"
     ID_VIEW_TEXTURE         "View Texture Window (T)"
+    ID_VIEW_LEVEL           "Show the Level panel: layers"
 END
 
 STRINGTABLE

@@ -38,6 +38,7 @@ extern bool g_bShowFaceGrid;
 #include "GeoTool.h"
 #include "PolyTool.h"
 #include "BuildDlg.h"
+#include "WndLevel.h"
 
 
 /*
@@ -361,6 +362,12 @@ LONG WINAPI WndMain_Command(
 			WndMain_ShowSideTab(SIDE_ENTITIES, true);
 		else
 			g_wndEntity->Toggle();
+		break;
+	case ID_VIEW_LEVEL:
+		if (WndMain_Layout() == LAYOUT_C)
+			WndMain_ShowSideTab(SIDE_LEVEL, false);
+		else
+			WndLevel_ShowFloating();
 		break;
 	case ID_VIEW_SHOWMODELS:
 		g_bShowModels = !g_bShowModels;

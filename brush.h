@@ -22,6 +22,7 @@ public:
 	vec3	mins, maxs;
 
 	unsigned int showFlags;	// lunaran: hiddenBrush now rolled into a whole set of bitflags
+	int		layer;			// Layers id, 0 is the default layer
 
 private:
 	friend class _brush_ent_accessor;

@@ -19,6 +19,7 @@
 #include "CmdTranslate.h"
 #include "CmdPaste.h"
 #include "Theme.h"
+#include "WndLevel.h"
 #include <algorithm>
 
 HWND g_hwndCamera;
@@ -505,6 +506,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDESELECTED, "Hide Selected\tH");
 	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDEUNSELECTED, "Hide Unselected\tShift+H");
 	AppendMenuA(menu, MF_STRING, ID_VIEW_HIDESHOW_SHOWHIDDEN, "Show Hidden\tCtrl+H");
+	WndLevel_AddToLayerMenu(menu, brushes ? 0 : MF_GRAYED);
 
 	// the face under the cursor
 	std::string texName;
@@ -544,7 +546,9 @@ void WndCamera::DoPopupMenu(int x, int y)
 	if (!cmd)
 		return;
 
-	if (cmd >= CTX_POINTENT && cmd < CTX_POINTENT + (int)pointClasses.size())
+	if (WndLevel_MenuCommand(cmd))
+		WndMain_UpdateWindows(W_SCENE);
+	else if (cmd >= CTX_POINTENT && cmd < CTX_POINTENT + (int)pointClasses.size())
 		Ctx_CreatePointEntity(pointClasses[cmd - CTX_POINTENT], hit, normal, haveHit);
 	else if (cmd >= CTX_BRUSHENT && cmd < CTX_BRUSHENT + (int)brushClasses.size())
 	{

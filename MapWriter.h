@@ -27,7 +27,9 @@ public:
 
 private:
 	int writtenEnts, writtenBrushes, writtenEntBrushes;
+	bool writeLayers;
 
+	void WriteLayer(int index, Map& map, std::ostream& out);
 	void WriteCompleteEntity(Entity& e, Map& map, std::ostream& out);
 	void WritePartialEntity(Entity& e, Map& map, std::ostream& out, std::vector<Brush*>::iterator brIt, int count);
 	void OpenEntity(Entity& e, std::ostream& out);

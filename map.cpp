@@ -14,6 +14,7 @@
 #include "TextFileReader.h"
 #include "MapParser.h"
 #include "MapWriter.h"
+#include "Layers.h"
 #include "IO.h"
 
 #include "CameraView.h"
@@ -241,6 +242,9 @@ void Map::Load(const std::string& filename)
 		world = CreateWorldspawn();
 	}
 
+	// TrenchBroom layers become tags on the brushes
+	Layers::AfterLoad(*this);
+
 	// must be known before the faces are built
 	valve220 = world->GetKeyValueInt("mapversion") == 220;
 	for (Brush* b = brActive.Next(); b != &brActive && !valve220; b = b->Next())
@@ -343,6 +347,7 @@ void Map::Free()
 
 	Textures::FlushAll();
 	g_qeglobals.d_workTexDef = TexDef();
+	Layers::Reset();
 
 	g_cmdQueue.Clear();
 	autosaveTime = 0;

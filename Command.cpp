@@ -8,6 +8,7 @@
 #include "map.h"
 #include "winding.h"
 #include "select.h"
+#include "Layers.h"
 
 /*
 ========================================================================
@@ -334,6 +335,7 @@ this is the last saved state should we undo/redo across it again
 */
 void CommandQueue::SetSaved()
 {
+	Layers::dirty = false;
 	if (undoQueue.size())
 		idLastBeforeSave = undoQueue.back()->id;
 
@@ -350,6 +352,8 @@ CommandQueue::IsModified
 */
 bool CommandQueue::IsModified()
 {
+	if (Layers::dirty)
+		return true;	// layers added, renamed, reordered or removed
 	if (undoQueue.empty() && redoQueue.empty() &&
 		!idLastBeforeSave && !idFirstAfterSave)
 		return false;

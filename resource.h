@@ -332,6 +332,7 @@
 #define ID_GRID_32                      40128
 #define ID_GRID_64                      40129
 #define ID_SELECTION_UNGROUPENTITY      40130
+#define ID_VIEW_LEVEL                   40507
 #define ID_MISC_SELECTENTITYCOLOR       40131
 #define ID_HELP_ABOUT                   40134
 #define ID_TEXTURES_INSPECTOR           40137
@@ -554,7 +555,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        205
-#define _APS_NEXT_COMMAND_VALUE         40507
+#define _APS_NEXT_COMMAND_VALUE         40508
 #define _APS_NEXT_CONTROL_VALUE         1331
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

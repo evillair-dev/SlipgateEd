@@ -8,6 +8,7 @@
 #include "winding.h"
 #include "map.h"
 #include "Models.h"
+#include "Layers.h"
 
 bool g_bShowModels = true;	// Window > Show Models
 #include <iostream>
@@ -19,7 +20,7 @@ Brush::Brush
 */
 Brush::Brush() :
 	prev(this), next(this), oprev(this), onext(this),
-	owner(nullptr), showFlags(0),
+	owner(nullptr), showFlags(0), layer(Layers_ActiveId()),
 	faces(nullptr), mins(99999), maxs(-99999)
 {}
 
@@ -98,6 +99,9 @@ bool Brush::IsFiltered() const
 		return true;		// during construction
 
 	if (g_cfgUI.ViewFilter & showFlags)
+		return true;
+
+	if (Layers::IsHidden(layer))
 		return true;
 
 	return owner->IsFiltered();
@@ -223,6 +227,7 @@ Brush *Brush::Clone() const
 
 	n = new Brush();
 	n->owner = owner;
+	n->layer = layer;
 
 	n->mins = mins;
 	n->maxs = maxs;
