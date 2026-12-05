@@ -21,7 +21,7 @@ public:
 	EntityView *ev;
 
 	void Initialize();
-	void SelectEntityColor();
+	void SelectEntityColor(const char *key = "_color");
 	void ForceUpdate();
 	bool TryCut();
 	bool TryCopy();
@@ -38,6 +38,7 @@ public:
 	BOOL CALLBACK EntityDlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam);
 	BOOL CALLBACK FieldProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 	BOOL CALLBACK EntityListProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+	LRESULT PropsProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 	LRESULT FilterProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
 private:
@@ -70,6 +71,7 @@ private:
 
 	LRESULT(CALLBACK* DefaultFieldProc) (HWND, UINT, WPARAM, LPARAM);
 	LRESULT(CALLBACK* DefaultEntityListProc) (HWND, UINT, WPARAM, LPARAM);
+	LRESULT(CALLBACK* DefaultPropsProc) (HWND, UINT, WPARAM, LPARAM);
 	LRESULT(CALLBACK* DefaultFilterProc) (HWND, UINT, WPARAM, LPARAM) = nullptr;
 	void SelectCurrentClass();
 	RECT WndEntRect(int left, int top, int right, int bottom);

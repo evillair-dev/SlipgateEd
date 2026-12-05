@@ -527,13 +527,35 @@ Light different planes differently to improve recognition
 */
 float Face::ShadeForPlane()
 {
-	const float g_fLightAxis[3] = { 0.8f, 0.9f, 1.0f };	// lunaran: lightened a bit
+	return FakeShade(plane.normal);
+}
 
-	float f = 0;
+/*
+================
+FakeShade
+
+the old look shades by axis only (0.8 / 0.9 / 1.0). the strong look is a sun
+high above, slightly off axis, plus ambient: floors bright, ceilings dark, and
+each wall direction its own shade. the Shading preference blends the two.
+================
+*/
+float FakeShade(const vec3 &normal)
+{
+	const float axis[3] = { 0.8f, 0.9f, 1.0f };	// lunaran: lightened a bit
+	float mild = 0;
 	for (int i = 0; i < 3; i++)
-		f += plane.normal[i] * plane.normal[i] * g_fLightAxis[i];
+		mild += normal[i] * normal[i] * axis[i];
 
-	return f;
+	float s = g_cfgUI.ShadeStrength * 0.01f;
+	if (s <= 0)
+		return mild;
+	if (s > 1)
+		s = 1;
+
+	static const vec3 sun = glm::normalize(vec3(0.3f, 0.5f, 0.81f));
+	float strong = 0.62f + 0.38f * glm::dot(normal, sun);
+	strong = min(max(strong, 0.3f), 1.0f);
+	return mild + (strong - mild) * s;
 }
 
 /*

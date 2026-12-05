@@ -216,7 +216,7 @@ void WndEntity::Initialize()
 ========================================================================
 */
 
-void WndEntity::SelectEntityColor()
+void WndEntity::SelectEntityColor(const char *key)
 {
 	WndMain_SetInspectorMode(W_ENTITY);
 
@@ -224,21 +224,24 @@ void WndEntity::SelectEntityColor()
 	bool prevColor;
 	EntityView::entEpair_t* colorep;
 
-	colorep = ev->FindKV("_color");
+	colorep = ev->FindKV(key);
 	prevColor = (colorep && !colorep->mixed);
 	if (prevColor)
 	{
 		sscanf(colorep->kv.GetValue().c_str(), "%f %f %f", &color.x, &color.y, &color.z);
+		float mx = max(color.x, max(color.y, color.z));
+		if (mx > 1)
+			color /= 255.0f;	// written as 0-255
 	}
 
-	if ( (prevColor && DoColorSelect(color, color)) || DoColorSelect(color))
+	if ( (prevColor && DoColorSelect(color, color, true)) || DoColorSelect(color, true))
 	{
 		if (color == vec3(0))
 			color = vec3(1);
 		char buffer[64];
 		VecToString(color, buffer);
 
-		SetWindowText(w_hwndCtrls[ENT_KEYFIELD], "_color");
+		SetWindowTextA(w_hwndCtrls[ENT_KEYFIELD], key);
 		SetWindowText(w_hwndCtrls[ENT_VALUEFIELD], buffer);
 		SetKeyValue();
 
@@ -328,6 +331,49 @@ handle enter
 BOOL CALLBACK WndEntityListProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
 	return g_wndEntity->EntityListProc(hWnd, uMsg, wParam, lParam);
+}
+
+/*
+=========================
+WndEntity::PropsProc
+
+the key/value list: clicking the color square of a color key opens the picker
+=========================
+*/
+static LRESULT CALLBACK WndPropsProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+	return g_wndEntity->PropsProc(hWnd, uMsg, wParam, lParam);
+}
+
+LRESULT WndEntity::PropsProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+	if (uMsg == WM_LBUTTONDOWN || uMsg == WM_LBUTTONDBLCLK)
+	{
+		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		LRESULT hit = SendMessage(hWnd, LB_ITEMFROMPOINT, 0, lParam);
+		int row = LOWORD(hit);
+		RECT r;
+		char text[1024] = "";
+		if (!HIWORD(hit) && SendMessage(hWnd, LB_GETITEMRECT, row, (LPARAM)&r) != LB_ERR &&
+			SendMessageA(hWnd, LB_GETTEXTLEN, row, 0) < (LRESULT)sizeof(text))
+		{
+			SendMessageA(hWnd, LB_GETTEXT, row, (LPARAM)text);
+			char *tab = strchr(text, '\t');
+			if (tab)
+				*tab = 0;
+			RECT sw = Theme::KeyValueSwatch(r);
+			InflateRect(&sw, 3, 3);
+			if (Theme::IsColorKey(text) && PtInRect(&sw, p))
+			{
+				SendMessage(hWnd, LB_SETCURSEL, row, 0);
+				EditKeyValue();		// fill the key and value fields like a normal click
+				std::string key = text;
+				SelectEntityColor(key.c_str());
+				return 0;
+			}
+		}
+	}
+	return CallWindowProc(DefaultPropsProc, hWnd, uMsg, wParam, lParam);
 }
 
 BOOL WndEntity::EntityListProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -780,6 +826,8 @@ void WndEntity::CreateControls()
 	SetWindowPos(w_hwndCategory, w_hwndFilter, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);	// next in tab order
 
 	SendMessage(w_hwndCtrls[ENT_PROPS], LB_SETITEMHEIGHT, 0, 22);
+	DefaultPropsProc = (WNDPROC)GetWindowLongPtr(w_hwndCtrls[ENT_PROPS], GWLP_WNDPROC);
+	SetWindowLongPtr(w_hwndCtrls[ENT_PROPS], GWLP_WNDPROC, (LONG_PTR)&WndPropsProc);
 	w_hwndDefaults = CreateWindowA("BUTTON", "Show default properties", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
 		0, 0, 10, 10, w_hwndEntDialog, (HMENU)IDC_E_DEFAULTS, g_qeglobals.d_hInstance, NULL);
 	SendMessage(w_hwndDefaults, WM_SETFONT, (WPARAM)Theme::UIFont(), (LPARAM)TRUE);

@@ -259,6 +259,108 @@ void CameraRenderer::DrawActive()
 	DrawFrozenShade(frozen);
 }
 
+/*
+==============
+CameraRenderer::DrawLightRadii
+
+a wire sphere around each light, as far as its light reaches (the "light"
+key, 300 if unset, divided by "wait" like the 2D circles), in its _color.
+selected lights always; all lights with View > Show Light Radius. parts
+behind walls are drawn faint
+==============
+*/
+void CameraRenderer::DrawLightRadii()
+{
+	struct light_t { vec3 org, color; float radius; bool sel; };
+	std::vector<light_t> lights;
+
+	Brush *lists[2] = { &g_brSelectedBrushes, &g_map.brActive };
+	for (int l = 0; l < 2; l++)
+	{
+		if (l == 1 && !g_cfgUI.ShowLightRadius)
+			break;
+		for (Brush *br = lists[l]->Next(); br != lists[l]; br = br->Next())
+		{
+			Entity *e = br->owner;
+			if (!e || !e->IsPoint() || !(e->eclass->showFlags & EFL_LIGHT) || br->IsFiltered())
+				continue;
+			light_t lt;
+			lt.radius = e->GetKeyValueFloat("light");
+			if (lt.radius <= 0)
+				lt.radius = 300;
+			float wait = e->GetKeyValueFloat("wait");
+			if (wait > 0)
+				lt.radius /= wait;
+			lt.org = (br->mins + br->maxs) * 0.5f;
+			lt.color = vec3(1);
+			if (e->GetKeyValueVector("_color", lt.color))
+			{
+				float mag = max(lt.color.x, max(lt.color.y, lt.color.z));
+				lt.color = mag > 0 ? lt.color / mag : vec3(1);
+			}
+			lt.sel = (l == 0);
+			lights.push_back(lt);
+		}
+	}
+	if (lights.empty())
+		return;
+
+	vec3 right = cv.GetViewRight(), up = cv.GetViewUp();
+	const int segs = 64;
+	const float step = 2 * (float)Q_PI / segs;
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_DEPTH_BUFFER_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_LINE_STIPPLE);
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_DEPTH_TEST);
+	glDepthMask(GL_FALSE);
+
+	// pass 0: the parts hidden behind something, faint. pass 1: the visible parts
+	for (int pass = 0; pass < 2; pass++)
+	{
+		glDepthFunc(pass ? GL_LEQUAL : GL_GREATER);
+		for (const light_t &lt : lights)
+		{
+			float alpha = (lt.sel ? 0.9f : 0.45f) * (pass ? 1.0f : 0.3f);
+			glColor4f(lt.color.x, lt.color.y, lt.color.z, alpha);
+			glLineWidth(lt.sel && pass ? 2.0f : 1.0f);
+
+			// three rings around the axes
+			for (int axis = 0; axis < 3; axis++)
+			{
+				glBegin(GL_LINE_LOOP);
+				for (int i = 0; i < segs; i++)
+				{
+					float a = i * step, c = cosf(a) * lt.radius, s = sinf(a) * lt.radius;
+					vec3 p = lt.org;
+					if (axis == 0)		{ p.x += c; p.y += s; }
+					else if (axis == 1)	{ p.x += c; p.z += s; }
+					else				{ p.y += c; p.z += s; }
+					glVertex3fv(&p.x);
+				}
+				glEnd();
+			}
+
+			// outline facing the camera, so it reads as a ball from any side
+			glBegin(GL_LINE_LOOP);
+			for (int i = 0; i < segs; i++)
+			{
+				float a = i * step;
+				vec3 p = lt.org + right * (cosf(a) * lt.radius) + up * (sinf(a) * lt.radius);
+				glVertex3fv(&p.x);
+			}
+			glEnd();
+		}
+	}
+
+	glDepthFunc(GL_LEQUAL);
+	glPopAttrib();
+}
+
 bool g_bShowFaceGrid = true;	// Window > Show Grid on Faces
 
 /*
@@ -562,6 +664,7 @@ void CameraRenderer::Draw()
 	DrawPathLines();
 	DrawLifts(true);
 	DrawPushArcs();
+	DrawLightRadii();
 	if (g_qeglobals.d_nPointfileDisplayList)
 		Pointfile_Draw();
 	DrawAxis();

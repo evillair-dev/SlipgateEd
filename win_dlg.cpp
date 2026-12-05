@@ -63,41 +63,516 @@ BOOL SetDialogFloat(HWND hDlg, int dlgItem, double f)
 
 	COLOR
 
+	our own picker, themed like the rest of the app: a saturation /
+	brightness square, a hue strip, old/new preview, R G B and hex fields,
+	the color as Quake writes it (0-1), light presets and recent picks
 =====================================================================
 */
 
 vec3 g_lastColor;
+
+#define CP_W		480
+#define CP_H		400
+#define CP_SQ		256		// saturation/brightness square
+#define CP_PAD		16
+#define CP_HUEX		(CP_PAD + CP_SQ + 12)
+#define CP_HUEW		22
+#define CP_COLX		(CP_HUEX + CP_HUEW + 18)	// right column
+#define CP_SWATCH	20
+#define CP_SWGAP	4
+#define CP_SWX		(CP_PAD + 60)
+#define CP_ROW1		(CP_PAD + CP_SQ + 16)
+#define CP_ROW2		(CP_ROW1 + CP_SWATCH + 8)
+#define CP_FOOTER	52
+#define CP_COUNT	16
+
+#define IDC_CP_R	5101
+#define IDC_CP_G	5102
+#define IDC_CP_B	5103
+#define IDC_CP_HEX	5104
+
+// colors that suit Quake lights
+static const COLORREF cpPresets[CP_COUNT] = {
+	RGB(255, 255, 255), RGB(255, 236, 200), RGB(255, 200, 140), RGB(255, 170, 90),
+	RGB(255, 120, 40),  RGB(255, 80, 20),   RGB(255, 60, 40),   RGB(255, 220, 90),
+	RGB(160, 255, 60),  RGB(120, 255, 120), RGB(90, 220, 220),  RGB(200, 220, 255),
+	RGB(110, 150, 255), RGB(190, 110, 255), RGB(255, 130, 200), RGB(160, 160, 160)
+};
+
+struct colorPick_t
+{
+	float h, s, v;		// the master value: keeps the hue while grey
+	COLORREF old;
+	int drag;			// 0 none, 1 square, 2 hue strip
+	bool updating;		// setting the fields ourselves
+	HBITMAP square;		// for the current hue
+	float squareHue;
+	HBITMAP hue;
+	bool forMap;		// show the value as the map writes it
+};
+
+static COLORREF cpRecent[CP_COUNT];
+static int cpRecentCount = -1;	// -1: not loaded from the registry yet
+
+static void CP_LoadRecent()
+{
+	if (cpRecentCount >= 0)
+		return;
+	cpRecentCount = 0;
+	COLORREF buf[CP_COUNT + 1] = {};
+	long size = sizeof(buf);
+	if (Sys_RegistryLoadInfo("ColorRecent", buf, &size) && size == sizeof(buf))
+	{
+		cpRecentCount = min(max(0, (int)buf[0]), CP_COUNT);
+		memcpy(cpRecent, buf + 1, sizeof(cpRecent));
+	}
+}
+
+static void CP_AddRecent(COLORREF c)
+{
+	int i = 0;
+	for (; i < cpRecentCount && cpRecent[i] != c; i++);
+	if (i == cpRecentCount && cpRecentCount < CP_COUNT)
+		cpRecentCount++;
+	if (i >= CP_COUNT)
+		i = CP_COUNT - 1;
+	memmove(cpRecent + 1, cpRecent, i * sizeof(COLORREF));	// newest first
+	cpRecent[0] = c;
+	COLORREF buf[CP_COUNT + 1];
+	buf[0] = cpRecentCount;
+	memcpy(buf + 1, cpRecent, sizeof(cpRecent));
+	Sys_RegistrySaveInfo("ColorRecent", buf, sizeof(buf));
+}
+
+static COLORREF CP_HsvToRgb(float h, float s, float v)
+{
+	h = fmodf(h, 360.0f);
+	if (h < 0) h += 360.0f;
+	float c = v * s, x = c * (1 - fabsf(fmodf(h / 60.0f, 2.0f) - 1)), m = v - c;
+	float r, g, b;
+	if (h < 60)		  { r = c; g = x; b = 0; }
+	else if (h < 120) { r = x; g = c; b = 0; }
+	else if (h < 180) { r = 0; g = c; b = x; }
+	else if (h < 240) { r = 0; g = x; b = c; }
+	else if (h < 300) { r = x; g = 0; b = c; }
+	else			  { r = c; g = 0; b = x; }
+	return RGB(lroundf((r + m) * 255), lroundf((g + m) * 255), lroundf((b + m) * 255));
+}
+
+static void CP_RgbToHsv(COLORREF c, float &h, float &s, float &v)
+{
+	float r = GetRValue(c) / 255.0f, g = GetGValue(c) / 255.0f, b = GetBValue(c) / 255.0f;
+	float mx = max(r, max(g, b)), mn = min(r, min(g, b)), d = mx - mn;
+	v = mx;
+	s = mx > 0 ? d / mx : 0;
+	if (d <= 0)
+		return;		// grey: keep the hue it had
+	if (mx == r)		h = 60 * fmodf((g - b) / d, 6.0f);
+	else if (mx == g)	h = 60 * ((b - r) / d + 2);
+	else				h = 60 * ((r - g) / d + 4);
+	if (h < 0) h += 360;
+}
+
+static COLORREF CP_Color(colorPick_t *cp) { return CP_HsvToRgb(cp->h, cp->s, cp->v); }
+
+// a top-down 32-bit DIB filled by fn(x, y)
+template <typename F>
+static HBITMAP CP_MakeBitmap(int w, int h, F fn)
+{
+	BITMAPINFO bi = {};
+	bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+	bi.bmiHeader.biWidth = w;
+	bi.bmiHeader.biHeight = -h;
+	bi.bmiHeader.biPlanes = 1;
+	bi.bmiHeader.biBitCount = 32;
+	void *bits = NULL;
+	HBITMAP bmp = CreateDIBSection(NULL, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+	if (!bmp || !bits)
+		return bmp;
+	DWORD *p = (DWORD*)bits;
+	for (int y = 0; y < h; y++)
+		for (int x = 0; x < w; x++)
+		{
+			COLORREF c = fn(x, y);
+			*p++ = (GetRValue(c) << 16) | (GetGValue(c) << 8) | GetBValue(c);
+		}
+	return bmp;
+}
+
+static void CP_Blit(HDC dc, HBITMAP bmp, int x, int y, int w, int h)
+{
+	HDC mem = CreateCompatibleDC(dc);
+	HGDIOBJ old = SelectObject(mem, bmp);
+	BitBlt(dc, x, y, w, h, mem, 0, 0, SRCCOPY);
+	SelectObject(mem, old);
+	DeleteDC(mem);
+}
+
+static RECT CP_SwatchRect(int row, int i)
+{
+	int x = CP_SWX + i * (CP_SWATCH + CP_SWGAP), y = row ? CP_ROW2 : CP_ROW1;
+	RECT r = { x, y, x + CP_SWATCH, y + CP_SWATCH };
+	return r;
+}
+
+static RECT CP_PreviewRect() { RECT r = { CP_COLX, CP_PAD, CP_W - CP_PAD, CP_PAD + 64 }; return r; }
+
+// fields follow the color
+static void CP_UpdateFields(HWND dlg, colorPick_t *cp, int skip = 0)
+{
+	COLORREF c = CP_Color(cp);
+	char sz[16];
+	cp->updating = true;
+	const int vals[3] = { GetRValue(c), GetGValue(c), GetBValue(c) };
+	for (int i = 0; i < 3; i++)
+	{
+		if (IDC_CP_R + i == skip) continue;
+		sprintf(sz, "%d", vals[i]);
+		SetDlgItemTextA(dlg, IDC_CP_R + i, sz);
+	}
+	if (skip != IDC_CP_HEX)
+	{
+		sprintf(sz, "%02X%02X%02X", vals[0], vals[1], vals[2]);
+		SetDlgItemTextA(dlg, IDC_CP_HEX, sz);
+	}
+	cp->updating = false;
+	InvalidateRect(dlg, NULL, FALSE);
+}
+
+static void CP_SetColor(HWND dlg, colorPick_t *cp, COLORREF c, int skip = 0)
+{
+	CP_RgbToHsv(c, cp->h, cp->s, cp->v);
+	CP_UpdateFields(dlg, cp, skip);
+}
+
+static void CP_Drag(HWND dlg, colorPick_t *cp, int x, int y)
+{
+	auto clamp01 = [](float f) { return f < 0 ? 0 : f > 1 ? 1 : f; };
+	if (cp->drag == 1)
+	{
+		cp->s = clamp01((x - CP_PAD) / (float)(CP_SQ - 1));
+		cp->v = 1 - clamp01((y - CP_PAD) / (float)(CP_SQ - 1));
+	}
+	else if (cp->drag == 2)
+		cp->h = 360.0f * (1 - clamp01((y - CP_PAD) / (float)(CP_SQ - 1)));
+	if (cp->h >= 360) cp->h = 359.99f;
+	CP_UpdateFields(dlg, cp);
+}
+
+static void CP_Paint(HWND dlg, colorPick_t *cp, HDC dc)
+{
+	RECT r;
+	GetClientRect(dlg, &r);
+	Theme::Fill(dc, r, Theme::Panel);
+	RECT footer = r;
+	footer.top = r.bottom - CP_FOOTER;
+	Theme::Fill(dc, footer, Theme::Edge);
+	SetBkMode(dc, TRANSPARENT);
+	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
+
+	// square for the current hue, made again only when the hue changes
+	if (!cp->square || cp->squareHue != cp->h)
+	{
+		if (cp->square) DeleteObject(cp->square);
+		float hue = cp->h;
+		cp->square = CP_MakeBitmap(CP_SQ, CP_SQ, [hue](int x, int y) {
+			return CP_HsvToRgb(hue, x / (float)(CP_SQ - 1), 1 - y / (float)(CP_SQ - 1)); });
+		cp->squareHue = cp->h;
+	}
+	CP_Blit(dc, cp->square, CP_PAD, CP_PAD, CP_SQ, CP_SQ);
+	CP_Blit(dc, cp->hue, CP_HUEX, CP_PAD, CP_HUEW, CP_SQ);
+	RECT fr = { CP_PAD - 1, CP_PAD - 1, CP_PAD + CP_SQ + 1, CP_PAD + CP_SQ + 1 };
+	Theme::Frame(dc, fr, Theme::Edge);
+	RECT hr = { CP_HUEX - 1, CP_PAD - 1, CP_HUEX + CP_HUEW + 1, CP_PAD + CP_SQ + 1 };
+	Theme::Frame(dc, hr, Theme::Edge);
+
+	// square marker: a ring, dark on light colors and light on dark ones
+	int mx = CP_PAD + lroundf(cp->s * (CP_SQ - 1)), my = CP_PAD + lroundf((1 - cp->v) * (CP_SQ - 1));
+	HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+	HPEN ring = CreatePen(PS_SOLID, 2, cp->v > 0.6f && cp->s < 0.5f ? RGB(20, 20, 20) : RGB(245, 245, 245));
+	HGDIOBJ oldPen = SelectObject(dc, ring);
+	Ellipse(dc, mx - 6, my - 6, mx + 7, my + 7);
+	SelectObject(dc, oldPen);
+	DeleteObject(ring);
+	SelectObject(dc, oldBrush);
+
+	// hue marker: accent arrows on both sides
+	int hy = CP_PAD + lroundf((1 - cp->h / 360.0f) * (CP_SQ - 1));
+	HBRUSH accent = Theme::Brush(Theme::Accent);
+	HGDIOBJ oldB2 = SelectObject(dc, accent);
+	HGDIOBJ oldP2 = SelectObject(dc, GetStockObject(NULL_PEN));
+	POINT left[3] = { { CP_HUEX - 7, hy - 5 }, { CP_HUEX - 1, hy }, { CP_HUEX - 7, hy + 5 } };
+	POINT right[3] = { { CP_HUEX + CP_HUEW + 7, hy - 5 }, { CP_HUEX + CP_HUEW + 1, hy }, { CP_HUEX + CP_HUEW + 7, hy + 5 } };
+	Polygon(dc, left, 3);
+	Polygon(dc, right, 3);
+	SelectObject(dc, oldP2);
+	SelectObject(dc, oldB2);
+	RECT hl = { CP_HUEX, hy, CP_HUEX + CP_HUEW, hy + 1 };
+	Theme::Fill(dc, hl, RGB(245, 245, 245));
+
+	// preview: new on top, old below (click it to go back)
+	COLORREF c = CP_Color(cp);
+	RECT pv = CP_PreviewRect();
+	RECT top = pv, bot = pv;
+	top.bottom = bot.top = (pv.top + pv.bottom) / 2;
+	Theme::Fill(dc, top, c);
+	Theme::Fill(dc, bot, cp->old);
+	Theme::Frame(dc, pv, Theme::Edge);
+	SetTextColor(dc, RGB(150, 150, 150));
+	RECT lab = { pv.left, pv.bottom + 2, pv.right, pv.bottom + 20 };
+	DrawTextA(dc, "new / old", -1, &lab, DT_CENTER | DT_SINGLELINE);
+
+	// field labels
+	SetTextColor(dc, Theme::Text);
+	static const char *names[4] = { "Red", "Green", "Blue", "Hex  #" };
+	for (int i = 0; i < 4; i++)
+	{
+		RECT l = { CP_COLX, 110 + i * 32, CP_COLX + 64, 110 + i * 32 + 24 };
+		DrawTextA(dc, names[i], -1, &l, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+	}
+
+	// the value as it goes in the entity
+	if (cp->forMap)
+	{
+	char q[64];
+	vec3 f(GetRValue(c) / 255.0f, GetGValue(c) / 255.0f, GetBValue(c) / 255.0f);
+	VecToString(f, q);
+	RECT ql = { CP_COLX, 244, CP_W - CP_PAD, 262 };
+	SetTextColor(dc, RGB(150, 150, 150));
+	DrawTextA(dc, "In the map", -1, &ql, DT_LEFT | DT_SINGLELINE);
+	OffsetRect(&ql, 0, 18);
+	SetTextColor(dc, Theme::Accent);
+	DrawTextA(dc, q, -1, &ql, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+	}
+
+	// swatch rows
+	SetTextColor(dc, Theme::Text);
+	for (int row = 0; row < 2; row++)
+	{
+		RECT l = { CP_PAD, row ? CP_ROW2 : CP_ROW1, CP_SWX - 6, (row ? CP_ROW2 : CP_ROW1) + CP_SWATCH };
+		DrawTextA(dc, row ? "Recent" : "Presets", -1, &l, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+		for (int i = 0; i < CP_COUNT; i++)
+		{
+			RECT s = CP_SwatchRect(row, i);
+			bool has = !row || i < cpRecentCount;
+			COLORREF sc = row ? cpRecent[i] : cpPresets[i];
+			if (has)
+			{
+				Theme::Fill(dc, s, sc);
+				Theme::Frame(dc, s, sc == c ? Theme::Accent : Theme::Edge);
+			}
+			else
+			{
+				Theme::Fill(dc, s, Theme::Field);
+				Theme::Frame(dc, s, Theme::Edge);
+			}
+		}
+	}
+	SelectObject(dc, oldFont);
+}
+
+static INT_PTR CALLBACK CP_Proc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	colorPick_t *cp = (colorPick_t*)GetWindowLongPtr(dlg, DWLP_USER);
+	switch (msg)
+	{
+	case WM_INITDIALOG:
+	{
+		cp = (colorPick_t*)lParam;
+		SetWindowLongPtr(dlg, DWLP_USER, (LONG_PTR)cp);
+		SetWindowTextA(dlg, "Color");
+		cp->hue = CP_MakeBitmap(CP_HUEW, CP_SQ, [](int, int y) {
+			return CP_HsvToRgb(360.0f * (1 - y / (float)(CP_SQ - 1)), 1, 1); });
+
+		RECT wr = { 0, 0, CP_W, CP_H };
+		AdjustWindowRectEx(&wr, GetWindowLong(dlg, GWL_STYLE), FALSE, GetWindowLong(dlg, GWL_EXSTYLE));
+		int w = wr.right - wr.left, h = wr.bottom - wr.top;
+		HWND owner = GetWindow(dlg, GW_OWNER);
+		MONITORINFO mi = { sizeof(mi) };
+		GetMonitorInfo(MonitorFromWindow(owner ? owner : dlg, MONITOR_DEFAULTTOPRIMARY), &mi);
+		RECT around = mi.rcWork;
+		if (owner && IsWindowVisible(owner) && !IsIconic(owner))
+			GetWindowRect(owner, &around);
+		int x = (around.left + around.right - w) / 2, y = (around.top + around.bottom - h) / 2;
+		x = max((int)mi.rcWork.left, min(x, (int)mi.rcWork.right - w));
+		y = max((int)mi.rcWork.top, min(y, (int)mi.rcWork.bottom - h));
+		SetWindowPos(dlg, NULL, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+
+		HINSTANCE inst = GetModuleHandle(NULL);
+		for (int i = 0; i < 4; i++)
+		{
+			HWND e = CreateWindowExA(0, "EDIT", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | (i < 3 ? ES_NUMBER : ES_UPPERCASE),
+				CP_COLX + 56, 110 + i * 32, i < 3 ? 56 : 80, 24, dlg, (HMENU)(INT_PTR)(IDC_CP_R + i), inst, NULL);
+			SendMessage(e, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+			SendMessage(e, EM_SETLIMITTEXT, i < 3 ? 3 : 6, 0);
+		}
+		const int bw = 88, bh = 28, by = CP_H - CP_FOOTER + (CP_FOOTER - bh) / 2;
+		HWND ok = CreateWindowExA(0, "BUTTON", "OK", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
+			CP_W - CP_PAD - 2 * bw - 8, by, bw, bh, dlg, (HMENU)IDOK, inst, NULL);
+		HWND cancel = CreateWindowExA(0, "BUTTON", "Cancel", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+			CP_W - CP_PAD - bw, by, bw, bh, dlg, (HMENU)IDCANCEL, inst, NULL);
+		SendMessage(ok, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+		SendMessage(cancel, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+		Theme::DarkDialog(dlg);
+		Window::DarkTitleBar(dlg);
+		CP_UpdateFields(dlg, cp);
+		SetFocus(ok);
+		return FALSE;
+	}
+	case WM_ERASEBKGND:
+		SetWindowLongPtr(dlg, DWLP_MSGRESULT, 1);
+		return TRUE;
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		HDC dc = BeginPaint(dlg, &ps);
+		RECT c;
+		GetClientRect(dlg, &c);
+		HDC mem = CreateCompatibleDC(dc);
+		HBITMAP bmp = CreateCompatibleBitmap(dc, c.right, c.bottom);
+		HGDIOBJ oldBmp = SelectObject(mem, bmp);
+		CP_Paint(dlg, cp, mem);
+		BitBlt(dc, 0, 0, c.right, c.bottom, mem, 0, 0, SRCCOPY);
+		SelectObject(mem, oldBmp);
+		DeleteObject(bmp);
+		DeleteDC(mem);
+		EndPaint(dlg, &ps);
+		return TRUE;
+	}
+	case WM_LBUTTONDOWN:
+	case WM_LBUTTONDBLCLK:
+	{
+		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		RECT sq = { CP_PAD - 4, CP_PAD - 4, CP_PAD + CP_SQ + 4, CP_PAD + CP_SQ + 4 };
+		RECT hs = { CP_HUEX - 8, CP_PAD - 4, CP_HUEX + CP_HUEW + 8, CP_PAD + CP_SQ + 4 };
+		RECT pv = CP_PreviewRect();
+		pv.top = (pv.top + pv.bottom) / 2;
+		if (PtInRect(&sq, p))		cp->drag = 1;
+		else if (PtInRect(&hs, p))	cp->drag = 2;
+		else if (PtInRect(&pv, p))
+		{
+			CP_SetColor(dlg, cp, cp->old);
+			return TRUE;
+		}
+		else
+		{
+			for (int row = 0; row < 2; row++)
+				for (int i = 0; i < (row ? cpRecentCount : CP_COUNT); i++)
+				{
+					RECT s = CP_SwatchRect(row, i);
+					if (!PtInRect(&s, p))
+						continue;
+					CP_SetColor(dlg, cp, row ? cpRecent[i] : cpPresets[i]);
+					if (msg == WM_LBUTTONDBLCLK)	// double-click picks it and closes
+						PostMessage(dlg, WM_COMMAND, IDOK, 0);
+					return TRUE;
+				}
+			return TRUE;
+		}
+		SetCapture(dlg);
+		CP_Drag(dlg, cp, p.x, p.y);
+		return TRUE;
+	}
+	case WM_MOUSEMOVE:
+		if (cp && cp->drag && GetCapture() == dlg)
+			CP_Drag(dlg, cp, (short)LOWORD(lParam), (short)HIWORD(lParam));
+		return TRUE;
+	case WM_LBUTTONUP:
+	case WM_CAPTURECHANGED:
+		if (cp) cp->drag = 0;
+		if (msg == WM_LBUTTONUP && GetCapture() == dlg)
+			ReleaseCapture();
+		return TRUE;
+	case WM_COMMAND:
+	{
+		int id = LOWORD(wParam);
+		if (HIWORD(wParam) == EN_CHANGE && !cp->updating)
+		{
+			char sz[16] = "";
+			GetDlgItemTextA(dlg, id, sz, sizeof(sz));
+			COLORREF c = CP_Color(cp);
+			if (id == IDC_CP_HEX)
+			{
+				if (strlen(sz) != 6 || strspn(sz, "0123456789ABCDEFabcdef") != 6)
+					return TRUE;	// wait until it's a whole color
+				unsigned v = strtoul(sz, NULL, 16);
+				c = RGB((v >> 16) & 255, (v >> 8) & 255, v & 255);
+			}
+			else if (id >= IDC_CP_R && id <= IDC_CP_B)
+			{
+				if (!sz[0])
+					return TRUE;
+				int v = min(atoi(sz), 255);
+				int rgb[3] = { GetRValue(c), GetGValue(c), GetBValue(c) };
+				rgb[id - IDC_CP_R] = v;
+				c = RGB(rgb[0], rgb[1], rgb[2]);
+			}
+			else
+				break;
+			CP_SetColor(dlg, cp, c, id);
+			return TRUE;
+		}
+		if (HIWORD(wParam) == BN_SETFOCUS)
+			return TRUE;
+		if (id == IDOK || id == IDCANCEL)
+		{
+			EndDialog(dlg, id);
+			return TRUE;
+		}
+		break;
+	}
+	case WM_DESTROY:
+		if (cp)
+		{
+			if (cp->square) DeleteObject(cp->square);
+			if (cp->hue) DeleteObject(cp->hue);
+			cp->square = cp->hue = NULL;
+		}
+		break;
+	}
+	INT_PTR result = 0;
+	if (Theme::DialogMessage(dlg, msg, wParam, lParam, result))
+	{
+		if (msg == WM_ERASEBKGND)
+			return TRUE;
+		return result;
+	}
+	return FALSE;
+}
 
 /*
 ============
 DoColorSelect
 ============
 */
-bool DoColorSelect(vec3 &rgbOut)
+bool DoColorSelect(vec3 &rgbOut, bool forMap)
 {
-	return DoColorSelect(g_lastColor, rgbOut);
+	return DoColorSelect(g_lastColor, rgbOut, forMap);
 }
 
-bool DoColorSelect(const vec3 rgbIn, vec3 &rgbOut)
+bool DoColorSelect(const vec3 rgbIn, vec3 &rgbOut, bool forMap)
 {
-	CHOOSECOLOR		cc;
-	static COLORREF	custom[16];
+	CP_LoadRecent();
+	auto to255 = [](float f) { return (int)lroundf(min(max(f, 0.0f), 1.0f) * 255); };
+	colorPick_t cp = {};
+	cp.forMap = forMap;
+	cp.old = RGB(to255(rgbIn.r), to255(rgbIn.g), to255(rgbIn.b));
+	cp.h = 0;
+	CP_RgbToHsv(cp.old, cp.h, cp.s, cp.v);
 
-	cc.lStructSize = sizeof(cc);
-	cc.hwndOwner = g_hwndMain;
-	cc.lpCustColors = custom;
-	cc.Flags = CC_FULLOPEN | CC_RGBINIT;
-
-	cc.rgbResult = (int)(rgbIn.r * 255) +
-		(((int)(rgbIn.g * 255)) << 8) +
-		(((int)(rgbIn.b * 255)) << 16);
-
-	if (!ChooseColor(&cc))
+	// an empty in-memory template: the proc builds everything
+	struct alignas(4) { DLGTEMPLATE t; WORD menu, cls, title, pad; } tpl = {};
+	tpl.t.style = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN | DS_MODALFRAME | DS_SETFOREGROUND;
+	tpl.t.dwExtendedStyle = WS_EX_DLGMODALFRAME;
+	INT_PTR res = DialogBoxIndirectParamA(GetModuleHandle(NULL), &tpl.t, g_hwndMain, CP_Proc, (LPARAM)&cp);
+	if (res != IDOK)
 		return false;
 
-	rgbOut.r = (cc.rgbResult & 255);
-	rgbOut.g = ((cc.rgbResult >> 8) & 255);
-	rgbOut.b = ((cc.rgbResult >> 16) & 255);
+	COLORREF c = CP_Color(&cp);
+	CP_AddRecent(c);
+	rgbOut.r = GetRValue(c);
+	rgbOut.g = GetGValue(c);
+	rgbOut.b = GetBValue(c);
 	rgbOut /= 255.0f;
 	g_lastColor = rgbOut;
 	return true;

@@ -31,6 +31,7 @@ private:
 	void DrawAxis();
 	bool DrawTools();
 	void DrawFaceGrid(Brush *pList);
+	void DrawLightRadii();
 
 };
 

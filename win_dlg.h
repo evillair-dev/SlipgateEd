@@ -13,8 +13,8 @@ BOOL SetDialogText(HWND hDlg, int dlgItem, const std::string& str);
 BOOL SetDialogInt(HWND hDlg, int dlgItem, int i);
 BOOL SetDialogFloat(HWND hDlg, int dlgItem, double f);
 
-bool DoColorSelect(vec3 &rgbOut);
-bool DoColorSelect(const vec3 rgbIn, vec3 &rgbOut);
+bool DoColorSelect(vec3 &rgbOut, bool forMap = false);
+bool DoColorSelect(const vec3 rgbIn, vec3 &rgbOut, bool forMap = false);	// forMap: also show the 0-1 value written to the map
 void DoFindBrush();
 void DoRotate();
 void DoSides(int nType);	// sikk - Brush Primitives (previously took no arguments)

@@ -78,5 +78,8 @@ private:
 	float	ShadeForPlane();
 };
 
+// fake lighting for a surface facing 'normal', blended by the Shading preference
+float FakeShade(const vec3 &normal);
+
 
 #endif

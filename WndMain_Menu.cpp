@@ -231,7 +231,7 @@ LONG WINAPI WndMain_Command(
 		break;
 	case ID_VIEW_SHOWLIGHTRADIUS:	// sikk - Show Light Radius
 		g_cfgUI.ShowLightRadius ^= true;
-		WndMain_UpdateWindows(W_XY);
+		WndMain_UpdateWindows(W_XY | W_CAMERA);
 		break;
 	case ID_VIEW_SHOWMAPBOUNDARY:	// sikk - Show Map Boundary Box
 		g_cfgUI.ShowMapBoundary ^= true;

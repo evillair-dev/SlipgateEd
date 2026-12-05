@@ -254,6 +254,21 @@ namespace Theme
 		return DefSubclassProc(wnd, msg, wParam, lParam);
 	}
 
+	// keys holding a color: _color, and others ending in _color (like _sunlight_color)
+	inline bool IsColorKey(const char *key)
+	{
+		size_t n = strlen(key);
+		return !_stricmp(key, "_color") || !_stricmp(key, "color") || (n > 6 && !_stricmp(key + n - 6, "_color"));
+	}
+
+	// the clickable color square at the right end of a key/value row
+	inline RECT KeyValueSwatch(const RECT &row)
+	{
+		int s = 14, cy = (row.top + row.bottom) / 2;
+		RECT r = { row.right - 6 - s, cy - s / 2, row.right - 6, cy - s / 2 + s };
+		return r;
+	}
+
 	// a "key<tab>value" listbox row drawn as a two column table
 	inline void DrawKeyValueRow(DRAWITEMSTRUCT *dis)
 	{
@@ -297,6 +312,28 @@ namespace Theme
 		const DWORD fmt = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
 		RECT left = { r.left + 8, r.top, split - 4, r.bottom };
 		RECT right = { split + 8, r.top, r.right - 4, r.bottom };
+		if (IsColorKey(text))
+		{	// a swatch of the color, or an empty square when it isn't set
+			RECT sw = KeyValueSwatch(r);
+			right.right = sw.left - 6;
+			float c[3];
+			if (value && sscanf(value, "%f %f %f", &c[0], &c[1], &c[2]) == 3)
+			{
+				float mx = c[0] > c[1] ? c[0] : c[1];
+				if (c[2] > mx) mx = c[2];
+				float scale = mx > 1 ? 1.0f / 255 : 1.0f;	// 0-255 values work too
+				int rgb[3];
+				for (int i = 0; i < 3; i++)
+				{
+					float f = c[i] * scale;
+					rgb[i] = (int)((f < 0 ? 0 : f > 1 ? 1 : f) * 255 + 0.5f);
+				}
+				Fill(dis->hDC, sw, RGB(rgb[0], rgb[1], rgb[2]));
+				Frame(dis->hDC, sw, Edge);
+			}
+			else
+				Frame(dis->hDC, sw, RGB(130, 130, 130));
+		}
 		DrawTextA(dis->hDC, text, -1, &left, fmt);
 		if (value)
 			DrawTextA(dis->hDC, value, -1, &right, fmt);

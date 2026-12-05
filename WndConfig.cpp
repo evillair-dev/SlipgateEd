@@ -692,6 +692,8 @@ void WndCfg_ColorComboChanged()
 #define IDC_PREF_FOV		4926	// field of view slider: 12-24 = 60-120 degrees
 #define IDC_PREF_FOVVAL		4927
 #define IDC_PREF_MSAA		4928	// antialiasing: Off, 2x, 4x, 8x
+#define IDC_PREF_SHADE		4929	// 3D shading slider: 0-10 = 0-100%
+#define IDC_PREF_SHADEVAL	4930
 
 // texture filtering choices and the g_textureModes entry each one uses
 static const struct { const char *name; int mode; bool aniso; } prefFilters[] = {
@@ -1333,6 +1335,17 @@ static void Pref_LayoutUI(HWND p)
 		L.Static(IDC_PREF_FOVVAL, "", x + 392, L.y, 60, L.rowH, SS_LEFT | SS_CENTERIMAGE);
 	}
 	L.Next();
+	L.Label("3D Shading");
+	{
+		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
+			0, 0, 10, 10, p, (HMENU)(INT_PTR)IDC_PREF_SHADE, g_qeglobals.d_hInstance, NULL);
+		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(0, 10));
+		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
+		SendMessage(tb, TBM_SETPAGESIZE, 0, 2);
+		Theme::Paint(L.Place(IDC_PREF_SHADE, x, 380, 30), Pref_PaintSlider);
+		L.Static(IDC_PREF_SHADEVAL, "", x + 392, L.y, 60, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+	}
+	L.Next();
 	L.Label("Gamma");
 	Theme::Paint(L.Place(IDC_SLIDER_GAMMA, x, 380, 30), Pref_PaintSlider);
 	L.Static(IDC_PREF_GAMMAVAL, "", x + 392, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
@@ -1513,6 +1526,10 @@ static void Pref_UpdateSliderValues()
 	sprintf(sz, "%d\xB0", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_GETPOS, 0, 0) * 5);
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_FOVVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_FOV), NULL, FALSE);
+
+	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADE, TBM_GETPOS, 0, 0) * 10);
+	SetDlgItemTextA(hwndCfgUI, IDC_PREF_SHADEVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_SHADE), NULL, FALSE);
 }
 
 /*
@@ -1616,6 +1633,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_SETCURSEL, Pref_FilterChoice(ui.TextureMode), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_SETPOS, TRUE, Pref_AnisoPos(ui.Anisotropy));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_SETPOS, TRUE, min(max(12, (ui.FieldOfView + 2) / 5), 24));
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADE, TBM_SETPOS, TRUE, min(max(0, (ui.ShadeStrength + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_SETCURSEL, ui.Antialiasing >= 8 ? 3 : ui.Antialiasing >= 4 ? 2 : ui.Antialiasing >= 2 ? 1 : 0, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Gamma * 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Brightness * 10));
@@ -1736,6 +1754,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	}
 	cfgUI.Anisotropy = 1 << (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_GETPOS, 0, 0);
 	cfgUI.FieldOfView = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_GETPOS, 0, 0) * 5;
+	cfgUI.ShadeStrength = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADE, TBM_GETPOS, 0, 0) * 10;
 	{
 		int m = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_GETCURSEL, 0, 0);
 		cfgUI.Antialiasing = m <= 0 ? 0 : 1 << m;
@@ -1906,6 +1925,7 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 		reloadPalette = true;
 	}
 
+	bool reshade = cfgCtx.cfgUI.ShadeStrength != g_cfgUI.ShadeStrength;
 	bool refilter = cfgCtx.cfgUI.TextureMode != g_cfgUI.TextureMode || cfgCtx.cfgUI.Anisotropy != g_cfgUI.Anisotropy;
 
 	if (g_prefLayout != WndMain_Layout())
@@ -1917,6 +1937,8 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	g_colors = cfgCtx.cfgColor;
 	if (refilter)	// after the copy, so the new mode and anisotropy are used
 		Textures::SetTextureMode(g_cfgUI.TextureMode);
+	if (reshade)	// face colors are worked out when brushes are built
+		g_map.BuildBrushData();
 	g_vCamera.Resize(g_vCamera.GetWidth(), g_vCamera.GetHeight());	// picks up the field of view
 	WndMain_UpdateWindows(W_SCENE);
 	SendDlgItemMessage(hwndCfgColor, IDC_COMBO_COLOR, CB_SETCURSEL, 0, 0);
@@ -1998,6 +2020,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			return TRUE;
 		}
 		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_ANISO) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOV) ||
+			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) ||
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_GAMMA) || 
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_BRIGHTNESS))
 		{

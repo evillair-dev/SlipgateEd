@@ -12,6 +12,7 @@ struct qecfgUI_t
 	int		TextureMode;	// filtering: index into g_textureModes (GLTexture.cpp)
 	int		Anisotropy;		// 1 (off), 2, 4, 8 or 16
 	int		FieldOfView;	// 3D view, horizontal, degrees
+	int		ShadeStrength;	// 3D fake lighting contrast, percent: 0 = the old mild look
 	int		Antialiasing;	// multisample count: 0, 2, 4 or 8; read at startup
 	int		DrawMode;		// wireframe/flat/textured
 	int		ViewFilter;

@@ -21,7 +21,7 @@ namespace Models
 	struct part_t {
 		unsigned			tex = 0;	// 0: use the model's skin
 		std::vector<vert_t>	verts;		// three per triangle
-		std::vector<float>	shade;		// one per triangle
+		std::vector<vec3>	normal;		// one per triangle, shaded when drawn
 	};
 
 	struct model_t {
@@ -136,8 +136,7 @@ namespace Models
 		vec3 c(tv[2].xyz[0], tv[2].xyz[1], tv[2].xyz[2]);
 		vec3 n = glm::cross(c - a, b - a);
 		float len = glm::length(n);
-		float light = len > 0 ? glm::dot(n / len, glm::normalize(vec3(0.4f, 0.3f, 0.85f))) : 0;
-		part.shade.push_back(0.78f + 0.22f * light);
+		part.normal.push_back(len > 0 ? n / len : vec3(0, 0, 1));
 		part.verts.insert(part.verts.end(), tv, tv + 3);
 	}
 
@@ -387,10 +386,15 @@ namespace Models
 				glDisable(GL_TEXTURE_2D);
 
 			glBegin(GL_TRIANGLES);
+			float light = 1;
 			for (size_t i = 0; i < part.verts.size(); i++)
 			{
 				const vert_t &v = part.verts[i];
-				float light = part.shade[i / 3] * dim;
+				if (i % 3 == 0)
+				{	// the same fake lighting as brush faces, turned with the model
+					const vec3 &n = part.normal[i / 3];
+					light = FakeShade(vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z)) * dim;
+				}
 				if (skinned)
 					glColor3f(light, light, light);
 				else
