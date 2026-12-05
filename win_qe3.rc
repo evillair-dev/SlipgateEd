@@ -957,7 +957,7 @@ BEGIN
     LTEXT           "Current Project:",IDC_STATIC,0,0,96,12,SS_CENTERIMAGE
     GROUPBOX        "",IDC_STATIC,108,0,210,198
     LTEXT           "$QUAKE: Path to quake.exe\n   from Editor preferences",IDC_STATIC,5,144,94,18
-    LTEXT           "$QE3: Current working path\n   (directory QuakeEd3 is run\n   from)",IDC_STATIC,5,162,94,27
+    LTEXT           "$EQD: Current working path\n   (the folder eQuaked\n   runs from)",IDC_STATIC,5,162,94,27
     GROUPBOX        "Macro Expansion",IDC_STATIC,0,132,102,66
     LTEXT           "Color Palette (blank for Quake default):",IDC_STATIC,114,168,180,12,SS_CENTERIMAGE
     CONTROL         "Use Extended Targetnames",IDC_CHECK_EXTTARGETS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,114,102,12
