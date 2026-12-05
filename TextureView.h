@@ -12,7 +12,9 @@
 
 #define	FONT_HEIGHT	12
 #define MARGIN_X 8
-#define TEXBAR_HEIGHT 28	// filter bar fixed at the bottom of the window
+#define TEXBAR_FULL 28		// filter bar fixed at the bottom of the window
+extern int g_texBarHeight;	// 0 in the Textures tab, where the strip on top has the controls
+#define TEXBAR_HEIGHT g_texBarHeight
 #define TEXBTN_WIDTH 56
 #define TEXBTN_STEP 60		// button i is at MARGIN_X + i * TEXBTN_STEP
 enum { TEXBTN_NAME, TEXBTN_USAGE, TEXBTN_GROUP, TEXBTN_USED, TEXBTN_COUNT };
@@ -45,6 +47,8 @@ public:
 	void	SetScale(float inscale);
 	void	SetSize(float inscale);		// from the size slider: keeps the scroll in proportion
 	float	GetScale() const { return scale; }
+	void	SetFixedSize(bool on);	// every preview fits the same square
+	bool	FixedSize() const { return fixedSize; }
 	void	SetOnlyGroup(const std::string &name);	// empty shows every group
 	const std::string &OnlyGroup() const { return onlyGroup; }
 	void	Scale(float inscale);
@@ -76,7 +80,7 @@ private:
 	int		scroll, layoutLength;	// height of layout in pixels
 	bool	stale;	// layout is old and should be rebuilt before drawing
 
-	bool	sortByUsage = false, grouped = true;
+	bool	sortByUsage = false, grouped = true, fixedSize = false;
 	std::string search;		// lowercase
 	std::string onlyGroup;	// the group picked in the Textures tab list, empty for all
 	void	SaveFilters();

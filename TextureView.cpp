@@ -13,6 +13,7 @@
 
 
 TextureView g_vTexture;
+int g_texBarHeight = TEXBAR_FULL;
 
 TextureView::TextureView() : 
 	stale(true), scale(1.0f), 
@@ -96,7 +97,7 @@ void TextureView::ToggleGrouped()
 
 void TextureView::SaveFilters()
 {
-	int flags = (sortByUsage ? 1 : 0) | (grouped ? 2 : 0);
+	int flags = (sortByUsage ? 1 : 0) | (grouped ? 2 : 0) | (fixedSize ? 4 : 0);
 	Sys_RegistrySaveInfo("TextureFilters", &flags, sizeof(flags));
 }
 
@@ -108,6 +109,16 @@ void TextureView::LoadFilters()
 		return;
 	sortByUsage = (flags & 1) != 0;
 	grouped = (flags & 2) != 0;
+	fixedSize = (flags & 4) != 0;
+}
+
+void TextureView::SetFixedSize(bool on)
+{
+	if (fixedSize == on)
+		return;
+	fixedSize = on;
+	SaveFilters();
+	stale = true;
 }
 
 /*
@@ -179,24 +190,32 @@ void TextureView::ArrangeGroup(TextureGroup &txGrp, std::vector<Texture*> &textu
 
 	for (Texture *q : textures)
 	{
+		// fixed size: the longest side fits a 128 square (times the size slider)
+		float tw = q->width * scale, th = q->height * scale;
+		if (fixedSize && q->width > 0 && q->height > 0)
+		{
+			float fit = 128 * scale / max(q->width, q->height);
+			tw = q->width * fit;
+			th = q->height * fit;
+		}
 		// go to the next row unless the texture is the first on the row
 		if (curRowHeight)
 		{
-			if (curX + q->width * scale > width - MARGIN_X)
+			if (curX + tw > width - MARGIN_X)
 			{
 				curX = MARGIN_X;
 				curY -= curRowHeight + FONT_HEIGHT + 4;
 				curRowHeight = 0;
 			}
 		}
-		twGrp.layout.emplace_back(curX, curY, q->width * scale, q->height * scale, q);
+		twGrp.layout.emplace_back(curX, curY, tw, th, q);
 
 		// Is our texture larger than the row? If so, grow the row height to match it
-		if (curRowHeight < q->height * scale)	// sikk - Mouse Zoom Texture Window
-			curRowHeight = q->height * scale;	// sikk - Mouse Zoom Texture Window
+		if (curRowHeight < th)	// sikk - Mouse Zoom Texture Window
+			curRowHeight = th;	// sikk - Mouse Zoom Texture Window
 
 		// never go less than 64, or the names get all crunched up
-		curX += q->width * scale < 64 ? 64 : q->width * scale;	// sikk - Mouse Zoom Texture Window
+		curX += tw < 64 ? 64 : tw;	// sikk - Mouse Zoom Texture Window
 		curX += MARGIN_X;
 	}
 

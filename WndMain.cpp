@@ -347,7 +347,7 @@ static void WndMain_PaintSideTabs(HDC dc)
 		// draggable gap between the wad list and the previews
 		RECT a = WndMain_SideArea();
 		int gap = a.left + WndTexList_Width(a.right - a.left, g_nTexListW);
-		RECT strip = { gap, a.top + SIDE_TABHEIGHT, gap + DOCK_GAP, a.bottom };
+		RECT strip = { gap, a.top + SIDE_TABHEIGHT + TEXSTRIP_H, gap + DOCK_GAP, a.bottom };
 		Theme::Fill(dc, strip, Theme::Edge);
 		Theme::Grip(dc, gap + DOCK_GAP / 2, (strip.top + strip.bottom) / 2, true);
 	}
@@ -367,6 +367,8 @@ static void WndMain_ParkInspectors(bool park)
 		WndSurf_Dock();
 		WndLevel_Create();
 		WndTexList_Create();
+		WndTexStrip_Create();
+		g_wndTexture->ShowBar(false);
 	}
 	else
 	{
@@ -377,6 +379,9 @@ static void WndMain_ParkInspectors(bool park)
 			ShowWindow(g_hwndLevel, SW_HIDE);
 		if (g_hwndTexList)
 			ShowWindow(g_hwndTexList, SW_HIDE);
+		if (g_hwndTexStrip)
+			ShowWindow(g_hwndTexStrip, SW_HIDE);
+		g_wndTexture->ShowBar(true);
 	}
 }
 
@@ -430,6 +435,9 @@ static void WndMain_PlaceSidePanel()
 		g_wndEntity->Hide();
 		if (g_hwndSurfaceDlg)
 			ShowWindow(g_hwndSurfaceDlg, SW_HIDE);
+		if (g_hwndTexStrip)	// the controls, across the whole tab
+			SetWindowPos(g_hwndTexStrip, HWND_TOP, a.left, a.top, a.right - a.left, TEXSTRIP_H, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+		a.top += TEXSTRIP_H;
 		int listW = WndTexList_Width(a.right - a.left, g_nTexListW);
 		if (g_hwndTexList)
 		{
@@ -441,6 +449,8 @@ static void WndMain_PlaceSidePanel()
 	}
 	if (g_hwndTexList)
 		ShowWindow(g_hwndTexList, SW_HIDE);
+	if (g_hwndTexStrip)
+		ShowWindow(g_hwndTexStrip, SW_HIDE);
 
 	if (surfaces)
 	{
@@ -717,7 +727,7 @@ static int WndMain_DividerAt(POINT p)
 		{
 			RECT side = WndMain_SideArea();
 			int gap = side.left + WndTexList_Width(side.right - side.left, g_nTexListW);
-			if (p.y > side.top + SIDE_TABHEIGHT && p.x >= gap - 1 && p.x <= gap + DOCK_GAP)
+			if (p.y > side.top + SIDE_TABHEIGHT + TEXSTRIP_H && p.x >= gap - 1 && p.x <= gap + DOCK_GAP)
 				return DIV_TEXLIST;
 		}
 		if (false)	// the Surfaces/Textures splitter went with the Textures tab

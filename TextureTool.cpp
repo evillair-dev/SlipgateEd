@@ -31,7 +31,7 @@ TextureTool* g_texTool;
 
 TextureTool::TextureTool() : 
 	lastTexMod(nullptr), lastWrap(nullptr), lastWrap2(nullptr), cmdCmp(nullptr),
-	hwndReplaceDlg(NULL), sampleState(TTSS_NONE),
+	hwndReplaceDlg(NULL), sampleState(TTSS_NONE), frTarget(IDC_COMBO_TEXFIND),
 	Tool("Texturing", false)	// always on (not modal)
 {
 	g_texTool = this;
@@ -71,6 +71,17 @@ bool TextureTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v
 			sampleState = TTSS_NONE;
 		}
 		return true;
+	}
+
+	// with Find/Replace open, a face clicked in 3D puts its texture in the last
+	// field that had focus. the click still selects as usual
+	if (hwndReplaceDlg && uMsg == WM_LBUTTONDOWN)
+	{
+		vWnd.GetMsgXY(lParam, x, y);
+		v.PointToRay(x, y, ray);
+		t = Selection::TestRay(v.GetOrigin(), ray, SF_NOFIXEDSIZE | SF_CAMERA);
+		if (t.brush && t.face)
+			SetDlgItemTextA(hwndReplaceDlg, frTarget, t.face->texdef.Name().c_str());
 	}
 
 	switch (uMsg)
@@ -210,6 +221,14 @@ bool TextureTool::InputTex(UINT uMsg, WPARAM wParam, LPARAM lParam, TextureView 
 				//Crosshair(false); // only works in MOUSEMOVE messages
 				hot = false;
 				sampleState = TTSS_NONE;
+				return true;
+			}
+
+			// with Find/Replace open, a left click fills the field last clicked into
+			// instead of putting the texture on the selection
+			if (hwndReplaceDlg && uMsg == WM_LBUTTONDOWN)
+			{
+				SetDlgItemTextA(hwndReplaceDlg, frTarget, tw->name.c_str());
 				return true;
 			}
 
@@ -1034,6 +1053,7 @@ bool TextureTool::InputReplaceDlg(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 	{
 	case WM_INITDIALOG:
 		hwndReplaceDlg = hwndDlg;
+		frTarget = IDC_COMBO_TEXFIND;
 		FR_Build(hwndDlg);
 		SetDialogText(hwndReplaceDlg, IDC_COMBO_TEXFIND, g_qeglobals.d_workTexDef.Name());
 		if (!replaceHistory.empty())
@@ -1050,6 +1070,8 @@ bool TextureTool::InputReplaceDlg(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_COMBO_TEXREPLACE:
 			if (HIWORD(wParam) == EN_CHANGE)
 				FR_Refresh(hwndDlg);
+			else if (HIWORD(wParam) == EN_SETFOCUS)
+				frTarget = LOWORD(wParam);
 			return TRUE;
 
 		case IDC_CHECK_SELECTED:

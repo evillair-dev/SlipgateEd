@@ -9,14 +9,14 @@
 #include "WndTexList.h"
 #include "Theme.h"
 #include "TextureTool.h"
+#include "WndTexture.h"
 #include <algorithm>
+#include "resource.h"
 
 HWND g_hwndTexList;
 static int	g_texListScroll;
 
-#define TL_SIZEH	26		// size slider row on top
-#define TL_TOGGLEH	30		// "Show all .wads" button under it
-#define TL_TOP		(TL_SIZEH + TL_TOGGLEH)
+#define TL_TOP		0		// the controls moved to the strip across the tab (below)
 #define TL_ROW		22
 #define TL_SIZE_MIN	1		// slider steps of 25%: 25% .. 300%
 #define TL_SIZE_MAX	12
@@ -115,44 +115,6 @@ int WndTexList_Width(int sideWidth, int wanted)
 /*
 ========================================================================
 
-SIZE SLIDER
-
-========================================================================
-*/
-
-static RECT TexList_Track(HWND wnd)
-{
-	RECT c;
-	GetClientRect(wnd, &c);
-	// short track between the label and the value
-	int right = min((int)c.right - 52, (int)c.left + 48 + 110);
-	RECT t = { c.left + 46, TL_SIZEH / 2 - 2, max((int)c.left + 70, right), TL_SIZEH / 2 + 2 };
-	return t;
-}
-
-static int TexList_SizePos() { return min(max(TL_SIZE_MIN, (int)lroundf(g_vTexture.GetScale() * 4)), TL_SIZE_MAX); }
-
-static int TexList_SizeX(HWND wnd, int pos)
-{
-	RECT t = TexList_Track(wnd);
-	return t.left + (t.right - t.left) * (pos - TL_SIZE_MIN) / (TL_SIZE_MAX - TL_SIZE_MIN);
-}
-
-static void TexList_SetSizeFromX(HWND wnd, int x)
-{
-	RECT t = TexList_Track(wnd);
-	int pos = TL_SIZE_MIN + (int)lroundf((x - t.left) * (TL_SIZE_MAX - TL_SIZE_MIN) / (float)max(1, (int)(t.right - t.left)));
-	pos = min(max(TL_SIZE_MIN, pos), TL_SIZE_MAX);
-	if (pos == TexList_SizePos())
-		return;
-	g_vTexture.SetSize(pos * 0.25f);
-	WndMain_UpdateWindows(W_TEXTURE);
-	InvalidateRect(wnd, NULL, FALSE);
-}
-
-/*
-========================================================================
-
 PAINT
 
 ========================================================================
@@ -166,12 +128,34 @@ static RECT TexList_ListRect(HWND wnd)
 	return c;
 }
 
-static RECT TexList_ToggleRect(HWND wnd)
+static void TexList_ClampScroll(HWND wnd);
+
+// the eye's menu, opened under 'anchor' (client coordinates of 'owner')
+static void TexList_ViewMenu(HWND owner, RECT anchor)
 {
-	RECT c;
-	GetClientRect(wnd, &c);
-	RECT r = { c.left + 8, TL_SIZEH + 2, c.right - 8, TL_TOP - 4 };
-	return r;
+	HWND wnd = g_hwndTexList;
+	enum { VM_SHOWALL = 1, VM_FIXED };
+	HMENU m = CreatePopupMenu();
+	AppendMenuA(m, MF_STRING | (g_texShowAll ? MF_CHECKED : 0), VM_SHOWALL, "Show all .wads");
+	AppendMenuA(m, MF_STRING | (g_vTexture.FixedSize() ? MF_CHECKED : 0), VM_FIXED, "Fixed Size");
+	POINT p = { anchor.left, anchor.bottom };
+	ClientToScreen(owner, &p);
+	int cmd = TrackPopupMenu(m, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, owner, NULL);
+	DestroyMenu(m);
+	if (cmd == VM_SHOWALL)
+	{
+		g_texShowAll = !g_texShowAll;
+		Sys_RegistrySaveInfo("TexListAllWads", &g_texShowAll, sizeof(g_texShowAll));
+		TexList_Scan();
+		TexList_ClampScroll(wnd);
+	}
+	else if (cmd == VM_FIXED)
+	{
+		g_vTexture.SetFixedSize(!g_vTexture.FixedSize());
+		WndMain_UpdateWindows(W_TEXTURE);
+	}
+	InvalidateRect(wnd, NULL, FALSE);
+	InvalidateRect(owner, NULL, FALSE);
 }
 
 static HFONT TexList_Bold()
@@ -194,30 +178,6 @@ static void TexList_Paint(HWND wnd, HDC dc)
 	Theme::Fill(dc, c, Theme::Panel);
 	SetBkMode(dc, TRANSPARENT);
 	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
-
-	// size slider: "Size", a short flat track, the value after it
-	char pct[16];
-	sprintf(pct, "%d%%", TexList_SizePos() * 25);
-	RECT t = TexList_Track(wnd);
-	RECT label = { c.left + 8, 0, t.left - 4, TL_SIZEH };
-	SetTextColor(dc, Theme::Text);
-	DrawTextA(dc, "Size", -1, &label, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-	RECT value = { t.right + 10, 0, c.right - 4, TL_SIZEH };
-	DrawTextA(dc, pct, -1, &value, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-
-	// "Show all .wads" toggle: lit up when on
-	RECT tg = TexList_ToggleRect(wnd);
-	Theme::Fill(dc, tg, g_texShowAll ? Theme::Hot : Theme::Button);
-	Theme::Frame(dc, tg, g_texShowAll ? Theme::Accent : Theme::Edge);
-	SetTextColor(dc, g_texShowAll ? Theme::Text : RGB(170, 172, 174));
-	DrawTextA(dc, "Show all .wads", -1, &tg, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-	int tx = TexList_SizeX(wnd, TexList_SizePos());
-	Theme::Fill(dc, t, Theme::Field);
-	RECT fill = { t.left, t.top, tx, t.bottom };
-	Theme::Fill(dc, fill, Theme::Accent);
-	RECT knob = { tx - 5, t.top - 6, tx + 5, t.bottom + 6 };
-	Theme::Fill(dc, knob, RGB(200, 202, 205));
-	Theme::Frame(dc, knob, Theme::Edge);
 
 	RECT list = TexList_ListRect(wnd);
 	Theme::Fill(dc, list, Theme::Field);
@@ -375,23 +335,6 @@ static LRESULT CALLBACK TexList_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM l
 	case WM_LBUTTONDOWN:
 	{
 		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
-		if (p.y < TL_SIZEH)
-		{
-			SetCapture(wnd);
-			TexList_SetSizeFromX(wnd, p.x);
-			return 0;
-		}
-		RECT tg = TexList_ToggleRect(wnd);
-		if (PtInRect(&tg, p))
-		{
-			g_texShowAll = !g_texShowAll;
-			Sys_RegistrySaveInfo("TexListAllWads", &g_texShowAll, sizeof(g_texShowAll));
-			TexList_Scan();
-			TexList_ClampScroll(wnd);
-			InvalidateRect(wnd, NULL, FALSE);
-			SetFocus(g_hwndMain);
-			return 0;
-		}
 		if (p.y < TL_TOP)
 			return 0;
 		RECT list = TexList_ListRect(wnd);
@@ -419,8 +362,6 @@ static LRESULT CALLBACK TexList_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM l
 	}
 	case WM_MOUSEMOVE:
 	{
-		if (GetCapture() == wnd)
-			TexList_SetSizeFromX(wnd, (short)LOWORD(lParam));
 		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
 		int row = TexList_RowAt(wnd, p);
 		if (row != hotRow)
@@ -479,4 +420,438 @@ void WndTexList_Refresh()
 	TexList_Scan();
 	TexList_ClampScroll(g_hwndTexList);
 	InvalidateRect(g_hwndTexList, NULL, FALSE);
+	if (g_hwndTexStrip)
+		InvalidateRect(g_hwndTexStrip, NULL, FALSE);
+}
+
+/*
+========================================================================
+
+CONTROL STRIP
+
+one row across the whole Textures tab: view menu, find/replace and reload
+icons, the browser's sort and filter toggles, the size slider and search.
+icons are drawn smooth from shapes, in grey; orange only marks what's on
+========================================================================
+*/
+
+HWND g_hwndTexStrip;
+static HWND g_texStripSearch;
+static int g_texStripHot = -1;
+static bool g_texStripSyncing;	// copying the search text, not typing it
+
+enum { TS_EYE, TS_FIND, TS_RELOAD, TS_NAME, TS_USAGE, TS_GROUP, TS_USED, TS_SIZE, TS_COUNT };
+static const char *tsLabels[TS_COUNT] = { "", "", "", "Name", "Usage", "Group", "Used", "" };
+static const char *tsTips[TS_COUNT] = { "View options", "Find / Replace texture", "Reload wads",
+	"Sort by name", "Sort by how often each is used", "Group by wad", "Show only textures used in the map", "Preview size" };
+
+// where each control sits; the search box takes what's left
+static void TexStrip_Layout(HWND wnd, RECT rc[TS_COUNT], RECT &search)
+{
+	RECT c;
+	GetClientRect(wnd, &c);
+	int x = 4, top = (TEXSTRIP_H - 24) / 2;
+	HDC dc = GetDC(wnd);
+	HGDIOBJ old = SelectObject(dc, Theme::UIFont());
+	for (int i = 0; i < TS_COUNT; i++)
+	{
+		int w = 26;
+		if (i == TS_EYE) w = 34;	// room for its menu arrow
+		else if (i >= TS_NAME && i <= TS_USED)
+		{
+			SIZE s;
+			GetTextExtentPoint32A(dc, tsLabels[i], (int)strlen(tsLabels[i]), &s);
+			w = s.cx + 16;
+		}
+		else if (i == TS_SIZE) w = 150;	// "Size", track, value
+		if (i == TS_NAME || i == TS_SIZE)
+			x += 9;	// a divider before each group
+		rc[i] = { x, top, x + w, top + 24 };
+		x += w + 2;
+	}
+	SelectObject(dc, old);
+	ReleaseDC(wnd, dc);
+	search = { x + 9, top, max(x + 9 + 40, (int)c.right - 6), top + 24 };
+}
+
+static bool TexStrip_On(int i)
+{
+	switch (i)
+	{
+	case TS_NAME:	return !g_vTexture.SortByUsage();
+	case TS_USAGE:	return g_vTexture.SortByUsage();
+	case TS_GROUP:	return g_vTexture.Grouped();
+	case TS_USED:	return g_cfgUI.HideUnusedTextures != 0;
+	}
+	return false;
+}
+
+// size slider inside its slot
+static RECT TexStrip_Track(const RECT &slot)
+{
+	RECT t = { slot.left + 36, (slot.top + slot.bottom) / 2 - 2, slot.right - 40, (slot.top + slot.bottom) / 2 + 2 };
+	return t;
+}
+static int TexStrip_SizePos() { return min(max(TL_SIZE_MIN, (int)lroundf(g_vTexture.GetScale() * 4)), TL_SIZE_MAX); }
+static int TexStrip_SizeX(const RECT &t, int pos) { return t.left + (t.right - t.left) * (pos - TL_SIZE_MIN) / (TL_SIZE_MAX - TL_SIZE_MIN); }
+
+static void TexStrip_SetSizeFromX(HWND wnd, int x)
+{
+	RECT rc[TS_COUNT], search;
+	TexStrip_Layout(wnd, rc, search);
+	RECT t = TexStrip_Track(rc[TS_SIZE]);
+	int pos = TL_SIZE_MIN + (int)lroundf((x - t.left) * (TL_SIZE_MAX - TL_SIZE_MIN) / (float)max(1, (int)(t.right - t.left)));
+	pos = min(max(TL_SIZE_MIN, pos), TL_SIZE_MAX);
+	if (pos == TexStrip_SizePos())
+		return;
+	g_vTexture.SetSize(pos * 0.25f);
+	WndMain_UpdateWindows(W_TEXTURE);
+	InvalidateRect(wnd, NULL, FALSE);
+}
+
+//	smooth icons: each is a distance function (pixels, negative inside), and a
+//	pixel's coverage is how far its center sits inside the shape
+
+static float TS_Seg(float px, float py, float ax, float ay, float bx, float by)
+{
+	float dx = bx - ax, dy = by - ay;
+	float t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy);
+	t = t < 0 ? 0 : t > 1 ? 1 : t;
+	return hypotf(px - ax - t * dx, py - ay - t * dy);
+}
+
+// filled triangle, points in either winding
+static float TS_Tri(float px, float py, const float *v)
+{
+	float area = (v[2] - v[0]) * (v[5] - v[1]) - (v[3] - v[1]) * (v[4] - v[0]);
+	float s = area < 0 ? -1.0f : 1.0f, d = -1e9f;
+	for (int i = 0; i < 3; i++)
+	{
+		float ax = v[i * 2], ay = v[i * 2 + 1], bx = v[(i * 2 + 2) % 6], by = v[(i * 2 + 3) % 6];
+		float ex = bx - ax, ey = by - ay, len = hypotf(ex, ey);
+		float e = s * ((px - ax) * ey - (py - ay) * ex) / len;	// > 0 outside this edge
+		d = max(d, e);
+	}
+	return d;
+}
+
+static float TS_IconDist(int icon, float x, float y)
+{
+	const float w = 0.8f;	// half the line width
+	switch (icon)
+	{
+	case TS_EYE:
+	{	// almond outline where two circles cross, and a round pupil
+		float d1 = hypotf(x - 10, y - 16.5f) - 10.5f, d2 = hypotf(x - 10, y - 3.5f) - 10.5f;
+		float lid = fabsf(max(d1, d2)) - w;
+		float pupil = hypotf(x - 10, y - 10) - 3.0f;
+		return min(lid, pupil);
+	}
+	case TS_FIND:
+	{	// lens and handle
+		float lens = fabsf(hypotf(x - 8.5f, y - 8.5f) - 5.3f) - w;
+		float handle = TS_Seg(x, y, 12.5f, 12.5f, 16.5f, 16.5f) - 1.3f;
+		return min(lens, handle);
+	}
+	case TS_RELOAD:
+	{	// two arcs chasing each other round, each with an arrowhead
+		const float cx = 10, cy = 10, r = 6.2f, pi = 3.14159265f;
+		float a = atan2f(y - cy, x - cx);
+		if (a < 0) a += 2 * pi;
+		auto inArc = [&](float a0, float a1) { return a >= a0 && a <= a1; };
+		float ring = fabsf(hypotf(x - cx, y - cy) - r) - w;
+		float d = 1e9f;
+		const float arcs[2][2] = { { 0.35f, 2.75f }, { 0.35f + pi, 2.75f + pi } };
+		for (int k = 0; k < 2; k++)
+		{
+			float a0 = arcs[k][0], a1 = arcs[k][1];
+			if (inArc(a0, a1))
+				d = min(d, ring);
+			else
+			{	// round ends
+				d = min(d, hypotf(x - cx - r * cosf(a0), y - cy - r * sinf(a0)) - w);
+				d = min(d, hypotf(x - cx - r * cosf(a1), y - cy - r * sinf(a1)) - w);
+			}
+			// arrowhead at the arc's far end, pointing on round
+			float ex = cx + r * cosf(a1), ey = cy + r * sinf(a1);
+			float tx = -sinf(a1), ty = cosf(a1), nx = cosf(a1), ny = sinf(a1);
+			float tri[6] = { ex + tx * 3.2f, ey + ty * 3.2f, ex + nx * 3.0f - tx * 0.6f, ey + ny * 3.0f - ty * 0.6f,
+				ex - nx * 3.0f - tx * 0.6f, ey - ny * 3.0f - ty * 0.6f };
+			d = min(d, TS_Tri(x, y, tri));
+		}
+		return d;
+	}
+	}
+	return 1e9f;
+}
+
+static void TexStrip_DrawIcon(HDC dc, int icon, const RECT &r, COLORREF bg, COLORREF fg)
+{
+	int ox = r.left + 3, oy = r.top + 2;
+	for (int y = 0; y < 20; y++)
+		for (int x = 0; x < 20; x++)
+		{
+			// 2x2 samples for smoother edges
+			float cov = 0;
+			for (int s = 0; s < 4; s++)
+			{
+				float d = TS_IconDist(icon, x + 0.25f + 0.5f * (s & 1), y + 0.25f + 0.5f * (s >> 1));
+				cov += min(max(0.5f - d * 2, 0.0f), 1.0f);
+			}
+			cov *= 0.25f;
+			if (cov <= 0.01f)
+				continue;
+			SetPixelV(dc, ox + x, oy + y, RGB(
+				GetRValue(bg) + (int)((GetRValue(fg) - GetRValue(bg)) * cov),
+				GetGValue(bg) + (int)((GetGValue(fg) - GetGValue(bg)) * cov),
+				GetBValue(bg) + (int)((GetBValue(fg) - GetBValue(bg)) * cov)));
+		}
+}
+
+static void TexStrip_Paint(HWND wnd, HDC dc)
+{
+	RECT c;
+	GetClientRect(wnd, &c);
+	Theme::Fill(dc, c, Theme::Panel);
+	RECT under = { c.left, c.bottom - 1, c.right, c.bottom };
+	Theme::Fill(dc, under, Theme::Edge);
+	SetBkMode(dc, TRANSPARENT);
+	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
+
+	RECT rc[TS_COUNT], search;
+	TexStrip_Layout(wnd, rc, search);
+	const COLORREF grey = RGB(190, 192, 195), bright = RGB(235, 236, 238);
+	for (int i = 0; i < TS_COUNT; i++)
+	{
+		RECT r = rc[i];
+		bool hot = i == g_texStripHot && i != TS_SIZE, on = TexStrip_On(i);
+		if (i == TS_NAME || i == TS_SIZE)
+		{	// divider before the group
+			RECT div = { r.left - 6, r.top + 4, r.left - 5, r.bottom - 4 };
+			Theme::Fill(dc, div, Theme::Edge);
+		}
+		if (hot || on)
+			Theme::Fill(dc, r, hot ? Theme::Hot : Theme::Button);
+		if (on)
+		{	// orange only for what's switched on
+			RECT line = { r.left, r.bottom - 2, r.right, r.bottom };
+			Theme::Fill(dc, line, Theme::Accent);
+		}
+		if (i <= TS_RELOAD)
+		{
+			TexStrip_DrawIcon(dc, i, r, hot ? Theme::Hot : Theme::Panel, hot ? bright : grey);
+			if (i == TS_EYE)
+			{	// small arrow: it opens a menu
+				int ax = r.right - 6, ay = (r.top + r.bottom) / 2 + 1;
+				for (int k = 0; k < 3; k++)
+				{
+					RECT l = { ax - 2 + k, ay + k, ax + 3 - k, ay + k + 1 };
+					Theme::Fill(dc, l, hot ? bright : grey);
+				}
+			}
+		}
+		else if (i <= TS_USED)
+		{
+			SetTextColor(dc, on || hot ? Theme::Text : RGB(160, 162, 164));
+			DrawTextA(dc, tsLabels[i], -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+		}
+		else
+		{	// size: label, flat track, value
+			char pct[16];
+			sprintf(pct, "%d%%", TexStrip_SizePos() * 25);
+			RECT t = TexStrip_Track(r);
+			RECT label = { r.left, r.top, t.left - 4, r.bottom };
+			SetTextColor(dc, RGB(160, 162, 164));
+			DrawTextA(dc, "Size", -1, &label, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+			RECT value = { t.right + 6, r.top, r.right, r.bottom };
+			DrawTextA(dc, pct, -1, &value, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+			int tx = TexStrip_SizeX(t, TexStrip_SizePos());
+			Theme::Fill(dc, t, Theme::Field);
+			RECT fill = { t.left, t.top, tx, t.bottom };
+			Theme::Fill(dc, fill, Theme::Accent);
+			RECT knob = { tx - 4, t.top - 5, tx + 4, t.bottom + 5 };
+			Theme::Fill(dc, knob, grey);
+		}
+	}
+	SelectObject(dc, oldFont);
+}
+
+static int TexStrip_At(HWND wnd, POINT p)
+{
+	RECT rc[TS_COUNT], search;
+	TexStrip_Layout(wnd, rc, search);
+	for (int i = 0; i < TS_COUNT; i++)
+		if (PtInRect(&rc[i], p))
+			return i;
+	return -1;
+}
+
+static LRESULT CALLBACK TexStrip_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	switch (msg)
+	{
+	case WM_CREATE:
+	{
+		g_texStripSearch = CreateWindowExA(0, "EDIT", "", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL,
+			0, 0, 10, 10, wnd, NULL, g_qeglobals.d_hInstance, NULL);
+		SendMessage(g_texStripSearch, WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
+		SendMessageW(g_texStripSearch, 0x1501 /*EM_SETCUEBANNER*/, TRUE, (LPARAM)L"Search...");
+		Theme::DarkChild(g_texStripSearch, 0);
+		TexList_CreateTip(wnd);
+		return 0;
+	}
+	case WM_CTLCOLOREDIT:
+		SetTextColor((HDC)wParam, Theme::Text);
+		SetBkColor((HDC)wParam, Theme::Field);
+		return (LRESULT)Theme::Brush(Theme::Field);
+	case WM_COMMAND:
+		if ((HWND)lParam == g_texStripSearch && HIWORD(wParam) == EN_CHANGE && !g_texStripSyncing && g_wndTexture && g_wndTexture->w_hwndSearch)
+		{	// the browser's own (hidden) search box does the filtering
+			char text[64] = "";
+			GetWindowTextA(g_texStripSearch, text, sizeof(text));
+			SetWindowTextA(g_wndTexture->w_hwndSearch, text);
+		}
+		return 0;
+	case WM_NOTIFY:
+		if (((NMHDR*)lParam)->code == TTN_GETDISPINFOA)
+		{
+			POINT p;
+			GetCursorPos(&p);
+			ScreenToClient(wnd, &p);
+			int i = TexStrip_At(wnd, p);
+			((NMTTDISPINFOA*)lParam)->lpszText = (LPSTR)(i >= 0 ? tsTips[i] : "");
+			return 0;
+		}
+		break;
+	case WM_ERASEBKGND:
+		return 1;
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		HDC dc = BeginPaint(wnd, &ps);
+		RECT c;
+		GetClientRect(wnd, &c);
+		HDC mem = CreateCompatibleDC(dc);
+		HBITMAP bmp = CreateCompatibleBitmap(dc, max(1, (int)c.right), max(1, (int)c.bottom));
+		HGDIOBJ oldBmp = SelectObject(mem, bmp);
+		TexStrip_Paint(wnd, mem);
+		BitBlt(dc, 0, 0, c.right, c.bottom, mem, 0, 0, SRCCOPY);
+		SelectObject(mem, oldBmp);
+		DeleteObject(bmp);
+		DeleteDC(mem);
+		EndPaint(wnd, &ps);
+		return 0;
+	}
+	case WM_SIZE:
+	{
+		RECT rc[TS_COUNT], search;
+		TexStrip_Layout(wnd, rc, search);
+		MoveWindow(g_texStripSearch, search.left, search.top, search.right - search.left, search.bottom - search.top, TRUE);
+		HWND tip = (HWND)GetWindowLongPtr(wnd, GWLP_USERDATA);
+		if (tip)
+		{
+			TOOLINFOA ti = { sizeof(ti) };
+			ti.hwnd = wnd;
+			ti.uId = 1;
+			GetClientRect(wnd, &ti.rect);
+			SendMessageA(tip, TTM_NEWTOOLRECTA, 0, (LPARAM)&ti);
+		}
+		InvalidateRect(wnd, NULL, FALSE);
+		return 0;
+	}
+	case WM_LBUTTONDOWN:
+	{
+		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		RECT rc[TS_COUNT], search;
+		TexStrip_Layout(wnd, rc, search);
+		int i = TexStrip_At(wnd, p);
+		switch (i)
+		{
+		case TS_EYE:
+			TexList_ViewMenu(wnd, rc[TS_EYE]);
+			break;
+		case TS_FIND:
+			if (g_texTool)
+				g_texTool->FindTextureDialog();
+			return 0;
+		case TS_RELOAD:
+			SendMessage(g_hwndMain, WM_COMMAND, ID_TEXTURES_RELOAD, 0);
+			WndTexList_Refresh();
+			break;
+		case TS_NAME: case TS_USAGE: case TS_GROUP: case TS_USED:
+			// the browser's buttons do the work
+			if (g_wndTexture)
+				SendMessage(g_wndTexture->wHwnd, WM_COMMAND, MAKEWPARAM(100 + i - TS_NAME, BN_CLICKED), 0);
+			break;
+		case TS_SIZE:
+			SetCapture(wnd);
+			TexStrip_SetSizeFromX(wnd, p.x);
+			return 0;
+		default:
+			return 0;
+		}
+		InvalidateRect(wnd, NULL, FALSE);
+		SetFocus(g_hwndMain);	// hotkeys keep working
+		return 0;
+	}
+	case WM_MOUSEMOVE:
+	{
+		if (GetCapture() == wnd)
+			TexStrip_SetSizeFromX(wnd, (short)LOWORD(lParam));
+		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		int i = TexStrip_At(wnd, p);
+		if (i != g_texStripHot)
+		{
+			g_texStripHot = i;
+			InvalidateRect(wnd, NULL, FALSE);
+			TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, wnd, 0 };
+			TrackMouseEvent(&tme);
+			HWND tip = (HWND)GetWindowLongPtr(wnd, GWLP_USERDATA);
+			if (tip)
+				SendMessage(tip, TTM_POP, 0, 0);
+		}
+		return 0;
+	}
+	case WM_LBUTTONUP:
+		if (GetCapture() == wnd)
+			ReleaseCapture();
+		return 0;
+	case WM_MOUSELEAVE:
+		if (g_texStripHot >= 0)
+		{
+			g_texStripHot = -1;
+			InvalidateRect(wnd, NULL, FALSE);
+		}
+		return 0;
+	}
+	return DefWindowProc(wnd, msg, wParam, lParam);
+}
+
+void WndTexStrip_Create()
+{
+	if (g_hwndTexStrip)
+		return;
+	WNDCLASSA wc = {};
+	wc.lpfnWndProc = TexStrip_Proc;
+	wc.hInstance = g_qeglobals.d_hInstance;
+	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+	wc.lpszClassName = "EqdTexStrip";
+	RegisterClassA(&wc);
+	g_hwndTexStrip = CreateWindowExA(0, "EqdTexStrip", "", WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+		0, 0, 100, TEXSTRIP_H, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
+	// start with whatever the browser was already searching for
+	if (g_wndTexture && g_wndTexture->w_hwndSearch)
+	{
+		char text[64] = "";
+		GetWindowTextA(g_wndTexture->w_hwndSearch, text, sizeof(text));
+		g_texStripSyncing = true;
+		SetWindowTextA(g_texStripSearch, text);
+		g_texStripSyncing = false;
+	}
+}
+
+void WndTexStrip_Refresh()
+{
+	if (g_hwndTexStrip)
+		InvalidateRect(g_hwndTexStrip, NULL, FALSE);
 }

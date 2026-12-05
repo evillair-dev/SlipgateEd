@@ -29,6 +29,7 @@ public:
 	LRESULT	ScrollbarProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 	HWND	w_hwndButtons[4] = {};
 	void	RefreshButtons();
+	void	ShowBar(bool on);	// the bottom filter bar: off in the Textures tab, whose strip has the controls
 	int		OnMessage(UINT uMsg, WPARAM wParam, LPARAM lParam);
 	void	MouseDown(const int x, const int y, const int btndown, const int buttons);
 	void	MouseUp(const int x, const int y, const int btnup, const int buttons);

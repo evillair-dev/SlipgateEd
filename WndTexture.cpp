@@ -12,6 +12,7 @@
 #include "Tool.h"
 #include "TextureTool.h"
 #include "select.h"
+#include "WndTexList.h"
 
 HWND g_hwndTexture;
 static LRESULT CALLBACK TexScrollProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
@@ -191,6 +192,24 @@ void WndTexture::RefreshButtons()
 {
 	for (HWND button : w_hwndButtons)
 		InvalidateRect(button, NULL, FALSE);
+	WndTexStrip_Refresh();
+}
+
+void WndTexture::ShowBar(bool on)
+{
+	g_texBarHeight = on ? TEXBAR_FULL : 0;
+	for (HWND button : w_hwndButtons)
+		if (button)
+			ShowWindow(button, on ? SW_SHOW : SW_HIDE);
+	if (w_hwndSearch)
+		ShowWindow(w_hwndSearch, on ? SW_SHOW : SW_HIDE);
+	if (wHwnd)
+	{
+		GetClientRect(wHwnd, &clientRect);
+		OnResized();
+		texv->Refresh();
+		InvalidateRect(wHwnd, NULL, FALSE);
+	}
 }
 
 void WndTexture::UpdateTitle()

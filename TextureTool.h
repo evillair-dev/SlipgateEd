@@ -46,6 +46,7 @@ private:
 		TTSS_FIND,
 		TTSS_REPLACE
 	} sampleState;
+	int		frTarget;	// Find/Replace field a 3D face click fills: the last one focused
 
 	void GetTexModCommand(texModType_t tm);
 	void UpdateFindReplaceHistories();
