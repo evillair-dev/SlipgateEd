@@ -50,7 +50,7 @@ enum
 enum { LB_TEXTURE, LB_OFFSET, LB_SCALE, LB_ANGLE,
 	LB_STEPSHIFT, LB_STEPSCALE, LB_STEPANGLE, LB_JUSTIFY, LB_WIDTH, LB_HEIGHT, LB_PROJECT, NUM_LABELS };
 #define SURF_WIDTH	380		// floating client size
-#define SURF_FIELDS	190		// height of the controls under the UV view
+#define SURF_FIELDS	300		// height of the controls under the UV view
 #define SURF_HEIGHT	(SURF_FIELDS + 260)
 
 TexDef		g_texdefEdit;
@@ -440,7 +440,7 @@ static HWND WndSurf_Control(HWND dlg, const char *cls, const char *text, DWORD s
 static void WndSurf_CreateControls(HWND dlg)
 {
 	static const char *labels[NUM_LABELS] = { "Texture", "Offset", "Scale", "Angle",
-		"step", "step", "step", "Justify", "W", "H", "Project" };
+		"step", "step", "step", "Justify", "W", "H", "Projection" };
 	for (int i = 0; i < NUM_LABELS; i++)
 		WndSurf_Control(dlg, "STATIC", labels[i], SS_CENTERIMAGE, SI_LABEL + i);
 	WndSurf_Control(dlg, "STATIC", "", SS_CENTERIMAGE | SS_RIGHT, SI_SIZE);
@@ -1879,12 +1879,15 @@ static void WndSurf_Layout()
 	RECT rc;
 	GetClientRect(g_hwndSurfaceDlg, &rc);
 
-	// compact: seven rows of 22 px. Each value row carries its own step field
-	// at the end, so the spinner step sits next to what it steps
-	const int m = 8, label = 46, H = 22, P = 26, gap = 4;
-	int w = max(320, min(520, (int)rc.right)) - m * 2;
+	// rows of 24 px with room around them, in groups: texture; offset, scale
+	// and angle (each with its spinner step at the end); flip and justify
+	// buttons; fit size; projection. labels keep a gap before their fields
+	const int m = 10, label = 54, lgap = 8, H = 24, P = 30, gap = 6, groupGap = 12;
+	int w = max(320, min(560, (int)rc.right)) - m * 2;
 	int x = max(m, ((int)rc.right - w) / 2);
 	int y = 6;
+	int fx = x + label + lgap;		// where fields start after a label
+	int fw = w - label - lgap;		// and how much room they have
 
 	// the UV view gets whatever height the controls don't need, but always some
 	if (g_uv.wnd)
@@ -1892,18 +1895,18 @@ static void WndSurf_Layout()
 		int viewH = max(SURF_UVMIN, (int)rc.bottom - SURF_FIELDS - 8);
 		MoveWindow(g_uv.wnd, 4, 4, max(0, (int)rc.right - 8), viewH, TRUE);
 		ShowWindow(g_uv.wnd, SW_SHOWNA);
-		y = 4 + viewH + 6;
+		y = 4 + viewH + 10;
 	}
 
-	// Texture [name ...........] 64 x 64
+	// Texture  [name ...........]  64 x 64
 	WndSurf_Place(SI_LABEL + LB_TEXTURE, x, y, label, H);
-	WndSurf_Place(SI_TEXTURE, x + label, y, w - label - 76, H);
-	WndSurf_Place(SI_SIZE, x + w - 72, y, 72, H);
-	y += P;
+	WndSurf_Place(SI_TEXTURE, fx, y, fw - 80 - gap, H);
+	WndSurf_Place(SI_SIZE, x + w - 80, y, 80, H);
+	y += P + groupGap;
 
-	// Offset / Scale / Angle rows: [value(s)] step [n]
-	const int stepW = 44, stepL = 30;
-	int valW = w - label - gap - stepL - stepW;		// room for the values
+	// Offset / Scale / Angle rows: [value(s)]  step [n]
+	const int stepW = 48, stepL = 34;
+	int valW = fw - gap * 2 - stepL - stepW;		// room for the values
 	int half = (valW - gap) / 2;
 	int stepX = x + w - stepW;
 	for (int row = 0; row < 3; row++)
@@ -1912,46 +1915,48 @@ static void WndSurf_Layout()
 		if (row < 2)
 		{
 			int e = SI_SHIFTX + row * 2;
-			WndSurf_PlaceNumber(e, e - SI_SHIFTX + SI_SPINSHIFTX, x + label, y, half, H);
-			WndSurf_PlaceNumber(e + 1, e + 1 - SI_SHIFTX + SI_SPINSHIFTX, x + label + half + gap, y, half, H);
+			WndSurf_PlaceNumber(e, e - SI_SHIFTX + SI_SPINSHIFTX, fx, y, half, H);
+			WndSurf_PlaceNumber(e + 1, e + 1 - SI_SHIFTX + SI_SPINSHIFTX, fx + half + gap, y, half, H);
 		}
 		else
 		{	// Angle [value] [-90][+90]
-			WndSurf_PlaceNumber(SI_ANGLE, SI_SPINANGLE, x + label, y, half, H);
+			WndSurf_PlaceNumber(SI_ANGLE, SI_SPINANGLE, fx, y, half, H);
 			int bw = (half - gap) / 2;
-			WndSurf_Place(SI_ROTLEFT, x + label + half + gap, y, bw, H);
-			WndSurf_Place(SI_ROTRIGHT, x + label + half + gap * 2 + bw, y, half - bw - gap, H);
+			WndSurf_Place(SI_ROTLEFT, fx + half + gap, y, bw, H);
+			WndSurf_Place(SI_ROTRIGHT, fx + half + gap * 2 + bw, y, half - bw - gap, H);
 		}
-		WndSurf_Place(SI_LABEL + LB_STEPSHIFT + row, stepX - stepL, y, stepL, H);
+		WndSurf_Place(SI_LABEL + LB_STEPSHIFT + row, stepX - gap - stepL, y, stepL, H);
 		WndSurf_Place(SI_STEPSHIFT + row, stepX, y, stepW, H);
 		y += P;
 	}
+	y += groupGap;
 
 	// [Flip H][Flip V][Reset][Match Grid]
 	static const int flips[] = { SI_FLIPH, SI_FLIPV, SI_RESET, SI_MATCHGRID };
 	WndSurf_PlaceRow(flips, 4, x, y, w, H);
 	y += P;
 
-	// Justify [Left][Right][Top][Bottom][Center]
+	// Justify  [Left][Right][Top][Bottom][Center]
 	static const int justify[] = { SI_LEFT, SI_RIGHT, SI_TOP, SI_BOTTOM, SI_CENTER };
 	WndSurf_Place(SI_LABEL + LB_JUSTIFY, x, y, label, H);
-	WndSurf_PlaceRow(justify, 5, x + label, y, w - label, H);
-	y += P;
+	WndSurf_PlaceRow(justify, 5, fx, y, fw, H);
+	y += P + groupGap;
 
-	// [Fit] W [n] H [n]    Project (o) Axial (o) Face
-	const int fitB = 36, wl = 14, proj = 44, axial = 50, face = 46;
-	int right = proj + axial + face;
-	int num = max(40, (w - fitB - gap - (wl + gap) * 2 - gap * 3 - right) / 2);
+	// [Fit]  W [n]  H [n]
+	const int fitB = 44, wl = 18;
+	int num = max(50, (w - fitB - gap * 3 - wl * 2) / 2);
 	int cx = x;
-	WndSurf_Place(SI_FIT, cx, y, fitB, H);				cx += fitB + gap;
+	WndSurf_Place(SI_FIT, cx, y, fitB, H);				cx += fitB + gap * 2;
 	WndSurf_Place(SI_LABEL + LB_WIDTH, cx, y, wl, H);	cx += wl;
 	WndSurf_PlaceNumber(SI_FITW, SI_SPINFITW, cx, y, num, H);	cx += num + gap;
 	WndSurf_Place(SI_LABEL + LB_HEIGHT, cx, y, wl, H);	cx += wl;
-	WndSurf_PlaceNumber(SI_FITH, SI_SPINFITH, cx, y, num, H);
-	cx = x + w - right;
-	WndSurf_Place(SI_LABEL + LB_PROJECT, cx, y, proj, H);	cx += proj;
-	WndSurf_Place(SI_AXIAL, cx, y, axial, H);			cx += axial;
-	WndSurf_Place(SI_FACE, cx, y, face, H);
+	WndSurf_PlaceNumber(SI_FITH, SI_SPINFITH, cx, y, max(40, x + w - cx), H);
+	y += P;
+
+	// Projection  (o) Axial  (o) Face
+	WndSurf_Place(SI_LABEL + LB_PROJECT, x, y, label + 24, H);
+	WndSurf_Place(SI_AXIAL, fx + 24, y, 76, H);
+	WndSurf_Place(SI_FACE, fx + 24 + 76 + gap * 2, y, 76, H);
 
 	RedrawWindow(g_hwndSurfaceDlg, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }

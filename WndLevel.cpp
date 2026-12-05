@@ -19,10 +19,10 @@ static int	g_levelScroll = 0;	// pixels scrolled off the top of the list
 
 #define LEVEL_HEAD	24		// "Layers" heading
 #define LEVEL_ROW	24
-#define LEVEL_BAR	26		// + - up down buttons under the list
-#define LEVEL_BTN	26
+#define LEVEL_BAR	18		// + - up down buttons under the list, slim like TrenchBroom's
+#define LEVEL_BTN	20
 enum { LBTN_ADD, LBTN_REMOVE, LBTN_UP, LBTN_DOWN, LBTN_TOLAYER, LBTN_COUNT };
-#define LEVEL_TOLAYER_W	92	// "+ To Layer" button, right of the bar
+
 
 static const char *LEVEL_CLASS = "EqdLevelPanel";
 
@@ -80,12 +80,9 @@ static RECT Level_ButtonRect(HWND wnd, int b)
 {
 	RECT c;
 	GetClientRect(wnd, &c);
-	if (b == LBTN_TOLAYER)
-	{
-		RECT r = { c.right - 4 - LEVEL_TOLAYER_W, c.bottom - LEVEL_BAR + 3, c.right - 4, c.bottom - 3 };
-		return r;
-	}
-	RECT r = { c.left + 4 + b * LEVEL_BTN, c.bottom - LEVEL_BAR, c.left + 4 + (b + 1) * LEVEL_BTN, c.bottom };
+	// the [+] sits right after the down arrow, a little apart
+	int gap = b == LBTN_TOLAYER ? 6 : 0;
+	RECT r = { c.left + 4 + gap + b * LEVEL_BTN, c.bottom - LEVEL_BAR, c.left + 4 + gap + (b + 1) * LEVEL_BTN, c.bottom };
 	return r;
 }
 
@@ -216,20 +213,19 @@ static void Level_DrawButton(HDC dc, const RECT &r, int b, bool on)
 	switch (b)
 	{
 	case LBTN_ADD:
-		bar = { cx - 5, cy - 1, cx + 6, cy + 1 }; Theme::Fill(dc, bar, ink);
-		bar = { cx - 1, cy - 5, cx + 1, cy + 6 }; Theme::Fill(dc, bar, ink);
+		bar = { cx - 4, cy - 1, cx + 5, cy + 1 }; Theme::Fill(dc, bar, ink);
+		bar = { cx - 1, cy - 4, cx + 1, cy + 5 }; Theme::Fill(dc, bar, ink);
 		break;
 	case LBTN_REMOVE:
-		bar = { cx - 5, cy - 1, cx + 6, cy + 1 }; Theme::Fill(dc, bar, ink);
+		bar = { cx - 4, cy - 1, cx + 5, cy + 1 }; Theme::Fill(dc, bar, ink);
 		break;
 	case LBTN_TOLAYER:
 	{
-		RECT box = r;
-		Theme::Fill(dc, box, on ? Theme::Button : Theme::Panel);
-		Theme::Frame(dc, box, Theme::Edge);
-		SetTextColor(dc, ink);
-		SelectObject(dc, Theme::UIFont());
-		DrawTextA(dc, "+ To Layer", -1, &box, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+		// [+]: a small box with a plus in it
+		RECT box = { cx - 6, cy - 6, cx + 7, cy + 7 };
+		Theme::Frame(dc, box, ink);
+		bar = { cx - 3, cy, cx + 4, cy + 1 }; Theme::Fill(dc, bar, ink);
+		bar = { cx, cy - 3, cx + 1, cy + 4 }; Theme::Fill(dc, bar, ink);
 		break;
 	}
 	default:
@@ -237,11 +233,11 @@ static void Level_DrawButton(HDC dc, const RECT &r, int b, bool on)
 		POINT tri[3];
 		if (b == LBTN_UP)
 		{
-			tri[0] = { cx - 5, cy + 3 }; tri[1] = { cx + 5, cy + 3 }; tri[2] = { cx, cy - 3 };
+			tri[0] = { cx - 4, cy + 2 }; tri[1] = { cx + 4, cy + 2 }; tri[2] = { cx, cy - 2 };
 		}
 		else
 		{
-			tri[0] = { cx - 5, cy - 3 }; tri[1] = { cx + 5, cy - 3 }; tri[2] = { cx, cy + 3 };
+			tri[0] = { cx - 4, cy - 2 }; tri[1] = { cx + 4, cy - 2 }; tri[2] = { cx, cy + 2 };
 		}
 		HPEN pen = CreatePen(PS_SOLID, 1, ink);
 		HGDIOBJ oldPen = SelectObject(dc, pen), oldBrush = SelectObject(dc, Theme::Brush(ink));

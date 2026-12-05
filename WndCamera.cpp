@@ -480,18 +480,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(menu, on(clip && haveHit), CTX_PASTEHERE, "Paste Here");
 	AppendMenuA(menu, on(brushes), ID_SELECTION_DELETE, "Delete\tDel");
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
-	AppendMenuA(menu, on(brushes), ID_SELECTION_CLONE, "Clone\tSpace");
-	AppendMenuA(menu, on(brushes), ID_SELECTION_DROPTOFLOOR, "Drop to Floor\tShift+D");
-	AppendMenuA(menu, on(brushes && !worldOnly && !pointOnly), ID_SELECTION_DROPLIFT, "Drop Lift to Floor\tCtrl+Shift+D");
-
-	if (brushes && !pointOnly)
-	{
-		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
-		AppendMenuA(menu, MF_STRING, ID_SELECTION_CSGHOLLOW, "CSG Hollow\tAlt+H");
-		AppendMenuA(menu, MF_STRING, ID_SELECTION_CSGSUBTRACT, "CSG Subtract\tAlt+S");
-		AppendMenuA(menu, on(Selection::NumBrushes() > 1), ID_SELECTION_CSGMERGE, "CSG Merge\tM");
-	}
-
+	WndLevel_AddToLayerMenu(menu, brushes ? 0 : MF_GRAYED);
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	HMENU selMenu = CreatePopupMenu();
 	AppendMenuA(selMenu, MF_STRING, ID_SELECTION_SELECTALL, "Select All\tCtrl+A");
@@ -506,7 +495,10 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDESELECTED, "Hide Selected\tH");
 	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDEUNSELECTED, "Hide Unselected\tShift+H");
 	AppendMenuA(menu, MF_STRING, ID_VIEW_HIDESHOW_SHOWHIDDEN, "Show Hidden\tCtrl+H");
-	WndLevel_AddToLayerMenu(menu, brushes ? 0 : MF_GRAYED);
+	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+	AppendMenuA(menu, on(brushes), ID_SELECTION_CLONE, "Clone\tSpace");
+	AppendMenuA(menu, on(brushes), ID_SELECTION_DROPTOFLOOR, "Drop to Floor\tShift+D");
+	AppendMenuA(menu, on(brushes && !worldOnly && !pointOnly), ID_SELECTION_DROPLIFT, "Drop Lift to Floor\tCtrl+Shift+D");
 
 	// the face under the cursor
 	std::string texName;
@@ -524,6 +516,14 @@ void WndCamera::DoPopupMenu(int x, int y)
 		AppendMenuA(menu, on(!entTex), CTX_SELECTTEX, ("Select Faces Using " + shown).c_str());
 		AppendMenuA(menu, on(!entTex), CTX_FINDREPLACETEX, ("Find / Replace " + shown + "...\tCtrl+R").c_str());
 		AppendMenuA(menu, MF_STRING, ID_TEXTURES_INSPECTOR, "Surface Inspector\tS");
+	}
+
+	if (brushes && !pointOnly)
+	{
+		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+		AppendMenuA(menu, MF_STRING, ID_SELECTION_CSGHOLLOW, "CSG Hollow\tAlt+H");
+		AppendMenuA(menu, MF_STRING, ID_SELECTION_CSGSUBTRACT, "CSG Subtract\tAlt+S");
+		AppendMenuA(menu, on(Selection::NumBrushes() > 1), ID_SELECTION_CSGMERGE, "CSG Merge\tM");
 	}
 
 	// entities
