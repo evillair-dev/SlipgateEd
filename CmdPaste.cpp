@@ -7,6 +7,7 @@
 #include "MapParser.h"
 #include "CmdPaste.h"
 #include "map.h"
+#include "select.h"
 
 CmdPaste::CmdPaste() : Command("Paste")
 {
@@ -155,6 +156,10 @@ void CmdPaste::Redo_Impl()
 
 void CmdPaste::Sel_Impl()
 {
+	// the pasted brushes replace the selection: leaving the originals selected
+	// meant the next move (or Paste Here) dragged them along with the copy
+	if (state == DONE)
+		Selection::DeselectAll();
 	cmdAR.Select();
 }
 

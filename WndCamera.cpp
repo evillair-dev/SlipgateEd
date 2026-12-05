@@ -17,6 +17,8 @@
 #include "TextureView.h"
 #include "CmdTextureApply.h"
 #include "CmdTranslate.h"
+#include "CmdPaste.h"
+#include "Theme.h"
 #include <algorithm>
 
 HWND g_hwndCamera;
@@ -355,9 +357,18 @@ static vec3 Ctx_RestingCenter(const vec3 hit, const vec3 normal, const vec3 size
 
 static void Ctx_PasteHere(const vec3 hit, const vec3 normal)
 {
-	g_map.Paste();
+	// only move what the paste itself added: if it fails, the old selection stays
+	// selected and must not be touched
+	CmdPaste *cmdP = new CmdPaste();
+	if (!g_cmdQueue.Complete(cmdP) || !Selection::HasBrushes())
+	{
+		Theme::Message(g_hwndMain, "Nothing on the clipboard to paste.", "Paste Here", MB_OK | MB_ICONINFORMATION);
+		return;
+	}
+	// the cached bounds are only refreshed after the frame, so measure the pasted brushes now
+	Selection::CalcBounds();
 	vec3 mins, maxs;
-	if (!Selection::HasBrushes() || !Selection::GetBounds(mins, maxs))
+	if (!Selection::GetBounds(mins, maxs))
 		return;
 	vec3 center = (mins + maxs) * 0.5f;
 	vec3 to = Ctx_RestingCenter(hit, normal, maxs - mins);
@@ -466,7 +477,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(menu, on(brushes), ID_EDIT_COPY, "Copy\tCtrl+C");
 	AppendMenuA(menu, on(clip), ID_EDIT_PASTE, "Paste\tCtrl+V");
 	AppendMenuA(menu, on(clip && haveHit), CTX_PASTEHERE, "Paste Here");
-	AppendMenuA(menu, on(brushes), ID_SELECTION_DELETE, "Delete\tBackspace");
+	AppendMenuA(menu, on(brushes), ID_SELECTION_DELETE, "Delete\tDel");
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	AppendMenuA(menu, on(brushes), ID_SELECTION_CLONE, "Clone\tSpace");
 	AppendMenuA(menu, on(brushes), ID_SELECTION_DROPTOFLOOR, "Drop to Floor\tShift+D");

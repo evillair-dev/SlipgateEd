@@ -54,7 +54,7 @@ BEGIN
         MENUITEM "&Clone\tSpace",               ID_SELECTION_CLONE
         MENUITEM "Drop to Floo&r\tShift+D",      ID_SELECTION_DROPTOFLOOR
         MENUITEM "Drop Lift to Floor\tCtrl+Shift+D", ID_SELECTION_DROPLIFT
-        MENUITEM "&Delete\tBackspace",          ID_SELECTION_DELETE
+        MENUITEM "&Delete\tDel",                ID_SELECTION_DELETE
         MENUITEM SEPARATOR
         MENUITEM "&Find...\tCtrl+F",            ID_EDIT_FINDBRUSH
         MENUITEM "&Map Info...\tF2",            ID_EDIT_MAPINFO
@@ -128,7 +128,7 @@ BEGIN
         BEGIN
             MENUITEM "&XY 100%\tHome",              ID_VIEW_100
             MENUITEM "XY Zoom &In\tInsert",         ID_VIEW_ZOOMIN
-            MENUITEM "XY Zoom &Out\tDelete",        ID_VIEW_ZOOMOUT
+            MENUITEM "XY Zoom &Out",                ID_VIEW_ZOOMOUT
             MENUITEM SEPARATOR
             MENUITEM "&Z 100%\tCtrl+Home",          ID_VIEW_Z100
             MENUITEM "Z Zoom I&n\tCtrl+Insert",     ID_VIEW_ZZOOMIN
@@ -1807,7 +1807,7 @@ STRINGTABLE
 BEGIN
     ID_SELECTION_CLONE      "Clone Selection (Space)"
     ID_SELECTION_DESELECT   "Deselect"
-    ID_SELECTION_DELETE     "Delete Selection (Backspace)"
+    ID_SELECTION_DELETE     "Delete Selection (Del or Backspace)"
     ID_SELECTION_DRAGVERTICES "Set Drag Vertex Mode (V)"
     ID_SELECTION_DRAGEDGES  "Set Drag Edges Mode (E)"
 END

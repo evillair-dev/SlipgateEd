@@ -382,9 +382,6 @@ bool QE_KeyDown(int key, int parms)
 	case VK_INSERT:	// FIXME: ins/del with mouse over a grid view zooms to point
 		PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_ZOOMIN, 0);
 		break;
-	case VK_DELETE:
-		PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_ZOOMOUT, 0);
-		break;
 	case VK_NEXT:
 		PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_DOWNFLOOR, 0);
 		break;
@@ -489,6 +486,7 @@ bool QE_KeyDown(int key, int parms)
 		PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_CLIPPER, 0);
 		break;
 	case VK_BACK:
+	case VK_DELETE:	// either key deletes (Delete used to zoom the grid out)
 		PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_DELETE, 0);
 		break;
 	case VK_ESCAPE:
