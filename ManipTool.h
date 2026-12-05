@@ -52,6 +52,17 @@ private:
 	vec3 dragBase, dragHit, dragTotal;
 	bool DragPlaneHit(const mouseContext_t &mc, bool vertical, vec3 &hit);
 	void DragMove3D(const mouseContext_t &mc);
+	// 3D view new brush: a footprint on the clicked surface, pushed out along its normal
+	bool new3D = false, newHeightMode = false;	// newHeightMode: base done, mouse sets the depth
+	bool newGrabbed = false, swallowRUp = false;
+	int newAxis = 2, newSign = 1;
+	float newBase = 0, newHeight = 0, newHeightStart = 0;
+	vec3 newCorner, newHeightGrab;
+	bool NewStart3D(const mouseContext_t &mc);
+	void NewMove3D(const mouseContext_t &mc);
+	bool NewHeightHit(const mouseContext_t &mc, vec3 &hit);
+	void NewRebuild3D();
+	void NewCancel3D(WndCamera &vWnd);
 public:
 	static bool swallowAltMenu;	// releasing Alt after a drag must not open the menu
 private:

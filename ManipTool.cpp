@@ -48,12 +48,50 @@ ManipTool::~ManipTool()
 
 bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, WndCamera &vWnd)
 {
-	if (Input(uMsg, wParam, lParam))
-		return true;
-
 	int keys = wParam;
 	int mx, my;
 	mouseContext_t mc;
+
+	// new brush: Esc or right click cancels; once the base is down, the mouse sets
+	// the depth and a click places it
+	if (state == MT_NEW && new3D)
+	{
+		if (uMsg == WM_RBUTTONDOWN || (uMsg == WM_KEYDOWN && wParam == VK_ESCAPE))
+		{
+			NewCancel3D(vWnd);
+			swallowRUp = (uMsg == WM_RBUTTONDOWN);
+			return true;
+		}
+		if (newHeightMode)
+		{
+			switch (uMsg)
+			{
+			case WM_MOUSEMOVE:
+				vWnd.GetMsgXY(lParam, mx, my);
+				NewMove3D(v.GetMouseContext(mx, my));
+				WndMain_UpdateWindows(W_SCENE);
+				return true;
+			case WM_LBUTTONDOWN:
+				DragFinish();
+				ReleaseCapture();
+				hot = false;
+				WndMain_UpdateWindows(W_SCENE);
+				return true;
+			case WM_LBUTTONUP:
+			case WM_LBUTTONDBLCLK:
+				return true;
+			}
+			return true;	// nothing else while placing
+		}
+	}
+	if (swallowRUp && uMsg == WM_RBUTTONUP)
+	{	// the release of the right click that cancelled a new brush
+		swallowRUp = false;
+		return true;
+	}
+
+	if (Input(uMsg, wParam, lParam))
+		return true;
 
 	switch (uMsg)
 	{
@@ -122,7 +160,9 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 				}
 			}
 			mc = v.GetMouseContext(mx, my);
-			if (drag3D)
+			if (state == MT_NEW && new3D)
+				NewMove3D(mc);
+			else if (drag3D)
 				DragMove3D(mc);
 			else
 			{
@@ -137,6 +177,14 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 	case WM_LBUTTONUP:
 		if (!hot) return false;
 
+		if (!pending && state == MT_NEW && new3D && brDragNew)
+		{	// base drawn: keep the capture, the mouse now sets the depth until the next click
+			vWnd.GetMsgXY(lParam, mx, my);
+			newHeightMode = true;
+			newHeightStart = newHeight;
+			newGrabbed = NewHeightHit(v.GetMouseContext(mx, my), newHeightGrab);
+			return true;
+		}
 		if (pending)
 		{
 			pending = false;
@@ -583,6 +631,13 @@ void ManipTool::DragStart3D(const mouseContext_t &mc)
 
 	trace_t t;
 
+	// nothing selected: drag out a new brush, like in the 2D views
+	if (Selection::IsEmpty() && !AltDown())
+	{
+		NewStart3D(mc);
+		return;
+	}
+
 	// brushes selected: translate if click hit the selection, shear if ctrl-click, side-detect for auto plane drag otherwise
 	if (Selection::HasBrushes())
 	{
@@ -649,6 +704,157 @@ void ManipTool::DragStart3D(const mouseContext_t &mc)
 					// user can go into face component mode if they want this
 		else
 			StartPlaneShift(Selection::faces);
+	}
+}
+
+/*
+================
+ManipTool::NewStart3D
+
+drag on a surface to draw the footprint, flat on it, snapped to the grid; the
+brush stands out of the surface along its normal. Over empty space the floor of
+the work zone is used. Let go and the mouse sets the depth, starting at the work
+zone's (as in the 2D views); click again to place it. Esc or right click cancels.
+================
+*/
+bool ManipTool::NewStart3D(const mouseContext_t &mc)
+{
+	vec3 ray = glm::normalize(mc.ray);
+	vec3 hit;
+	trace_t t = Selection::TestRay(mc.org, ray, SF_CAMERA | SF_NOFIXEDSIZE);
+	if (t.brush && t.face)
+	{
+		dvec3 n = t.face->plane.normal;
+		newAxis = 0;
+		for (int i = 1; i < 3; i++)
+			if (fabs(n[i]) > fabs(n[newAxis]))
+				newAxis = i;
+		newSign = n[newAxis] > 0 ? 1 : -1;
+		hit = mc.org + ray * t.dist;
+		newBase = hit[newAxis];
+		float snapped = (float)qround(newBase, g_qeglobals.d_nGridSize);
+		if (fabs(newBase - snapped) < 0.05f)
+			newBase = snapped;
+	}
+	else
+	{	// empty space: the floor of the work zone
+		newAxis = 2;
+		newSign = 1;
+		newBase = g_qeglobals.d_v3WorkMin[2];
+		if (fabs(ray.z) < 0.02f)
+			return false;
+		float d = (newBase - mc.org.z) / ray.z;
+		if (d <= 0 || d > 8192)
+			return false;
+		hit = mc.org + ray * d;
+	}
+
+	float depth = g_qeglobals.d_v3WorkMax[newAxis] - g_qeglobals.d_v3WorkMin[newAxis];
+	newHeight = depth >= 1 ? depth : (float)g_qeglobals.d_nGridSize;
+
+	ptDown = pointOnGrid(hit);
+	ptDown[newAxis] = newBase;
+	newCorner = ptDown;
+	newHeightMode = false;
+	new3D = true;
+	state = MT_NEW;
+	return true;
+}
+
+// where the mouse ray meets the plane that holds the push-out direction and faces the camera
+bool ManipTool::NewHeightHit(const mouseContext_t &mc, vec3 &hit)
+{
+	vec3 axis(0);
+	axis[newAxis] = 1;
+	vec3 center = (ptDown + newCorner) * 0.5f;
+	vec3 normal = mc.org - center;
+	normal -= axis * glm::dot(normal, axis);
+	if (glm::length(normal) < 0.001f)
+		return false;	// looking straight down the push-out direction
+	normal = glm::normalize(normal);
+	vec3 ray = glm::normalize(mc.ray);
+	float facing = glm::dot(ray, normal);
+	if (fabs(facing) < 0.02f)
+		return false;
+	float d = glm::dot(center - mc.org, normal) / facing;
+	if (d <= 0 || d > 8192)
+		return false;
+	hit = mc.org + ray * d;
+	return true;
+}
+
+void ManipTool::NewCancel3D(WndCamera &vWnd)
+{
+	delete brDragNew;
+	brDragNew = nullptr;
+	state = MT_OFF;
+	new3D = newHeightMode = newGrabbed = false;
+	pending = false;
+	if (GetCapture() == vWnd.wHwnd)
+		ReleaseCapture();
+	hot = false;
+	WndMain_UpdateWindows(W_SCENE);
+}
+
+void ManipTool::NewMove3D(const mouseContext_t &mc)
+{
+	if (newHeightMode)
+	{
+		vec3 hit;
+		if (!newGrabbed)
+		{	// the depth plane was edge on when the base was let go
+			newGrabbed = NewHeightHit(mc, newHeightGrab);
+			return;
+		}
+		if (NewHeightHit(mc, hit))
+		{
+			float grid = (float)g_qeglobals.d_nGridSize;
+			float h = newHeightStart + (hit[newAxis] - newHeightGrab[newAxis]) * newSign;
+			newHeight = (std::max)(grid, (float)qround(h, grid));
+		}
+	}
+	else
+	{	// footprint: where the ray meets the surface's plane
+		vec3 ray = glm::normalize(mc.ray);
+		if (fabs(ray[newAxis]) < 0.001f)
+			return;
+		float d = (newBase - mc.org[newAxis]) / ray[newAxis];
+		if (d <= 0 || d > 8192)
+			return;
+		newCorner = pointOnGrid(mc.org + ray * d);
+		newCorner[newAxis] = newBase;
+	}
+	NewRebuild3D();
+}
+
+void ManipTool::NewRebuild3D()
+{
+	vec3 mins = glm::min(ptDown, newCorner);
+	vec3 maxs = glm::max(ptDown, newCorner);
+	if (newSign > 0)
+	{
+		mins[newAxis] = newBase;
+		maxs[newAxis] = newBase + newHeight;
+	}
+	else
+	{
+		mins[newAxis] = newBase - newHeight;
+		maxs[newAxis] = newBase;
+	}
+
+	if (glm::all(glm::lessThan(mins, maxs)))
+	{
+		if (brDragNew)
+			brDragNew->Recreate(mins, maxs, &g_qeglobals.d_workTexDef);
+		else
+			brDragNew = Brush::Create(mins, maxs, &g_qeglobals.d_workTexDef);
+		brDragNew->owner = g_map.world;
+		brDragNew->Build();
+	}
+	else
+	{	// flat on one axis: no brush yet
+		delete brDragNew;
+		brDragNew = nullptr;
 	}
 }
 
@@ -825,6 +1031,9 @@ void ManipTool::DragFinish()
 		break;
 	}
 	state = MT_OFF;
+	new3D = false;
+	newHeightMode = false;
+	newGrabbed = false;
 }
 
 // ----------------------------------------------------------------
