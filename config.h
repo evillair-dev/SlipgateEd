@@ -75,6 +75,7 @@ public:
 	inline void Set(float newVal) { val = newVal; }
 	void Read(ConfigReader& cfgFile);
 	void Write(std::ofstream &f);
+	void Reset() { val = defaultVal; }
 private:
 	float &val;
 	const float defaultVal;
@@ -112,6 +113,8 @@ public:
 	static void ExpandProjectPath(const std::string& src, std::string& dest, const std::string& qPath = g_cfgEditor.QuakePath, bool dir = false);
 	void ExpandProjectPaths(qecfgProject_t &src, qecfgProject_t &dest, const std::string& qPath = g_cfgEditor.QuakePath);
 	void StandardColorPresets();
+	static void DefaultEditor(qecfgEditor_t &out);	// the defaults, without touching the live config
+	static void DefaultUI(qecfgUI_t &out);
 
 private:
 	void Defaults();

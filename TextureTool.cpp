@@ -1286,7 +1286,7 @@ void TextureTool::DoAddWad()
 
 		// TODO: don't ask if wad name is already in the key
 		// ask after to add to world wad key
-		if (MessageBox(g_hwndMain, "Add wad to worldspawn key?", "eQuaked", MB_YESNO | MB_ICONQUESTION) == IDYES)
+		if (Theme::Message(g_hwndMain, "Add wad to worldspawn key?", "eQuaked", MB_YESNO | MB_ICONQUESTION) == IDYES)
 		{
 			Textures::MergeWadStrings(g_map.world->GetKeyValue("wad"), wadfile, wadstr);
 

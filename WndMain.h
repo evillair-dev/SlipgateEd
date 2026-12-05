@@ -75,6 +75,9 @@ void	WndMain_CreateStatusBar(HWND hWnd);
 // WndMain_Toolbar
 void	WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst);
 void	WndMain_SaveRebarPositions();
+void	WndMain_RedrawRebar();
+void	WndMain_ShowRebarBand(int index);	// packed to the left in its row
+void	WndMain_PackRebar();
 
 class WndMain {	// sooon
 	WndMain();

@@ -152,7 +152,7 @@ bool WndCfg_GetEntityFiles(HWND hwndDlg)
 {
 	szFile[0] = 0;
 
-	//MessageBox(g_hwndMain, "To load multiple entity definition files,\nuse the wildcard expression (EG: *.def or *.qc)", "Quake Ed 3: Info", MB_OK | MB_ICONINFORMATION);
+	//Theme::Message(g_hwndMain, "To load multiple entity definition files,\nuse the wildcard expression (EG: *.def or *.qc)", "Quake Ed 3: Info", MB_OK | MB_ICONINFORMATION);
 
 	GetCurrentDirectory(MAX_PATH - 1, szDirName);
 
@@ -240,49 +240,49 @@ bool WndCfg_GetDefaultWads(HWND hwndDlg)
 		switch (CommDlgExtendedError())
 		{
 		case CDERR_DIALOGFAILURE:
-			MessageBox(g_hwndMain, "CDERR_DIALOGFAILURE", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "CDERR_DIALOGFAILURE", "Common Dialog Error", MB_OK);
 			break;
 		case CDERR_FINDRESFAILURE:
-			MessageBox(g_hwndMain, "CDERR_FINDRESFAILURE", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "CDERR_FINDRESFAILURE", "Common Dialog Error", MB_OK);
 			break;
 		case CDERR_NOHINSTANCE:
-			MessageBox(g_hwndMain, "CDERR_NOHINSTANCE", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "CDERR_NOHINSTANCE", "Common Dialog Error", MB_OK);
 			break;
 		case CDERR_INITIALIZATION:
-			MessageBox(g_hwndMain, "CDERR_INITIALIZATION", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "CDERR_INITIALIZATION", "Common Dialog Error", MB_OK);
 			break;
 		case CDERR_NOHOOK:
-			MessageBox(g_hwndMain, "CDERR_NOHOOK", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "CDERR_NOHOOK", "Common Dialog Error", MB_OK);
 			break;
 		case CDERR_LOCKRESFAILURE:
-			MessageBox(g_hwndMain, "CDERR_LOCKRESFAILURE", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "CDERR_LOCKRESFAILURE", "Common Dialog Error", MB_OK);
 			break;
 		case CDERR_NOTEMPLATE:
-			MessageBox(g_hwndMain, "CDERR_NOTEMPLATE", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "CDERR_NOTEMPLATE", "Common Dialog Error", MB_OK);
 			break;
 		case CDERR_LOADRESFAILURE:
-			MessageBox(g_hwndMain, "CDERR_LOADRESFAILURE", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "CDERR_LOADRESFAILURE", "Common Dialog Error", MB_OK);
 			break;
 		case CDERR_STRUCTSIZE:
-			MessageBox(g_hwndMain, "CDERR_STRUCTSIZE", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "CDERR_STRUCTSIZE", "Common Dialog Error", MB_OK);
 			break;
 		case CDERR_LOADSTRFAILURE:
-			MessageBox(g_hwndMain, "CDERR_LOADSTRFAILURE", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "CDERR_LOADSTRFAILURE", "Common Dialog Error", MB_OK);
 			break;
 		case FNERR_BUFFERTOOSMALL:
-			MessageBox(g_hwndMain, "FNERR_BUFFERTOOSMALL", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "FNERR_BUFFERTOOSMALL", "Common Dialog Error", MB_OK);
 			break;
 		case CDERR_MEMALLOCFAILURE:
-			MessageBox(g_hwndMain, "CDERR_MEMALLOCFAILURE", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "CDERR_MEMALLOCFAILURE", "Common Dialog Error", MB_OK);
 			break;
 		case FNERR_INVALIDFILENAME:
-			MessageBox(g_hwndMain, "FNERR_INVALIDFILENAME", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "FNERR_INVALIDFILENAME", "Common Dialog Error", MB_OK);
 			break;
 		case CDERR_MEMLOCKFAILURE:
-			MessageBox(g_hwndMain, "CDERR_MEMLOCKFAILURE", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "CDERR_MEMLOCKFAILURE", "Common Dialog Error", MB_OK);
 			break;
 		case FNERR_SUBCLASSFAILURE:
-			MessageBox(g_hwndMain, "FNERR_SUBCLASSFAILURE", "Common Dialog Error", MB_OK);
+			Theme::Message(g_hwndMain, "FNERR_SUBCLASSFAILURE", "Common Dialog Error", MB_OK);
 			break;
 		}
 	}
@@ -349,7 +349,7 @@ void WndCfg_CheckProjectAlteration()
 	{
 		if (g_cmdQueue.IsModified())
 		{
-			if (MessageBox(g_hwndMain,
+			if (Theme::Message(g_hwndMain,
 				"Changes to the configuration require the current map to be reloaded.\nWould you like to do this now? (Map will be saved first.)",
 				"eQuaked: Confirm Project Change", MB_YESNO | MB_ICONQUESTION) == IDNO)
 			{
@@ -449,7 +449,7 @@ void WndCfg_DoDeleteProject()
 	int i = SendDlgItemMessage(hwndCfgProject, IDC_COMBO_PROJECT, CB_GETCURSEL, 0, 0);
 	if (i == -1)
 		return;
-	if (MessageBox(g_hwndMain, 
+	if (Theme::Message(g_hwndMain, 
 		_S("Are you sure you want to delete project %s?") << g_qeconfig.projectPresets[i].name, 
 		"eQuaked: Confirm Project Delete", 
 		MB_YESNO | MB_ICONQUESTION) 
@@ -637,7 +637,7 @@ void WndCfg_DoDeleteColors()
 	int i = SendDlgItemMessage(hwndCfgColor, IDC_COMBO_COLOR, CB_GETCURSEL, 0, 0);
 	if (i < 1)
 		return;
-	if (MessageBox(g_hwndMain, _S("Are you sure you want to delete color preset %s?") << g_qeconfig.colorPresets[i - 1].name, 
+	if (Theme::Message(g_hwndMain, _S("Are you sure you want to delete color preset %s?") << g_qeconfig.colorPresets[i - 1].name, 
 		"eQuaked: Confirm Preset Delete", MB_YESNO | MB_ICONQUESTION) == IDNO)
 		return;
 
@@ -660,6 +660,528 @@ void WndCfg_ColorComboChanged()
 /*
 =====================================================================
 
+	LAYOUT
+
+	the subpanes come from the .rc, but every control is moved into
+	place here, in pixels: tabs on top, headed sections, label column
+	on the left, footer with Restore Defaults / OK / Cancel / Apply
+=====================================================================
+*/
+
+#define PREF_W			720
+#define PREF_H			620
+#define PREF_TABS_H		56
+#define PREF_FOOTER_H	56
+#define PREF_PAGES		4
+
+#define IDC_PREF_LABEL		4901
+#define IDC_PREF_HEADING	4902
+#define IDC_PREF_HINT		4903
+#define IDC_PREF_GAMMAVAL	4904
+#define IDC_PREF_BRIGHTVAL	4905
+#define IDC_PREF_DEFAULTS	4906
+
+static const char *prefTabNames[PREF_PAGES] = { "Editor", "UI", "Project", "Colors" };
+static RECT prefTabRects[PREF_PAGES];
+static int prefPage = 0, prefTabHot = -1;
+
+static HFONT Pref_BoldFont()
+{
+	static HFONT font = CreateFontA(-15, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Source Sans Pro");
+	return font;
+}
+
+static BOOL CALLBACK Pref_SetFontProc(HWND child, LPARAM)
+{
+	SendMessage(child, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+	return TRUE;
+}
+
+// tabs: gear, monitor, folder, palette; drawn 4x larger then shrunk smoothly
+static void Pref_DrawTabIcon(HDC dc, int x, int y, int kind, COLORREF ink, COLORREF bg)
+{
+	const int size = 22, big = 88;
+	HDC mem = CreateCompatibleDC(dc);
+	HBITMAP bmp = CreateCompatibleBitmap(dc, big, big);
+	HGDIOBJ oldBmp = SelectObject(mem, bmp);
+	RECT all = { 0, 0, big, big };
+	Theme::Fill(mem, all, bg);
+	HGDIOBJ oldPen = SelectObject(mem, GetStockObject(NULL_PEN));
+	HGDIOBJ oldBrush = SelectObject(mem, Theme::Brush(ink));
+
+	auto hole = [&](int cx, int cy, int r) {
+		SelectObject(mem, Theme::Brush(bg));
+		Ellipse(mem, cx - r, cy - r, cx + r, cy + r);
+		SelectObject(mem, Theme::Brush(ink));
+	};
+
+	switch (kind)
+	{
+	case 0:	// gear
+	{
+		POINT pts[360];
+		for (int d = 0; d < 360; d++)
+		{
+			double r = fmod(d + 11.0, 45.0) < 22.0 ? 42.0 : 32.0;
+			double a = d * 3.14159265 / 180.0;
+			pts[d].x = (LONG)(44 + r * cos(a));
+			pts[d].y = (LONG)(44 + r * sin(a));
+		}
+		Polygon(mem, pts, 360);
+		hole(44, 44, 14);
+		break;
+	}
+	case 1:	// monitor
+	{
+		RoundRect(mem, 2, 8, 86, 66, 12, 12);
+		RECT screen = { 11, 17, 77, 57 };
+		Theme::Fill(mem, screen, bg);
+		RECT stand = { 38, 64, 50, 76 };
+		Theme::Fill(mem, stand, ink);
+		RoundRect(mem, 22, 74, 66, 84, 8, 8);
+		break;
+	}
+	case 2:	// folder
+	{
+		POINT pts[6] = { { 4, 12 }, { 34, 12 }, { 43, 22 }, { 84, 22 }, { 84, 78 }, { 4, 78 } };
+		Polygon(mem, pts, 6);
+		RECT flap = { 4, 30, 84, 35 };
+		Theme::Fill(mem, flap, bg);
+		break;
+	}
+	case 3:	// palette
+		Ellipse(mem, 2, 4, 86, 84);
+		hole(26, 30, 8);
+		hole(46, 20, 8);
+		hole(66, 32, 8);
+		hole(22, 52, 8);
+		hole(58, 62, 11);
+		break;
+	}
+
+	SetStretchBltMode(dc, HALFTONE);
+	SetBrushOrgEx(dc, 0, 0, NULL);
+	StretchBlt(dc, x, y, size, size, mem, 0, 0, big, big, SRCCOPY);
+	SelectObject(mem, oldBrush);
+	SelectObject(mem, oldPen);
+	SelectObject(mem, oldBmp);
+	DeleteObject(bmp);
+	DeleteDC(mem);
+}
+
+static void Pref_PaintFrame(HWND dlg, HDC dc)
+{
+	RECT strip = { 0, 0, PREF_W, PREF_TABS_H };
+	HDC mem = CreateCompatibleDC(dc);
+	HBITMAP bmp = CreateCompatibleBitmap(dc, strip.right, strip.bottom);
+	HGDIOBJ oldBmp = SelectObject(mem, bmp);
+	Theme::Fill(mem, strip, Theme::Panel);
+
+	HGDIOBJ oldFont = SelectObject(mem, Theme::UIFont());
+	SetBkMode(mem, TRANSPARENT);
+	for (int i = 0; i < PREF_PAGES; i++)
+	{
+		RECT r = prefTabRects[i];
+		bool sel = i == prefPage, hot = i == prefTabHot;
+		COLORREF bg = Theme::Panel;
+		if (hot && !sel)
+		{
+			RECT h = { r.left, r.top + 8, r.right, r.bottom - 8 };
+			bg = RGB(68, 70, 72);
+			Theme::Fill(mem, h, bg);
+		}
+		Pref_DrawTabIcon(mem, r.left + 12, (PREF_TABS_H - 22) / 2, i, sel ? Theme::Accent : RGB(170, 172, 175), bg);
+		RECT t = r;
+		t.left += 12 + 22 + 8;
+		SetTextColor(mem, sel ? RGB(245, 245, 245) : RGB(185, 187, 190));
+		DrawTextA(mem, prefTabNames[i], -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+		if (sel)
+		{
+			RECT bar = { r.left + 6, PREF_TABS_H - 3, r.right - 6, PREF_TABS_H };
+			Theme::Fill(mem, bar, Theme::Accent);
+		}
+	}
+	SelectObject(mem, oldFont);
+	BitBlt(dc, 0, 0, strip.right, strip.bottom, mem, 0, 0, SRCCOPY);
+	SelectObject(mem, oldBmp);
+	DeleteObject(bmp);
+	DeleteDC(mem);
+
+	// dividers under the tabs and above the footer
+	RECT line = { 0, PREF_TABS_H, PREF_W, PREF_TABS_H + 1 };
+	Theme::Fill(dc, line, Theme::Edge);
+	line.top = PREF_H - PREF_FOOTER_H;
+	line.bottom = line.top + 1;
+	Theme::Fill(dc, line, Theme::Edge);
+}
+
+static int Pref_TabAt(int x, int y)
+{
+	POINT p = { x, y };
+	for (int i = 0; i < PREF_PAGES; i++)
+		if (PtInRect(&prefTabRects[i], p))
+			return i;
+	return -1;
+}
+
+static void Pref_InvalidateTabs()
+{
+	RECT strip = { 0, 0, PREF_W, PREF_TABS_H };
+	InvalidateRect(hwndCfg, &strip, FALSE);
+}
+
+// flat slider: dark track, accent fill up to the thumb, small ticks
+static void Pref_PaintSlider(HWND wnd, HDC dc)
+{
+	RECT r;
+	GetClientRect(wnd, &r);
+	HDC mem = CreateCompatibleDC(dc);
+	HBITMAP bmp = CreateCompatibleBitmap(dc, r.right, r.bottom);
+	HGDIOBJ oldBmp = SelectObject(mem, bmp);
+	Theme::Fill(mem, r, Theme::Panel);
+
+	RECT ch, th;
+	SendMessage(wnd, TBM_GETCHANNELRECT, 0, (LPARAM)&ch);
+	SendMessage(wnd, TBM_GETTHUMBRECT, 0, (LPARAM)&th);
+	int lo = (int)SendMessage(wnd, TBM_GETRANGEMIN, 0, 0), hi = (int)SendMessage(wnd, TBM_GETRANGEMAX, 0, 0);
+	int cy = r.bottom / 2 - 3, tx = (th.left + th.right) / 2, half = (th.right - th.left) / 2;
+
+	if (hi > lo)
+	{
+		for (int v = lo; v <= hi; v++)
+		{
+			int x = ch.left + half + (ch.right - ch.left - 2 * half) * (v - lo) / (hi - lo);
+			RECT tick = { x, cy + 8, x + 1, cy + ((v - lo) % 5 ? 11 : 13) };
+			Theme::Fill(mem, tick, Theme::Hot);
+		}
+	}
+	RECT track = { ch.left, cy - 2, ch.right, cy + 2 };
+	Theme::Fill(mem, track, Theme::Field);
+	RECT fill = { ch.left, cy - 2, tx, cy + 2 };
+	Theme::Fill(mem, fill, Theme::Accent);
+
+	bool focus = GetFocus() == wnd;
+	RECT knob = { tx - 6, cy - 9, tx + 6, cy + 9 };
+	Theme::Fill(mem, knob, RGB(200, 202, 205));
+	Theme::Frame(mem, knob, focus ? Theme::Accent : Theme::Edge);
+
+	BitBlt(dc, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
+	SelectObject(mem, oldBmp);
+	DeleteObject(bmp);
+	DeleteDC(mem);
+}
+
+// places controls row by row down a page
+struct prefLayout_t
+{
+	static const int labelX = 24, labelW = 148, ctrlX = 184, rowH = 30, checkH = 26;
+	HWND page;
+	int y;
+
+	prefLayout_t(HWND p) : page(p), y(14)
+	{
+		// the .rc labels and group boxes are replaced by our own
+		for (HWND c = GetWindow(page, GW_CHILD); c; )
+		{
+			HWND next = GetWindow(c, GW_HWNDNEXT);
+			int id = GetDlgCtrlID(c);
+			if (id == -1 || id == 0xFFFF)
+				DestroyWindow(c);
+			c = next;
+		}
+		EnumChildWindows(page, Pref_SetFontProc, 0);
+	}
+
+	HWND Static(int id, const char *text, int x, int top, int w, int h, DWORD style)
+	{
+		HWND s = CreateWindowExA(0, "STATIC", text, WS_CHILD | WS_VISIBLE | SS_NOPREFIX | style,
+			x, top, w, h, page, (HMENU)(INT_PTR)id, g_qeglobals.d_hInstance, NULL);
+		SendMessage(s, WM_SETFONT, (WPARAM)(id == IDC_PREF_HEADING ? Pref_BoldFont() : Theme::UIFont()), FALSE);
+		return s;
+	}
+	void Heading(const char *text, int x = labelX)
+	{
+		if (y > 20)
+			y += 12;
+		Static(IDC_PREF_HEADING, text, x, y, 300, 22, SS_LEFT | SS_CENTERIMAGE);
+		y += 28;
+	}
+	void Label(const char *text)
+	{
+		Static(IDC_PREF_LABEL, text, labelX, y, labelW, rowH, SS_RIGHT | SS_CENTERIMAGE);
+	}
+	void Unit(const char *text, int x, int w = 80)
+	{
+		Static(IDC_PREF_LABEL, text, x, y, w, rowH, SS_LEFT | SS_CENTERIMAGE);
+	}
+	void Hint(const char *text)
+	{
+		Static(IDC_PREF_HINT, text, ctrlX, y - 4, PREF_W - ctrlX - 24, 20, SS_LEFT);
+		y += 18;
+	}
+	// centered vertically in the current row; dropdowns pick their own height
+	HWND Place(int id, int x, int w, int h = 24)
+	{
+		HWND c = GetDlgItem(page, id);
+		char cls[16] = "";
+		GetClassNameA(c, cls, sizeof(cls));
+		bool combo = !_stricmp(cls, "ComboBox");
+		SetWindowPos(c, NULL, x, y + (rowH - h) / 2, w, combo ? 240 : h, SWP_NOZORDER | SWP_NOACTIVATE);
+		if (combo)
+		{
+			RECT wr;
+			GetWindowRect(c, &wr);
+			int realH = wr.bottom - wr.top;
+			SetWindowPos(c, NULL, x, y + (rowH - realH) / 2, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+		}
+		return c;
+	}
+	void Spin(int spinId, int editId)
+	{
+		SendDlgItemMessage(page, spinId, UDM_SETBUDDY, (WPARAM)GetDlgItem(page, editId), 0);
+	}
+	void Check(int id, const char *text = NULL)
+	{
+		if (text)
+			SetDlgItemTextA(page, id, text);
+		HWND c = GetDlgItem(page, id);
+		SetWindowPos(c, NULL, ctrlX, y + (checkH - 22) / 2, 420, 22, SWP_NOZORDER | SWP_NOACTIVATE);
+		y += checkH;
+	}
+	void PathRow(const char *label, int editId, int buttonId)
+	{
+		Label(label);
+		Place(editId, ctrlX, 440);
+		Place(buttonId, ctrlX + 446, 32);
+		Next();
+	}
+	void Swatch(int id, const char *text, int x)
+	{
+		HWND c = GetDlgItem(page, id);
+		SetWindowLong(c, GWL_EXSTYLE, GetWindowLong(c, GWL_EXSTYLE) & ~(WS_EX_STATICEDGE | WS_EX_CLIENTEDGE));
+		SetWindowPos(c, NULL, x + 8, y + 3, 40, 22, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+		Static(IDC_PREF_LABEL, text, x + 58, y, 240, 28, SS_LEFT | SS_CENTERIMAGE);
+		y += 28;
+	}
+	void Next(int h = rowH) { y += h; }
+};
+
+static void Pref_LayoutEditor(HWND p)
+{
+	prefLayout_t L(p);
+	const int x = L.ctrlX;
+	L.Heading("Game");
+	L.PathRow("Quake Path", IDC_EDIT_GAMEPATH, IDC_BUTTON_GAMEPATH);
+	L.Hint("The folder that holds quake.exe.");
+
+	L.Heading("Editing");
+	L.Label("Map Size");
+	L.Place(IDC_COMBO_MAPSIZE, x, 160);
+	L.Unit("units", x + 168);
+	L.Next();
+	L.Label("Clone Style");
+	L.Place(IDC_COMBO_CLONESTYLE, x, 220);
+	L.Next();
+	L.Label("Undo Levels");
+	L.Place(IDC_EDIT_UNDOLEVELS, x, 80);
+	L.Spin(IDC_SPIN_UNDOLEVELS, IDC_EDIT_UNDOLEVELS);
+	L.Next();
+	L.Label("Autosave");
+	SetDlgItemTextA(p, IDC_CHECK_AUTOSAVE, "Every");
+	L.Place(IDC_CHECK_AUTOSAVE, x, 64, 22);
+	L.Place(IDC_EDIT_AUTOSAVE, x + 66, 70);
+	L.Spin(IDC_SPIN_AUTOSAVE, IDC_EDIT_AUTOSAVE);
+	L.Unit("minutes", x + 144);
+	L.Next();
+	L.Check(IDC_CHECK_VFEEXCLUSIVE);
+	L.Check(IDC_CHECK_BRUSHPRECISION);
+	L.Check(IDC_CHECK_LOADLASTMAP);
+	L.Check(IDC_CHECK_LOGCONSOLE);
+
+	L.Heading("Camera");
+	L.Label("Camera Style");
+	L.Place(IDC_COMBO_CAMSTYLE, x, 220);
+	L.Next();
+	L.Label("Mouse Speed");
+	L.Place(IDC_EDIT_MOUSESPEED, x, 80);
+	L.Spin(IDC_SPIN_MOUSESPEED, IDC_EDIT_MOUSESPEED);
+	L.Unit("%", x + 86);
+	L.Next();
+}
+
+static void Pref_LayoutUI(HWND p)
+{
+	prefLayout_t L(p);
+	const int x = L.ctrlX;
+	L.Heading("Rendering");
+	L.Label("Texture Filtering");
+	L.Place(IDC_COMBO_RENDERMODE, x, 220);
+	L.Next();
+	L.Label("Gamma");
+	Theme::Paint(L.Place(IDC_SLIDER_GAMMA, x, 380, 30), Pref_PaintSlider);
+	L.Static(IDC_PREF_GAMMAVAL, "", x + 392, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+	L.Next();
+	L.Hint("Left is lighter, right is darker.");
+	L.Label("Brightness");
+	Theme::Paint(L.Place(IDC_SLIDER_BRIGHTNESS, x, 380, 30), Pref_PaintSlider);
+	L.Static(IDC_PREF_BRIGHTVAL, "", x + 392, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+	L.Next();
+
+	L.Heading("Display");
+	L.Check(IDC_CHECK_NOSTIPPLE);
+	L.Check(IDC_CHECK_RADIANTLIGHTS);
+}
+
+static void Pref_LayoutProject(HWND p)
+{
+	prefLayout_t L(p);
+	const int x = L.ctrlX;
+	L.Heading("Project");
+	L.Label("Current Project");
+	L.Place(IDC_COMBO_PROJECT, x, 220);
+	SetDlgItemTextA(p, IDC_BUTTON_NEWPROJ, "New...");
+	L.Place(IDC_BUTTON_NEWPROJ, x + 228, 80, 26);
+	L.Place(IDC_BUTTON_DELPROJ, x + 314, 80, 26);
+	L.Next();
+	L.Check(IDC_CHECK_EXTTARGETS);
+
+	L.Heading("Paths");
+	L.PathRow("Game Basepath", IDC_EDIT_GAMEBASEPATH, IDC_BUTTON_GAMEBASEPATH);
+	L.PathRow("Maps Directory", IDC_EDIT_MAPSDIRECTORY, IDC_BUTTON_MAPSDIRECTORY);
+	L.PathRow("Autosave Map", IDC_EDIT_AUTOSAVEMAP, IDC_BUTTON_AUTOSAVEMAP);
+	L.PathRow("Entity Definitions", IDC_EDIT_ENTITYFILES, IDC_BUTTON_ENTITYFILES);
+	L.PathRow("Wad Directory", IDC_EDIT_TEXTUREDIRECTORY, IDC_BUTTON_TEXTUREDIRECTORY);
+	L.PathRow("Default Wads", IDC_EDIT_DEFAULTWADS, IDC_BUTTON_DEFAULTWADS);
+	L.PathRow("Color Palette", IDC_EDIT_PALETTEFILE, IDC_BUTTON_PALETTEFILE);
+	L.Next(8);
+	L.Hint("$QUAKE is the Quake Path from the Editor tab. $QE3 is the folder eQuaked runs from.");
+	L.Hint("Entity Definitions takes .def files or a progs source; use wildcards for several (*.def, *.qc).");
+	L.Hint("Leave Default Wads blank for none, and Color Palette blank for the Quake palette.");
+}
+
+static void Pref_LayoutColors(HWND p)
+{
+	prefLayout_t L(p);
+	const int x = L.ctrlX;
+	L.Heading("Presets");
+	L.Label("Preset");
+	L.Place(IDC_COMBO_COLOR, x, 220);
+	L.Place(IDC_BUTTON_COLORDELETE, x + 228, 80, 26);
+	L.Place(IDC_BUTTON_COLORSAVE, x + 314, 130, 26);
+	L.Next();
+
+	const int top = L.y, col2 = 372;
+	L.Heading("Map Views");
+	L.Swatch(IDC_BUTTON_COLOR1, "Brushes", L.labelX);
+	L.Swatch(IDC_BUTTON_COLOR2, "Selection", L.labelX);
+	L.Swatch(IDC_BUTTON_COLOR3, "Tools", L.labelX);
+	L.Heading("Camera");
+	L.Swatch(IDC_BUTTON_COLOR4, "Background", L.labelX);
+	L.Swatch(IDC_BUTTON_COLOR5, "Grid", L.labelX);
+	L.Heading("Textures");
+	L.Swatch(IDC_BUTTON_COLOR11, "Background", L.labelX);
+	L.Swatch(IDC_BUTTON_COLOR12, "Text", L.labelX);
+
+	L.y = top;
+	L.Heading("Grid", col2);
+	L.Swatch(IDC_BUTTON_COLOR6, "Background", col2);
+	L.Swatch(IDC_BUTTON_COLOR7, "Minor Lines", col2);
+	L.Swatch(IDC_BUTTON_COLOR8, "Major Lines", col2);
+	L.Swatch(IDC_BUTTON_COLOR9, "Block Lines", col2);
+	L.Swatch(IDC_BUTTON_COLOR10, "Text", col2);
+}
+
+// the dialog itself: size, tab strip and footer buttons
+static void Pref_LayoutFrame(HWND dlg)
+{
+	RECT wr = { 0, 0, PREF_W, PREF_H };
+	AdjustWindowRectEx(&wr, GetWindowLong(dlg, GWL_STYLE), FALSE, GetWindowLong(dlg, GWL_EXSTYLE));
+	int w = wr.right - wr.left, h = wr.bottom - wr.top;
+	RECT around;
+	HWND owner = GetWindow(dlg, GW_OWNER);
+	MONITORINFO mi = { sizeof(mi) };
+	GetMonitorInfo(MonitorFromWindow(owner ? owner : dlg, MONITOR_DEFAULTTOPRIMARY), &mi);
+	around = mi.rcWork;
+	if (owner && IsWindowVisible(owner) && !IsIconic(owner))
+		GetWindowRect(owner, &around);
+	int x = (around.left + around.right - w) / 2, y = (around.top + around.bottom - h) / 2;
+	x = max(mi.rcWork.left, min(x, mi.rcWork.right - w));
+	y = max(mi.rcWork.top, min(y, mi.rcWork.bottom - h));
+	SetWindowPos(dlg, NULL, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+
+	// the old frame and page list give way to the tab strip
+	for (HWND c = GetWindow(dlg, GW_CHILD); c; )
+	{
+		HWND next = GetWindow(c, GW_HWNDNEXT);
+		int id = GetDlgCtrlID(c);
+		if (id == -1 || id == 0xFFFF)
+			DestroyWindow(c);
+		c = next;
+	}
+	ShowWindow(GetDlgItem(dlg, IDC_CONFIG_LIST), SW_HIDE);
+
+	// footer: Restore Defaults on the left, OK / Cancel / Apply on the right
+	const int bw = 88, bh = 28, gap = 8, by = PREF_H - PREF_FOOTER_H + (PREF_FOOTER_H - bh) / 2;
+	HWND close = GetDlgItem(dlg, IDCLOSE);
+	SetWindowLongPtr(close, GWLP_ID, IDCANCEL);
+	SetWindowTextA(close, "Cancel");
+	HWND ok = CreateWindowExA(0, "BUTTON", "OK", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+		0, 0, 0, 0, dlg, (HMENU)IDOK, g_qeglobals.d_hInstance, NULL);
+	HWND defaults = CreateWindowExA(0, "BUTTON", "Restore Defaults", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+		0, 0, 0, 0, dlg, (HMENU)IDC_PREF_DEFAULTS, g_qeglobals.d_hInstance, NULL);
+	Theme::DarkChild(ok, 0);
+	Theme::DarkChild(defaults, 0);
+	HWND apply = GetDlgItem(dlg, IDAPPLY);
+	SetWindowPos(apply, NULL, PREF_W - 16 - bw, by, bw, bh, SWP_NOZORDER);
+	SetWindowPos(close, NULL, PREF_W - 16 - 2 * bw - gap, by, bw, bh, SWP_NOZORDER);
+	SetWindowPos(ok, NULL, PREF_W - 16 - 3 * bw - 2 * gap, by, bw, bh, SWP_NOZORDER);
+	SetWindowPos(defaults, NULL, 16, by, 136, bh, SWP_NOZORDER);
+	// tab order follows the footer from left to right
+	SetWindowPos(defaults, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+	SetWindowPos(ok, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+	SetWindowPos(close, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+	SetWindowPos(apply, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+	EnumChildWindows(dlg, Pref_SetFontProc, 0);
+	SendMessage(dlg, DM_SETDEFID, IDOK, 0);
+
+	// tab strip
+	HDC dc = GetDC(dlg);
+	HGDIOBJ old = SelectObject(dc, Theme::UIFont());
+	int tx = 12;
+	for (int i = 0; i < PREF_PAGES; i++)
+	{
+		SIZE sz;
+		GetTextExtentPoint32A(dc, prefTabNames[i], (int)strlen(prefTabNames[i]), &sz);
+		int tw = 12 + 22 + 8 + sz.cx + 16;
+		SetRect(&prefTabRects[i], tx, 0, tx + tw, PREF_TABS_H);
+		tx += tw + 4;
+	}
+	SelectObject(dc, old);
+	ReleaseDC(dlg, dc);
+	prefTabHot = -1;
+}
+
+static void Pref_PlacePage(HWND page)
+{
+	SetWindowPos(page, HWND_TOP, 0, PREF_TABS_H + 1, PREF_W, PREF_H - PREF_TABS_H - PREF_FOOTER_H - 1,
+		SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOZORDER);
+}
+
+static void Pref_UpdateSliderValues()
+{
+	char sz[16];
+	sprintf(sz, "%.1f", SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_GETPOS, 0, 0) * 0.1f);
+	SetDlgItemTextA(hwndCfgUI, IDC_PREF_GAMMAVAL, sz);
+	sprintf(sz, "%.1f", SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_GETPOS, 0, 0) * 0.1f);
+	SetDlgItemTextA(hwndCfgUI, IDC_PREF_BRIGHTVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_SLIDER_GAMMA), NULL, FALSE);
+	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_SLIDER_BRIGHTNESS), NULL, FALSE);
+}
+
+/*
+=====================================================================
+
 	MAIN WINDOW
 
 =====================================================================
@@ -672,6 +1194,14 @@ WndCfg_ListSel
 */
 void WndCfg_ListSel(int idx)
 {
+	if (idx >= 0 && idx < PREF_PAGES && idx != prefPage)
+	{
+		prefPage = idx;
+		Pref_InvalidateTabs();
+	}
+	SendDlgItemMessage(hwndCfg, IDC_CONFIG_LIST, LB_SETCURSEL, idx, 0);
+	ShowWindow(GetDlgItem(hwndCfg, IDC_PREF_DEFAULTS), idx == 2 ? SW_HIDE : SW_SHOW);	// projects have no defaults
+
 	ShowWindow(hwndCfgEditor, SW_HIDE);
 	ShowWindow(hwndCfgProject, SW_HIDE);
 	ShowWindow(hwndCfgColor, SW_HIDE);
@@ -713,43 +1243,91 @@ void WndCfg_ListSel(HWND hwndDlg)
 WndCfg_ConfigToWnd
 ============
 */
-void WndCfg_ConfigToWnd()
+void WndCfg_EditorToWnd(const qecfgEditor_t &ed)
 {
 	char sz[128];
+	SetDialogText(hwndCfgEditor, IDC_EDIT_GAMEPATH, ed.QuakePath);
 
-	// --------------------------------
-	// Editor
-	SetDialogText(hwndCfgEditor, IDC_EDIT_GAMEPATH, g_cfgEditor.QuakePath);
-
-	sprintf(sz, "%d", (int)g_cfgEditor.UndoLevels);
+	sprintf(sz, "%d", (int)ed.UndoLevels);
 	SetDlgItemText(hwndCfgEditor, IDC_EDIT_UNDOLEVELS, sz);
 
-	SetDialogInt(hwndCfgEditor, IDC_EDIT_MOUSESPEED, g_cfgEditor.MouseSpeed);
+	SetDialogInt(hwndCfgEditor, IDC_EDIT_MOUSESPEED, ed.MouseSpeed);
 
-	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_AUTOSAVE, BM_SETCHECK, (g_cfgEditor.Autosave ? BST_CHECKED : BST_UNCHECKED), 0);
-	sprintf(sz, "%d", (int)g_cfgEditor.AutosaveTime);
+	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_AUTOSAVE, BM_SETCHECK, (ed.Autosave ? BST_CHECKED : BST_UNCHECKED), 0);
+	sprintf(sz, "%d", (int)ed.AutosaveTime);
 	SetDlgItemText(hwndCfgEditor, IDC_EDIT_AUTOSAVE, sz);
 
-	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CLONESTYLE, CB_SETCURSEL, g_cfgEditor.CloneStyle, 0);
-	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CAMSTYLE, CB_SETCURSEL, g_cfgEditor.CameraMoveStyle, 0);
+	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CLONESTYLE, CB_SETCURSEL, ed.CloneStyle, 0);
+	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CAMSTYLE, CB_SETCURSEL, ed.CameraMoveStyle, 0);
 	// TexProjectionMode is in the surface dlg
 
-	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOGCONSOLE, BM_SETCHECK, (g_cfgEditor.LogConsole ? BST_CHECKED : BST_UNCHECKED), 0);
-	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_VFEEXCLUSIVE, BM_SETCHECK, (g_cfgEditor.VFEModesExclusive ? BST_CHECKED : BST_UNCHECKED), 0);
-	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_BRUSHPRECISION, BM_SETCHECK, (g_cfgEditor.BrushPrecision ? BST_CHECKED : BST_UNCHECKED), 0);
-	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOADLASTMAP, BM_SETCHECK, (g_cfgEditor.LoadLastMap ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOGCONSOLE, BM_SETCHECK, (ed.LogConsole ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_VFEEXCLUSIVE, BM_SETCHECK, (ed.VFEModesExclusive ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_BRUSHPRECISION, BM_SETCHECK, (ed.BrushPrecision ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOADLASTMAP, BM_SETCHECK, (ed.LoadLastMap ? BST_CHECKED : BST_UNCHECKED), 0);
 
-	sprintf(sz, "%d", g_cfgEditor.MapSize);
+	sprintf(sz, "%d", ed.MapSize);
 	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_MAPSIZE, CB_SELECTSTRING, (WPARAM)-1, (LPARAM)sz);
+}
 
-	// --------------------------------
-	// UI
-	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_NOSTIPPLE, BM_SETCHECK, (g_cfgUI.Stipple ? BST_CHECKED : BST_UNCHECKED), 0);
-	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_SETCHECK, (g_cfgUI.RadiantLights ? BST_CHECKED : BST_UNCHECKED), 0);
+void WndCfg_UIToWnd(const qecfgUI_t &ui)
+{
+	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_NOSTIPPLE, BM_SETCHECK, (ui.Stipple ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_SETCHECK, (ui.RadiantLights ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_SETCURSEL, ui.TextureMode, 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Gamma * 10));
+	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Brightness * 10));
+	Pref_UpdateSliderValues();
+}
 
-	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_SETCURSEL, g_cfgUI.TextureMode, 0);
-	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_TOOLBARSIZE, CB_SETCURSEL, min(max(0, (g_cfgUI.ToolbarSize - 100) / 50), 2), 0);
-		
+/*
+============
+WndCfg_RestoreDefaults
+
+fills the current page with the default values; nothing is applied until Apply or OK
+============
+*/
+void WndCfg_RestoreDefaults()
+{
+	switch (prefPage)
+	{
+	case 0:
+	{
+		qecfgEditor_t ed;
+		Config::DefaultEditor(ed);
+		ed.QuakePath = GetDialogText(hwndCfgEditor, IDC_EDIT_GAMEPATH);	// a path has no sensible default
+		WndCfg_EditorToWnd(ed);
+		break;
+	}
+	case 1:
+	{
+		qecfgUI_t ui;
+		Config::DefaultUI(ui);
+		WndCfg_UIToWnd(ui);
+		break;
+	}
+	case 3:
+	{
+		// the standard dark preset
+		int i = (int)SendDlgItemMessage(hwndCfgColor, IDC_COMBO_COLOR, CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)"QBE Dark");
+		if (i == CB_ERR)
+			i = 1;
+		SendDlgItemMessage(hwndCfgColor, IDC_COMBO_COLOR, CB_SETCURSEL, i, 0);
+		WndCfg_ColorComboChanged();
+		InvalidateRect(hwndCfgColor, NULL, TRUE);
+		break;
+	}
+	default:
+		return;
+	}
+	g_needApply = true;
+}
+
+void WndCfg_ConfigToWnd()
+{
+	WndCfg_EditorToWnd(g_cfgEditor);
+	WndCfg_UIToWnd(g_cfgUI);
+
 	// --------------------------------
 	// Project
 	WndCfg_ProjectPresetsToWnd();
@@ -800,7 +1378,6 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.RadiantLights = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_GETCHECK, 0, 0);
 	cfgUI.Gamma = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_GETPOS, 0, 0) * 0.1f;
 	cfgUI.Brightness = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_GETPOS, 0, 0) * 0.1f;
-	cfgUI.ToolbarSize = 100 + 50 * min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_COMBO_TOOLBARSIZE, CB_GETCURSEL, 0, 0)), 2);
 	cfgUI.TextureMode = min(max(0, SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_GETCURSEL, 0, 0)), 5);
 }
 
@@ -940,7 +1517,7 @@ bool WndCfg_VerifyConfig(cfgContext_t cfgCtx)
 	if (!cfgOK)
 	{
 		DLGERRCOPY(ERR_AREYOUSURE);
-		return (MessageBox(g_hwndMain, szErrors, "eQuaked: Error", MB_YESNO | MB_ICONEXCLAMATION) == IDYES);
+		return (Theme::Message(g_hwndMain, szErrors, "eQuaked: Error", MB_YESNO | MB_ICONEXCLAMATION) == IDYES);
 	}
 	return cfgOK;
 
@@ -971,8 +1548,6 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	if (cfgCtx.cfgUI.TextureMode != g_cfgUI.TextureMode)
 		Textures::SetTextureMode(g_cfgUI.TextureMode);
 
-	bool toolbarResized = (cfgCtx.cfgUI.ToolbarSize != g_cfgUI.ToolbarSize);
-
 	// copy values to the real config
 	g_cfgEditor = cfgCtx.cfgEd;
 	g_cfgUI = cfgCtx.cfgUI;
@@ -987,9 +1562,6 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 
 	g_qeconfig.Save();
 	g_needApply = false;
-
-	if (toolbarResized)
-		MessageBox(g_hwndMain, "The new toolbar icon size takes effect after a restart.", "eQuaked", MB_OK | MB_ICONINFORMATION);
 }
 
 /*
@@ -1012,8 +1584,18 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			if (cfgColorTabs[i].hwndBtn != dis->hwndItem)
 				continue;
 			FillRect(dis->hDC, &dis->rcItem, cfgColorTabs[i].br);
-			Theme::Frame(dis->hDC, dis->rcItem, Theme::Hot);
+			Theme::Frame(dis->hDC, dis->rcItem, (dis->itemState & ODS_FOCUS) ? Theme::Accent : Theme::Hot);
 			return TRUE;
+		}
+	}
+	if (uMsg == WM_CTLCOLORSTATIC)
+	{
+		int id = GetDlgCtrlID((HWND)lParam);
+		if (id == IDC_PREF_HINT || id == IDC_PREF_HEADING)
+		{
+			SetTextColor((HDC)wParam, id == IDC_PREF_HINT ? RGB(140, 143, 147) : RGB(240, 240, 240));
+			SetBkColor((HDC)wParam, Theme::Panel);
+			return (INT_PTR)Theme::Brush(Theme::Panel);
 		}
 	}
 	if (uMsg == WM_CTLCOLORBTN)
@@ -1034,7 +1616,10 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 	case WM_HSCROLL:
 		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_GAMMA) || 
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_BRIGHTNESS))
+		{
 			g_needApply = true;
+			Pref_UpdateSliderValues();
+		}
 		return TRUE;
 
 	case WM_COMMAND:
@@ -1063,7 +1648,6 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			switch (LOWORD(wParam))
 			{
 			case IDC_COMBO_RENDERMODE:
-			case IDC_COMBO_TOOLBARSIZE:
 			case IDC_COMBO_MAPSIZE:
 				g_needApply = true;
 				return TRUE;
@@ -1216,7 +1800,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	// Editor
 
 	hwndCfgEditor = CreateDialog(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_CONFIG_EDITOR), hwndCfg, (DLGPROC)ConfigSubDlgProc);
-	SetWindowPos(hwndCfgEditor, HWND_TOP, 160, 12, 480, 325, SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOZORDER);
+	Pref_PlacePage(hwndCfgEditor);
 	ShowWindow(hwndCfgEditor, SW_HIDE);
 	//UpdateWindow(hwndCfgEditor);
 
@@ -1233,23 +1817,22 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CAMSTYLE, CB_ADDSTRING, 0, (LPARAM)"WASD (RMB pan)");
 
 	SendDlgItemMessage(hwndCfgEditor, IDC_BUTTON_GAMEPATH, BM_SETIMAGE, (WPARAM)IMAGE_BITMAP, (LPARAM)hb);
+	Pref_LayoutEditor(hwndCfgEditor);
 
 	// --------------------------------
 	// UI
 
 	hwndCfgUI = CreateDialog(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_CONFIG_UI), hwndCfg, (DLGPROC)ConfigSubDlgProc);
-	SetWindowPos(hwndCfgUI, HWND_TOP, 160, 12, 480, 325, SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOZORDER);
+	Pref_PlacePage(hwndCfgUI);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETRANGE, (WPARAM)TRUE, (LPARAM)MAKELONG(0, 20));
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETTICFREQ, (WPARAM)2, (LPARAM)0);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETLINESIZE, 0, (LPARAM)1);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETPAGESIZE, 0, (LPARAM)2);
-	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)(g_cfgUI.Gamma * 10));
 
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETRANGE, (WPARAM)TRUE, (LPARAM)MAKELONG(0, 20));
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETTICFREQ, (WPARAM)2, (LPARAM)0);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETLINESIZE, 0, (LPARAM)1);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETPAGESIZE, 0, (LPARAM)2);
-	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)(g_cfgUI.Brightness * 10));
 
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Nearest");
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Nearest Mipmap");
@@ -1257,10 +1840,8 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Bilinear");
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Bilinear Mipmap");
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)"Trilinear");
+	Pref_LayoutUI(hwndCfgUI);
 
-	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_TOOLBARSIZE, CB_ADDSTRING, 0, (LPARAM)"100%");
-	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_TOOLBARSIZE, CB_ADDSTRING, 0, (LPARAM)"150%");
-	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_TOOLBARSIZE, CB_ADDSTRING, 0, (LPARAM)"200%");
 
 	ShowWindow(hwndCfgUI, SW_HIDE);
 
@@ -1268,7 +1849,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	// Project
 
 	hwndCfgProject = CreateDialog(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_CONFIG_PROJECT), hwndCfg, (DLGPROC)ConfigSubDlgProc);
-	SetWindowPos(hwndCfgProject, HWND_TOP, 160, 12, 480, 325, SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOZORDER);
+	Pref_PlacePage(hwndCfgProject);
 	ShowWindow(hwndCfgProject, SW_HIDE);
 
 	SendDlgItemMessage(hwndCfgProject, IDC_BUTTON_GAMEBASEPATH, BM_SETIMAGE, (WPARAM)IMAGE_BITMAP, (LPARAM)hb);
@@ -1278,14 +1859,16 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	SendDlgItemMessage(hwndCfgProject, IDC_BUTTON_TEXTUREDIRECTORY, BM_SETIMAGE, (WPARAM)IMAGE_BITMAP, (LPARAM)hb);
 	SendDlgItemMessage(hwndCfgProject, IDC_BUTTON_DEFAULTWADS, BM_SETIMAGE, (WPARAM)IMAGE_BITMAP, (LPARAM)hb);
 	SendDlgItemMessage(hwndCfgProject, IDC_BUTTON_PALETTEFILE, BM_SETIMAGE, (WPARAM)IMAGE_BITMAP, (LPARAM)hb);
+	Pref_LayoutProject(hwndCfgProject);
 
 	// --------------------------------
 	// Color
 
 	hwndCfgColor = CreateDialog(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_CONFIG_COLOR), hwndCfg, (DLGPROC)ConfigSubDlgProc);
-	SetWindowPos(hwndCfgColor, HWND_TOP, 160, 12, 480, 325, SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOZORDER);
+	Pref_PlacePage(hwndCfgColor);
 	WndCfg_ColorsToWnd();
 	WndCfg_FillColorCombo();
+	Pref_LayoutColors(hwndCfgColor);
 	ShowWindow(hwndCfgColor, SW_HIDE);
 
 	// --------------------------------
@@ -1342,7 +1925,7 @@ bool WndCfg_OnClose()
 	// compare to live config, ask to apply
 	if (g_needApply)
 	{
-		int res = MessageBox(g_hwndMain, "Apply changes?", "eQuaked: Confirm Changes", MB_YESNOCANCEL | MB_ICONQUESTION);
+		int res = Theme::Message(g_hwndMain, "Apply changes?", "eQuaked: Confirm Changes", MB_YESNOCANCEL | MB_ICONQUESTION);
 		if (res == IDCANCEL)
 			return false;
 		if (res == IDNO)
@@ -1374,12 +1957,75 @@ INT_PTR CALLBACK ConfigDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lP
 	case WM_INITDIALOG:
 		hwndCfg = hwndDlg;
 		GetCurrentDirectory(MAX_PATH, g_szCurrentDirectory);
+		Pref_LayoutFrame(hwndDlg);
 		WndCfg_CreateWnd(hwndDlg);
+		return TRUE;
+
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		HDC dc = BeginPaint(hwndDlg, &ps);
+		Pref_PaintFrame(hwndDlg, dc);
+		EndPaint(hwndDlg, &ps);
+		return TRUE;
+	}
+	case WM_LBUTTONDOWN:
+	{
+		int tab = Pref_TabAt((short)LOWORD(lParam), (short)HIWORD(lParam));
+		if (tab >= 0)
+			WndCfg_ListSel(tab);
+		return TRUE;
+	}
+	case WM_MOUSEMOVE:
+	{
+		int tab = Pref_TabAt((short)LOWORD(lParam), (short)HIWORD(lParam));
+		if (tab != prefTabHot)
+		{
+			prefTabHot = tab;
+			Pref_InvalidateTabs();
+			TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwndDlg, 0 };
+			TrackMouseEvent(&tme);
+		}
+		return TRUE;
+	}
+	case WM_MOUSELEAVE:
+		if (prefTabHot >= 0)
+		{
+			prefTabHot = -1;
+			Pref_InvalidateTabs();
+		}
 		return TRUE;
 
 	case WM_COMMAND:
 		switch (LOWORD(wParam))
 		{
+		case IDC_PREF_DEFAULTS:
+			WndCfg_RestoreDefaults();
+			return TRUE;
+		case IDOK:
+			if (g_needApply)
+			{
+				qecfgEditor_t cfgEd = g_cfgEditor;
+				qecfgUI_t cfgUI = g_cfgUI;
+				qecfgProject_t cfgProj;
+				qecfgColors_t cfgColor;
+				cfgContext_t cfgCtx(cfgEd, cfgUI, cfgProj, cfgColor);
+				WndCfg_WndToConfig(cfgCtx);
+				if (!WndCfg_VerifyConfig(cfgCtx))
+					return TRUE;	// stay open on errors
+				WndCfg_ApplyToConfig(cfgCtx);
+				WndMain_UpdateWindows(W_SCENE | W_TEXTURE);
+				WndMain_ForceUpdateWindows(W_SCENE);
+			}
+			EndDialog(hwndDlg, 0);
+			WndCfg_CheckProjectAlteration();
+			g_noProject = false;
+			return TRUE;
+		case IDCANCEL:	// Cancel, Esc: drop unapplied changes
+			EndDialog(hwndDlg, 0);
+			WndCfg_CheckProjectAlteration();
+			g_noProject = false;
+			return TRUE;
 		case IDAPPLY:
 			WndCfg_OnApply();
 			WndMain_ForceUpdateWindows(W_SCENE);

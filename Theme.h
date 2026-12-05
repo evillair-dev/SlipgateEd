@@ -669,6 +669,214 @@ namespace Theme
 		}
 		return DialogMessage(dlg, msg, wParam, lParam, result);
 	}
+
+	//	message boxes: themed drop-in for MessageBox (same MB_ flags, same return values)
+	struct msgBox_t
+	{
+		const char *text, *caption;
+		UINT type;
+		int kind;			// icon: 0 none, 1 info, 2 question, 3 warning, 4 error
+		int ids[3], count;	// buttons, left to right
+		RECT textRect;
+	};
+
+	inline void DrawMessageIcon(HDC dc, int x, int y, int kind)
+	{
+		const int size = 32, big = 128;	// drawn 4x larger, then shrunk smoothly
+		static HFONT glyphFont = CreateFontA(-92, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, "Segoe UI");
+		HDC mem = CreateCompatibleDC(dc);
+		HBITMAP bmp = CreateCompatibleBitmap(dc, big, big);
+		HGDIOBJ oldBmp = SelectObject(mem, bmp);
+		RECT all = { 0, 0, big, big };
+		Fill(mem, all, Panel);
+
+		COLORREF c = kind == 4 ? RGB(214, 64, 56) : kind == 1 ? RGB(110, 113, 117) : Accent;
+		HGDIOBJ oldPen = SelectObject(mem, GetStockObject(NULL_PEN));
+		HGDIOBJ oldBrush = SelectObject(mem, Brush(c));
+		RECT glyphRect = all;
+		if (kind == 3)
+		{
+			POINT tri[3] = { { big / 2, 4 }, { big - 2, big - 10 }, { 2, big - 10 } };
+			Polygon(mem, tri, 3);
+			glyphRect.top = 30;
+			glyphRect.bottom = big - 8;
+		}
+		else
+			Ellipse(mem, 2, 2, big - 2, big - 2);
+
+		const char *glyph = kind == 1 ? "i" : kind == 2 ? "?" : kind == 3 ? "!" : "\xD7";
+		HGDIOBJ oldFont = SelectObject(mem, glyphFont);
+		SetBkMode(mem, TRANSPARENT);
+		SetTextColor(mem, kind == 4 || kind == 1 ? RGB(255, 255, 255) : Field);
+		DrawTextA(mem, glyph, 1, &glyphRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+		SetStretchBltMode(dc, HALFTONE);
+		SetBrushOrgEx(dc, 0, 0, NULL);
+		StretchBlt(dc, x, y, size, size, mem, 0, 0, big, big, SRCCOPY);
+
+		SelectObject(mem, oldFont);
+		SelectObject(mem, oldBrush);
+		SelectObject(mem, oldPen);
+		SelectObject(mem, oldBmp);
+		DeleteObject(bmp);
+		DeleteDC(mem);
+	}
+
+	inline INT_PTR CALLBACK MessageProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
+	{
+		const int pad = 20, iconSize = 32, iconGap = 16, wrap = 440;
+		const int btnW = 88, btnH = 28, btnGap = 8, footerH = btnH + 24;
+		msgBox_t *mb = (msgBox_t*)GetWindowLongPtr(dlg, DWLP_USER);
+
+		switch (msg)
+		{
+		case WM_INITDIALOG:
+		{
+			mb = (msgBox_t*)lParam;
+			SetWindowLongPtr(dlg, DWLP_USER, (LONG_PTR)mb);
+			SetWindowTextA(dlg, mb->caption ? mb->caption : "eQuaked");
+
+			// measure the text
+			HDC dc = GetDC(dlg);
+			HGDIOBJ old = SelectObject(dc, UIFont());
+			RECT tr = { 0, 0, wrap, 0 };
+			DrawTextA(dc, mb->text ? mb->text : "", -1, &tr, DT_CALCRECT | DT_WORDBREAK | DT_EXPANDTABS | DT_NOPREFIX);
+			SelectObject(dc, old);
+			ReleaseDC(dlg, dc);
+
+			int iconW = mb->kind ? iconSize + iconGap : 0;
+			int bodyH = tr.bottom > iconSize || !mb->kind ? tr.bottom : iconSize;
+			int buttonsW = mb->count * btnW + (mb->count - 1) * btnGap;
+			int clientW = pad + iconW + tr.right + pad;
+			if (clientW < buttonsW + 2 * pad) clientW = buttonsW + 2 * pad;
+			if (clientW < 320) clientW = 320;
+			int clientH = pad + bodyH + pad + footerH;
+
+			mb->textRect.left = pad + iconW;
+			mb->textRect.top = pad + (bodyH - tr.bottom) / 2;
+			mb->textRect.right = mb->textRect.left + tr.right;
+			mb->textRect.bottom = mb->textRect.top + tr.bottom;
+
+			// size the window around that, centered on its owner, kept on screen
+			RECT wr = { 0, 0, clientW, clientH };
+			AdjustWindowRectEx(&wr, GetWindowLong(dlg, GWL_STYLE), FALSE, GetWindowLong(dlg, GWL_EXSTYLE));
+			int w = wr.right - wr.left, h = wr.bottom - wr.top;
+			HWND owner = GetWindow(dlg, GW_OWNER);
+			MONITORINFO mi = { sizeof(mi) };
+			GetMonitorInfo(MonitorFromWindow(owner ? owner : dlg, MONITOR_DEFAULTTOPRIMARY), &mi);
+			RECT around = mi.rcWork;
+			if (owner && IsWindowVisible(owner) && !IsIconic(owner))
+				GetWindowRect(owner, &around);
+			int x = (around.left + around.right - w) / 2, y = (around.top + around.bottom - h) / 2;
+			if (x + w > mi.rcWork.right) x = mi.rcWork.right - w;
+			if (y + h > mi.rcWork.bottom) y = mi.rcWork.bottom - h;
+			if (x < mi.rcWork.left) x = mi.rcWork.left;
+			if (y < mi.rcWork.top) y = mi.rcWork.top;
+			SetWindowPos(dlg, NULL, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+
+			// buttons, right-aligned in the footer
+			static const char *names[] = { "", "OK", "Cancel", "Abort", "Retry", "Ignore", "Yes", "No" };
+			int def = (mb->type & MB_DEFMASK) >> 8;
+			if (def >= mb->count) def = 0;
+			HWND focus = NULL;
+			int bx = clientW - pad - buttonsW, by = clientH - footerH + (footerH - btnH) / 2;
+			for (int i = 0; i < mb->count; i++, bx += btnW + btnGap)
+			{
+				HWND b = CreateWindowExA(0, "BUTTON", names[mb->ids[i]],
+					WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_NOTIFY | (i == def ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON),
+					bx, by, btnW, btnH, dlg, (HMENU)(INT_PTR)mb->ids[i], GetModuleHandle(NULL), NULL);
+				SendMessage(b, WM_SETFONT, (WPARAM)UIFont(), FALSE);
+				if (i == def) focus = b;
+			}
+			DarkDialog(dlg);
+			Window::DarkTitleBar(dlg);
+			SendMessage(dlg, DM_SETDEFID, mb->ids[def], 0);
+			SetFocus(focus);
+			MessageBeep(mb->type & MB_ICONMASK);
+			return FALSE;	// we set the focus
+		}
+		case WM_PAINT:
+		{
+			PAINTSTRUCT ps;
+			HDC dc = BeginPaint(dlg, &ps);
+			RECT r;
+			GetClientRect(dlg, &r);
+			RECT footer = r;
+			footer.top = r.bottom - footerH;
+			Fill(dc, footer, Edge);
+			if (mb->kind)
+				DrawMessageIcon(dc, pad, mb->textRect.top + (mb->textRect.bottom - mb->textRect.top - iconSize) / 2, mb->kind);
+			HGDIOBJ old = SelectObject(dc, UIFont());
+			SetBkMode(dc, TRANSPARENT);
+			SetTextColor(dc, Text);
+			DrawTextA(dc, mb->text ? mb->text : "", -1, &mb->textRect, DT_WORDBREAK | DT_EXPANDTABS | DT_NOPREFIX);
+			SelectObject(dc, old);
+			EndPaint(dlg, &ps);
+			return TRUE;
+		}
+		case WM_COMMAND:
+		{
+			int id = LOWORD(wParam);
+			if (HIWORD(wParam) == BN_SETFOCUS)
+			{
+				SendMessage(dlg, DM_SETDEFID, id, 0);	// Enter presses the focused button
+				return TRUE;
+			}
+			if (HIWORD(wParam) != BN_CLICKED)
+				break;
+			for (int i = 0; i < mb->count; i++)
+			{
+				if (mb->ids[i] == id)
+				{
+					EndDialog(dlg, id);
+					return TRUE;
+				}
+			}
+			if (id == IDCANCEL && mb->count == 1)	// Esc or close on a lone OK
+				EndDialog(dlg, mb->ids[0]);
+			return TRUE;	// Esc without a Cancel button does nothing
+		}
+		}
+		INT_PTR result = 0;
+		if (DialogMessage(dlg, msg, wParam, lParam, result))
+			return result;
+		return FALSE;
+	}
+
+	inline int Message(HWND owner, const char *text, const char *caption, UINT type)
+	{
+		msgBox_t mb = {};
+		mb.text = text;
+		mb.caption = caption;
+		mb.type = type;
+		switch (type & MB_ICONMASK)
+		{
+		case MB_ICONERROR: mb.kind = 4; break;
+		case MB_ICONQUESTION: mb.kind = 2; break;
+		case MB_ICONWARNING: mb.kind = 3; break;
+		case MB_ICONINFORMATION: mb.kind = 1; break;
+		}
+		static const int sets[6][3] = {
+			{ IDOK }, { IDOK, IDCANCEL }, { IDABORT, IDRETRY, IDIGNORE },
+			{ IDYES, IDNO, IDCANCEL }, { IDYES, IDNO }, { IDRETRY, IDCANCEL } };
+		static const int counts[6] = { 1, 2, 3, 3, 2, 2 };
+		UINT set = type & MB_TYPEMASK;
+		if (set > 5) set = 0;
+		mb.count = counts[set];
+		for (int i = 0; i < mb.count; i++)
+			mb.ids[i] = sets[set][i];
+
+		// an empty in-memory template: the proc builds everything
+		struct alignas(4) { DLGTEMPLATE t; WORD menu, cls, title, pad; } tpl = {};
+		bool closable = mb.count == 1 || mb.ids[mb.count - 1] == IDCANCEL;
+		tpl.t.style = WS_POPUP | WS_CAPTION | WS_CLIPCHILDREN | DS_MODALFRAME | DS_SETFOREGROUND | (closable ? WS_SYSMENU : 0);
+		tpl.t.dwExtendedStyle = WS_EX_DLGMODALFRAME | ((type & MB_TOPMOST) ? WS_EX_TOPMOST : 0);
+		INT_PTR res = DialogBoxIndirectParamA(GetModuleHandle(NULL), &tpl.t, owner, MessageProc, (LPARAM)&mb);
+		if (res <= 0)	// couldn't build ours: fall back to the system box
+			return MessageBoxA(owner, text, caption, type);
+		return (int)res;
+	}
 }
 
 #endif

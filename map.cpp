@@ -5,6 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 #include "map.h"
+#include "Theme.h"
 #include "select.h"
 #include "modify.h"
 #include "points.h"
@@ -506,7 +507,7 @@ void Map::SaveBetween(std::string& buf)
 	if (!Selection::HasBrushes())
 		return;
 
-	if (MessageBox(g_hwndMain, "Copy selection to new map?", "eQuaked", MB_YESNO | MB_ICONQUESTION) == IDNO)
+	if (Theme::Message(g_hwndMain, "Copy selection to new map?", "eQuaked", MB_YESNO | MB_ICONQUESTION) == IDNO)
 		return;
 
 	MapWriter mw;

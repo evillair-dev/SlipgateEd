@@ -30,7 +30,7 @@ ConfigVarInt	cfgv_DrawMode(g_cfgUI.DrawMode, "DrawMode", 2);
 ConfigVarInt	cfgv_ViewFilter(g_cfgUI.ViewFilter, "ViewFilter", BFL_HIDDEN);
 ConfigVarInt	cfgv_Stipple(g_cfgUI.Stipple, "Stipple", 1);
 ConfigVarInt	cfgv_RadiantLights(g_cfgUI.RadiantLights, "RadiantLights", 1);
-ConfigVarInt	cfgv_ToolbarSize(g_cfgUI.ToolbarSize, "ToolbarSize", 100);
+ConfigVarInt	cfgv_ToolbarSize(g_cfgUI.ToolbarSize, "ToolbarSize", 150);
 ConfigVarFloat	cfgv_Gamma(g_cfgUI.Gamma, "Gamma", 1.0f);
 ConfigVarFloat	cfgv_Brightness(g_cfgUI.Brightness, "Brightness", 1.0f);
 ConfigVarInt	cfgv_PathlineMode(g_cfgUI.PathlineMode, "PathMode", 1);
@@ -149,6 +149,24 @@ void Config::Defaults()
 	projectPresets.clear();
 	projectPresets.emplace_back();
 	ExpandProjectPaths();
+}
+
+void Config::DefaultEditor(qecfgEditor_t &out)
+{
+	qecfgEditor_t live = g_cfgEditor;
+	for (int i = 0; i < cfgEditorVarCount; i++)
+		cfgEditorVars[i]->Reset();
+	out = g_cfgEditor;
+	g_cfgEditor = live;
+}
+
+void Config::DefaultUI(qecfgUI_t &out)
+{
+	qecfgUI_t live = g_cfgUI;
+	for (int i = 0; i < cfgUIVarCount; i++)
+		cfgUIVars[i]->Reset();
+	out = g_cfgUI;
+	g_cfgUI = live;
 }
 
 bool Config::ParseUI(ConfigReader& cfgFile)

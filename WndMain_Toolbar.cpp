@@ -37,6 +37,9 @@ struct qeRebarLayout_t {
 
 static int s_iconPercent = 100;	// what the toolbars were actually built with
 
+// space left after each toolbar's buttons, so the groups read apart
+static int WndMain_ToolbarGap() { return 12 * s_iconPercent / 100; }
+
 /*
 ==============
 WndMain_RestoreRebarLayout
@@ -50,14 +53,8 @@ static void WndMain_RestoreRebarLayout()
 		l != sizeof(layout) || layout.nSize != l || layout.nCount != REBARBANDCOUNT)
 		return;
 
-	// order first, since moving a band shifts the others
-	for (int i = 0; i < REBARBANDCOUNT; i++)
-	{
-		int from = (int)SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)layout.bands[i].id, 0);
-		if (from >= 0 && from != i)
-			SendMessage(g_hwndRebar, RB_MOVEBAND, (WPARAM)from, (LPARAM)i);
-	}
-
+	// toolbars no longer move, so only which ones are hidden carries over:
+	// they keep their default order and widths, on one row
 	for (int i = 0; i < REBARBANDCOUNT; i++)
 	{
 		int at = (int)SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)layout.bands[i].id, 0);
@@ -71,17 +68,145 @@ static void WndMain_RestoreRebarLayout()
 			continue;
 
 		band.fStyle &= ~(RBBS_BREAK | RBBS_HIDDEN);
-		if (layout.bands[i].newRow)
-			band.fStyle |= RBBS_BREAK;
 		if (layout.bands[i].hidden)
 			band.fStyle |= RBBS_HIDDEN;
-		if (layout.iconSize == s_iconPercent)
-		{
-			band.fMask |= RBBIM_SIZE;
-			band.cx = layout.bands[i].width;
-		}
 		SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)at, (LPARAM)&band);
 	}
+}
+
+/*
+==============
+WndMain_RedrawRebar
+
+transparent toolbars leave trails when bands move unless the whole strip repaints
+==============
+*/
+void WndMain_RedrawRebar()
+{
+	if (g_hwndRebar)
+		RedrawWindow(g_hwndRebar, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+}
+
+/*
+	The rebar hands any spare width in a row to whichever band it likes, which
+	left the last toolbars stuck at the right edge. So lay the rows out here:
+	bands go left to right at their own width plus the gap, a band that doesn't
+	fit starts a new row, and the last band of each row is given exactly the
+	rest of the row, leaving the rebar nothing to hand out.
+*/
+void WndMain_PackRebar()
+{
+	static bool packing;
+	if (!g_hwndRebar || packing)
+		return;
+	RECT rc;
+	GetClientRect(g_hwndRebar, &rc);
+	int width = rc.right - rc.left;
+	if (width <= 0)
+		return;
+	packing = true;
+
+	struct slot_t { int index; int want; bool brk; };
+	std::vector<slot_t> slots;
+	int count = (int)SendMessage(g_hwndRebar, RB_GETBANDCOUNT, 0, 0);
+	int x = 0;
+	for (int i = 0; i < count; i++)
+	{
+		REBARBANDINFO band = {};
+		band.cbSize = REBARBANDINFO_V3_SIZE;
+		band.fMask = RBBIM_STYLE | RBBIM_IDEALSIZE | RBBIM_CHILDSIZE;
+		if (!SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)i, (LPARAM)&band) || (band.fStyle & RBBS_HIDDEN))
+			continue;
+		RECT edge = {};
+		SendMessage(g_hwndRebar, RB_GETBANDBORDERS, (WPARAM)i, (LPARAM)&edge);
+		int want = edge.left + edge.right + (int)(band.cxIdeal ? band.cxIdeal : band.cxMinChild) + WndMain_ToolbarGap();
+		bool brk = x > 0 && x + want > width;
+		if (brk)
+			x = 0;
+		x += want;
+		slots.push_back({ i, want, brk });
+	}
+
+	SendMessage(g_hwndRebar, WM_SETREDRAW, FALSE, 0);
+	for (auto &s : slots)
+	{
+		REBARBANDINFO band = {};
+		band.cbSize = REBARBANDINFO_V3_SIZE;
+		band.fMask = RBBIM_STYLE;
+		SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)s.index, (LPARAM)&band);
+		DWORD style = s.brk ? (band.fStyle | RBBS_BREAK) : (band.fStyle & ~RBBS_BREAK);
+		if (style != band.fStyle)
+		{
+			band.fStyle = style;
+			SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)s.index, (LPARAM)&band);
+		}
+	}
+	for (int pass = 0; pass < 2; pass++)	// the second settles anything the first nudged
+	{
+		size_t rowStart = 0;
+		for (size_t i = 0; i < slots.size(); i++)
+		{
+			bool last = i + 1 == slots.size() || slots[i + 1].brk;
+			int cx = slots[i].want;
+			if (last)
+			{
+				int used = 0;
+				for (size_t j = rowStart; j < i; j++)
+					used += slots[j].want;
+				cx = (std::max)(cx, width - used);
+				rowStart = i + 1;
+			}
+			REBARBANDINFO band = {};
+			band.cbSize = REBARBANDINFO_V3_SIZE;
+			band.fMask = RBBIM_SIZE;
+			band.cx = cx;
+			SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)slots[i].index, (LPARAM)&band);
+		}
+	}
+	SendMessage(g_hwndRebar, WM_SETREDRAW, TRUE, 0);
+	WndMain_RedrawRebar();
+	packing = false;
+}
+
+void WndMain_ShowRebarBand(int index)
+{
+	if (!g_hwndRebar || index < 0)
+		return;
+	SendMessage(g_hwndRebar, RB_SHOWBAND, (WPARAM)index, (LPARAM)TRUE);
+	WndMain_PackRebar();
+}
+
+/*
+==============
+WndMain_ToolbarProc
+
+classic toolbars draw their separators as white etched lines: draw a dark one
+over each instead
+==============
+*/
+static LRESULT CALLBACK WndMain_ToolbarProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
+{
+	LRESULT result = DefSubclassProc(wnd, msg, wParam, lParam);
+	if (msg == WM_PAINT)
+	{
+		HDC dc = GetDC(wnd);
+		int count = (int)SendMessage(wnd, TB_BUTTONCOUNT, 0, 0);
+		for (int i = 0; i < count; i++)
+		{
+			TBBUTTON b = {};
+			if (!SendMessage(wnd, TB_GETBUTTON, (WPARAM)i, (LPARAM)&b) || !(b.fsStyle & TBSTYLE_SEP) || (b.fsState & TBSTATE_HIDDEN))
+				continue;
+			RECT r;
+			if (!SendMessage(wnd, TB_GETITEMRECT, (WPARAM)i, (LPARAM)&r))
+				continue;
+			Theme::Fill(dc, r, Theme::Panel);
+			int x = (r.left + r.right) / 2;
+			RECT line = { x, r.top + 3, x + 1, r.bottom - 3 };
+			Theme::Fill(dc, line, Theme::Edge);
+		}
+		ReleaseDC(wnd, dc);
+	}
+	return result;
 }
 
 /*
@@ -139,8 +264,9 @@ HWND WndMain_CreateToolBar(HWND hWnd, HINSTANCE hInst, int nIndex, TBBUTTON* tbb
 
 	// dark theme: flat classic toolbar with recolored icons
 	SetWindowTheme(hwndTB, L"", L"");
+	SetWindowSubclass(hwndTB, WndMain_ToolbarProc, 1, 0);
 	SetWindowLong(hwndTB, GWL_STYLE, GetWindowLong(hwndTB, GWL_STYLE) | TBSTYLE_FLAT | TBSTYLE_TRANSPARENT);
-	int percent = g_cfgUI.ToolbarSize == 150 || g_cfgUI.ToolbarSize == 200 ? g_cfgUI.ToolbarSize : 100;
+	int percent = 150;	// toolbar icons are fixed at 150%
 	int iconSize = 16 * percent / 100;
 	s_iconPercent = percent;
 	static HIMAGELIST icons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2, iconSize, IDB_TOOLBAR24);
@@ -177,11 +303,11 @@ HWND WndMain_CreateToolBar(HWND hWnd, HINSTANCE hInst, int nIndex, TBBUTTON* tbb
 		RBBIM_COLORS;		// clrFore/clrBack are valid
 	rbBand.clrFore = Theme::Text;
 	rbBand.clrBack = Theme::Panel;
-	rbBand.fStyle = RBBS_CHILDEDGE | RBBS_GRIPPERALWAYS;
+	rbBand.fStyle = RBBS_CHILDEDGE | RBBS_NOGRIPPER;
 	rbBand.hwndChild = hwndTB;
 	rbBand.cxMinChild = barSize;
 	rbBand.cyMinChild = HIWORD(dwBtnSize);
-	rbBand.cx = barSize;
+	rbBand.cx = barSize + WndMain_ToolbarGap();
 	rbBand.cxIdeal = barSize;
 	rbBand.wID = ID_TOOLBAR + nIndex;
 
@@ -356,7 +482,6 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 	for (int i = 0; i < REBARBANDCOUNT; i++)
 		SendMessage(g_hwndRebar, RB_SHOWBAND, (WPARAM)i, (LPARAM)TRUE);
 	WndMain_RestoreRebarLayout();
-
-	InvalidateRect(g_hwndRebar, NULL, FALSE);
+	WndMain_PackRebar();
 }
 

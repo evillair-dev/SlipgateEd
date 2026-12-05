@@ -4,6 +4,8 @@
 //#include <cstdarg>
 #include <fstream>
 #include "WndConsole.h"
+#include "qe3.h"
+#include "Theme.h"
 
 static std::ofstream g_logFile;
 static bool g_warningOrError = false;
@@ -25,7 +27,7 @@ void Log::Init()
 			if (g_logFile.fail())
 			{
 				//Dialog::AlertWarning("Failed to create log file.", "Console will not be logged to disk. Check write permissions in your eQuaked directory.");
-				MessageBox(g_hwndMain, "Failed to create log file. Console will not be logged to disk. Check write permissions in your eQuaked directory.", "eQuaked", MB_OK | MB_ICONEXCLAMATION);
+				Theme::Message(g_hwndMain, "Failed to create log file. Console will not be logged to disk. Check write permissions in your eQuaked directory.", "eQuaked", MB_OK | MB_ICONEXCLAMATION);
 
 				return;
 			}

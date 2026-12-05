@@ -197,7 +197,8 @@ LONG WINAPI WndMain_Command(
 		if (IsWindowVisible(g_hwndToolbar[bandID]))
 			SendMessage(g_hwndRebar, RB_SHOWBAND, (WPARAM)nBandIndex, (LPARAM)FALSE);
 		else
-			SendMessage(g_hwndRebar, RB_SHOWBAND, (WPARAM)nBandIndex, (LPARAM)TRUE);
+			WndMain_ShowRebarBand(nBandIndex);
+		WndMain_PackRebar();
 		break;
 	}
 	case ID_VIEW_STATUSBAR:

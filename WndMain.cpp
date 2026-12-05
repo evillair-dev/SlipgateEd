@@ -1091,6 +1091,7 @@ LONG WINAPI WMain_WndProc(
 			RECT rb;
 			GetWindowRect(g_hwndRebar, &rb);
 			MoveWindow(g_hwndRebar, 0, 0, LOWORD(lParam), rb.bottom - rb.top, TRUE);
+			WndMain_PackRebar();
 		}
 		WndMain_ApplyDock();
 		return 0;
@@ -1218,8 +1219,12 @@ LONG WINAPI WMain_WndProc(
 			break;
 		case RBN_HEIGHTCHANGE:
 			WndMain_ApplyDock();
+			WndMain_RedrawRebar();
 			break;
-		case RBN_ENDDRAG:	// sikk - Rebar (to handle movement)
+		case RBN_CHILDSIZE:		// a band moved or resized, during a drag too
+		case RBN_LAYOUTCHANGED:
+		case RBN_ENDDRAG:
+			WndMain_RedrawRebar();
 			break;
 
 		case TBN_HOTITEMCHANGE:	// sikk - For Toolbar Button Highlighting
