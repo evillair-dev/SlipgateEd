@@ -410,8 +410,7 @@ static HBITMAP FR_Thumb(Texture *tex)
 		tex->glTex.Unbind();
 		if (prevRC)
 			wglMakeCurrent(prevDC, prevRC);
-		else
-			wglMakeCurrent(NULL, NULL);
+		// else leave the base context current: the editor expects one to be
 	}
 	g_frThumbs[tex] = bmp;
 	return bmp;

@@ -146,7 +146,7 @@ static struct dockSplit_t {
 // viewport A keeps its own splits; lowgrids is unused there
 static const dockSplit_t g_defaultDockA = { 0.5f, 0.87f, 0.5f, 0.5f };
 static dockSplit_t g_dockA = g_defaultDockA;
-static int	g_nLayout = LAYOUT_B;
+static int	g_nLayout = LAYOUT_C;	// big 3D view and side panel unless one was saved
 
 // viewport C: one big view and a tabbed panel. only main and console are used
 static const dockSplit_t g_defaultDockC = { 0.72f, 0.87f, 0.54f, 0.5f };
@@ -774,7 +774,7 @@ that's already up resets it
 */
 void WndMain_DefaultLayout(int nStyle)
 {
-	int layout = nStyle >= 0 && nStyle < NUM_LAYOUTS ? nStyle : LAYOUT_B;
+	int layout = nStyle >= 0 && nStyle < NUM_LAYOUTS ? nStyle : LAYOUT_C;
 	if (layout == g_nLayout)
 	{
 		if (layout == LAYOUT_A)
@@ -959,7 +959,7 @@ void WndMain_CreateViews()
 	int layout;
 	lSize = sizeof(layout);
 	if (Sys_RegistryLoadInfo("DockLayout", &layout, &lSize))
-		g_nLayout = layout >= 0 && layout < NUM_LAYOUTS ? layout : LAYOUT_B;
+		g_nLayout = layout >= 0 && layout < NUM_LAYOUTS ? layout : LAYOUT_C;
 	lSize = sizeof(saved);
 	if (Sys_RegistryLoadInfo("DockSplitsC", &saved, &lSize))
 		g_dockC = saved;

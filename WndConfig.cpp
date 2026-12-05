@@ -680,6 +680,14 @@ void WndCfg_ColorComboChanged()
 #define IDC_PREF_GAMMAVAL	4904
 #define IDC_PREF_BRIGHTVAL	4905
 #define IDC_PREF_DEFAULTS	4906
+#define IDC_PREF_LAYOUT0	4910	// the layout cards, one id each
+
+// viewport layouts, in the order the cards show them (the default first)
+static const struct { int layout; const char *name; } prefLayouts[NUM_LAYOUTS] = {
+	{ LAYOUT_C, "3D + side panel" },
+	{ LAYOUT_A, "Four views" },
+	{ LAYOUT_B, "3D + three views" } };
+static int g_prefLayout = LAYOUT_C;	// picked on the page, applied with the rest
 
 static const char *prefTabNames[PREF_PAGES] = { "Editor", "UI", "Project", "Colors" };
 static RECT prefTabRects[PREF_PAGES];
@@ -1010,10 +1018,224 @@ static void Pref_LayoutEditor(HWND p)
 	L.Next();
 }
 
+// a layout card: a small flat drawing of the panes, the name under it.
+// the 3D view is drawn in the accent color with a perspective floor, the
+// 2D views as dark grids, the side panel as tabs over field rows
+static int g_prefLayoutHot = -1;	// card under the mouse
+
+static COLORREF Pref_Mix(COLORREF a, COLORREF b, float t)
+{
+	return RGB((int)(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * t),
+		(int)(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * t),
+		(int)(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * t));
+}
+
+static void Pref_RoundRect(HDC dc, const RECT &r, int radius, COLORREF fill, COLORREF line, int width = 1)
+{
+	HPEN pen = CreatePen(PS_SOLID, width, line);
+	HGDIOBJ oldPen = SelectObject(dc, pen);
+	HGDIOBJ oldBrush = SelectObject(dc, Theme::Brush(fill));
+	RoundRect(dc, r.left, r.top, r.right, r.bottom, radius, radius);
+	SelectObject(dc, oldBrush);
+	SelectObject(dc, oldPen);
+	DeleteObject(pen);
+}
+
+// the icons follow the toolbar's: a light grey window outline with a dark
+// title strip, flat panes, teal for the 3D view with a small orange cube
+static const COLORREF iconLine = RGB(168, 170, 173), iconDark = RGB(52, 54, 56),
+	iconTeal = RGB(60, 158, 148), iconGrid = RGB(92, 95, 98);
+
+static void Pref_IconPane3D(HDC dc, RECT p)
+{
+	Theme::Fill(dc, p, iconTeal);
+	// a small flat cube: front face, top and side
+	int s = (std::max)(4, (int)(std::min)(p.right - p.left, p.bottom - p.top) / 3);
+	int cx = (p.left + p.right) / 2, cy = (p.top + p.bottom) / 2 + 1;
+	RECT front = { cx - s / 2 - 1, cy - s / 2 + 1, cx + s / 2 - 1, cy + s / 2 + 1 };
+	Theme::Fill(dc, front, Theme::Accent);
+	POINT top[4] = { { front.left, front.top }, { front.left + 2, front.top - 2 }, { front.right + 2, front.top - 2 }, { front.right, front.top } };
+	POINT side[4] = { { front.right, front.top }, { front.right + 2, front.top - 2 }, { front.right + 2, front.bottom - 2 }, { front.right, front.bottom } };
+	HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
+	HGDIOBJ oldBrush = SelectObject(dc, Theme::Brush(RGB(255, 186, 96)));
+	Polygon(dc, top, 4);
+	SelectObject(dc, Theme::Brush(RGB(196, 104, 6)));
+	Polygon(dc, side, 4);
+	SelectObject(dc, oldBrush);
+	SelectObject(dc, oldPen);
+}
+
+static void Pref_IconPane2D(HDC dc, RECT p)
+{
+	Theme::Fill(dc, p, iconDark);
+	int cx = (p.left + p.right) / 2, cy = (p.top + p.bottom) / 2;
+	RECT v = { cx, p.top + 2, cx + 1, p.bottom - 2 };
+	RECT h = { p.left + 2, cy, p.right - 2, cy + 1 };
+	Theme::Fill(dc, v, iconGrid);
+	Theme::Fill(dc, h, iconGrid);
+}
+
+static void Pref_IconPaneSide(HDC dc, RECT p)
+{
+	Theme::Fill(dc, p, iconDark);
+	for (int y = p.top + 3; y + 2 <= p.bottom - 2; y += 4)
+	{
+		RECT ln = { p.left + 2, y, p.right - 2, y + 2 };
+		Theme::Fill(dc, ln, y == p.top + 3 ? Theme::Accent : iconGrid);
+	}
+}
+
+static void Pref_PaintLayoutCard(HWND wnd, HDC target)
+{
+	int card = GetDlgCtrlID(wnd) - IDC_PREF_LAYOUT0;
+	if (card < 0 || card >= NUM_LAYOUTS)
+		return;
+	int layout = prefLayouts[card].layout;
+	bool on = layout == g_prefLayout, hot = card == g_prefLayoutHot;
+
+	RECT r;
+	GetClientRect(wnd, &r);
+	// drawn off screen, so hovering doesn't flicker
+	HDC dc = CreateCompatibleDC(target);
+	HBITMAP bmp = CreateCompatibleBitmap(target, r.right, r.bottom);
+	HGDIOBJ oldBmp = SelectObject(dc, bmp);
+
+	Theme::Fill(dc, r, Theme::Panel);
+	RECT body = { r.left + 1, r.top + 1, r.right - 1, r.bottom - 26 };	// the radio sits under it
+	COLORREF cardFill = hot ? Theme::Hot : Pref_Mix(Theme::Panel, Theme::Button, 0.5f);
+	Pref_RoundRect(dc, body, 8, cardFill, on ? Theme::Accent : (hot ? Theme::Text : Theme::Hot), on ? 2 : 1);
+
+	// the icon: a window outline with a title strip, the panes inside
+	const int iw = 64, ih = 44;
+	RECT win = { (r.right - iw) / 2, r.top + 9, (r.right + iw) / 2, r.top + 9 + ih };
+	Theme::Fill(dc, win, iconLine);
+	RECT title = { win.left + 1, win.top + 1, win.right - 1, win.top + 6 };
+	Theme::Fill(dc, title, iconDark);
+	RECT in = { win.left + 2, win.top + 7, win.right - 2, win.bottom - 2 };
+	Theme::Fill(dc, in, iconLine);	// the gaps between panes
+	int mx = (in.left + in.right) / 2, my = (in.top + in.bottom) / 2;
+	if (layout == LAYOUT_A)
+	{
+		Pref_IconPane3D(dc, { in.left, in.top, mx, my });
+		Pref_IconPane2D(dc, { mx + 1, in.top, in.right, my });
+		Pref_IconPane2D(dc, { in.left, my + 1, mx, in.bottom });
+		Pref_IconPane2D(dc, { mx + 1, my + 1, in.right, in.bottom });
+	}
+	else if (layout == LAYOUT_B)
+	{
+		int sx = in.left + (in.right - in.left) * 56 / 100;
+		int lx = (sx + 1 + in.right) / 2;
+		Pref_IconPane3D(dc, { in.left, in.top, sx, in.bottom });
+		Pref_IconPane2D(dc, { sx + 1, in.top, in.right, my });
+		Pref_IconPane2D(dc, { sx + 1, my + 1, lx, in.bottom });
+		Pref_IconPane2D(dc, { lx + 1, my + 1, in.right, in.bottom });
+	}
+	else
+	{
+		int sx = in.left + (in.right - in.left) * 70 / 100;
+		Pref_IconPane3D(dc, { in.left, in.top, sx, in.bottom });
+		Pref_IconPaneSide(dc, { sx + 1, in.top, in.right, in.bottom });
+	}
+
+	// a radio dot under the card, filled on the picked layout
+	int rx = (r.left + r.right) / 2, ry = r.bottom - 12, rr = 7;
+	HPEN ring = CreatePen(PS_SOLID, 1, on ? Theme::Accent : RGB(130, 133, 136));
+	HGDIOBJ oldPen = SelectObject(dc, ring);
+	HGDIOBJ oldBrush = SelectObject(dc, Theme::Brush(Theme::Field));
+	Ellipse(dc, rx - rr, ry - rr, rx + rr + 1, ry + rr + 1);
+	if (on)
+	{
+		SelectObject(dc, GetStockObject(NULL_PEN));
+		SelectObject(dc, Theme::Brush(Theme::Accent));
+		Ellipse(dc, rx - 3, ry - 3, rx + 5, ry + 5);
+	}
+	SelectObject(dc, oldBrush);
+	SelectObject(dc, oldPen);
+	DeleteObject(ring);
+
+	RECT t = { r.left + 4, r.bottom - 50, r.right - 4, r.bottom - 30 };
+	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
+	SetBkMode(dc, TRANSPARENT);
+	SetTextColor(dc, on ? Theme::Accent : Theme::Text);
+	DrawTextA(dc, prefLayouts[card].name, -1, &t, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+	SelectObject(dc, oldFont);
+
+	BitBlt(target, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY);
+	SelectObject(dc, oldBmp);
+	DeleteObject(bmp);
+	DeleteDC(dc);
+}
+
+// paints the card and lights it while the mouse is over it; clicks still reach the page
+static LRESULT CALLBACK Pref_LayoutCardProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
+{
+	int card = GetDlgCtrlID(wnd) - IDC_PREF_LAYOUT0;
+	switch (msg)
+	{
+	case WM_NCDESTROY:
+		RemoveWindowSubclass(wnd, Pref_LayoutCardProc, id);
+		break;
+	case WM_ERASEBKGND:
+		return 1;
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		HDC dc = BeginPaint(wnd, &ps);
+		Pref_PaintLayoutCard(wnd, dc);
+		EndPaint(wnd, &ps);
+		return 0;
+	}
+	case WM_SETCURSOR:
+		SetCursor(LoadCursor(NULL, IDC_HAND));
+		return TRUE;
+	case WM_MOUSEMOVE:
+		if (g_prefLayoutHot != card)
+		{
+			int old = g_prefLayoutHot;
+			g_prefLayoutHot = card;
+			if (old >= 0)
+				InvalidateRect(GetDlgItem(GetParent(wnd), IDC_PREF_LAYOUT0 + old), NULL, FALSE);
+			InvalidateRect(wnd, NULL, FALSE);
+			TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, wnd, 0 };
+			TrackMouseEvent(&tme);
+		}
+		break;
+	case WM_MOUSELEAVE:
+		if (g_prefLayoutHot == card)
+		{
+			g_prefLayoutHot = -1;
+			InvalidateRect(wnd, NULL, FALSE);
+		}
+		break;
+	}
+	return DefSubclassProc(wnd, msg, wParam, lParam);
+}
+
+static void Pref_RefreshLayoutCards()
+{
+	if (!hwndCfgUI)
+		return;
+	for (int i = 0; i < NUM_LAYOUTS; i++)
+		InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_LAYOUT0 + i), NULL, FALSE);
+}
+
 static void Pref_LayoutUI(HWND p)
 {
 	prefLayout_t L(p);
 	const int x = L.ctrlX;
+	L.Heading("Layout");
+	const int cardW = 156, cardH = 110, cardGap = 10;
+	RECT pr;
+	GetClientRect(p, &pr);
+	int pageW = pr.right > 0 ? (int)pr.right : PREF_W;
+	int left = (std::max)(0, (pageW - (NUM_LAYOUTS * cardW + (NUM_LAYOUTS - 1) * cardGap)) / 2);	// centered on the page
+	for (int i = 0; i < NUM_LAYOUTS; i++)
+		SetWindowSubclass(L.Static(IDC_PREF_LAYOUT0 + i, "", left + i * (cardW + cardGap), L.y, cardW, cardH, SS_NOTIFY),
+			Pref_LayoutCardProc, 0, 0);
+	L.Next(cardH + 8);
+	L.Static(IDC_PREF_HINT, "Click a layout, then Apply or OK. View > Presets switches right away.",
+		0, L.y - 4, pageW, 20, SS_CENTER);	// centered under the cards
+	L.y += 18;
 	L.Heading("Rendering");
 	L.Label("Texture Filtering");
 	L.Place(IDC_COMBO_RENDERMODE, x, 220);
@@ -1304,6 +1526,8 @@ void WndCfg_RestoreDefaults()
 		qecfgUI_t ui;
 		Config::DefaultUI(ui);
 		WndCfg_UIToWnd(ui);
+		g_prefLayout = LAYOUT_C;
+		Pref_RefreshLayoutCards();
 		break;
 	}
 	case 3:
@@ -1327,6 +1551,8 @@ void WndCfg_ConfigToWnd()
 {
 	WndCfg_EditorToWnd(g_cfgEditor);
 	WndCfg_UIToWnd(g_cfgUI);
+	g_prefLayout = WndMain_Layout();
+	Pref_RefreshLayoutCards();
 
 	// --------------------------------
 	// Project
@@ -1548,6 +1774,9 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	if (cfgCtx.cfgUI.TextureMode != g_cfgUI.TextureMode)
 		Textures::SetTextureMode(g_cfgUI.TextureMode);
 
+	if (g_prefLayout != WndMain_Layout())
+		WndMain_DefaultLayout(g_prefLayout);
+
 	// copy values to the real config
 	g_cfgEditor = cfgCtx.cfgEd;
 	g_cfgUI = cfgCtx.cfgUI;
@@ -1607,6 +1836,16 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 	INT_PTR themed;
 	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
 		return themed;
+
+	// a layout card was clicked
+	if (uMsg == WM_COMMAND && HIWORD(wParam) == STN_CLICKED
+		&& LOWORD(wParam) >= IDC_PREF_LAYOUT0 && LOWORD(wParam) < IDC_PREF_LAYOUT0 + NUM_LAYOUTS)
+	{
+		g_prefLayout = prefLayouts[LOWORD(wParam) - IDC_PREF_LAYOUT0].layout;
+		Pref_RefreshLayoutCards();
+		g_needApply = true;
+		return TRUE;
+	}
 
 	switch (uMsg)
 	{

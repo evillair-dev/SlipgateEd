@@ -1151,8 +1151,12 @@ static void WndSurf_UVPaint()
 		return;
 	WndSurf_UVRender(r.right, r.bottom);
 	SwapBuffers(g_uv.dc);
+	// hand back a main view context: the editor makes GL calls (texture loads)
+	// outside painting and expects one of its own contexts to be current
 	if (prevRC)
 		wglMakeCurrent(prevDC, prevRC);
+	else if (WindowGL::wBaseHGLRC)
+		wglMakeCurrent(WindowGL::wBaseHDC, WindowGL::wBaseHGLRC);
 }
 
 // zoom about the point under the cursor, in view client coordinates
@@ -1202,7 +1206,10 @@ static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 		if (g_uv.rc)
 		{
 			if (wglGetCurrentContext() == g_uv.rc)
-				wglMakeCurrent(NULL, NULL);
+			{	// never leave the editor without a current context
+				if (!WindowGL::wBaseHGLRC || !wglMakeCurrent(WindowGL::wBaseHDC, WindowGL::wBaseHGLRC))
+					wglMakeCurrent(NULL, NULL);
+			}
 			wglDeleteContext(g_uv.rc);
 		}
 		if (g_uv.dc)

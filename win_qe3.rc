@@ -317,9 +317,9 @@ BEGIN
         MENUITEM SEPARATOR
         POPUP "Presets"
         BEGIN
-            MENUITEM "Viewport &A (four views)",    ID_WINDOW_VIEWPORTA
-            MENUITEM "Viewport &B (camera and three views)", ID_WINDOW_VIEWPORTB
-            MENUITEM "Viewport &C (big view and side panel)", ID_WINDOW_VIEWPORTC
+            MENUITEM "3D + &side panel",            ID_WINDOW_VIEWPORTC
+            MENUITEM "&Four views",                 ID_WINDOW_VIEWPORTA
+            MENUITEM "3D + &three views",           ID_WINDOW_VIEWPORTB
         END
     END
     POPUP "&Help"
