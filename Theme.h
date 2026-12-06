@@ -144,27 +144,8 @@ namespace Theme
 			DeleteObject(bmp);
 			bmp = big;
 		}
-		// new 24px art, drawn over the old icons it replaces. same slot order as the
-		// old strip; a cell starting with magenta isn't drawn yet
-		HBITMAP art = size >= 24 ? (HBITMAP)LoadImage(inst, MAKEINTRESOURCE(newArt), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION) : NULL;
-		if (art)
 		{
-			HDC screen = GetDC(NULL);
-			HDC from = CreateCompatibleDC(screen), to = CreateCompatibleDC(screen);
-			HGDIOBJ oldFrom = SelectObject(from, art), oldTo = SelectObject(to, bmp);
-			SetStretchBltMode(to, COLORONCOLOR);
-			for (int i = 0; i < count; i++)
-				if (GetPixel(from, i * 24, 0) != RGB(255, 0, 255))
-					StretchBlt(to, i * size, 0, size, size, from, i * 24, 0, 24, 24, SRCCOPY);
-			SelectObject(from, oldFrom);
-			SelectObject(to, oldTo);
-			DeleteDC(from);
-			DeleteDC(to);
-			ReleaseDC(NULL, screen);
-			DeleteObject(art);
-		}
-		{
-			// no blue in the icons: blue-leaning pixels become a grey of the same lightness
+			// no blue in the old pixel icons (the new art is drawn after this, in colour): blue-leaning pixels become a grey of the same lightness
 			HDC dc = CreateCompatibleDC(NULL);
 			HGDIOBJ old = SelectObject(dc, bmp);
 			for (int y = 0; y < size; y++)
@@ -180,6 +161,27 @@ namespace Theme
 				}
 			SelectObject(dc, old);
 			DeleteDC(dc);
+		}
+		// new full-colour art (48px cells), drawn over the old icons it replaces. same slot order as the
+		// old strip; a cell starting with magenta isn't drawn yet
+		const int ARTCELL = 48;
+		HBITMAP art = size >= 24 ? (HBITMAP)LoadImage(inst, MAKEINTRESOURCE(newArt), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION) : NULL;
+		if (art)
+		{
+			HDC screen = GetDC(NULL);
+			HDC from = CreateCompatibleDC(screen), to = CreateCompatibleDC(screen);
+			HGDIOBJ oldFrom = SelectObject(from, art), oldTo = SelectObject(to, bmp);
+			SetStretchBltMode(to, size == ARTCELL ? COLORONCOLOR : HALFTONE);	// smooth downscale of the 48px art
+			SetBrushOrgEx(to, 0, 0, NULL);
+			for (int i = 0; i < count; i++)
+				if (GetPixel(from, i * ARTCELL, 0) != RGB(255, 0, 255))
+					StretchBlt(to, i * size, 0, size, size, from, i * ARTCELL, 0, ARTCELL, ARTCELL, SRCCOPY);
+			SelectObject(from, oldFrom);
+			SelectObject(to, oldTo);
+			DeleteDC(from);
+			DeleteDC(to);
+			ReleaseDC(NULL, screen);
+			DeleteObject(art);
 		}
 		if (dimmed)
 		{

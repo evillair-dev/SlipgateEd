@@ -395,12 +395,12 @@ HWND WndMain_CreateToolBar(HWND hWnd, HINSTANCE hInst, int nIndex, TBBUTTON* tbb
 	SetWindowTheme(hwndTB, L"", L"");
 	SetWindowSubclass(hwndTB, WndMain_ToolbarProc, 1, 0);
 	SetWindowLong(hwndTB, GWL_STYLE, GetWindowLong(hwndTB, GWL_STYLE) | TBSTYLE_FLAT | TBSTYLE_TRANSPARENT);
-	int percent = 150;	// toolbar icons are fixed at 150%
+	int percent = 150;	// toolbar icons are fixed at 150% (24px); the 48px art is scaled down for sharpness
 	int iconSize = 16 * percent / 100;
 	s_iconPercent = percent;
-	static HIMAGELIST icons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2, iconSize, IDB_TOOLBAR24);
+	static HIMAGELIST icons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2, iconSize, IDB_TOOLBAR48);
 	SendMessage(hwndTB, TB_SETIMAGELIST, 0, (LPARAM)icons);
-	static HIMAGELIST dimIcons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2, iconSize, IDB_TOOLBAR24, true);
+	static HIMAGELIST dimIcons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2, iconSize, IDB_TOOLBAR48, true);
 	SendMessage(hwndTB, TB_SETDISABLEDIMAGELIST, 0, (LPARAM)dimIcons);
 	if (percent != 100)
 	{
@@ -606,8 +606,8 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 	TBBUTTON tb_toggle[] = {	// 12: on/off view filters
 		{ 72, ID_TOGGLE_HIDETRIGGERS, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
 		{ 73, ID_TOGGLE_HIDECLIP, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
-		{ 74, ID_TOGGLE_HIDEDETAIL, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
-		{ 75, ID_TOGGLE_SHOWSKIP, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },	// this one: pressed = shown
+		{ 75, ID_TOGGLE_HIDEDETAIL, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
+		{ 74, ID_TOGGLE_SHOWSKIP, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },	// this one: pressed = shown
 		{ 76, ID_VIEW_GAMEVIEW, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },	// pressed = game view on
 	};
 	QEMAKETOOLBARBAND(tb_toggle);

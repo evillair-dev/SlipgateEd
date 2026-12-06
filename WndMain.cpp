@@ -1335,6 +1335,10 @@ LONG WINAPI WMain_WndProc(
 		DestroyWindow(hWnd);
 		return 0;
 
+	case WM_ENTERMENULOOP:
+		Theme::DarkMenus();		// re-assert the dark menu theme; the popups have turned up blank white once
+		return DefWindowProc(hWnd, uMsg, wParam, lParam);
+
 	case WM_INITMENUPOPUP:
 		WndMain_UpdateMenu();	// sikk - Update Menu & Toolbar Items
 		return 0;

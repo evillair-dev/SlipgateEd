@@ -718,7 +718,8 @@ bool QE_InitProject()
 	EntClassInitializer eci;
 	eci.InitForProject();
 
-	g_wndEntity->FillClassList();
+	if (g_wndEntity)	// not created yet when the first-run project setup runs; it fills its own list when created
+		g_wndEntity->FillClassList();
 	//FillBSPMenu();
 
 	g_map.New();
