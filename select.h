@@ -105,7 +105,6 @@ namespace Selection
 	void	Touching();
 	void	Inside();
 
-	void	NextBrushInGroup();
 }
 
 

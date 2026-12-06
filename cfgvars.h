@@ -61,8 +61,6 @@ struct qecfgEditor_t
 	int	UndoLevels;
 	bool BrushPrecision;
 	bool VFEModesExclusive;
-	int CloneStyle;
-	int CameraMoveStyle;
 	int TexProjectionMode;
 
 	bool CubicClip;
@@ -105,7 +103,7 @@ struct qecfgProject_t
 	qecfgProject_t() :
 		name("Quake"), basePath("$QUAKE/id1/"), mapPath("$QUAKE/id1/maps/"), 
 		autosaveFile("$QUAKE/id1/maps/autosave.map"), 
-		entityFiles("$EQD/defs/quake.def"), entityFiles2(""),
+		entityFiles("$EQD/fgds/Quake.fgd"), entityFiles2(""),
 		wadPath("$QUAKE/gfx/"), defaultWads("common.wad"), fallbackWad("zznetCom.wad"), paletteFile(""),
 		extTargets(false)
 	{}

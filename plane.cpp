@@ -255,46 +255,6 @@ winding_t *Plane::BasePoly()
 	dvec3		org, vright, vup;
 	winding_t  *w;
 
-	/*
-	int			i, x;
-	float		max, v;
-
-	// find the major axis
-	max = -BOGUS_RANGE;
-	x = -1;
-
-	for (i = 0; i < 3; i++)
-	{
-		v = fabs(normal[i]);
-		if (v > max)
-		{
-			x = i;
-			max = v;
-		}
-	}
-
-	if (x == -1)
-		Error("BasePolyForPlane: No axis found.");
-
-	vup = vec3(0);
-
-	switch (x)
-	{
-	case 0:
-	case 1:
-		vup[2] = 1;
-		break;
-	case 2:
-		vup[0] = 1;
-		break;
-	}
-
-	v = DotProduct(vup, normal);
-	vup = vup + -v * normal;
-	VectorNormalize(vup);
-	org = normal * (float)dist;
-	vright = CrossProduct(vup, normal);
-	*/
 
 	// lunaran - this made it shorter and removed all the branches, and made it zero percent faster :(
 	org = normal * dist;

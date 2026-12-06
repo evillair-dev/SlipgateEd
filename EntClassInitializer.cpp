@@ -3,9 +3,9 @@
 #include "qedefs.h"
 #include "EntClassInitializer.h"
 #include "EntClass.h"
-#include "QcDefReader.h"
 #include "FgdReader.h"
 #include "Config.h"
+#include "IO.h"
 #include <memory>
 #include "ModelSpecs.h"
 
@@ -32,12 +32,9 @@ bool EntClassInitializer::InitForProject()
 	ModelSpecs::Clear();
 
 	// the Entity Definitions path is one file, a wildcard, or several of those
-	// separated by ; (e.g. Quake.fgd;quake.def). .fgd and .qc/.def each define
-	// their own subset of useful info:
-	//	- fgd: types and labels per class field, some helpfully overloaded types
-	//	- qc: long tutorial text for class use, progs-accurate field definitions
-	// on conflicts the file listed first wins. the old second path (entityFiles2)
-	// still counts, after the rest
+	// separated by ; (e.g. Quake.fgd;extra.fgd). only .fgd is read: an old .def or
+	// .qc in the list is skipped with a warning. on conflicts the file listed first
+	// wins. the old second path (entityFiles2) still counts, after the rest
 	std::vector<std::string> paths;
 	std::string all = g_project.entityFiles;
 	if (!g_project.entityFiles2.empty())
@@ -54,6 +51,25 @@ bool EntClassInitializer::InitForProject()
 		b = e + 1;
 	}
 
+	// a file that isn't where the path says (an old setting pointing at defs/, or a default
+	// that was never copied) is looked for by name in the fgds and defs folders by the exe
+	for (auto &p : paths)
+	{
+		if (p.find('*') != std::string::npos || IO::FileExists(p))
+			continue;
+		const std::string name = IO::FileName(p);
+		for (const char *folder : { "fgds", "defs" })
+		{
+			std::string alt = g_qePath + "\\" + folder + "\\" + name;
+			if (IO::FileExists(alt))
+			{
+				Log::Print(_S("Entity definitions: '%s' not found, using '%s'\n") << p << alt);
+				p = alt;
+				break;
+			}
+		}
+	}
+
 	std::vector<std::unique_ptr<EntityDefReader>> readers;
 	for (auto &path : paths)
 	{
@@ -64,7 +80,11 @@ bool EntClassInitializer::InitForProject()
 		if (ext == "fgd")
 			rd = new FgdReader();
 		else if (ext == "qc" || ext == "def")
-			rd = new QcDefReader();
+		{
+			// the old QuakeC/def reader is gone: .fgd files are the entity definitions now
+			Log::Warning(_S("Skipping '%s': only .fgd entity definitions are read now\n") << path);
+			continue;
+		}
 		else
 		{
 			Error(_S("Unknown file format '%s' specified for entity definitions") << ext);

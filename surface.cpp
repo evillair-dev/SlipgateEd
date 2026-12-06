@@ -253,41 +253,6 @@ void Surface::FindReplace(char *pFind, char *pReplace, bool bSelected)//, bool b
 	tdRepl.Set(pReplace);
 
 	CmdTextureApply *cmdTA = new CmdTextureApply();
-	/*
-	if (bForce)
-	{
-		if (bSelected)
-		{
-			if (Selection::HasBrushes())
-				cmdTA->UseBrushes(&g_brSelectedBrushes);
-			else if (Selection::NumFaces())
-				cmdTA->UseFaces(Selection::faces);
-			else
-			{
-				Log::Print("Couldn't replace; nothing selected\n");
-				delete cmdTA;
-				return;
-			}
-		}
-		else
-		{
-			if (MessageBox(g_hwndMain,
-				"This will indiscriminately apply the chosen texture to every visible brush face in the entire map.\n\nAre you sure you want to do this?\n",
-				"eQuakEd: Really?", MB_YESNO | MB_ICONEXCLAMATION) == IDNO)
-			{
-				delete cmdTA;
-				return;
-			}
-			cmdTA->UseBrushes(&g_brSelectedBrushes);
-			for (br = g_map.brActive.next; br != &g_map.brActive; br = br->next)
-			{
-				if (!br->IsFiltered())
-					cmdTA->UseBrush(br);
-			}
-		}
-	}
-	else
-	*/
 	{
 		if (Selection::HasBrushes())
 		{

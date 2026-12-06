@@ -734,9 +734,6 @@ LONG WINAPI WndMain_Command(
 	case ID_SELECTION_UNGROUPENTITY:
 		Modify::Ungroup();
 		break;
-	case ID_SELECTION_GROUPNEXTBRUSH:
-		Selection::NextBrushInGroup();
-		break;
 	case ID_SELECTION_INSERTBRUSH:	// sikk - Insert Brush into Entity
 		Modify::InsertBrush();
 		break;

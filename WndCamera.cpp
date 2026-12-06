@@ -91,39 +91,6 @@ void WndCamera::RealtimeControl(float dtime)
 	width = clientRect.right;
 	height = clientRect.bottom;
 
-	if (g_cfgEditor.CameraMoveStyle == CAMERA_CLASSIC)
-	{
-		if (nCamButtonState != MK_RBUTTON)
-			return;
-
-		xf = (float)(buttonX - width / 2) / (width / 2);
-		yf = (float)(buttonY - height / 2) / (height / 2);
-
-		xl = width / 3;
-		xh = xl * 2;
-		yl = height / 3;
-		yh = yl * 2;
-
-		xf *= 1.0 - fabs(yf);
-		if (xf < 0)
-		{
-			xf += 0.1f;
-			if (xf > 0)
-				xf = 0;
-		}
-		else
-		{
-			xf -= 0.1f;
-			if (xf < 0)
-				xf = 0;
-		}
-
-		if (xf == 0 && yf == 0)
-			return;
-		cv->Step(yf * dtime * (float)g_cfgEditor.CameraSpeed, 0, 0);
-		cv->Turn(xf * -dtime * ((int)g_cfgEditor.CameraSpeed / 2));
-	}
-	else if (g_cfgEditor.CameraMoveStyle == CAMERA_WASD)
 	{
 		float fwd, rt;
 		fwd = 0;
@@ -282,9 +249,10 @@ void WndCamera::MouseMoved(const int x, const int y, const int buttons)
 			return;
 		}
 
-		if (buttons == (MK_RBUTTON | MK_CONTROL))
-		{
-			cv->Strafe(dX, dY);
+		if (buttons == (MK_RBUTTON | MK_CONTROL) || (buttons == MK_RBUTTON && GetKeyState(VK_MENU) < 0))
+		{	// pan in the view plane, scaled by camera speed (1024 = 1 unit per pixel)
+			float ps = (float)g_cfgEditor.CameraSpeed / 1024.0f;
+			cv->Strafe((int)glm::round(dX * ps), (int)glm::round(dY * ps));
 		}
 		else if (buttons == (MK_RBUTTON | MK_SHIFT))
 		{
@@ -293,7 +261,7 @@ void WndCamera::MouseMoved(const int x, const int y, const int buttons)
 			cv->Orbit(dX * s, dY * s);
 		}
 		else if (buttons == (MK_RBUTTON | MK_CONTROL | MK_SHIFT) ||
-			(buttons == MK_RBUTTON && g_cfgEditor.CameraMoveStyle == CAMERA_WASD))
+			buttons == MK_RBUTTON)
 		{
 			cv->FreeLook(dX,dY);
 		}
@@ -666,15 +634,6 @@ void WndCamera::MouseWheel(const int x, const int y, bool up, const int buttons)
 	{	// cameraSpeed is huge because it's scaled for driving around
 		float fwd = (float)g_cfgEditor.CameraSpeed * 0.0625f;
 		fwd *= up ? 1 : -1;
-		if (buttons == (MK_RBUTTON | MK_SHIFT) || g_cfgEditor.CameraMoveStyle == CAMERA_WASD)
-		{	// orbiting
-			cv->Move(fwd, 0, 0);
-		}
-		else
-		{	// classic horizontal-only movement
-			if (buttons & MK_SHIFT)
-				fwd *= 4.0f;
-			cv->Step(fwd, 0, 0);
-		}
+		cv->Move(fwd, 0, 0);
 	}
 }

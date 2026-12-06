@@ -402,11 +402,6 @@ bool ManipTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 	{
 		if (wParam == VK_SPACE)
 		{
-			if (g_cfgEditor.CloneStyle == CLONE_DRAG)
-			{
-				cloneReady = false;
-				WndMain_UpdateWindows(W_SCENE);
-			}
 			return true;
 		}
 		return false;
@@ -417,13 +412,7 @@ bool ManipTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 	{
 		if (wParam == VK_SPACE)
 		{
-			if (g_cfgEditor.CloneStyle == CLONE_DRAG)
-			{
-				cloneReady = true;
-				WndMain_UpdateWindows(W_SCENE);
-			}
-			else
-				PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_CLONE, 0);
+			PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_CLONE, 0);
 			return true;
 		}
 		return false;
@@ -1045,17 +1034,6 @@ void ManipTool::Nudge(int nudge, vec3 right, vec3 up)
 	if (Selection::IsEmpty()) return;
 	bool reuse = true;
 
-	// a clone nudge entails holding down alt and space, but in the wrong order on windows that
-	// activates the titlebar corner icon :/
-	if (g_cfgEditor.CloneStyle == CLONE_DRAG && GetKeyState(VK_SPACE) < 0)
-	{
-		assert(!cmdCmpClone);
-		cmdCmpClone = new CmdCompound("Clone Nudge");
-		CmdClone *cmdCl = new CmdClone(&g_brSelectedBrushes);
-		Selection::DeselectAll();
-		cmdCmpClone->Complete(cmdCl);
-	}
-
 	if (!lastNudge || !g_cmdQueue.CanUndo() ||
 		g_cmdQueue.LastUndo() != lastNudge ||
 		lastNudgeTime + CMD_COMBINE_TIME < clock())
@@ -1160,10 +1138,7 @@ void ManipTool::StartPlaneShift(std::vector<Face*> &fSides)
 void ManipTool::SetupTranslate()
 {
 	assert(!cmdTr);
-	if (g_cfgEditor.CloneStyle == CLONE_DRAG && GetKeyState(VK_SPACE) < 0)
-		state = MT_CLONE;
-	else
-		state = MT_TRANSLATE;
+	state = MT_TRANSLATE;
 }
 
 void ManipTool::StartTranslate()

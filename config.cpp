@@ -115,8 +115,6 @@ ConfigVarInt	cfgv_MapSize(g_cfgEditor.MapSize, "MapSize", 8192);
 ConfigVarInt	cfgv_UndoLevels(g_cfgEditor.UndoLevels, "UndoLevels", 32);
 ConfigVarBool	cfgv_BrushPrecision(g_cfgEditor.BrushPrecision, "BrushPrecision", 0);
 ConfigVarBool	cfgv_VFEModesExclusive(g_cfgEditor.VFEModesExclusive, "VFEModesExclusive", 1);
-ConfigVarInt	cfgv_CloneStyle(g_cfgEditor.CloneStyle, "CloneStyle", CLONE_DRAG);
-ConfigVarInt	cfgv_CameraMoveStyle(g_cfgEditor.CameraMoveStyle, "CameraMoveStyle", CAMERA_WASD);
 ConfigVarInt	cfgv_TexProjectionMode(g_cfgEditor.TexProjectionMode, "TexProjectionMode", TEX_PROJECT_AXIAL);
 
 ConfigVarBool	cfgv_CubicClip(g_cfgEditor.CubicClip, "CubicClip", 0);
@@ -135,8 +133,6 @@ ConfigVar* const cfgEditorVars[] = {
 	&cfgv_UndoLevels,
 	&cfgv_BrushPrecision,
 	&cfgv_VFEModesExclusive,
-	&cfgv_CloneStyle,
-	&cfgv_CameraMoveStyle,
 	&cfgv_TexProjectionMode,
 
 	&cfgv_CubicClip,

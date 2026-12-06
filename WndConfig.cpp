@@ -151,29 +151,53 @@ WndCfg_GetEntityFiles
 */
 bool WndCfg_GetEntityFiles(HWND hwndDlg)
 {
-	szFile[0] = 0;
-
-	//Theme::Message(g_hwndMain, "To load multiple entity definition files,\nuse the wildcard expression (EG: *.def or *.qc)", "Quake Ed 3: Info", MB_OK | MB_ICONINFORMATION);
-
-	GetCurrentDirectory(MAX_PATH - 1, szDirName);
+	// several .fgd files can be picked at once; they all end up in the box, separated by ;
+	std::vector<char> files(8192, 0);
+	const std::string fgdDir = g_qePath + "\\fgds";
+	if (IO::DirExists(fgdDir))
+		strncpy(szDirName, fgdDir.c_str(), MAX_PATH - 1);
+	else
+		GetCurrentDirectory(MAX_PATH - 1, szDirName);
+	szDirName[MAX_PATH - 1] = 0;
 
 	ofn.lStructSize = sizeof(OPENFILENAME);
 	ofn.hwndOwner = hwndDlg;
-	ofn.lpstrFilter = "Entity Definitions (*.fgd;*.def)\0*.fgd;*.def\0Forge Game Data (*.fgd)\0*.fgd\0Quake Definitions (*.def)\0*.def\0QuakeC Source (*.qc)\0*.qc\0C Source (*.c)\0*.c\0All Files\0*.*\0\0";
+	ofn.lpstrFilter = "Forge Game Data (*.fgd)\0*.fgd\0All Files\0*.*\0\0";
 	ofn.nFilterIndex = 1;
-	ofn.lpstrFile = szFile;
-	ofn.nMaxFile = sizeof(szFile);
+	ofn.lpstrFile = files.data();
+	ofn.nMaxFile = (DWORD)files.size();
 	ofn.lpstrFileTitle = szFileTitle;
 	ofn.nMaxFileTitle = sizeof(szFileTitle);
-	ofn.lpstrInitialDir = g_szCurrentDirectory;
-	ofn.Flags = OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT;
-	ofn.lpstrTitle = "Select Entity Definition File";
+	ofn.lpstrInitialDir = szDirName;
+	ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
+	ofn.lpstrTitle = "Select Entity Definition File(s)";
 
 	if (GetOpenFileName(&ofn))
 	{
-		char szTemp[512];
-		WndCfg_FormatPath(szTemp, szFile);
-		SetDlgItemText(hwndDlg, IDC_EDIT_ENTITYFILES, szTemp);
+		// one file: the buffer holds its full path. several: the folder, then each name
+		std::vector<std::string> picked;
+		const char *first = files.data();
+		const char *next = first + strlen(first) + 1;
+		if (*next == '\0')
+			picked.push_back(first);
+		else
+			for (; *next; next += strlen(next) + 1)
+				picked.push_back(std::string(first) + "\\" + next);
+
+		// files under the exe's folder are written as $EQD, ones under the Quake folder as $QUAKE
+		std::string text;
+		for (const std::string &p : picked)
+		{
+			std::string one = p;
+			if (strlib::StartsWith(one, g_qePath + "\\"))
+				one = "$EQD" + one.substr(g_qePath.size());
+			else if (!g_cfgEditor.QuakePath.empty() && strlib::StartsWith(one, g_cfgEditor.QuakePath))
+				one = "$QUAKE\\" + one.substr(g_cfgEditor.QuakePath.size());
+			if (!text.empty())
+				text += ";";
+			text += one;
+		}
+		SetDlgItemTextA(hwndDlg, IDC_EDIT_ENTITYFILES, text.c_str());
 		return true;
 	}
 	return false;
@@ -266,59 +290,6 @@ bool WndCfg_GetDefaultWads(HWND hwndDlg)
 		return true;
 	}
 	return false;
-	/*
-	else
-	{
-		switch (CommDlgExtendedError())
-		{
-		case CDERR_DIALOGFAILURE:
-			Theme::Message(g_hwndMain, "CDERR_DIALOGFAILURE", "Common Dialog Error", MB_OK);
-			break;
-		case CDERR_FINDRESFAILURE:
-			Theme::Message(g_hwndMain, "CDERR_FINDRESFAILURE", "Common Dialog Error", MB_OK);
-			break;
-		case CDERR_NOHINSTANCE:
-			Theme::Message(g_hwndMain, "CDERR_NOHINSTANCE", "Common Dialog Error", MB_OK);
-			break;
-		case CDERR_INITIALIZATION:
-			Theme::Message(g_hwndMain, "CDERR_INITIALIZATION", "Common Dialog Error", MB_OK);
-			break;
-		case CDERR_NOHOOK:
-			Theme::Message(g_hwndMain, "CDERR_NOHOOK", "Common Dialog Error", MB_OK);
-			break;
-		case CDERR_LOCKRESFAILURE:
-			Theme::Message(g_hwndMain, "CDERR_LOCKRESFAILURE", "Common Dialog Error", MB_OK);
-			break;
-		case CDERR_NOTEMPLATE:
-			Theme::Message(g_hwndMain, "CDERR_NOTEMPLATE", "Common Dialog Error", MB_OK);
-			break;
-		case CDERR_LOADRESFAILURE:
-			Theme::Message(g_hwndMain, "CDERR_LOADRESFAILURE", "Common Dialog Error", MB_OK);
-			break;
-		case CDERR_STRUCTSIZE:
-			Theme::Message(g_hwndMain, "CDERR_STRUCTSIZE", "Common Dialog Error", MB_OK);
-			break;
-		case CDERR_LOADSTRFAILURE:
-			Theme::Message(g_hwndMain, "CDERR_LOADSTRFAILURE", "Common Dialog Error", MB_OK);
-			break;
-		case FNERR_BUFFERTOOSMALL:
-			Theme::Message(g_hwndMain, "FNERR_BUFFERTOOSMALL", "Common Dialog Error", MB_OK);
-			break;
-		case CDERR_MEMALLOCFAILURE:
-			Theme::Message(g_hwndMain, "CDERR_MEMALLOCFAILURE", "Common Dialog Error", MB_OK);
-			break;
-		case FNERR_INVALIDFILENAME:
-			Theme::Message(g_hwndMain, "FNERR_INVALIDFILENAME", "Common Dialog Error", MB_OK);
-			break;
-		case CDERR_MEMLOCKFAILURE:
-			Theme::Message(g_hwndMain, "CDERR_MEMLOCKFAILURE", "Common Dialog Error", MB_OK);
-			break;
-		case FNERR_SUBCLASSFAILURE:
-			Theme::Message(g_hwndMain, "FNERR_SUBCLASSFAILURE", "Common Dialog Error", MB_OK);
-			break;
-		}
-	}
-	*/
 }
 
 
@@ -1058,9 +1029,6 @@ static void Pref_LayoutEditor(HWND p)
 	L.Place(IDC_COMBO_MAPSIZE, x, 160);
 	L.Unit("units", x + 168);
 	L.Next();
-	L.Label("Clone Style");
-	L.Place(IDC_COMBO_CLONESTYLE, x, 220);
-	L.Next();
 	L.Label("Undo Levels");
 	L.Place(IDC_EDIT_UNDOLEVELS, x, 80);
 	L.Spin(IDC_SPIN_UNDOLEVELS, IDC_EDIT_UNDOLEVELS);
@@ -1078,9 +1046,6 @@ static void Pref_LayoutEditor(HWND p)
 	L.Check(IDC_CHECK_LOGCONSOLE);
 
 	L.Heading("Camera");
-	L.Label("Camera Style");
-	L.Place(IDC_COMBO_CAMSTYLE, x, 220);
-	L.Next();
 	// mouse turn (MouseSpeed) and camera speed (CameraSpeed) as sliders; the old
 	// number field stays hidden
 	ShowWindow(GetDlgItem(p, IDC_EDIT_MOUSESPEED), SW_HIDE);
@@ -1454,7 +1419,7 @@ static void Pref_LayoutProject(HWND p)
 	L.PathRow("Color Palette", IDC_EDIT_PALETTEFILE, IDC_BUTTON_PALETTEFILE);
 	L.Next(8);
 	L.Hint("$QUAKE is the Quake Path from the Editor tab. $EQD is the folder eQuakEd runs from.");
-	L.Hint("Entity Definitions takes .fgd or .def files or a progs source; use wildcards (*.def) or ; between files for several (Quake.fgd;quake.def), the first one winning.");
+	L.Hint("Entity Definitions takes .fgd files; use wildcards (*.fgd) or ; between files for several, the first one winning.");
 	L.Hint("Leave Default Wads blank for none, and Color Palette blank for the Quake palette.");
 }
 
@@ -1694,8 +1659,6 @@ void WndCfg_EditorToWnd(const qecfgEditor_t &ed)
 	sprintf(sz, "%d", (int)ed.AutosaveTime);
 	SetDlgItemText(hwndCfgEditor, IDC_EDIT_AUTOSAVE, sz);
 
-	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CLONESTYLE, CB_SETCURSEL, ed.CloneStyle, 0);
-	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CAMSTYLE, CB_SETCURSEL, ed.CameraMoveStyle, 0);
 	// TexProjectionMode is in the surface dlg
 
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOGCONSOLE, BM_SETCHECK, (ed.LogConsole ? BST_CHECKED : BST_UNCHECKED), 0);
@@ -1810,8 +1773,6 @@ void WndCfg_WndToConfigEditor(qecfgEditor_t &cfgEd)
 
 	cfgEd.MapSize = GetDialogInt(hwndCfgEditor, IDC_COMBO_MAPSIZE);
 
-	cfgEd.CloneStyle = SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CLONESTYLE, CB_GETCURSEL, 0, 0);
-	cfgEd.CameraMoveStyle = SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CAMSTYLE, CB_GETCURSEL, 0, 0);
 	// TexProjectionMode is in the surface dlg
 
 	cfgEd.LogConsole = SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOGCONSOLE, BM_GETCHECK, 0, 0) != 0;
@@ -1879,6 +1840,15 @@ void WndCfg_WndToConfig(cfgContext_t cfgCtx)
 	WndCfg_WndToConfigUI(cfgCtx.cfgUI);
 	WndCfg_WndToConfigProject(cfgCtx.cfgProj);
 	WndCfg_WndToColors(cfgCtx.cfgColor);
+}
+
+// the file, or one of that name in the fgds or defs folder by the exe (the loader falls back to those)
+static bool EntityFileFound(const std::string &path)
+{
+	if (IO::FileExists(path))
+		return true;
+	const std::string name = IO::FileName(path);
+	return IO::FileExists(g_qePath + "\\fgds\\" + name) || IO::FileExists(g_qePath + "\\defs\\" + name);
 }
 
 // a default wad that exists (as a full path, or in the Wad or Quake folder) is as good as wads in the Wad Directory
@@ -1992,7 +1962,7 @@ bool WndCfg_VerifyConfig(cfgContext_t cfgCtx)
 			any = true;
 			if (IO::DirExists(one))
 				bad = true;
-			else if (one.find('*') != std::string::npos ? !IO::FileWithExtensionExists(one) : !IO::FileExists(one))
+			else if (one.find('*') != std::string::npos ? !IO::FileWithExtensionExists(one) : !EntityFileFound(one))
 				bad = true;
 		}
 		if (!any)
@@ -2342,17 +2312,34 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	ShowWindow(hwndCfgEditor, SW_HIDE);
 	//UpdateWindow(hwndCfgEditor);
 
+	// tooltips for options whose names don't explain themselves
+	{
+		HWND tt = CreateWindowExA(WS_EX_TOPMOST, TOOLTIPS_CLASSA, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+			0, 0, 0, 0, hwndCfgEditor, NULL, g_qeglobals.d_hInstance, NULL);
+		SendMessageA(tt, TTM_SETMAXTIPWIDTH, 0, 320);
+		SendMessageA(tt, TTM_SETDELAYTIME, TTDT_AUTOPOP, 20000);
+		struct { int id; const char *text; } tips[] = {
+			{ IDC_CHECK_VFEEXCLUSIVE, "Vertex, edge and face editing are mutually exclusive: switching to one turns the others off and deselects their handles. When off, the modes can be combined." },
+			{ IDC_CHECK_BRUSHPRECISION, "Saves brush plane points as decimals instead of rounding them to whole numbers. Keeps rotated and off-grid brushes exact, but some compilers and engines may not read decimal plane points." },
+		};
+		for (auto &t : tips)
+		{
+			HWND c = GetDlgItem(hwndCfgEditor, t.id);
+			if (!c) continue;
+			TOOLINFOA ti = { sizeof(ti) };
+			ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+			ti.hwnd = hwndCfgEditor;
+			ti.uId = (UINT_PTR)c;
+			ti.lpszText = (LPSTR)t.text;
+			SendMessageA(tt, TTM_ADDTOOLA, 0, (LPARAM)&ti);
+		}
+	}
+
 	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_MAPSIZE, CB_ADDSTRING, 0, (LPARAM)"8192 (default)");
 	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_MAPSIZE, CB_ADDSTRING, 0, (LPARAM)"16384");
 	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_MAPSIZE, CB_ADDSTRING, 0, (LPARAM)"32768");
 	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_MAPSIZE, CB_ADDSTRING, 0, (LPARAM)"65536");
 
-	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CLONESTYLE, CB_ADDSTRING, 0, (LPARAM)"Press, w/ offset");
-	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CLONESTYLE, CB_ADDSTRING, 0, (LPARAM)"Press, in place");
-	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CLONESTYLE, CB_ADDSTRING, 0, (LPARAM)"Hold and drag");
-
-	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CAMSTYLE, CB_ADDSTRING, 0, (LPARAM)"Classic (RMB drive)");
-	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_CAMSTYLE, CB_ADDSTRING, 0, (LPARAM)"WASD (RMB pan)");
 
 	SendDlgItemMessage(hwndCfgEditor, IDC_BUTTON_GAMEPATH, BM_SETIMAGE, (WPARAM)IMAGE_BITMAP, (LPARAM)hb);
 	Pref_LayoutEditor(hwndCfgEditor);

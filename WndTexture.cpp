@@ -318,62 +318,6 @@ int WndTexture::OnMessage(UINT uMsg, WPARAM wParam, LPARAM lParam)
 			Focus();
 		return 1;
 	}
-	/*
-	int xPos, yPos, fwKeys;
-	switch (uMsg)
-	{
-	case WM_KEYDOWN:
-		return QE_KeyDown(wParam, lParam);
-	//case WM_KEYUP:
-	//	return QE_KeyUp(wParam);
-
-	case WM_MOUSEWHEEL:
-		Focus();
-		fwKeys = wParam;
-		if (fwKeys & MK_CONTROL)
-		{
-			if ((short)HIWORD(wParam) < 0)
-				texv->Scale(0.8f);
-			else
-				texv->Scale(1.25f);
-		}
-		else
-		{
-			texv->Scroll(((short)HIWORD(wParam) < 0) ? -64.0f : 64.0f, (fwKeys & MK_SHIFT) > 0);
-		}
-		WndMain_UpdateWindows(W_TEXTURE);
-		return 0;
-
-	case WM_MBUTTONDOWN:
-	case WM_RBUTTONDOWN:
-	case WM_LBUTTONDOWN:
-		Focus();
-		SetCapture(w_hwnd);
-		xPos = (short)LOWORD(lParam);  // horizontal position of cursor 
-		yPos = (short)HIWORD(lParam);  // vertical position of cursor 
-
-		texv->MouseDown(xPos, yPos, wParam);
-		return 0;
-
-	case WM_MBUTTONUP:
-	case WM_RBUTTONUP:
-	case WM_LBUTTONUP:
-		xPos = (short)LOWORD(lParam);  // horizontal position of cursor 
-		yPos = (short)HIWORD(lParam);  // vertical position of cursor 
-
-		texv->MouseUp(xPos, yPos, wParam);
-		if (!(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
-			ReleaseCapture();
-		return 0;
-
-	case WM_MOUSEMOVE:
-		xPos = (short)LOWORD(lParam);  // horizontal position of cursor 
-		yPos = (short)HIWORD(lParam);  // vertical position of cursor 
-
-		texv->MouseMoved(xPos, yPos, wParam);
-		return 0;
-	}
-	*/
 	return 1;
 }
 

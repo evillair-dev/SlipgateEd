@@ -150,7 +150,6 @@ void WndGrid::DoPopupMenu(int x, int y)
 		EnableMenuItem(hMenu, ID_SELECTION_UNGROUPENTITY, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_INSERTBRUSH, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_DESELECT, MF_GRAYED);
-		EnableMenuItem(hMenu, ID_SELECTION_GROUPNEXTBRUSH, MF_GRAYED);
 		break;
 	case SELECTION_BRUSHENT:
 		//	EnableMenuItem(hMenu, ID_MENU_CREATEANYENTITY, MF_GRAYED);
@@ -163,7 +162,6 @@ void WndGrid::DoPopupMenu(int x, int y)
 		EnableMenuItem(hMenu, ID_SELECTION_UNGROUPENTITY, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_INSERTBRUSH, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_DESELECT, MF_GRAYED);
-		EnableMenuItem(hMenu, ID_SELECTION_GROUPNEXTBRUSH, MF_GRAYED);
 		//	EnableMenuItem(hMenu, ID_MISC_SELECTENTITYCOLOR, MF_GRAYED);
 		break;
 	default:
@@ -178,7 +176,6 @@ void WndGrid::DoPopupMenu(int x, int y)
 		EnableMenuItem(hMenu, ID_SELECTION_CSGMERGE, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_CSGCONVEXMERGE, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_DESELECT, MF_GRAYED);
-		EnableMenuItem(hMenu, ID_SELECTION_GROUPNEXTBRUSH, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_SELECTCOMPLETETALL, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_SELECTTOUCHING, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_SELECTPARTIALTALL, MF_GRAYED);

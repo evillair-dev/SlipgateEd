@@ -1339,40 +1339,6 @@ void Selection::Invert()
 	temp.MergeListIntoList(g_map.brActive);
 	Layers::DeselectFrozen();
 
-	/*
-	Brush *next, *prev;
-
-	//Log::Print("Inverting selection...\n");
-	next = g_map.brActive.next;
-	prev = g_map.brActive.prev;
-
-	if (g_brSelectedBrushes.next != &g_brSelectedBrushes)
-	{
-		g_map.brActive.next = g_brSelectedBrushes.next;
-		g_map.brActive.prev = g_brSelectedBrushes.prev;
-		g_map.brActive.next->prev = &g_map.brActive;
-		g_map.brActive.prev->next = &g_map.brActive;
-	}
-	else
-	{
-		g_map.brActive.next = &g_map.brActive;
-		g_map.brActive.prev = &g_map.brActive;
-	}
-
-	if (next != &g_map.brActive)
-	{
-		g_brSelectedBrushes.next = next;
-		g_brSelectedBrushes.prev = prev;
-		g_brSelectedBrushes.next->prev = &g_brSelectedBrushes;
-		g_brSelectedBrushes.prev->next = &g_brSelectedBrushes;
-	}
-	else
-	{
-		g_brSelectedBrushes.next = &g_brSelectedBrushes;
-		g_brSelectedBrushes.prev = &g_brSelectedBrushes;
-	}
-	//Log::Print("Done.\n");
-	*/
 	Selection::Changed();
 }
 
@@ -1563,46 +1529,6 @@ void Selection::Inside()
 		}
 	}
 }
-
-/*
-===============
-Selection::NextBrushInGroup
-===============
-*/
-void Selection::NextBrushInGroup()
-{
-	Brush		*b;
-	Brush		*b2;
-	Entity	*e;
-
-	// check to see if the selected brush is part of a func group
-	// if it is, deselect everything and reselect the next brush 
-	// in the group
-	b = g_brSelectedBrushes.Next();
-	if (b != &g_brSelectedBrushes)
-	{
-		if (!b->owner->IsWorld())
-		{
-			e = b->owner;
-			DeselectAll();
-			for (b2 = e->brushes.ENext(); b2 != &e->brushes; b2 = b2->ENext())
-			{
-				if (b == b2)
-				{
-					b2 = b2->ENext();
-					break;
-				}
-			}
-			if (b2 == &e->brushes)
-				b2 = b2->ENext();
-
-			HandleBrush(b2, false);
-		}
-	}
-}
-
-
-
 
 // ================================================================
 

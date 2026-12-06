@@ -475,47 +475,6 @@ Brush *CSG::BrushMergeListPairs (Brush *brushlist, bool onlyshape)
 			}
 		}
 	} while (merged);
-/*
-	do
-	{
-		merged = 0;
-		newbrushlist = nullptr;
-
-		for (a = brushlist; a; a = brushlist)
-		{
-			bLast = a;
-			for (b = a->Next(); b != a; b = b->Next())
-			{
-				newbrush = CSG_DoSimpleMerge(a, b);
-				if (newbrush)
-				{
-					tail->next = newbrush;
-					bLast->next = b->next;
-					brushlist = brushlist->next;
-					a->next = a->prev = nullptr;
-					b->next = b->prev = nullptr;
-					delete a;
-					delete b;
-
-					merged++;
-					nummerges++;
-					break;
-				}
-				bLast = b;
-			}
-
-			// if b1 can't be merged with any of the other brushes
-			if (!b)
-			{
-				brushlist = brushlist->Next();
-				// keep b1
-				a->next = newbrushlist;
-				newbrushlist = a;
-			}
-		}
-		brushlist = newbrushlist;
-	} while (merged);
-	*/
 	newbrush = closed.Next();
 	closed.RemoveFromList();
 	return newbrush;

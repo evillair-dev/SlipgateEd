@@ -46,33 +46,16 @@ void Transform_FlipAxis(int axis)
 
 void Transform_FlipAxis(vec3 axis)
 {
-	CmdCompound *cmdCmpd;
 	vec3 scx(1);
 	scx -= glm::abs(axis) * 2.0f;
 	scx = glm::round(scx);
-
-	if (g_cfgEditor.CloneStyle == CLONE_DRAG && GetKeyState(VK_SPACE) < 0)
-	{
-		cmdCmpd = new CmdCompound("Clone Mirror");
-		CmdClone *cmdCl = new CmdClone(&g_brSelectedBrushes);
-		Selection::DeselectAll();
-		cmdCmpd->Complete(cmdCl);
-	}
 
 	CmdScale *cmdS = new CmdScale();
 	cmdS->UseBrushes(&g_brSelectedBrushes);
 	cmdS->TextureLock(g_qeglobals.d_bTextureLock);
 	cmdS->Scale(Selection::GetMid(), scx);
 
-	if (g_cfgEditor.CloneStyle == CLONE_DRAG && GetKeyState(VK_SPACE) < 0)
-	{
-		cmdCmpd->Complete(cmdS);
-		g_cmdQueue.Complete(cmdCmpd);
-	}
-	else
-	{
-		g_cmdQueue.Complete(cmdS);
-	}
+	g_cmdQueue.Complete(cmdS);
 }
 
 /*
@@ -83,7 +66,6 @@ Transform_RotateAxis
 void Transform_RotateAxis(int axis, float deg, bool bMouse)
 {
 	vec3 rx;
-	CmdCompound *cmdCmpd;
 
 	while (deg >= 360)
 		deg -= 360;
@@ -95,28 +77,12 @@ void Transform_RotateAxis(int axis, float deg, bool bMouse)
 
 	rx[axis] = -1;
 
-	if (g_cfgEditor.CloneStyle == CLONE_DRAG && GetKeyState(VK_SPACE) < 0)
-	{
-		cmdCmpd = new CmdCompound("Clone Rotate");
-		CmdClone *cmdCl = new CmdClone(&g_brSelectedBrushes);
-		Selection::DeselectAll();
-		cmdCmpd->Complete(cmdCl);
-	}
-
 	CmdRotate *cmdR = new CmdRotate();
 	cmdR->UseBrushes(&g_brSelectedBrushes);
 	cmdR->TextureLock(g_qeglobals.d_bTextureLock);
 	cmdR->Rotate(deg, Selection::GetMid(), rx);
 
-	if (g_cfgEditor.CloneStyle == CLONE_DRAG && GetKeyState(VK_SPACE) < 0)
-	{
-		cmdCmpd->Complete(cmdR);
-		g_cmdQueue.Complete(cmdCmpd);
-	}
-	else
-	{
-		g_cmdQueue.Complete(cmdR);
-	}
+	g_cmdQueue.Complete(cmdR);
 }
 
 /*

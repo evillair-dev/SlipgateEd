@@ -29,60 +29,6 @@ qeglobals_t	g_qeglobals;
 
 void QE_FixMonFlags()
 {
-	/*
-	for (Entity *e = g_map.entities.Next(); e != &g_map.entities; e = e->Next())
-	{
-		int sf, sf_lo, sf_mid, sf_hi, sf_new;
-		sf = e->GetKeyValueInt("spawnflags");
-
-		if ((e->eclass->showFlags & EFL_MONSTER))
-		{
-
-			if (e->eclass->name == "monster_zombie")	// fucking crucified flag
-			{
-				sf_lo = sf & 60;	// the four flags we're shifting up
-				sf_mid = sf & 192;  // two flags we shift down
-				sf_hi = sf - sf_lo - sf_mid;	// the flags we're leaving alone
-
-				sf_lo *= 4;
-				sf_mid /= 16;
-			}
-			else
-			{
-				sf_lo = sf & 30;	// the four flags we're shifting up
-				sf_mid = sf & 224;  // three flags we shift down
-				sf_hi = sf - sf_lo - sf_mid;	// the flags we're leaving alone
-
-				sf_lo *= 8;
-				sf_mid /= 16;
-			}
-			sf_new = sf_lo + sf_mid + sf_hi;
-			// invert tfog flag, which is now 32
-			if (sf_new & 16)
-				sf_new ^= 32;
-		}
-		else
-		{
-			sf_new = sf;
-		}
-		if (e->GetKeyValueInt("cooponly"))
-		{
-			sf_new ^= 4096;
-			e->DeleteKeyValue("cooponly");
-		}
-		if (e->GetKeyValueInt("notincoop"))
-		{
-			sf_new ^= 8192;
-			e->DeleteKeyValue("notincoop");
-		}
-
-		if (sf_new != sf)
-		{
-			e->SetKeyValue("spawnflags", sf_new);
-			Log::Print(_S("%s, %i -> %i\n")<< e->eclass->name<< sf<< sf_new);
-		}
-	}
-	*/
 }
 
 void QE_FindKTs()
@@ -606,7 +552,7 @@ bool QE_KeyDown(int key, int parms)
 #endif
 		/*
 	case ' ':
-		if (g_cfgEditor.CloneStyle == CLONE_DRAG)
+		if (false)
 			WndMain_UpdateWindows(W_SCENE);
 		else
 			PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_CLONE, 0);
@@ -630,7 +576,7 @@ bool QE_KeyUp(int key)
 	switch (key)
 	{
 	case ' ':
-		if (g_cfgEditor.CloneStyle == CLONE_DRAG)
+		if (false)
 			WndMain_UpdateWindows(W_SCENE);
 		break;
 	default:

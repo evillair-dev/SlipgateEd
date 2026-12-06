@@ -357,13 +357,7 @@ void Renderer::DrawPushArcs()
 
 void Renderer::GLSelectionColor()
 {
-	if (GetKeyState(VK_SPACE) < 0 && g_cfgEditor.CloneStyle == CLONE_DRAG)
-		glColor4f(g_colors.tool[0],
-			g_colors.tool[1],
-			g_colors.tool[2],
-			1.0f);
-	else
-		glColor4f(g_colors.selection[0],
+	glColor4f(g_colors.selection[0],
 			g_colors.selection[1],
 			g_colors.selection[2],
 			1.0f);
@@ -371,13 +365,7 @@ void Renderer::GLSelectionColor()
 
 void Renderer::GLSelectionColorAlpha(float alpha)
 {
-	if (GetKeyState(VK_SPACE) < 0 && g_cfgEditor.CloneStyle == CLONE_DRAG)
-		glColor4f(g_colors.tool[0],
-			g_colors.tool[1],
-			g_colors.tool[2],
-			alpha);
-	else
-		glColor4f(g_colors.selection[0],
+	glColor4f(g_colors.selection[0],
 			g_colors.selection[1],
 			g_colors.selection[2],
 			alpha);

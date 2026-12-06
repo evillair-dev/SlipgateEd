@@ -114,12 +114,7 @@ extern std::string g_qePath;
 #define COLOR_LAST			15
 
 
-#define CLONE_OFFSET	0
-#define CLONE_INPLACE	1
-#define CLONE_DRAG		2
 
-#define CAMERA_CLASSIC	0
-#define CAMERA_WASD		1
 
 #define TEX_PROJECT_AXIAL	0
 #define TEX_PROJECT_FACE	1

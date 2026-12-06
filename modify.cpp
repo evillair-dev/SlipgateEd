@@ -53,8 +53,6 @@ the selected brushes off of their old positions
 */
 void Modify::Clone()
 {
-	if (g_cfgEditor.CloneStyle == CLONE_DRAG)
-		return;
 	vec3	delta(g_qeglobals.d_nGridSize);
 
 	if (Selection::g_selMode != sel_brush) return;
@@ -63,11 +61,7 @@ void Modify::Clone()
 	// move cloned brushes based on active XY view
 	delta[g_vGrid[0].GetAxis()] = 0;
 
-	CmdClone *cmd;
-	if (g_cfgEditor.CloneStyle == CLONE_OFFSET)
-		cmd = new CmdClone(&g_brSelectedBrushes, delta);
-	else //if (g_cfgEditor.CloneStyle == CLONE_INPLACE)
-		cmd = new CmdClone(&g_brSelectedBrushes);
+	CmdClone *cmd = new CmdClone(&g_brSelectedBrushes, delta);
 	Selection::DeselectAll();
 	g_cmdQueue.Complete(cmd);
 }

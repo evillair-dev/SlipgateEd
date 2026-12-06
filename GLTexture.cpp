@@ -15,7 +15,28 @@ const int g_textureModes[] =
 };
 
 
+// GL entry points past 1.1 are null until glewInit(), and without a current context nothing works
+bool GLTexture::Ready()
+{
+	return glGenerateMipmap != nullptr && wglGetCurrentContext() != NULL;
+}
+
 void GLTexture::Make(int w, int h, const char* texData)
+{
+	if (!Ready())
+	{
+		pendW = w;
+		pendH = h;
+		pending.clear();
+		if (texData)
+			pending.assign(texData, texData + (size_t)w * h * 4);
+		wantUpload = true;
+		return;
+	}
+	Upload(w, h, texData);
+}
+
+void GLTexture::Upload(int w, int h, const char* texData)
 {
 	glGenTextures(1, &n);
 
@@ -31,6 +52,8 @@ void GLTexture::Make(int w, int h, const char* texData)
 
 void GLTexture::SetMode(const int mode)
 {
+	if (!Ready())
+		return;	// the mode is applied when the pixels are uploaded
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, g_textureModes[mode]);
 
 	switch (g_textureModes[mode])
@@ -61,16 +84,27 @@ void GLTexture::SetMode(const int mode)
 
 GLTexture::~GLTexture()
 {
-	if (n)
+	if (n != (unsigned)-1 && n && Ready())
 		glDeleteTextures(1, &n);
 }
 
 void GLTexture::Bind()
 {
-	glBindTexture(GL_TEXTURE_2D, n);
+	if (wantUpload)
+	{
+		if (!Ready())
+			return;
+		wantUpload = false;
+		Upload(pendW, pendH, pending.empty() ? nullptr : pending.data());
+		pending.clear();
+		pending.shrink_to_fit();
+	}
+	if (n != (unsigned)-1 && Ready())
+		glBindTexture(GL_TEXTURE_2D, n);
 }
 
 void GLTexture::Unbind()
 {
-	glBindTexture(GL_TEXTURE_2D, 0);
+	if (Ready())
+		glBindTexture(GL_TEXTURE_2D, 0);
 }
