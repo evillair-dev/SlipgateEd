@@ -31,6 +31,75 @@ std::vector<TextureGroup*>	Textures::groups;
 static std::string Wad_FullPath(const std::string& wadfile);
 static std::vector<TextureGroup*> detachedGroups;	// unloaded wads: faces and undo steps may still point at their textures until the map closes
 std::map<std::string, Texture*>	Textures::texMap;
+bool Textures::animate = true;
+
+// animated texture sets: +0name..+9name cycle, +aname..+jname is the alternate set
+static void FindAnimSeq(Texture *t)
+{
+	t->animSeq.clear();
+	t->animStamp = Textures::texMap.size();
+	const std::string &n = t->name;
+	if (n.size() < 3 || n[0] != '+')
+		return;
+	const char c = (char)tolower((unsigned char)n[1]);
+	const bool digit = c >= '0' && c <= '9';
+	if (!digit && !(c >= 'a' && c <= 'j'))
+		return;
+	std::string base = n.substr(2);
+	for (char &ch : base)
+		ch = (char)tolower((unsigned char)ch);
+	for (int i = 0; i < 10; i++)
+	{
+		std::string key = std::string("+") + (char)((digit ? '0' : 'a') + i) + base;
+		auto it = Textures::texMap.find(key);
+		if (it == Textures::texMap.end() || !it->second)
+			break;
+		t->animSeq.push_back(it->second);
+	}
+}
+
+bool Textures::IsAnimated(Texture *t)
+{
+	if (!t || t->name.size() < 3 || t->name[0] != '+')
+		return false;
+	if (t->animStamp != texMap.size())
+		FindAnimSeq(t);
+	return t->animSeq.size() > 1;
+}
+
+void Textures::WarpST(Texture *t, const vec3 &p, const float *st, float *out)
+{
+	out[0] = st[0];
+	out[1] = st[1];
+	if (!animate || !t || t->name.empty() || t->name[0] != '*')
+		return;
+	const float tm = (float)Sys_DoubleTime();
+	out[0] += 0.035f * sinf(p.y * 0.04f + tm * 1.6f) + 0.02f * sinf(p.z * 0.05f + tm * 1.1f);
+	out[1] += 0.035f * sinf(p.x * 0.04f + tm * 1.3f) + 0.02f * sinf(p.z * 0.05f + tm * 1.9f);
+}
+
+bool Textures::AnyAnimated()
+{
+	for (auto &kv : texMap)
+		if (kv.second && (IsAnimated(kv.second) || (!kv.second->name.empty() && kv.second->name[0] == '*')))
+			return true;
+	return false;
+}
+
+Texture *Textures::Frame(Texture *t, bool firstOnly)
+{
+	if (!animate || !IsAnimated(t))
+		return t;
+	if (firstOnly)
+	{
+		const char c = (char)tolower((unsigned char)t->name[1]);
+		if (c != '0' && c != 'a')
+			return t;
+	}
+	// quake cycles at 5 frames a second
+	const size_t frame = (size_t)(Sys_DoubleTime() * 5.0) % t->animSeq.size();
+	return t->animSeq[frame];
+}
 TextureGroup				Textures::group_solid;
 TextureGroup				Textures::group_unknown;
 

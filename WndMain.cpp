@@ -1192,7 +1192,13 @@ LONG WINAPI WMain_WndProc(
 		return r;
 	}
 
-	case WM_TIMER:	// 1/sec
+	case WM_TIMER:	// autosave check once a second, animated textures five times
+		if (wParam == QE_TIMERANIM)
+		{
+			if (Textures::animate && Textures::AnyAnimated())
+				WndMain_UpdateWindows(W_CAMERA | W_TEXTURE);
+			return 0;
+		}
 		QE_CheckAutoSave();
 		return 0;
 
@@ -1459,6 +1465,7 @@ void WndMain_Create()
 
 	// autosave timer
 	SetTimer(g_hwndMain, QE_TIMERAUTOSAVE, 1000, NULL);
+	SetTimer(g_hwndMain, QE_TIMERANIM, 100, NULL);
 	WndMain_UpdateTitle();
 
 #ifdef _DEBUG
@@ -1478,6 +1485,13 @@ void WndMain_Create()
 		long size = sizeof(shown);
 		if (Sys_RegistryLoadInfo("ShowModels", &shown, &size))
 			g_bShowModels = shown;
+		size = sizeof(shown);
+		if (Sys_RegistryLoadInfo("AnimTextures", &shown, &size))
+			Textures::animate = shown;
+		extern bool g_bShowBoxes;
+		size = sizeof(shown);
+		if (Sys_RegistryLoadInfo("ShowBoxes", &shown, &size))
+			g_bShowBoxes = shown;
 		extern bool g_bShowFaceGrid;
 		size = sizeof(shown);
 		if (Sys_RegistryLoadInfo("ShowFaceGrid", &shown, &size))

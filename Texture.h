@@ -3,6 +3,7 @@
 #include "mathlib.h"
 #include "GLTexture.h"
 #include <string>
+#include <vector>
 
 //constexpr int MAX_TEXNAME = 16;
 
@@ -19,6 +20,10 @@ public:
 	vec3		color;			// for flat shade mode
 	bool		used;			// true = is present on the level
 	unsigned	showflags;
+
+	// animated sets (+0name.. +9name, +aname.. +jname): the frames, found lazily
+	std::vector<Texture*>	animSeq;
+	size_t					animStamp = (size_t)-1;
 
 	void	Use();
 private:

@@ -472,7 +472,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 			{
 				if (tex != bound)
 				{
-					tex->glTex.Bind();
+					Textures::Frame(tex)->glTex.Bind();
 					bound = tex;
 				}
 			}
@@ -485,7 +485,11 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				const vec3 c = face->litCols[i] * strength * tint;
 				glColor3f(min(c.x, 1.0f), min(c.y, 1.0f), min(c.z, 1.0f));
 				if (textured)
-					glTexCoord2fv(&w[i]->s);
+				{
+					float st[2];
+					Textures::WarpST(tex, vec3(w[i]->point), &w[i]->s, st);
+					glTexCoord2fv(st);
+				}
 				glVertex3fv(&w[i]->point[0]);
 			}
 			glEnd();

@@ -119,7 +119,7 @@ void TexBrowserRenderer::Draw()
 
 			// Draw the texture
 			glColor3f(1, 1, 1);
-			thumb->tex->glTex.Bind();
+			Textures::Frame(thumb->tex, true)->glTex.Bind();
 			glBegin(GL_QUADS);
 			glTexCoord2f(0, 0);
 			glVertex2f(thumb->x, yTop - FONT_HEIGHT);

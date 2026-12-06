@@ -10,6 +10,7 @@
 #include "Models.h"
 #include "Layers.h"
 
+bool g_bShowBoxes = true;	// View > Show Boxes Without Models
 bool g_bShowModels = true;	// Window > Show Models
 #include <iostream>
 
@@ -696,7 +697,7 @@ void Brush::Draw ()
 
 	if (owner->IsPoint())
 	{
-		if (owner->eclass->form & EntClass::ECF_ANGLE)
+		if (g_cfgUI.ShowAngles && (owner->eclass->form & EntClass::ECF_ANGLE))
 			DrawFacingAngle();
 
 		if (g_bShowModels)
@@ -726,6 +727,9 @@ void Brush::Draw ()
 			return;
 		}
 
+		if (!g_bShowBoxes)
+			return;	// no model: the box stays hidden (selection outline is drawn apart)
+
 		if (g_cfgUI.DrawMode == CD_TEXTURED)
 			glDisable(GL_TEXTURE_2D);
 	}
@@ -750,7 +754,7 @@ void Brush::Draw ()
 		{
 			// set the texture for this face
 			tprev = face->texdef.Tex();
-			tprev->glTex.Bind();
+			Textures::Frame(tprev)->glTex.Bind();
 		}
 
 //		glColor3fv(face->d_color);
@@ -762,7 +766,11 @@ void Brush::Draw ()
 	    for (i = 0; i < w.Count(); i++)
 		{
 			if (g_cfgUI.DrawMode == CD_TEXTURED)
-				glTexCoord2fv(&w[i]->s);
+			{
+				float st[2];
+				Textures::WarpST(face->texdef.Tex(), vec3(w[i]->point), &w[i]->s, st);
+				glTexCoord2fv(st);
+			}
 			glVertex3fv(&w[i]->point[0]);
 		}
 		glEnd();

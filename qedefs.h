@@ -55,6 +55,7 @@ extern std::string g_qePath;
 #define	ROLL		2	// fall over
 
 #define QE_TIMERAUTOSAVE	1
+#define QE_TIMERANIM		2	// texture animation redraws
 #define QE_TIMERSPLASH		2
 
 #define	ON_EPSILON	0.01
