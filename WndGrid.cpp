@@ -87,6 +87,35 @@ int GetSelectionInfo()
 	return retval;
 }
 
+/*
+============
+WndGrid_DropEntity
+
+an entity class dropped from the Entities tab: at the cursor on the grid, at
+the height Create Point Entity uses
+============
+*/
+bool WndGrid_DropOrigin(int view, const EntClass *ec, int x, int y, vec3 &org)
+{
+	if (!ec || !ec->IsPointClass() || ec == EntClass::Worldspawn() || view < 0 || view > 3 || !g_wndGrid[view])
+		return false;
+	GridView *gv = g_wndGrid[view]->gv;
+	gv->ScreenToWorldSnapped(x, y, org);
+	org[gv->GetAxis()] = g_qeglobals.d_v3WorkMin[gv->GetAxis()];
+	return true;
+}
+
+void WndGrid_DropEntity(int view, EntClass *ec, int x, int y)
+{
+	vec3 org;
+	if (!WndGrid_DropOrigin(view, ec, x, y, org))
+		return;
+	Selection::DeselectAll();
+	g_brSelectedBrushes.mins = org;	// Entity::Create reads the spot from here
+	Entity::Create(ec);
+	WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+}
+
 void WndGrid::DoPopupMenu(int x, int y)
 {
 	HMENU	hMenu;

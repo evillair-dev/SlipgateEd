@@ -14,6 +14,7 @@
 #include "winding.h"
 #include "Texture.h"
 #include "Layers.h"
+#include "WndEntity.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -665,6 +666,7 @@ void CameraRenderer::Draw()
 	DrawLifts(true);
 	DrawPushArcs();
 	DrawLightRadii();
+	EntGhost_Draw3D();
 	if (g_qeglobals.d_nPointfileDisplayList)
 		Pointfile_Draw();
 	DrawAxis();

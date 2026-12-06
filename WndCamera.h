@@ -8,6 +8,9 @@
 #include "WindowGL.h"
 
 extern HWND g_hwndCamera;
+class EntClass;
+void WndCamera_DropEntity(EntClass *ec, int x, int y);	// dragged from the Entities tab; y from the bottom
+bool WndCamera_DropOrigin(const EntClass *ec, int x, int y, vec3 &origin);	// where that drop would put it
 class CameraView;
 class CameraRenderer;
 

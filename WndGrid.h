@@ -11,6 +11,9 @@ extern HWND		g_hwndGrid[4];		// lunaran - grid view reunification
 extern WndGrid	*g_wndGrid[4];
 class GridView;
 class GridViewRenderer;
+class EntClass;
+void WndGrid_DropEntity(int view, EntClass *ec, int x, int y);	// dragged from the Entities tab; y from the bottom
+bool WndGrid_DropOrigin(int view, const EntClass *ec, int x, int y, vec3 &origin);	// where that drop would put it
 
 class WndGrid : public WindowGL
 {

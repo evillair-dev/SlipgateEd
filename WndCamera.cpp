@@ -393,13 +393,50 @@ static void Ctx_PasteHere(const vec3 hit, const vec3 normal)
 	WndMain_UpdateWindows(W_SCENE);
 }
 
+static vec3 Ctx_PointEntityOrigin(const EntClass *ec, const vec3 hit, const vec3 normal, bool haveHit)
+{
+	if (haveHit)
+		return Ctx_RestingCenter(hit, normal, ec->maxs - ec->mins) - (ec->mins + ec->maxs) * 0.5f;
+	return pointOnGrid(g_vCamera.GetOrigin());
+}
+
 static void Ctx_CreatePointEntity(EntClass *ec, const vec3 hit, const vec3 normal, bool haveHit)
 {
+	vec3 origin = Ctx_PointEntityOrigin(ec, hit, normal, haveHit);
+	Selection::DeselectAll();
+	g_brSelectedBrushes.mins = origin;	// Entity::Create reads the spot from here
+	Entity::Create(ec);
+	WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+}
+
+/*
+============
+WndCamera_DropEntity
+
+an entity class dropped from the Entities tab: set against the surface under
+the cursor, like Create Entity in the right-click menu
+============
+*/
+bool WndCamera_DropOrigin(const EntClass *ec, int x, int y, vec3 &origin)
+{
+	if (!ec || !ec->IsPointClass() || ec == EntClass::Worldspawn() || !g_wndCamera)
+		return false;
+	CameraView *cv = g_wndCamera->cv;
+	vec3 dir;
+	cv->PointToRay(x, y, dir);
+	trace_t t = Selection::TestRay(cv->GetOrigin(), dir, SF_NOFIXEDSIZE | SF_CAMERA);
+	bool haveHit = t.brush && t.face;
+	vec3 hit = haveHit ? cv->GetOrigin() + dir * t.dist : vec3(0);
+	vec3 normal = haveHit ? vec3(t.face->plane.normal) : vec3(0, 0, 1);
+	origin = Ctx_PointEntityOrigin(ec, hit, normal, haveHit);
+	return true;
+}
+
+void WndCamera_DropEntity(EntClass *ec, int x, int y)
+{
 	vec3 origin;
-	if (haveHit)
-		origin = Ctx_RestingCenter(hit, normal, ec->maxs - ec->mins) - (ec->mins + ec->maxs) * 0.5f;
-	else
-		origin = pointOnGrid(g_vCamera.GetOrigin());
+	if (!WndCamera_DropOrigin(ec, x, y, origin))
+		return;
 	Selection::DeselectAll();
 	g_brSelectedBrushes.mins = origin;	// Entity::Create reads the spot from here
 	Entity::Create(ec);

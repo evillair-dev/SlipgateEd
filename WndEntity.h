@@ -12,6 +12,10 @@ class EntityView;
 extern HWND g_hwndEntity;
 extern WndEntity *g_wndEntity;
 
+// while an entity class is dragged from the tab: a faded stand-in where it would land
+void EntGhost_Draw3D();
+void EntGhost_Draw2D(int axis);
+
 class WndEntity : public Window
 {
 public:

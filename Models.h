@@ -316,8 +316,8 @@ namespace Models
 	// returns false if there's no model, so the caller draws the box instead
 	inline float dim = 1.0f;	// below 1 darkens the next draws (frozen layers)
 
-	inline bool Draw(const std::string &base, const std::string &classname, int spawnflags, int worldtype,
-		const vec3 origin, float angle, const vec3 flatColor, bool textured)
+	// the file a class wears, with its frame and skin; false if it has none
+	inline bool Resolve(const std::string &classname, int spawnflags, int worldtype, std::string &name, int &frame, int &skin)
 	{
 		const entry_t *entry = nullptr;
 		for (const entry_t &e : table)
@@ -326,8 +326,9 @@ namespace Models
 		if (!entry)
 			return false;
 
-		std::string name = entry->model;
-		int frame = entry->frame, skin = entry->skin;
+		name = entry->model;
+		frame = entry->frame;
+		skin = entry->skin;
 
 		// variants chosen by spawnflags or the map's worldtype
 		if (classname == "item_health")
@@ -349,6 +350,16 @@ namespace Models
 
 		if (name.find('/') == std::string::npos)
 			name = "progs/" + name + ".mdl";
+		return true;
+	}
+
+	inline bool Draw(const std::string &base, const std::string &classname, int spawnflags, int worldtype,
+		const vec3 origin, float angle, const vec3 flatColor, bool textured)
+	{
+		std::string name;
+		int frame, skin;
+		if (!Resolve(classname, spawnflags, worldtype, name, frame, skin))
+			return false;
 		bool bsp = name.compare(name.size() - 4, 4, ".bsp") == 0;
 
 		// failures are cached too, so a missing file is only looked for once
@@ -408,6 +419,187 @@ namespace Models
 		}
 		return true;
 	}
+
+	//	ANIMATION (the Entities tab preview): every frame of an .mdl, played back
+
+	struct anim_t { std::string name; int first, count; };
+
+	struct animModel_t {
+		int numVerts = 0, w = 1, h = 1;
+		std::vector<int> tris;			// three vertex indices each
+		std::vector<float> st;			// per triangle corner: s, t
+		std::vector<std::vector<float>> frames;	// per frame: xyz for each vertex
+		std::vector<anim_t> anims;		// frames grouped by name: stand1..stand9 is "stand"
+		unsigned skin = 0;
+	};
+
+	inline std::unique_ptr<animModel_t> ParseAnim(const std::vector<char> &data, int skinIndex)
+	{
+		reader_t r{ data };
+		const unsigned char *ident = r.Take(4);
+		if (!ident || memcmp(ident, "IDPO", 4) || r.Int() != 6)
+			return nullptr;
+		float scale[3], translate[3];
+		for (float &v : scale) v = r.Float();
+		for (float &v : translate) v = r.Float();
+		r.Take(16);
+		int numSkins = r.Int(), w = r.Int(), h = r.Int();
+		int numVerts = r.Int(), numTris = r.Int(), numFrames = r.Int();
+		r.Take(12);
+		if (!r.ok || numSkins < 1 || numSkins > 64 || w < 1 || w > 4096 || h < 1 || h > 4096 ||
+			numVerts < 1 || numVerts > 65536 || numTris < 1 || numTris > 65536 || numFrames < 1 || numFrames > 2048)
+			return nullptr;
+
+		std::unique_ptr<animModel_t> m(new animModel_t);
+		m->numVerts = numVerts;
+		m->w = w;
+		m->h = h;
+		for (int s = 0; s < numSkins && r.ok; s++)
+		{
+			int count = 1;
+			if (r.Int())
+			{
+				count = r.Int();
+				if (count < 1 || count > 64) return nullptr;
+				r.Take(count * 4);
+			}
+			const unsigned char *pixels = r.Take((size_t)w * h * count);
+			if (pixels && (s == skinIndex || (s == 0 && !m->skin)))
+			{
+				if (m->skin) glDeleteTextures(1, &m->skin);
+				m->skin = MakeSkin(pixels, w, h);
+			}
+		}
+		struct st_t { int seam, s, t; };
+		struct tri_t { int front, v[3]; };
+		const st_t *st = (const st_t*)r.Take(numVerts * sizeof(st_t));
+		const tri_t *tris = (const tri_t*)r.Take(numTris * sizeof(tri_t));
+		if (!st || !tris)
+			return nullptr;
+		for (int t = 0; t < numTris; t++)
+		{
+			tri_t tr;
+			memcpy(&tr, &tris[t], sizeof(tr));
+			for (int k = 0; k < 3; k++)
+			{
+				int i = tr.v[k];
+				if (i < 0 || i >= numVerts)
+					return nullptr;
+				st_t s;
+				memcpy(&s, &st[i], sizeof(s));
+				if (!tr.front && s.seam)
+					s.s += w / 2;
+				m->tris.push_back(i);
+				m->st.push_back((s.s + 0.5f) / w);
+				m->st.push_back((s.t + 0.5f) / h);
+			}
+		}
+
+		std::vector<std::string> names;
+		for (int f = 0; f < numFrames && r.ok; f++)
+		{
+			int count = 1;
+			if (r.Int())	// a frame group: each of its frames plays in turn
+			{
+				count = r.Int();
+				if (count < 1 || count > 256) return nullptr;
+				r.Take(8 + count * 4);
+			}
+			for (int k = 0; k < count; k++)
+			{
+				const unsigned char *head = r.Take(24);	// bounds, name
+				const unsigned char *v = r.Take(numVerts * 4);
+				if (!head || !v)
+					break;
+				char nm[17] = {};
+				memcpy(nm, head + 8, 16);
+				std::vector<float> xyz(numVerts * 3);
+				for (int i = 0; i < numVerts; i++)
+					for (int a = 0; a < 3; a++)
+						xyz[i * 3 + a] = v[i * 4 + a] * scale[a] + translate[a];
+				m->frames.push_back(std::move(xyz));
+				names.push_back(nm);
+			}
+		}
+		if (m->frames.empty())
+			return nullptr;
+
+		// group by name without its trailing number
+		for (int f = 0; f < (int)names.size(); f++)
+		{
+			std::string n = names[f];
+			while (!n.empty() && isdigit((unsigned char)n.back()))
+				n.pop_back();
+			if (n.empty())
+				n = "frames";
+			if (!m->anims.empty() && m->anims.back().name == n && m->anims.back().first + m->anims.back().count == f)
+				m->anims.back().count++;
+			else
+				m->anims.push_back({ n, f, 1 });
+		}
+		return m;
+	}
+
+	// the class's model with every frame, or null (no model, or a .bsp box)
+	inline const animModel_t *LoadAnim(const std::string &base, const std::string &classname, int worldtype)
+	{
+		std::string name;
+		int frame, skin;
+		if (!Resolve(classname, 0, worldtype, name, frame, skin) || name.compare(name.size() - 4, 4, ".mdl"))
+			return nullptr;
+		static std::map<std::string, std::unique_ptr<animModel_t>> cache;
+		std::string key = base + "|" + name + "|" + std::to_string(skin);
+		auto it = cache.find(key);
+		if (it == cache.end())
+		{
+			std::vector<char> data;
+			std::unique_ptr<animModel_t> m;
+			if (ReadGameFile(base, name, data))
+				m = ParseAnim(data, skin);
+			it = cache.emplace(key, std::move(m)).first;
+		}
+		return it->second.get();
+	}
+
+	// frame a blended toward frame b by t, at the origin, unturned
+	inline void DrawAnim(const animModel_t &m, int a, int b, float t, const vec3 flatColor, bool textured)
+	{
+		a = a < 0 ? 0 : a % (int)m.frames.size();
+		b = b < 0 ? 0 : b % (int)m.frames.size();
+		const std::vector<float> &fa = m.frames[a], &fb = m.frames[b];
+		bool skinned = textured && m.skin;
+		if (skinned)
+		{
+			glEnable(GL_TEXTURE_2D);
+			glBindTexture(GL_TEXTURE_2D, m.skin);
+		}
+		else
+			glDisable(GL_TEXTURE_2D);
+		glBegin(GL_TRIANGLES);
+		for (size_t c = 0; c + 2 < m.tris.size(); c += 3)
+		{
+			vec3 p[3];
+			for (int k = 0; k < 3; k++)
+			{
+				int i = m.tris[c + k] * 3;
+				p[k] = vec3(fa[i] + (fb[i] - fa[i]) * t, fa[i + 1] + (fb[i + 1] - fa[i + 1]) * t, fa[i + 2] + (fb[i + 2] - fa[i + 2]) * t);
+			}
+			vec3 n = glm::cross(p[2] - p[0], p[1] - p[0]);
+			float len = glm::length(n);
+			float light = FakeShade(len > 0 ? n / len : vec3(0, 0, 1)) * dim;
+			if (skinned)
+				glColor3f(light, light, light);
+			else
+				glColor3f(flatColor.x * light, flatColor.y * light, flatColor.z * light);
+			for (int k = 0; k < 3; k++)
+			{
+				glTexCoord2fv(&m.st[(c + k) * 2]);
+				glVertex3fv(&p[k].x);
+			}
+		}
+		glEnd();
+	}
+
 }
 
 #endif

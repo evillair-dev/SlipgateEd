@@ -14,6 +14,7 @@
 #include "select.h"
 #include "map.h"
 #include "Layers.h"
+#include "WndEntity.h"
 
 // a renderer is bound to one view for its entire lifetime
 GridViewRenderer::GridViewRenderer(GridView &view) : gv(view) {}
@@ -834,6 +835,7 @@ void GridViewRenderer::Draw()
 
 	if (!DrawTools())
 		DrawSelection(g_colors.selection);
+	EntGhost_Draw2D(gv.GetAxis());
 
 	if (gv.GetAxis() != GRID_XY)
 		glPopMatrix();

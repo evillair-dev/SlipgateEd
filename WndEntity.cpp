@@ -9,6 +9,7 @@
 #include "TextureTool.h"
 #include "EntityView.h"
 #include "WndCamera.h"
+#include "WndGrid.h"
 #include "win_dlg.h"
 #include "CmdSetSpawnflag.h"
 #include "CmdSetKeyvalue.h"
@@ -76,6 +77,250 @@ static void SavePct(const char *name, int pct)
 /*
 ========================================================================
 
+DRAG TO CREATE
+
+drag a class out of the list (or the preview) and drop it on a 2D or 3D view
+========================================================================
+*/
+
+static struct {
+	const EntClass *ec;
+	POINT start;		// screen
+	bool armed, active;
+	int ghostView = -1;	// where the stand-in shows: 0-3 grid views, 4 the camera
+	vec3 ghost;			// its origin
+} g_entDrag;
+
+// arrow with a small + badge: dragging will add something
+static HCURSOR EntDrag_Cursor()
+{
+	static HCURSOR cur;
+	if (cur)
+		return cur;
+	const int S = 32;
+	static const POINT arrow[7] = { { 0, 0 }, { 0, 16 }, { 4, 12 }, { 7, 18 }, { 9, 17 }, { 6, 11 }, { 11, 11 } };
+	auto inArrow = [](float x, float y) {
+		bool in = false;
+		for (int i = 0, j = 6; i < 7; j = i++)
+			if (((arrow[i].y > y) != (arrow[j].y > y)) &&
+				x < (arrow[j].x - arrow[i].x) * (y - arrow[i].y) / (float)(arrow[j].y - arrow[i].y) + arrow[i].x)
+				in = !in;
+		return in;
+	};
+	BITMAPV5HEADER bi = {};
+	bi.bV5Size = sizeof(bi);
+	bi.bV5Width = S;
+	bi.bV5Height = -S;
+	bi.bV5Planes = 1;
+	bi.bV5BitCount = 32;
+	bi.bV5Compression = BI_BITFIELDS;
+	bi.bV5RedMask = 0x00FF0000;
+	bi.bV5GreenMask = 0x0000FF00;
+	bi.bV5BlueMask = 0x000000FF;
+	bi.bV5AlphaMask = 0xFF000000;
+	DWORD *px = NULL;
+	HDC dc = GetDC(NULL);
+	HBITMAP color = CreateDIBSection(dc, (BITMAPINFO*)&bi, DIB_RGB_COLORS, (void**)&px, NULL, 0);
+	ReleaseDC(NULL, dc);
+	HBITMAP mask = CreateBitmap(S, S, 1, 1, NULL);
+	if (!color || !px || !mask)
+		return cur = LoadCursor(NULL, IDC_CROSS);
+	const DWORD black = 0xFF000000, white = 0xFFFFFFFF;
+	for (int y = 0; y < S; y++)
+		for (int x = 0; x < S; x++)
+		{
+			DWORD c = 0;
+			bool in = inArrow(x + 0.5f, y + 0.5f);
+			bool edge = !in && (inArrow(x - 0.5f, y + 0.5f) || inArrow(x + 1.5f, y + 0.5f) ||
+				inArrow(x + 0.5f, y - 0.5f) || inArrow(x + 0.5f, y + 1.5f));
+			if (in) c = white;
+			else if (edge) c = black;
+			// the badge: a white square with a black frame and a black +
+			if (x >= 12 && x <= 22 && y >= 18 && y <= 28)
+			{
+				bool frame = x == 12 || x == 22 || y == 18 || y == 28;
+				bool plus = (x == 17 && y >= 20 && y <= 26) || (y == 23 && x >= 15 && x <= 19);
+				c = frame || plus ? black : white;
+			}
+			px[y * S + x] = c;
+		}
+	ICONINFO ii = { FALSE, 0, 0, mask, color };
+	cur = CreateIconIndirect(&ii);
+	DeleteObject(color);
+	DeleteObject(mask);
+	if (!cur)
+		cur = LoadCursor(NULL, IDC_CROSS);
+	return cur;
+}
+
+static void EntDrag_SetGhost(int view, const vec3 &origin)
+{
+	if (view == g_entDrag.ghostView && (view < 0 || origin == g_entDrag.ghost))
+		return;
+	g_entDrag.ghostView = view;
+	g_entDrag.ghost = origin;
+	WndMain_UpdateWindows(W_XY | W_CAMERA);
+}
+
+static void EntGhost_Box(const vec3 &mn, const vec3 &mx, const vec3 &col, float alpha, int onlyAxis)
+{
+	vec3 v[8];
+	for (int i = 0; i < 8; i++)
+		v[i] = vec3(i & 4 ? mx.x : mn.x, i & 2 ? mx.y : mn.y, i & 1 ? mx.z : mn.z);
+	static const int faces[6][4] = { { 0, 2, 3, 1 }, { 4, 5, 7, 6 }, { 0, 1, 5, 4 }, { 2, 6, 7, 3 }, { 0, 4, 6, 2 }, { 1, 3, 7, 5 } };
+	static const int faceAxis[6] = { 2, 2, 1, 1, 0, 0 };
+	static const int edges[12][2] = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 7 }, { 0, 2 }, { 1, 3 }, { 4, 6 }, { 5, 7 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_FALSE);
+	glColor4f(col.x, col.y, col.z, alpha);
+	glBegin(GL_QUADS);
+	for (int f = 0; f < 6; f++)
+	{
+		if (onlyAxis >= 0 && faceAxis[f] != onlyAxis)
+			continue;	// in 2D one face is enough, more would stack up
+		if (onlyAxis >= 0 && f % 2 == 0)
+			continue;
+		for (int k = 0; k < 4; k++)
+			glVertex3fv(&v[faces[f][k]].x);
+	}
+	glEnd();
+	glColor4f(col.x, col.y, col.z, 0.9f);
+	glLineWidth(1);
+	glBegin(GL_LINES);
+	for (auto &e : edges)
+	{
+		glVertex3fv(&v[e[0]].x);
+		glVertex3fv(&v[e[1]].x);
+	}
+	glEnd();
+	glDepthMask(GL_TRUE);
+	glDisable(GL_BLEND);
+}
+
+void EntGhost_Draw3D()
+{
+	if (g_entDrag.ghostView < 0 || !g_entDrag.ec)	// shown in every view, wherever the cursor is
+		return;
+	const EntClass *ec = g_entDrag.ec;
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_DEPTH_BUFFER_BIT | GL_POLYGON_BIT);
+	glDisable(GL_CULL_FACE);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LEQUAL);
+	{	// the model, a little dimmed
+		Models::dim = 0.75f;
+		bool textured = g_cfgUI.DrawMode == CD_TEXTURED;
+		Models::Draw(g_project.basePath, ec->name, 0, g_map.world ? g_map.world->GetKeyValueInt("worldtype") : 0,
+			g_entDrag.ghost, 0, ec->color, textured);
+		Models::dim = 1.0f;
+		glBindTexture(GL_TEXTURE_2D, 0);
+	}
+	glDisable(GL_TEXTURE_2D);
+	EntGhost_Box(g_entDrag.ghost + ec->mins, g_entDrag.ghost + ec->maxs, ec->color, 0.22f, -1);
+	glPopAttrib();
+}
+
+void EntGhost_Draw2D(int axis)
+{
+	if (g_entDrag.ghostView < 0 || !g_entDrag.ec)
+		return;
+	const EntClass *ec = g_entDrag.ec;
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_DEPTH_BUFFER_BIT);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_LINE_STIPPLE);
+	glDisable(GL_DEPTH_TEST);
+	EntGhost_Box(g_entDrag.ghost + ec->mins, g_entDrag.ghost + ec->maxs, ec->color, 0.3f, axis);
+	glPopAttrib();
+}
+
+// which view the screen point is over: 0-3 grid views, 4 the camera, -1 none
+static int EntDrag_Target(POINT screen, POINT &client)
+{
+	HWND under = WindowFromPoint(screen);
+	for (int i = 0; i < 4; i++)
+		if (g_wndGrid[i] && g_wndGrid[i]->wHwnd && under == g_wndGrid[i]->wHwnd && IsWindowVisible(under))
+		{
+			client = screen;
+			ScreenToClient(under, &client);
+			return i;
+		}
+	if (g_hwndCamera && under == g_hwndCamera)
+	{
+		client = screen;
+		ScreenToClient(under, &client);
+		return 4;
+	}
+	return -1;
+}
+
+static void EntDrag_Arm(const EntClass *ec)
+{
+	g_entDrag.ec = ec;
+	GetCursorPos(&g_entDrag.start);
+	g_entDrag.armed = ec && ec->IsPointClass() && ec != EntClass::Worldspawn();
+	g_entDrag.active = false;
+}
+
+// true while dragging: the caller then leaves the mouse move alone
+static bool EntDrag_Move()
+{
+	if (!g_entDrag.armed)
+		return false;
+	POINT p;
+	GetCursorPos(&p);
+	if (!g_entDrag.active)
+	{
+		if (abs(p.x - g_entDrag.start.x) < GetSystemMetrics(SM_CXDRAG) * 2 &&
+			abs(p.y - g_entDrag.start.y) < GetSystemMetrics(SM_CYDRAG) * 2)
+			return false;
+		g_entDrag.active = true;
+	}
+	POINT client;
+	int target = EntDrag_Target(p, client);
+	SetCursor(target >= 0 ? EntDrag_Cursor() : LoadCursor(NULL, IDC_NO));
+	vec3 origin;
+	if (target >= 0)
+	{
+		RECT cr;
+		GetClientRect(WindowFromPoint(p), &cr);
+		int y = cr.bottom - 1 - client.y;	// the views count up from the bottom
+		bool ok = target == 4 ? WndCamera_DropOrigin(g_entDrag.ec, client.x, y, origin) :
+			WndGrid_DropOrigin(target, g_entDrag.ec, client.x, y, origin);
+		if (!ok)
+			target = -1;
+	}
+	EntDrag_SetGhost(target, origin);
+	return true;
+}
+
+// on button up: true if a drag ended here (dropped or not)
+static bool EntDrag_Drop()
+{
+	bool was = g_entDrag.active;
+	g_entDrag.armed = g_entDrag.active = false;
+	EntDrag_SetGhost(-1, vec3(0));
+	if (!was)
+		return false;
+	POINT p, client;
+	GetCursorPos(&p);
+	int target = EntDrag_Target(p, client);
+	if (target < 0)
+		return true;
+	RECT cr;
+	GetClientRect(WindowFromPoint(p), &cr);
+	int y = cr.bottom - 1 - client.y;	// the views count up from the bottom
+	EntClass *ec = const_cast<EntClass*>(g_entDrag.ec);
+	if (target == 4)
+		WndCamera_DropEntity(ec, client.x, y);
+	else
+		WndGrid_DropEntity(target, ec, client.x, y);
+	return true;
+}
+
+/*
+========================================================================
+
 PREVIEW
 
 the selected class, in 3D beside the class list: its model where the game
@@ -89,9 +334,59 @@ static struct {
 	HGLRC rc;
 	const EntClass *ec;
 	float yaw = 30, pitch = 18, zoom = 1;
-	bool dragging;
+	float panX, panY;		// world units along the view's right and up
+	int dragging;			// 0, 1 turning, 2 panning
 	POINT last;
+	const Models::animModel_t *anim;	// the class's .mdl with all its frames, if it has one
+	int animIndex;
+	DWORD animStart;
+	HWND combo;				// picks the animation
 } g_ep;
+
+#define EP_COMBO_H	24
+#define EP_TIMER	1
+
+// the animation list for the current class; idle-ish ones first choice
+static void EntPreview_FillAnims()
+{
+	if (!g_ep.combo)
+		return;
+	SendMessage(g_ep.combo, CB_RESETCONTENT, 0, 0);
+	g_ep.animIndex = 0;
+	g_ep.animStart = GetTickCount();
+	const Models::animModel_t *m = g_ep.anim;
+	bool many = m && m->anims.size() > 1;
+	if (m)
+	{
+		static const char *idle[] = { "stand", "idle", "hover", "swim", "fly" };
+		int pick = -1;
+		for (const char *want : idle)
+			for (int i = 0; i < (int)m->anims.size() && pick < 0; i++)
+				if (!m->anims[i].name.compare(0, strlen(want), want))
+					pick = i;
+		g_ep.animIndex = pick < 0 ? 0 : pick;
+		for (const Models::anim_t &a : m->anims)
+		{
+			char label[64];
+			snprintf(label, sizeof(label), "%s (%d)", a.name.c_str(), a.count);
+			SendMessageA(g_ep.combo, CB_ADDSTRING, 0, (LPARAM)label);
+		}
+		SendMessage(g_ep.combo, CB_SETCURSEL, g_ep.animIndex, 0);
+	}
+	if (!m)
+	{
+		SendMessageA(g_ep.combo, CB_ADDSTRING, 0, (LPARAM)"No animation");
+		SendMessage(g_ep.combo, CB_SETCURSEL, 0, 0);
+	}
+	EnableWindow(g_ep.combo, many);
+	if (g_ep.wnd)
+	{
+		if (m && m->frames.size() > 1)
+			SetTimer(g_ep.wnd, EP_TIMER, 50, NULL);
+		else
+			KillTimer(g_ep.wnd, EP_TIMER);
+	}
+}
 
 static void EntPreview_Set(const EntClass *ec)
 {
@@ -99,6 +394,19 @@ static void EntPreview_Set(const EntClass *ec)
 		return;
 	g_ep.ec = ec;
 	g_ep.zoom = 1;
+	g_ep.panX = g_ep.panY = 0;
+	g_ep.anim = nullptr;
+	if (ec && ec->IsPointClass() && WindowGL::wBaseHGLRC)
+	{	// its skin is made now, so a context of ours has to be current
+		HDC prevDC = wglGetCurrentDC();
+		HGLRC prevRC = wglGetCurrentContext();
+		if (!prevRC)
+			wglMakeCurrent(WindowGL::wBaseHDC, WindowGL::wBaseHGLRC);
+		g_ep.anim = Models::LoadAnim(g_project.basePath, ec->name, g_map.world ? g_map.world->GetKeyValueInt("worldtype") : 0);
+		if (!prevRC)
+			wglMakeCurrent(prevDC, prevRC);
+	}
+	EntPreview_FillAnims();
 	if (g_ep.wnd)
 		InvalidateRect(g_ep.wnd, NULL, FALSE);
 }
@@ -143,6 +451,14 @@ static void EntPreview_Render(int w, int h)
 	float dist = radius / sinf(fov * 0.5f) * 1.05f / g_ep.zoom;
 	float yaw = g_ep.yaw * (float)Q_PI / 180, pitch = g_ep.pitch * (float)Q_PI / 180;
 	vec3 eye = center + dist * vec3(cosf(pitch) * cosf(yaw), cosf(pitch) * sinf(yaw), sinf(pitch));
+	{	// middle-drag pan, along the view's own right and up
+		vec3 fwd = glm::normalize(center - eye);
+		vec3 right = glm::normalize(glm::cross(fwd, vec3(0, 0, 1)));
+		vec3 up = glm::cross(right, fwd);
+		vec3 shift = right * g_ep.panX + up * g_ep.panY;
+		eye += shift;
+		center += shift;
+	}
 
 	glMatrixMode(GL_PROJECTION);
 	glm::mat4 proj = glm::perspective(fov, (float)w / max(1, h), 1.0f, dist + radius * 4);
@@ -174,8 +490,18 @@ static void EntPreview_Render(int w, int h)
 	}
 	glEnd();
 
-	bool drawn = ec->IsPointClass() && Models::Draw(g_project.basePath, ec->name, 0,
-		g_map.world ? g_map.world->GetKeyValueInt("worldtype") : 0, vec3(0), 0, ec->color, true);
+	bool drawn = false;
+	if (g_ep.anim && !g_ep.anim->anims.empty())
+	{	// play the picked animation at Quake's 10 frames a second, blended between frames
+		const Models::anim_t &a = g_ep.anim->anims[min(g_ep.animIndex, (int)g_ep.anim->anims.size() - 1)];
+		float t = (GetTickCount() - g_ep.animStart) / 100.0f;
+		int step = (int)t % a.count;
+		Models::DrawAnim(*g_ep.anim, a.first + step, a.first + (step + 1) % a.count, t - floorf(t), ec->color, true);
+		drawn = true;
+	}
+	else if (ec->IsPointClass())
+		drawn = Models::Draw(g_project.basePath, ec->name, 0,
+			g_map.world ? g_map.world->GetKeyValueInt("worldtype") : 0, vec3(0), 0, ec->color, true);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glDisable(GL_TEXTURE_2D);
 	if (!drawn)
@@ -256,7 +582,8 @@ static LRESULT CALLBACK EntPreview_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARA
 	}
 	case WM_LBUTTONDOWN:
 	case WM_RBUTTONDOWN:
-		g_ep.dragging = true;
+	case WM_MBUTTONDOWN:
+		g_ep.dragging = msg == WM_MBUTTONDOWN ? 2 : 1;
 		g_ep.last = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
 		SetCapture(wnd);
 		return 0;
@@ -264,19 +591,38 @@ static LRESULT CALLBACK EntPreview_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARA
 		if (g_ep.dragging && GetCapture() == wnd)
 		{
 			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
-			g_ep.yaw -= (p.x - g_ep.last.x) * 0.6f;
-			g_ep.pitch = min(85.0f, max(-60.0f, g_ep.pitch + (p.y - g_ep.last.y) * 0.4f));
+			if (g_ep.dragging == 2)
+			{	// pan: about one pixel per pixel at the model's distance
+				RECT cr;
+				GetClientRect(wnd, &cr);
+				const EntClass *ec = g_ep.ec;
+				float size = ec ? max(16.0f, glm::length(ec->maxs - ec->mins)) : 32.0f;
+				float perPixel = size * 1.2f / g_ep.zoom / max(1, (int)cr.bottom);
+				g_ep.panX -= (p.x - g_ep.last.x) * perPixel;
+				g_ep.panY += (p.y - g_ep.last.y) * perPixel;
+			}
+			else
+			{
+				g_ep.yaw -= (p.x - g_ep.last.x) * 0.6f;
+				g_ep.pitch = min(85.0f, max(-60.0f, g_ep.pitch + (p.y - g_ep.last.y) * 0.4f));
+			}
 			g_ep.last = p;
 			InvalidateRect(wnd, NULL, FALSE);
 		}
 		return 0;
 	case WM_LBUTTONUP:
 	case WM_RBUTTONUP:
+	case WM_MBUTTONUP:
 	case WM_CAPTURECHANGED:
-		g_ep.dragging = false;
+		g_ep.dragging = 0;
 		if (msg != WM_CAPTURECHANGED && GetCapture() == wnd)
 			ReleaseCapture();
 		return 0;
+	case WM_TIMER:
+		if (wParam == EP_TIMER && IsWindowVisible(wnd))
+			InvalidateRect(wnd, NULL, FALSE);
+		return 0;
+
 	case WM_MOUSEWHEEL:
 		g_ep.zoom = min(4.0f, max(0.5f, g_ep.zoom * powf(1.15f, GET_WHEEL_DELTA_WPARAM(wParam) / (float)WHEEL_DELTA)));
 		InvalidateRect(wnd, NULL, FALSE);
@@ -295,11 +641,19 @@ static void EntPreview_Create(HWND parent)
 	wc.style = CS_OWNDC;
 	wc.lpfnWndProc = EntPreview_Proc;
 	wc.hInstance = g_qeglobals.d_hInstance;
-	wc.hCursor = LoadCursor(NULL, IDC_SIZEALL);
+	wc.hCursor = LoadCursor(NULL, IDC_HAND);	// it can be grabbed: turned, or dragged out to a view
 	wc.lpszClassName = "EqdEntPreview";
 	RegisterClassA(&wc);
 	g_ep.wnd = CreateWindowExA(0, "EqdEntPreview", "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
 		0, 0, 10, 10, parent, NULL, g_qeglobals.d_hInstance, NULL);
+	if (!g_ep.wnd)
+		return;
+	// the animation picker sits under the preview (a sibling: GL would paint over a child)
+	g_ep.combo = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
+		4, 4, 100, 300, parent, NULL, g_qeglobals.d_hInstance, NULL);
+	SendMessage(g_ep.combo, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+	Theme::DarkChild(g_ep.combo, 0);
+	EntPreview_FillAnims();
 }
 
 static LRESULT CALLBACK EntSplitterProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -632,7 +986,30 @@ BOOL WndEntity::EntityListProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 		break;
 
 	case WM_LBUTTONDOWN:
+	{
 		Focus();
+		LRESULT r = CallWindowProc(DefaultEntityListProc, hWnd, uMsg, wParam, lParam);	// selects the row
+		LRESULT hit = SendMessage(hWnd, LB_ITEMFROMPOINT, 0, lParam);
+		g_entDrag.armed = false;
+		if (!HIWORD(hit))
+			EntDrag_Arm((const EntClass*)SendMessage(hWnd, LB_GETITEMDATA, LOWORD(hit), 0));
+		return r;
+	}
+	case WM_MOUSEMOVE:
+		if ((wParam & MK_LBUTTON) && EntDrag_Move())
+			return 0;	// don't let the list drag its selection about
+		break;
+	case WM_LBUTTONUP:
+		if (EntDrag_Drop())
+		{
+			if (GetCapture() == hWnd)
+				ReleaseCapture();
+			return 0;
+		}
+		break;
+	case WM_CAPTURECHANGED:
+		if (g_entDrag.active && (HWND)lParam != hWnd)
+			{ g_entDrag.armed = g_entDrag.active = false; EntDrag_SetGhost(-1, vec3(0)); }
 		break;
 	}
 	return CallWindowProc(DefaultEntityListProc, hWnd, uMsg, wParam, lParam);
@@ -714,6 +1091,19 @@ BOOL CALLBACK WndEntity::EntityDlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 	INT_PTR themed;
 	if (Theme::DialogMessage(w_hwndEntDialog, uMsg, wParam, lParam, themed))
 		return (BOOL)themed;
+	if (uMsg == WM_COMMAND && (HWND)lParam == g_ep.combo && g_ep.combo)
+	{	// another animation for the preview
+		if (HIWORD(wParam) == CBN_SELCHANGE)
+		{
+			g_ep.animIndex = max(0, (int)SendMessage(g_ep.combo, CB_GETCURSEL, 0, 0));
+			g_ep.animStart = GetTickCount();
+			if (g_ep.wnd)
+				InvalidateRect(g_ep.wnd, NULL, FALSE);
+		}
+		if (HIWORD(wParam) == CBN_CLOSEUP)
+			SetFocus(g_hwndMain);	// hotkeys keep working
+		return TRUE;
+	}
 
 	switch (uMsg)
 	{
@@ -1295,7 +1685,7 @@ void WndEntity::ResizeControls()
 		const HWND moved[5] = { w_hwndCtrls[ENT_CLASSLIST], w_hwndSplit[0], w_hwndCtrls[ENT_COMMENT],
 			w_hwndSplit[1], w_hwndCtrls[ENT_PROPS] };
 		const int height[5] = { listH, bar, commentH, bar, propsH };
-		HDWP defer = BeginDeferWindowPos(6);
+		HDWP defer = BeginDeferWindowPos(7);
 		y = top;
 		for (i = 0; i < 5 && defer; i++)
 		{
@@ -1303,7 +1693,9 @@ void WndEntity::ResizeControls()
 			y += height[i];
 		}
 		if (defer && g_ep.wnd)
-			defer = DeferWindowPos(defer, g_ep.wnd, NULL, pad + classW + pad, top, previewW, listH, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+			defer = DeferWindowPos(defer, g_ep.wnd, NULL, pad + classW + pad, top, previewW, max(0, listH - EP_COMBO_H - 2), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+		if (defer && g_ep.combo)
+			defer = DeferWindowPos(defer, g_ep.combo, NULL, pad + classW + pad, top + max(0, listH - EP_COMBO_H), previewW, 300, SWP_NOZORDER | SWP_NOACTIVATE);
 		if (defer)
 			EndDeferWindowPos(defer);
 		RedrawWindow(w_hwndEntDialog, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
@@ -1317,8 +1709,10 @@ void WndEntity::ResizeControls()
 		MoveWindow(w_hwndCategory, pad + width - catW, pad, catW, 300, TRUE);	// height includes the drop list
 	y = top;
 	MoveRect(w_hwndCtrls[ENT_CLASSLIST], pad, y, classW, listH);
-	if (g_ep.wnd)
-		MoveRect(g_ep.wnd, pad + classW + pad, y, previewW, listH);
+	if (g_ep.wnd)	// the preview, its animation picker under it
+		MoveRect(g_ep.wnd, pad + classW + pad, y, previewW, max(0, listH - EP_COMBO_H - 2));
+	if (g_ep.combo)
+		MoveWindow(g_ep.combo, pad + classW + pad, y + max(0, listH - EP_COMBO_H), previewW, 300, TRUE);
 	if (w_hwndSplit[0])
 		MoveRect(w_hwndSplit[0], pad, y + listH, width, bar);
 	y += listH + bar;
