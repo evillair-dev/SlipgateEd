@@ -696,6 +696,7 @@ void WndCfg_ColorComboChanged()
 #define IDC_PREF_SHADEVAL	4930
 #define IDC_PREF_LIGHT		4931	// light preview slider: 0-10 = off, 10-100%
 #define IDC_PREF_LIGHTVAL	4932
+#define IDC_PREF_SHADOWS	4933	// light preview shadows: Off, Low, High
 
 // texture filtering choices and the g_textureModes entry each one uses
 static const struct { const char *name; int mode; bool aniso; } prefFilters[] = {
@@ -1359,9 +1360,17 @@ static void Pref_LayoutUI(HWND p)
 		SendMessage(tb, TBM_SETPAGESIZE, 0, 2);
 		Theme::Paint(L.Place(IDC_PREF_LIGHT, x, 300, 30), Pref_PaintSlider);
 		L.Static(IDC_PREF_LIGHTVAL, "", x + 306, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
-		L.Static(IDC_PREF_HINT, "no shadows", x + 362, L.y, 160, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+		L.Static(IDC_PREF_LABEL, "Shadows", x + 360, L.y, 66, L.rowH, SS_RIGHT | SS_CENTERIMAGE);
+		HWND cb = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
+			0, 0, 10, 200, p, (HMENU)(INT_PTR)IDC_PREF_SHADOWS, g_qeglobals.d_hInstance, NULL);
+		SendMessage(cb, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+		static const char *shadows[] = { "Off", "Low", "High" };
+		for (auto m : shadows)
+			SendMessage(cb, CB_ADDSTRING, 0, (LPARAM)m);
+		Theme::DarkChild(cb, 0);
+		L.Place(IDC_PREF_SHADOWS, x + 434, 86);
 	}
-	L.Next();
+	L.Next(32);
 	L.Label("Gamma");
 	Theme::Paint(L.Place(IDC_SLIDER_GAMMA, x, 300, 30), Pref_PaintSlider);
 	L.Static(IDC_PREF_GAMMAVAL, "", x + 306, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
@@ -1659,6 +1668,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_SETPOS, TRUE, min(max(12, (ui.FieldOfView + 2) / 5), 24));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADE, TBM_SETPOS, TRUE, min(max(0, (ui.ShadeStrength + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_SETPOS, TRUE, min(max(0, (ui.LightPreview + 5) / 10), 10));
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_SETCURSEL, min(max(0, ui.LightShadows), 2), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_SETCURSEL, ui.Antialiasing >= 8 ? 3 : ui.Antialiasing >= 4 ? 2 : ui.Antialiasing >= 2 ? 1 : 0, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Gamma * 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Brightness * 10));
@@ -1781,6 +1791,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.FieldOfView = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_GETPOS, 0, 0) * 5;
 	cfgUI.ShadeStrength = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADE, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.LightPreview = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_GETPOS, 0, 0) * 10;
+	cfgUI.LightShadows = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_GETCURSEL, 0, 0)), 2);
 	{
 		int m = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_GETCURSEL, 0, 0);
 		cfgUI.Antialiasing = m <= 0 ? 0 : 1 << m;
@@ -2100,6 +2111,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 				Pref_UpdateSliderValues();	// anisotropic only means something for some filters
 				// fall through
 			case IDC_PREF_MSAA:
+			case IDC_PREF_SHADOWS:
 			case IDC_COMBO_MAPSIZE:
 				g_needApply = true;
 				return TRUE;

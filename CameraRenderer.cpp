@@ -15,6 +15,7 @@
 #include "Texture.h"
 #include "Layers.h"
 #include "WndEntity.h"
+#include "WndMain.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -274,6 +275,9 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 {
 	struct light_t { vec3 org, color; float light, wait; };
 	static std::vector<light_t> lights;
+	static std::vector<Brush *> occluders;	// solid world brushes that block light
+	static int budget = 0;
+	const int shadowMode = g_cfgUI.LightShadows;
 	static unsigned stamp = 1, lastSig = 0;
 	static bool first = true;
 
@@ -281,6 +285,8 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 	if (pList == &g_map.brActive)
 	{
 		lights.clear();
+		occluders.clear();
+		budget = 150;	// faces whose shadows may be worked out this frame
 		unsigned sig = 2166136261u;
 		auto mix = [&](float f) { unsigned u; memcpy(&u, &f, 4); sig = (sig ^ u) * 16777619u; };
 		Brush *lists[2] = { &g_map.brActive, &g_brSelectedBrushes };
@@ -310,6 +316,22 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				mix(lt.org.x); mix(lt.org.y); mix(lt.org.z);
 				mix(lt.light); mix(lt.wait); mix(lt.color.x); mix(lt.color.y); mix(lt.color.z);
 			}
+		if (shadowMode > 0 && !lights.empty())
+		{
+			for (Brush *l : lists)
+				for (Brush *br = l->Next(); br != l; br = br->Next())
+				{
+					if (!br->owner || br->owner->IsPoint() || (br->showFlags & (BFL_TRANS | BFL_HIDDEN)))
+						continue;
+					const std::string &cn = br->owner->eclass->name;
+					if (!_strnicmp(cn.c_str(), "trigger", 7) || !_strnicmp(cn.c_str(), "func_illusionary", 16) || !_stricmp(cn.c_str(), "func_detail_illusionary"))
+						continue;
+					occluders.push_back(br);
+					mix(br->mins.x); mix(br->mins.y); mix(br->mins.z);
+					mix(br->maxs.x); mix(br->maxs.y); mix(br->maxs.z);
+				}
+		}
+		mix((float)shadowMode);
 		if (first || sig != lastSig)
 			stamp++;
 		first = false;
@@ -317,6 +339,34 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 	}
 	if (lights.empty())
 		return;
+
+	// is the straight line a -> b blocked by any solid brush?
+	auto blocked = [&](const light_t &lt, const vec3 &a)
+	{
+		const vec3 b = lt.org;
+		const vec3 lo = glm::min(a, b), hi = glm::max(a, b);
+		for (Brush *br : occluders)
+		{
+			if (br->mins.x > hi.x || br->maxs.x < lo.x || br->mins.y > hi.y || br->maxs.y < lo.y || br->mins.z > hi.z || br->maxs.z < lo.z)
+				continue;
+			float t0 = 0, t1 = 1;
+			bool miss = false;
+			for (Face *f = br->faces; f; f = f->fnext)
+			{
+				const float d0 = (float)(glm::dot(vec3(f->plane.normal), a) - f->plane.dist);
+				const float d1 = (float)(glm::dot(vec3(f->plane.normal), b) - f->plane.dist);
+				if (d0 > 0 && d1 > 0) { miss = true; break; }
+				if (d0 <= 0 && d1 <= 0) continue;
+				const float t = d0 / (d0 - d1);
+				if (d0 > 0) { if (t > t0) t0 = t; }
+				else { if (t < t1) t1 = t; }
+				if (t0 >= t1) { miss = true; break; }
+			}
+			if (!miss && t1 - t0 > 0.002f)
+				return true;
+		}
+		return false;
+	};
 
 	const float strength = g_cfgUI.LightPreview * 0.01f;
 	const vec3 eye = cv.GetOrigin();
@@ -360,8 +410,12 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				memcpy(&u, &f, 4);
 				sig = (sig ^ u) * 16777619u;
 			}
-			if (face->litStamp != stamp || face->litSig != sig || (int)face->litCols.size() != count)
+			if (shadowMode > 0 && face->litStamp != stamp && budget <= 0)
+				WndMain_UpdateWindows(W_CAMERA);	// not baked yet: draw it next frame
+			else if (face->litStamp != stamp || face->litSig != sig || (int)face->litCols.size() != count)
 			{
+				if (shadowMode > 0)
+					budget--;
 				face->litStamp = stamp;
 				face->litSig = sig;
 				face->litCols.assign(count, vec3(0));
@@ -383,6 +437,12 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 					// light behind the face's plane doesn't reach it
 					if (glm::dot(n, lt.org) - face->plane.dist < -0.5f)
 						continue;
+					// low: one visibility test per face; high: one per corner
+					bool faceShadow = false;
+					if (shadowMode == 1 && !occluders.empty())
+						faceShadow = blocked(lt, centre + n * 1.5f);
+					if (faceShadow)
+						continue;
 					for (int i = 0; i < count; i++)
 					{
 						const vec3 p = w[i]->point;
@@ -394,6 +454,8 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 						const float c = glm::dot(n, d / dist);
 						if (c <= 0)
 							continue;
+						if (shadowMode == 2 && !occluders.empty() && blocked(lt, p + n * 1.5f + (centre - p) * (1.5f / max(glm::length(centre - p), 1.5f))))
+							continue;
 						face->litCols[i] += lt.color * (val / 255.0f * (0.5f + 0.5f * c));
 					}
 				}
@@ -401,7 +463,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 					if (c.x + c.y + c.z > 0.004f)
 						face->lit = true;
 			}
-			if (!face->lit)
+			if (!face->lit || (int)face->litCols.size() != count)
 				continue;
 
 			Texture *tex = face->texdef.Tex();
