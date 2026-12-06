@@ -832,6 +832,7 @@ void GridViewRenderer::Draw()
 	DrawPathLines();
 	DrawLifts(false);
 	DrawPushArcs();
+	DrawArrayGhosts(false);
 
 	// draw pointfile
 	if (g_qeglobals.d_nPointfileDisplayList)

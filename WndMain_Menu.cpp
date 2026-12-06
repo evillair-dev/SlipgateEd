@@ -26,6 +26,7 @@ extern bool g_bShowFaceGrid;
 #include "WndTexture.h"
 #include "WndConsole.h"
 #include "Validate.h"
+#include "ArrayTool.h"
 #include "WndSurf.h"
 #include "WndConfig.h"
 
@@ -265,6 +266,10 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_SHOWGROUPNAMES:
 		g_cfgUI.ShowGroupNames ^= true;
 		WndMain_UpdateWindows(W_CAMERA);
+		break;
+	case ID_SELECTION_ARRAY:
+		if (Selection::g_selMode == sel_brush && Selection::HasBrushes())
+			ArrayTool::Open();
 		break;
 	case ID_SELECTION_GROUP:
 		Groups::GroupSelected();
@@ -995,6 +1000,7 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWWORKZONE, g_cfgUI.ShowWorkzone);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWANGLES, g_cfgUI.ShowAngles);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPNAMES, g_cfgUI.ShowGroupNames);
+	EnableMenuItem(hMenu, ID_SELECTION_ARRAY, (Selection::g_selMode == sel_brush && Selection::HasBrushes()) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_GROUP, Groups::CanGroup() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_UNGROUP, Groups::CanUngroup() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_MERGEGROUPS, Groups::CanMerge() ? MF_ENABLED : MF_GRAYED);

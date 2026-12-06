@@ -521,6 +521,30 @@ static const char *Config_FileName(bool old)
 
 bool Config::Load()
 {
+	// the dark theme: added once to a settings file, and picked when it is first added
+	auto AddDarkPreset = [&]()
+	{
+		bool haveDark = false;
+		for (auto &preset : colorPresets)
+			haveDark = haveDark || preset.name == "QBE Dark";
+		if (haveDark)
+			return;
+		colorPresets.push_back({ "QBE Dark",
+			vec3(0.72f),					// brushes
+			vec3(1.0f, 0.55f, 0.04f),		// selection
+			vec3(0.35f, 0.7f, 1.0f),		// tool (clipper/etc)
+			vec3(0.122f, 0.125f, 0.129f),	// camBack
+			vec3(0.22f),					// camGrid
+			vec3(0.122f, 0.125f, 0.129f),	// gridBack
+			vec3(0.18f),					// gridMinor
+			vec3(0.26f),					// gridMajor
+			vec3(0.45f, 0.30f, 0.14f),		// gridBlock
+			vec3(0.62f),					// gridText
+			vec3(0.122f, 0.125f, 0.129f),	// texBack
+			vec3(0.75f)						// texText
+		});
+		g_colors = colorPresets.back();
+	};
 	std::string cfgPath, cfgNextLine;
 	bool	haveProject, haveColors, haveColorPresets;
 
@@ -540,6 +564,7 @@ bool Config::Load()
 		projectPresets.emplace_back();	// add one default project
 		StandardColorPresets();
 		g_colors = colorPresets[0];
+		AddDarkPreset();	// a fresh install starts dark
 		DoConfigWindowProject();
 		return false;
 	}
@@ -581,27 +606,7 @@ bool Config::Load()
 		g_colors = colorPresets[0];
 
 	// add the dark theme once, and switch to it when it's first added
-	bool haveDark = false;
-	for (auto &preset : colorPresets)
-		haveDark = haveDark || preset.name == "QBE Dark";
-	if (!haveDark)
-	{
-		colorPresets.push_back({ "QBE Dark",
-			vec3(0.72f),					// brushes
-			vec3(1.0f, 0.55f, 0.04f),		// selection
-			vec3(0.35f, 0.7f, 1.0f),		// tool (clipper/etc)
-			vec3(0.122f, 0.125f, 0.129f),	// camBack
-			vec3(0.22f),					// camGrid
-			vec3(0.122f, 0.125f, 0.129f),	// gridBack
-			vec3(0.18f),					// gridMinor
-			vec3(0.26f),					// gridMajor
-			vec3(0.45f, 0.30f, 0.14f),		// gridBlock
-			vec3(0.62f),					// gridText
-			vec3(0.122f, 0.125f, 0.129f),	// texBack
-			vec3(0.75f)						// texText
-		});
-		g_colors = colorPresets.back();
-	}
+	AddDarkPreset();
 	if (!haveProject)
 	{
 		// we had a config but no project could be parsed from it

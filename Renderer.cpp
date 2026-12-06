@@ -8,6 +8,7 @@
 #include "map.h"
 #include "select.h"
 #include "winding.h"
+#include "ArrayTool.h"
 
 
 Renderer::Renderer() : timing(false)
@@ -198,6 +199,76 @@ static bool PlayerBlocked(const std::vector<Brush*> &solids, const vec3 &org)
 			return true;
 	}
 	return false;
+}
+
+/*
+==================
+Renderer::DrawArrayGhosts
+
+each selected brush again, moved by i * offset for every copy. translucent in the 3D view,
+outlines in the 2D views
+==================
+*/
+void Renderer::DrawArrayGhosts(bool fill)
+{
+	if (!ArrayTool::active || ArrayTool::count < 1 || ArrayTool::offset == vec3(0))
+		return;
+	if (!Selection::HasBrushes())
+		return;
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT | GL_LINE_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_FOG);
+	glDisable(GL_ALPHA_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_LINE_STIPPLE);
+	glDisable(GL_POLYGON_STIPPLE);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);	// whatever drew before us may have left wireframe on
+	glShadeModel(GL_FLAT);
+	glDepthFunc(GL_LEQUAL);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_FALSE);
+	glLineWidth(1.0f);
+
+	for (int pass = 0; pass < (fill ? 2 : 1); pass++)
+	{
+		for (int i = 1; i <= ArrayTool::count; i++)
+		{
+			const vec3 d = ArrayTool::offset * (float)i;
+			for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+			{
+				for (Face *f = b->faces; f; f = f->fnext)
+				{
+					if (!f->HasWinding())
+						continue;
+					Winding &w = f->GetWinding();
+					if (fill && pass == 0)
+					{
+						const float sh = 0.4f + 0.7f * FakeShade(f->plane.normal);	// each face its own shade, so the shape reads
+						glColor4f(std::min(1.0f, 0.5f * sh), std::min(1.0f, 0.85f * sh), std::min(1.0f, 1.0f * sh), 0.42f);
+						glBegin(GL_POLYGON);
+					}
+					else
+					{
+						glColor4f(0.45f, 0.85f, 1.0f, 0.9f);
+						glBegin(GL_LINE_LOOP);
+					}
+					for (int v = 0; v < w.Count(); v++)
+					{
+						vec3 p = w.Vertex(v)->point + d;
+						glVertex3f(p.x, p.y, p.z);
+					}
+					glEnd();
+				}
+			}
+		}
+	}
+	glPopAttrib();
 }
 
 /*

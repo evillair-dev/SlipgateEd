@@ -6,6 +6,7 @@
 #include "qe3.h"
 #include "CmdClone.h"
 #include "Groups.h"
+#include "select.h"
 #include <glm/gtc/matrix_transform.hpp>
 
 CmdClone::CmdClone(Brush *brList, const vec3 offset) : Command("Clone")
@@ -13,6 +14,17 @@ CmdClone::CmdClone(Brush *brList, const vec3 offset) : Command("Clone")
 	selectOnDo = true;
 	modifiesSelection = true;
 	Clone(brList, offset);
+	state = LIVE;
+}
+
+CmdClone::CmdClone(Brush *brList, const vec3 offset, int count) : Command("Array")
+{
+	selectOnDo = true;
+	modifiesSelection = true;
+	for (Brush *b = brList->Next(); b != brList; b = b->Next())
+		sources.push_back(b);
+	for (int i = 1; i <= count; i++)
+		Clone(brList, offset * (float)i);
 	state = LIVE;
 }
 
@@ -78,5 +90,10 @@ void CmdClone::Redo_Impl() { cmdAR.Redo(); }
 void CmdClone::Sel_Impl()
 {
 	if (state == DONE)
+	{
 		cmdAR.Select();
+		for (Brush *b : sources)
+			if (!Selection::IsBrushSelected(b))
+				Selection::SelectBrushSorted(b);
+	}
 }

@@ -182,13 +182,13 @@ static void Groups_Changed()
 	WndMain_UpdateWindows(W_SCENE | W_ENTITY | W_TITLE);
 }
 
-void Groups::GroupSelected()
+void Groups::GroupSelected(bool prompt)
 {
 	if (!CanGroup())
 		return;
 
 	std::string name = NewName();
-	if (!Groups_Prompt(g_hwndMain, "Group Selected Objects", "Group name:", name))
+	if (prompt && !Groups_Prompt(g_hwndMain, "Group Selected Objects", "Group name:", name))
 		return;
 
 	const int id = NewId();

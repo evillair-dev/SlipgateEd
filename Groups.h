@@ -40,7 +40,7 @@ namespace Groups
 	bool	CanMerge();
 	bool	CanRename();
 
-	void	GroupSelected();
+	void	GroupSelected(bool prompt = true);	// prompt = false: a default name
 	void	UngroupSelected();
 	void	MergeSelected();
 	void	RenameSelected();

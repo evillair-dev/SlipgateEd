@@ -1116,6 +1116,7 @@ void CameraRenderer::Draw()
 		DrawPathLines();
 		DrawLifts(true);
 		DrawPushArcs();
+		DrawArrayGhosts(true);
 	}
 	DrawLightRadii();	// (hides itself in game view)
 	if (!g_bGameViewNow)

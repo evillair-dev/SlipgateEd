@@ -338,6 +338,7 @@
 #define ID_VIEW_TOOLBAR_UNLOCK          40522
 #define ID_VIEW_TOOLBAR_RESET           40523
 #define ID_FILE_CHECKMAP                40529
+#define ID_SELECTION_ARRAY              40530
 #define ID_VIEW_SHOWGROUPNAMES          40524
 #define ID_SELECTION_GROUP              40525
 #define ID_SELECTION_UNGROUP            40526
@@ -405,7 +406,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        205
-#define _APS_NEXT_COMMAND_VALUE         40530
+#define _APS_NEXT_COMMAND_VALUE         40531
 #define _APS_NEXT_CONTROL_VALUE         1331
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

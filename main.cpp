@@ -4,6 +4,7 @@
 
 #include "pre.h"
 #include "qe3.h"
+#include "ArrayTool.h"
 #include "WndTexture.h"
 #include "select.h"
 #include "TextureTool.h"
@@ -133,6 +134,7 @@ void Main_Loop()
 				// lunaran - send keys to dialogs first before trying accelerators, so we can tab through
 				// the surface dialog and such
 				if (!Build::Message(&msg) &&
+					!ArrayTool::Message(&msg) &&
 					!IsDialogMessage(g_hwndSurfaceDlg, &msg) &&
 					!IsDialogMessage(g_texTool->hwndReplaceDlg, &msg) &&
 					!IsDialogMessage(g_hwndSetKeyvalsDlg, &msg)
