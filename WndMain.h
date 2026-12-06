@@ -81,6 +81,9 @@ void	WndMain_SaveRebarPositions();
 void	WndMain_RedrawRebar();
 void	WndMain_ShowRebarBand(int index);	// packed to the left in its row
 void	WndMain_PackRebar();
+void	WndMain_LockToolbars(bool lock);
+void	WndMain_ResetToolbarOrder();
+extern bool g_bToolbarsUnlocked;
 
 class WndMain {	// sooon
 	WndMain();

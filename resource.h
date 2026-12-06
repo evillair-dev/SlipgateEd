@@ -459,6 +459,8 @@
 #define ID_VIEW_GAMEVIEW                40519
 #define ID_DRAWMODE_GRAYBOX             40520
 #define ID_VIEW_FOG                     40521
+#define ID_VIEW_TOOLBAR_UNLOCK          40522
+#define ID_VIEW_TOOLBAR_RESET           40523
 #define ID_VIEW_STATUSBAR               40339
 #define ID_VIEW_CAMSPEED                40340
 #define ID_SELECTION_SELECTMATCHINGTEXTURES 40352
@@ -569,7 +571,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        205
-#define _APS_NEXT_COMMAND_VALUE         40522
+#define _APS_NEXT_COMMAND_VALUE         40524
 #define _APS_NEXT_CONTROL_VALUE         1331
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

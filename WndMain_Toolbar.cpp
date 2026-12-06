@@ -57,13 +57,16 @@ static void WndMain_RestoreRebarLayout()
 		l != head + layout.nCount * (long)sizeof(rebarBand_t))
 		return;
 
-	// toolbars no longer move, so only which ones are hidden carries over:
-	// they keep their default order and widths, on one row
-	for (int i = 0; i < layout.nCount; i++)
+	// the saved order first (toolbars can be moved while unlocked), then which ones are hidden;
+	// widths and rows are worked out again by the packing
+	for (int i = 0, pos = 0; i < layout.nCount; i++)
 	{
 		int at = (int)SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)layout.bands[i].id, 0);
 		if (at < 0)
 			continue;
+		if (at != pos && pos < REBARBANDCOUNT)
+			SendMessage(g_hwndRebar, RB_MOVEBAND, (WPARAM)at, (LPARAM)pos);
+		at = pos++;
 
 		REBARBANDINFO band = {};
 		band.cbSize = REBARBANDINFO_V3_SIZE;
@@ -76,6 +79,106 @@ static void WndMain_RestoreRebarLayout()
 			band.fStyle |= RBBS_HIDDEN;
 		SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)at, (LPARAM)&band);
 	}
+}
+
+bool g_bToolbarsUnlocked = false;
+
+// right click on the empty part of the toolbars: a small menu of its own
+static void WndMain_ToolbarContextMenu(POINT pt)
+{
+	HMENU menu = CreatePopupMenu();
+	AppendMenuA(menu, MF_STRING, 1, g_bToolbarsUnlocked ? "Lock Toolbars" : "Unlock Toolbars");
+	AppendMenuA(menu, MF_STRING, 2, "Reset Toolbar Order");
+	int pick = (int)TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, g_hwndMain, NULL);
+	DestroyMenu(menu);
+	if (pick == 1)
+		WndMain_LockToolbars(g_bToolbarsUnlocked);	// unlocked -> lock, locked -> unlock
+	else if (pick == 2)
+		WndMain_ResetToolbarOrder();
+}
+
+/*
+==============
+WndMain_RelayoutRebar
+
+after a band moved: touch every band's style (that is what makes the rebar lay itself out
+again, the same thing locking the toolbars does), then pack the rows and repaint
+==============
+*/
+static void WndMain_RelayoutRebar()
+{
+	if (!g_hwndRebar)
+		return;
+	int count = (int)SendMessage(g_hwndRebar, RB_GETBANDCOUNT, 0, 0);
+	for (int i = 0; i < count; i++)
+	{
+		REBARBANDINFO band = {};
+		band.cbSize = REBARBANDINFO_V3_SIZE;
+		band.fMask = RBBIM_STYLE;
+		if (!SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)i, (LPARAM)&band))
+			continue;
+		// setting the same style again changes nothing, so the rebar keeps its old rows. flip the
+		// grip flag and back (what locking and unlocking does), which does make it lay out again
+		const DWORD style = band.fStyle;
+		band.fStyle = style ^ RBBS_NOGRIPPER;
+		SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)i, (LPARAM)&band);
+		band.fStyle = style;
+		SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)i, (LPARAM)&band);
+	}
+	WndMain_PackRebar();
+	RECT rc;
+	GetClientRect(g_hwndRebar, &rc);
+	SendMessage(g_hwndRebar, RB_SIZETORECT, 0, (LPARAM)&rc);
+	WndMain_RedrawRebar();
+	UpdateWindow(g_hwndRebar);
+}
+
+/*
+==============
+WndMain_LockToolbars
+
+unlocked: the bands get grippers and can be dragged into another order. the order is
+saved when the editor closes, and the packing lays the rows out again after a drop
+==============
+*/
+void WndMain_LockToolbars(bool lock)
+{
+	g_bToolbarsUnlocked = !lock;
+	Theme::rebarGrippers = !lock;
+	Theme::rebarMoved = WndMain_RelayoutRebar;
+	if (!g_hwndRebar)
+		return;
+	LONG_PTR style = GetWindowLongPtr(g_hwndRebar, GWL_STYLE);
+	style = lock ? (style | RBS_FIXEDORDER) : (style & ~(LONG_PTR)RBS_FIXEDORDER);
+	SetWindowLongPtr(g_hwndRebar, GWL_STYLE, style);
+	int count = (int)SendMessage(g_hwndRebar, RB_GETBANDCOUNT, 0, 0);
+	for (int i = 0; i < count; i++)
+	{
+		REBARBANDINFO band = {};
+		band.cbSize = REBARBANDINFO_V3_SIZE;
+		band.fMask = RBBIM_STYLE;
+		if (!SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)i, (LPARAM)&band))
+			continue;
+		band.fStyle = lock ? (band.fStyle | RBBS_NOGRIPPER) : (band.fStyle & ~(RBBS_NOGRIPPER | RBBS_FIXEDSIZE));
+		SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)i, (LPARAM)&band);
+	}
+	WndMain_PackRebar();
+	WndMain_RedrawRebar();
+}
+
+// back to the order they came in
+void WndMain_ResetToolbarOrder()
+{
+	if (!g_hwndRebar)
+		return;
+	for (int p = 0; p < REBARBANDCOUNT; p++)
+	{
+		int at = (int)SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)(ID_TOOLBAR + p), 0);
+		if (at >= 0 && at != p)
+			SendMessage(g_hwndRebar, RB_MOVEBAND, (WPARAM)at, (LPARAM)p);
+	}
+	WndMain_PackRebar();
+	WndMain_RedrawRebar();
 }
 
 /*
@@ -190,6 +293,28 @@ over each instead
 */
 static LRESULT CALLBACK WndMain_ToolbarProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
 {
+	if (msg == WM_RBUTTONUP || msg == WM_CONTEXTMENU)
+	{	// a right click beside the buttons is a right click on the toolbars
+		POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		POINT client = pt;
+		if (msg == WM_RBUTTONUP)
+			ClientToScreen(wnd, &pt);
+		else
+		{
+			if (pt.x == -1 && pt.y == -1)
+				GetCursorPos(&pt);
+			client = pt;
+			ScreenToClient(wnd, &client);
+		}
+		if ((int)SendMessage(wnd, TB_HITTEST, 0, (LPARAM)&client) < 0)
+		{
+			Theme::rebarContext(pt);
+			return 0;
+		}
+	}
+	// unlocked: the buttons are out of the way, the whole band is a drag handle (the rebar gets the mouse)
+	if (msg == WM_NCHITTEST && Theme::rebarGrippers)
+		return HTTRANSPARENT;
 	LRESULT result = DefSubclassProc(wnd, msg, wParam, lParam);
 	if (msg == WM_PAINT)
 	{
@@ -357,6 +482,7 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 
 	SetWindowTheme(hwndRB, L"", L"");
 	SetWindowSubclass(hwndRB, Theme::RebarProc, 1, 0);
+	Theme::rebarContext = WndMain_ToolbarContextMenu;
 	SendMessage(hwndRB, RB_SETBKCOLOR, 0, (LPARAM)Theme::Panel);
 	COLORSCHEME scheme = { sizeof(COLORSCHEME), Theme::Hot, Theme::Edge };
 	SendMessage(hwndRB, RB_SETCOLORSCHEME, 0, (LPARAM)&scheme);

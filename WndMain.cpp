@@ -1360,9 +1360,12 @@ LONG WINAPI WMain_WndProc(
 			WndMain_ApplyDock();
 			WndMain_RedrawRebar();
 			break;
+		case RBN_ENDDRAG:		// dropped in a new place: lay the rows out again
+			WndMain_PackRebar();
+			WndMain_RedrawRebar();
+			break;
 		case RBN_CHILDSIZE:		// a band moved or resized, during a drag too
 		case RBN_LAYOUTCHANGED:
-		case RBN_ENDDRAG:
 			WndMain_RedrawRebar();
 			break;
 

@@ -208,14 +208,140 @@ namespace Theme
 		return list;
 	}
 
+	inline bool rebarGrippers = false;	// toolbars unlocked: show a grip on each band, drag it to reorder
+	inline int rebarDragFrom = -1, rebarDragTo = -1;
+	inline bool rebarDropAfter = false;	// drop after the target band rather than before it
+	inline void (*rebarMoved)() = nullptr;	// called after a band was moved
+	inline void (*rebarContext)(POINT) = nullptr;	// right click on an empty part of the toolbars (screen point)
+
+	// two columns of light dots per band (the system's grip is nearly invisible on a dark bar),
+	// and while dragging a bar where the band would land
+	inline void DrawRebarGrips(HWND wnd, HDC dc)
+	{
+		int count = (int)SendMessage(wnd, RB_GETBANDCOUNT, 0, 0);
+		for (int i = 0; i < count; i++)
+		{
+			REBARBANDINFO band = {};
+			band.cbSize = REBARBANDINFO_V3_SIZE;
+			band.fMask = RBBIM_STYLE;
+			RECT r;
+			if (!SendMessage(wnd, RB_GETBANDINFO, (WPARAM)i, (LPARAM)&band) || (band.fStyle & RBBS_HIDDEN) ||
+				!SendMessage(wnd, RB_GETRECT, (WPARAM)i, (LPARAM)&r))
+				continue;
+			// where each band starts and ends; the one being carried stands out
+			Frame(dc, r, i == rebarDragFrom ? Accent : RGB(100, 102, 104));
+			for (int y = r.top + 4; y + 2 <= r.bottom - 4; y += 4)
+				for (int c = 0; c < 2; c++)
+				{
+					RECT dot = { r.left + 3 + c * 3, y, r.left + 5 + c * 3, y + 2 };
+					Fill(dc, dot, RGB(160, 160, 160));
+				}
+			if (rebarDragFrom >= 0 && rebarDragTo == i && i != rebarDragFrom)
+			{
+				RECT bar = rebarDropAfter ? RECT{ r.right - 4, r.top, r.right, r.bottom } : RECT{ r.left, r.top, r.left + 4, r.bottom };
+				Fill(dc, bar, Accent);
+			}
+		}
+	}
+
 	// parent of the toolbars
 	inline LRESULT CALLBACK RebarProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
 	{
+		if ((msg == WM_CONTEXTMENU || msg == WM_RBUTTONUP) && rebarContext)
+		{
+			POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			if (msg == WM_RBUTTONUP)
+				ClientToScreen(wnd, &pt);
+			else if (pt.x == -1 && pt.y == -1)
+				GetCursorPos(&pt);
+			rebarContext(pt);
+			return 0;
+		}
+		if (rebarGrippers)
+		{
+			// our own drag: grab a band by its grip, drop it over another band to put it there
+			auto bandAt = [&](LPARAM lp) {
+				POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
+				int n = (int)SendMessage(wnd, RB_GETBANDCOUNT, 0, 0);
+				for (int i = 0; i < n; i++)
+				{
+					RECT r;
+					if (SendMessage(wnd, RB_GETRECT, (WPARAM)i, (LPARAM)&r) && PtInRect(&r, pt))
+						return i;
+				}
+				return -1;
+			};
+			if (msg == WM_SETCURSOR && LOWORD(lParam) == HTCLIENT)
+			{	// a hand over the bands, closed-up while one is being carried
+				SetCursor(LoadCursor(NULL, rebarDragFrom >= 0 ? IDC_SIZEALL : IDC_HAND));
+				return TRUE;
+			}
+			if (msg == WM_LBUTTONDOWN)
+			{
+				int at = bandAt(lParam);
+				if (at >= 0)
+				{
+					rebarDragFrom = rebarDragTo = at;
+					SetCapture(wnd);
+					SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+					return 0;
+				}
+			}
+			if (msg == WM_MOUSEMOVE && rebarDragFrom >= 0)
+			{
+				// nothing moves until the button is let go: the bar shows the drop spot, before or
+				// after the band under the mouse, whichever half it is over
+				int at = bandAt(lParam);
+				if (at >= 0)
+				{
+					RECT theirs;
+					SendMessage(wnd, RB_GETRECT, (WPARAM)at, (LPARAM)&theirs);
+					bool after = (short)LOWORD(lParam) > (theirs.left + theirs.right) / 2;
+					if (at != rebarDragTo || after != rebarDropAfter)
+					{
+						rebarDragTo = at;
+						rebarDropAfter = after;
+						RedrawWindow(wnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);
+					}
+				}
+				SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+				return 0;
+			}
+			if (msg == WM_LBUTTONUP && rebarDragFrom >= 0)
+			{
+				int from = rebarDragFrom, to = rebarDragTo;
+				rebarDragFrom = rebarDragTo = -1;
+				ReleaseCapture();
+				if (to >= 0 && to != from)
+				{
+					// the index it ends up at once the band has been taken out of its old place
+					int dest = rebarDropAfter ? (to > from ? to : to + 1) : (to > from ? to - 1 : to);
+					if (dest != from)
+						SendMessage(wnd, RB_MOVEBAND, (WPARAM)from, (LPARAM)dest);
+				}
+				if (rebarMoved)
+					rebarMoved();
+				RedrawWindow(wnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+				return 0;
+			}
+			if (msg == WM_CAPTURECHANGED)
+				rebarDragFrom = rebarDragTo = -1;
+			if (msg == WM_PAINT)
+			{
+				LRESULT result = DefSubclassProc(wnd, msg, wParam, lParam);
+				HDC dc = GetDC(wnd);
+				DrawRebarGrips(wnd, dc);
+				ReleaseDC(wnd, dc);
+				return result;
+			}
+		}
 		if (msg == WM_ERASEBKGND)
 		{
 			RECT r;
 			GetClientRect(wnd, &r);
 			Fill((HDC)wParam, r, Panel);
+			if (rebarGrippers)
+				DrawRebarGrips(wnd, (HDC)wParam);
 			return 1;
 		}
 		if (msg == WM_NOTIFY && ((NMHDR*)lParam)->code == NM_CUSTOMDRAW)

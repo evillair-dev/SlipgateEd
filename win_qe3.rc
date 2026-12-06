@@ -323,6 +323,9 @@ BEGIN
             MENUITEM "&View Band",                  ID_VIEW_TOOLBAR_VIEWBAND, CHECKED
             MENUITEM "&Misc Band",                  ID_VIEW_TOOLBAR_MISCBAND, CHECKED
             MENUITEM "To&ggle Band",                ID_VIEW_TOOLBAR_TOGGLEBAND, CHECKED
+            MENUITEM SEPARATOR
+            MENUITEM "&Unlock Toolbars (drag to reorder)", ID_VIEW_TOOLBAR_UNLOCK
+            MENUITEM "&Reset Toolbar Order",        ID_VIEW_TOOLBAR_RESET
         END
         MENUITEM "Status Ba&r",                 ID_VIEW_STATUSBAR, CHECKED
         MENUITEM SEPARATOR
