@@ -581,8 +581,11 @@ namespace Models
 	}
 
 	// frame a blended toward frame b by t, at the origin, unturned
-	inline void DrawAnim(const animModel_t &m, int a, int b, float t, const vec3 flatColor, bool textured)
+	inline void DrawAnim(const animModel_t &m, int a, int b, float t, const vec3 flatColor, bool textured,
+		const vec3 origin = vec3(0), float angle = 0)
 	{
+		// moved and turned here, as callers don't agree on the current matrix mode
+		const float sn = sinf(angle * 3.14159265f / 180), cs = cosf(angle * 3.14159265f / 180);
 		a = a < 0 ? 0 : a % (int)m.frames.size();
 		b = b < 0 ? 0 : b % (int)m.frames.size();
 		const std::vector<float> &fa = m.frames[a], &fb = m.frames[b];
@@ -605,7 +608,8 @@ namespace Models
 			}
 			vec3 n = glm::cross(p[2] - p[0], p[1] - p[0]);
 			float len = glm::length(n);
-			float light = FakeShade(len > 0 ? n / len : vec3(0, 0, 1)) * dim;
+			vec3 nn = len > 0 ? n / len : vec3(0, 0, 1);
+			float light = FakeShade(vec3(nn.x * cs - nn.y * sn, nn.x * sn + nn.y * cs, nn.z)) * dim;
 			if (skinned)
 				glColor3f(light, light, light);
 			else
@@ -613,7 +617,7 @@ namespace Models
 			for (int k = 0; k < 3; k++)
 			{
 				glTexCoord2fv(&m.st[(c + k) * 2]);
-				glVertex3fv(&p[k].x);
+				glVertex3f(origin.x + p[k].x * cs - p[k].y * sn, origin.y + p[k].x * sn + p[k].y * cs, origin.z + p[k].z);
 			}
 		}
 		glEnd();

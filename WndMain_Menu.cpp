@@ -5,7 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 extern bool g_bShowModels;
-extern bool g_bShowBoxes, g_bAnimModels;
+extern bool g_bShowBoxes, g_bAnimModels, g_bShowLights, g_bShowLightModels;
 extern bool g_bShowFaceGrid;
 #include "WndMain.h"
 #include "WndFiles.h"
@@ -381,6 +381,21 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_LEVEL:
 		if (WndMain_Layout() != LAYOUT_C)	// in the side panel layout it's always showing
 			WndLevel_ShowFloating();
+		break;
+	case ID_VIEW_GAMEVIEW:
+		g_bGameView = !g_bGameView;
+		WndMain_UpdateToggleBand();
+		WndMain_UpdateWindows(W_CAMERA);
+		break;
+	case ID_VIEW_SHOWLIGHTMARKERS:
+		g_bShowLights = !g_bShowLights;
+		Sys_RegistrySaveInfo("ShowLights", &g_bShowLights, sizeof(g_bShowLights));
+		WndMain_UpdateWindows(W_CAMERA);
+		break;
+	case ID_VIEW_SHOWLIGHTMODELS:
+		g_bShowLightModels = !g_bShowLightModels;
+		Sys_RegistrySaveInfo("ShowLightModels", &g_bShowLightModels, sizeof(g_bShowLightModels));
+		WndMain_UpdateWindows(W_CAMERA);
 		break;
 	case ID_VIEW_ANIMMODELS:
 		g_bAnimModels = !g_bAnimModels;
@@ -1034,6 +1049,9 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWBOXES,	g_bShowBoxes);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_ANIMTEX,	Textures::animate);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_ANIMMODELS,	g_bAnimModels);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_GAMEVIEW,	g_bGameView);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWLIGHTMARKERS,	g_bShowLights);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWLIGHTMODELS,	g_bShowLightModels);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_LIGHTPREVIEW,	g_cfgUI.LightPreview > 0);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWFACEGRID,	g_bShowFaceGrid);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XY,	IsWindowVisible(g_hwndGrid[0]));
@@ -1161,6 +1179,7 @@ void WndMain_UpdateToggleBand()
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDECLIP, (g_cfgUI.ViewFilter & BFL_CLIP) ? TRUE : FALSE);
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDEDETAIL, (g_cfgUI.ViewFilter & EFL_DETAIL) ? TRUE : FALSE);
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_SHOWSKIP, (g_cfgUI.ViewFilter & BFL_SKIP) ? FALSE : TRUE);
+	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_VIEW_GAMEVIEW, g_bGameView ? TRUE : FALSE);
 }
 
 /*

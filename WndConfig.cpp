@@ -352,7 +352,7 @@ void WndCfg_CheckProjectAlteration()
 		{
 			if (Theme::Message(g_hwndMain,
 				"Changes to the configuration require the current map to be reloaded.\nWould you like to do this now? (Map will be saved first.)",
-				"eQuaked: Confirm Project Change", MB_YESNO | MB_ICONQUESTION) == IDNO)
+				"eQuakEd: Confirm Project Change", MB_YESNO | MB_ICONQUESTION) == IDNO)
 			{
 				return;
 			}
@@ -452,7 +452,7 @@ void WndCfg_DoDeleteProject()
 		return;
 	if (Theme::Message(g_hwndMain, 
 		_S("Are you sure you want to delete project %s?") << g_qeconfig.projectPresets[i].name, 
-		"eQuaked: Confirm Project Delete", 
+		"eQuakEd: Confirm Project Delete", 
 		MB_YESNO | MB_ICONQUESTION) 
 		== IDNO)
 		return;
@@ -639,7 +639,7 @@ void WndCfg_DoDeleteColors()
 	if (i < 1)
 		return;
 	if (Theme::Message(g_hwndMain, _S("Are you sure you want to delete color preset %s?") << g_qeconfig.colorPresets[i - 1].name, 
-		"eQuaked: Confirm Preset Delete", MB_YESNO | MB_ICONQUESTION) == IDNO)
+		"eQuakEd: Confirm Preset Delete", MB_YESNO | MB_ICONQUESTION) == IDNO)
 		return;
 
 	g_qeconfig.colorPresets.erase(g_qeconfig.colorPresets.begin() + i - 1);
@@ -1408,7 +1408,7 @@ static void Pref_LayoutProject(HWND p)
 	L.PathRow("Default Wads", IDC_EDIT_DEFAULTWADS, IDC_BUTTON_DEFAULTWADS);
 	L.PathRow("Color Palette", IDC_EDIT_PALETTEFILE, IDC_BUTTON_PALETTEFILE);
 	L.Next(8);
-	L.Hint("$QUAKE is the Quake Path from the Editor tab. $EQD is the folder eQuaked runs from.");
+	L.Hint("$QUAKE is the Quake Path from the Editor tab. $EQD is the folder eQuakEd runs from.");
 	L.Hint("Entity Definitions takes .fgd or .def files or a progs source; use wildcards (*.def) or ; between files for several (Quake.fgd;quake.def), the first one winning.");
 	L.Hint("Leave Default Wads blank for none, and Color Palette blank for the Quake palette.");
 }
@@ -1950,7 +1950,7 @@ bool WndCfg_VerifyConfig(cfgContext_t cfgCtx)
 	if (!cfgOK)
 	{
 		DLGERRCOPY(ERR_AREYOUSURE);
-		return (Theme::Message(g_hwndMain, szErrors, "eQuaked: Error", MB_YESNO | MB_ICONEXCLAMATION) == IDYES);
+		return (Theme::Message(g_hwndMain, szErrors, "eQuakEd: Error", MB_YESNO | MB_ICONEXCLAMATION) == IDYES);
 	}
 	return cfgOK;
 
@@ -2338,7 +2338,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	{
 		SendDlgItemMessage(hwndCfg, IDC_CONFIG_LIST, LB_SETCURSEL, 2, 0);
 		WndCfg_ListSel(2);
-		SelectDir(hwndCfgEditor, IDC_EDIT_GAMEPATH, false, "This is your first time running eQuaked. Please select your Quake directory:");
+		SelectDir(hwndCfgEditor, IDC_EDIT_GAMEPATH, false, "This is your first time running eQuakEd. Please select your Quake directory:");
 	}
 	else
 	{
@@ -2385,7 +2385,7 @@ bool WndCfg_OnClose()
 	// compare to live config, ask to apply
 	if (g_needApply)
 	{
-		int res = Theme::Message(g_hwndMain, "Apply changes?", "eQuaked: Confirm Changes", MB_YESNOCANCEL | MB_ICONQUESTION);
+		int res = Theme::Message(g_hwndMain, "Apply changes?", "eQuakEd: Confirm Changes", MB_YESNOCANCEL | MB_ICONQUESTION);
 		if (res == IDCANCEL)
 			return false;
 		if (res == IDNO)

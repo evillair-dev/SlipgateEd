@@ -1454,7 +1454,7 @@ void WndMain_Create()
 	g_nScreenHeight = GetSystemMetrics(SM_CYFULLSCREEN);
 
 	g_hwndMain = CreateWindow(MAIN_WINDOW_CLASS,		// registered class name
-		"eQuaked",													// window name
+		"eQuakEd",													// window name
 		QE3_MAIN_STYLE,												// window style
 		0, 0,														// position of window
 		g_nScreenWidth, g_nScreenHeight + GetSystemMetrics(SM_CYSIZE),	// window size
@@ -1473,9 +1473,9 @@ void WndMain_Create()
 	WndMain_UpdateTitle();
 
 #ifdef _DEBUG
-	g_qeAppName = std::string(_S("eQuaked 3.%i DEBUG (build %i)") << QE_VERSION_MINOR << QE_VERSION_BUILD);
+	g_qeAppName = std::string(_S("eQuakEd %i.%02i DEBUG (build %i)") << QE_VERSION_MAJOR << QE_VERSION_MINOR << QE_VERSION_BUILD);
 #else
-	g_qeAppName = std::string(_S("eQuaked 3.%i (build %i)") << QE_VERSION_MINOR << QE_VERSION_BUILD);
+	g_qeAppName = std::string(_S("eQuakEd %i.%02i (build %i)") << QE_VERSION_MAJOR << QE_VERSION_MINOR << QE_VERSION_BUILD);
 #endif
 
 	WndMain_LoadStateForWindow(g_hwndMain, "MainWindow");
@@ -1492,6 +1492,13 @@ void WndMain_Create()
 		size = sizeof(shown);
 		if (Sys_RegistryLoadInfo("AnimTextures", &shown, &size))
 			Textures::animate = shown;
+		extern bool g_bShowLights, g_bShowLightModels;
+		size = sizeof(shown);
+		if (Sys_RegistryLoadInfo("ShowLights", &shown, &size))
+			g_bShowLights = shown;
+		size = sizeof(shown);
+		if (Sys_RegistryLoadInfo("ShowLightModels", &shown, &size))
+			g_bShowLightModels = shown;
 		extern bool g_bAnimModels;
 		size = sizeof(shown);
 		if (Sys_RegistryLoadInfo("AnimModels", &shown, &size))

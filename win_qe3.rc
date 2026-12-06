@@ -102,6 +102,9 @@ BEGIN
             MENUITEM "Show Boxes &Without Models",  ID_VIEW_SHOWBOXES, CHECKED
             MENUITEM "Animate Te&xtures",           ID_VIEW_ANIMTEX, CHECKED
             MENUITEM "Animate Mo&dels",             ID_VIEW_ANIMMODELS, CHECKED
+            MENUITEM "Show Light &Markers",         ID_VIEW_SHOWLIGHTMARKERS, CHECKED
+            MENUITEM "Show Light Mo&dels",          ID_VIEW_SHOWLIGHTMODELS, CHECKED
+            MENUITEM "&Game View",                    ID_VIEW_GAMEVIEW
             MENUITEM "Show &Blocks",                ID_VIEW_SHOWBLOCKS
             MENUITEM "Show Camera &Grid",           ID_VIEW_SHOWCAMERAGRID, CHECKED
             MENUITEM "Show Grid on &Faces",         ID_VIEW_SHOWFACEGRID, CHECKED
@@ -622,10 +625,10 @@ END
 
 IDD_ABOUT DIALOGEX 0, 0, 297, 297
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "About eQuaked"
+CAPTION "About eQuakEd"
 FONT 8, "MS Sans Serif", 0, 0, 0x1
 BEGIN
-    CTEXT           "eQuaked",IDC_ABOUT_APPNAME,4,8,289,10
+    CTEXT           "eQuakEd",IDC_ABOUT_APPNAME,4,8,289,10
     CTEXT           "A fork of QuakeED 3.2 by evillair",IDC_STATIC,4,19,289,10
     CTEXT           "Original QE4 code: id Software",IDC_STATIC,4,36,289,10
     CTEXT           "QuakeEd 3.1: Basil 'eerie' Nikityuk",IDC_STATIC,4,46,289,10
@@ -962,7 +965,7 @@ BEGIN
     LTEXT           "Current Project:",IDC_STATIC,0,0,96,12,SS_CENTERIMAGE
     GROUPBOX        "",IDC_STATIC,108,0,210,198
     LTEXT           "$QUAKE: Path to quake.exe\n   from Editor preferences",IDC_STATIC,5,144,94,18
-    LTEXT           "$EQD: Current working path\n   (the folder eQuaked\n   runs from)",IDC_STATIC,5,162,94,27
+    LTEXT           "$EQD: Current working path\n   (the folder eQuakEd\n   runs from)",IDC_STATIC,5,162,94,27
     GROUPBOX        "Macro Expansion",IDC_STATIC,0,132,102,66
     LTEXT           "Color Palette (blank for Quake default):",IDC_STATIC,114,168,180,12,SS_CENTERIMAGE
     CONTROL         "Use Extended Targetnames",IDC_CHECK_EXTTARGETS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,114,102,12
@@ -1089,8 +1092,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 3,2,54,0
- PRODUCTVERSION 3,2,54,0
+ FILEVERSION 2026,12,1,0
+ PRODUCTVERSION 2026,12,1,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -1107,14 +1110,14 @@ BEGIN
         BEGIN
             VALUE "Comments", "Level Editing Software for id Software's Quake™"
             VALUE "CompanyName", "id Software"
-            VALUE "FileDescription", "eQuaked"
-            VALUE "FileVersion", "3.2.54.0"
-            VALUE "InternalName", "eQuaked"
+            VALUE "FileDescription", "eQuakEd"
+            VALUE "FileVersion", "2026.12.1.0"
+            VALUE "InternalName", "eQuakEd"
             VALUE "LegalCopyright", "Copyright © 1997-2020"
             VALUE "LegalTrademarks", "Quake™ 1996-2020"
-            VALUE "OriginalFilename", "eQuaked.exe"
-            VALUE "ProductName", "eQuaked"
-            VALUE "ProductVersion", "3.2.54.0"
+            VALUE "OriginalFilename", "eQuakEd.exe"
+            VALUE "ProductName", "eQuakEd"
+            VALUE "ProductVersion", "2026.12.1.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -1838,7 +1841,7 @@ END
 STRINGTABLE
 BEGIN
     ID_SELECTION_UNGROUPENTITY "Ungroup Selected Entity (Ctrl+U)"
-    ID_HELP_ABOUT           "About eQuaked..."
+    ID_HELP_ABOUT           "About eQuakEd..."
     ID_TEXTURES_INSPECTOR   "Open Surface Inspector (S)"
 END
 
@@ -1883,7 +1886,7 @@ END
 STRINGTABLE
 BEGIN
     ID_VIEW_CENTERONSELECTION "Center Views on Selection (\\)"
-    ID_HELP_HELP            "Open the eQuaked Manual (F1)"
+    ID_HELP_HELP            "Open the eQuakEd Manual (F1)"
     40997                   "Build and Run (F9)"
     40996                   "Build Settings (Shift+F9)"
     ID_EDIT_PREFERENCES     "Open Preferences Dialog (F4)"
@@ -1951,6 +1954,7 @@ BEGIN
     ID_TOGGLE_HIDECLIP      "Hide Clip Brushes (on/off)"
     ID_TOGGLE_HIDEDETAIL    "Hide func_detail Brushes (on/off)"
     ID_TOGGLE_SHOWSKIP      "Show Skip Faces, selectable in 3D (on/off)"
+    ID_VIEW_GAMEVIEW        "Game View: hide everything the game does not show (on/off)"
 END
 
 STRINGTABLE

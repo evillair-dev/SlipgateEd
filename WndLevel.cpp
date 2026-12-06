@@ -458,7 +458,7 @@ static void Level_Button(HWND wnd, int b)
 		{
 			std::string q = "Delete layer \"" + l.name + "\"?\n\nIts " + std::to_string(n) +
 				(n == 1 ? " object moves" : " objects move") + " to the Default Layer.";
-			if (Theme::Message(g_hwndMain, q.c_str(), "eQuaked", MB_YESNO | MB_ICONQUESTION) != IDYES)
+			if (Theme::Message(g_hwndMain, q.c_str(), "eQuakEd", MB_YESNO | MB_ICONQUESTION) != IDYES)
 				return;
 		}
 		Layers::Remove(g_levelSel);

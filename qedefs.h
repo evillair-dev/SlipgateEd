@@ -5,9 +5,9 @@
 #ifndef __QEDEFS_H__
 #define __QEDEFS_H__
 
-#define QE_VERSION_MAJOR	3
-#define	QE_VERSION_MINOR	2
-#define QE_VERSION_BUILD	54
+#define QE_VERSION_MAJOR	2026	// year
+#define	QE_VERSION_MINOR	12		// month
+#define QE_VERSION_BUILD	1
 
 #ifdef _DEBUG
 #define QE3_WIN_REGISTRY "Software\\id\\QuakeEd3X"
@@ -186,5 +186,12 @@ enum entitymask_t
 
 	BFL_ISOLATED	= 1 << 24,	// hidden by the isolate key, only while it's on
 };
+
+// Game View (3D only): what the running game never shows
+extern bool g_bGameView;		// View > Toggle > Game View
+extern bool g_bGameViewNow;		// true only while the 3D view is drawing with it on
+#define GAMEVIEW_HIDE	(BFL_CLIP | BFL_HINT | BFL_SKIP | EFL_TRIGGER)
+#define VIEWFILTER_NOW	(g_cfgUI.ViewFilter | (g_bGameViewNow ? GAMEVIEW_HIDE : 0))
+#define FACE_FILTERED(tex)	((g_cfgUI.ViewFilter & (tex)->showflags & BFL_SKIP) || (g_bGameViewNow && ((tex)->showflags & (BFL_SKIP | BFL_HINT))))
 
 #endif

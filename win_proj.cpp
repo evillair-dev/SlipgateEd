@@ -80,12 +80,12 @@ void NewBspCommand (HWND hwndDlg)
 
 	if (index == -1)
 	{
-		MessageBox(g_qeglobals.d_hwndMain, "Unable to add new BSP command.\nAn existing command must be deleted.", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(g_qeglobals.d_hwndMain, "Unable to add new BSP command.\nAn existing command must be deleted.", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 	if (!GetDlgItemText(hwndDlg, IDC_COMBO_BSPNAME, buf, sizeof(buf)))
 	{
-		MessageBox(g_qeglobals.d_hwndMain, "Name field must be filled in.", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(g_qeglobals.d_hwndMain, "Name field must be filled in.", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 
@@ -94,7 +94,7 @@ void NewBspCommand (HWND hwndDlg)
 	if (SendMessage(h, CB_FINDSTRING, (WPARAM)-1, (LPARAM)buf2) != CB_ERR)
 	{
 		sprintf(sz, "\"%s\" already exits.\nNew command name must be unique.", buf);
-		MessageBox(g_qeglobals.d_hwndMain, sz, "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(g_qeglobals.d_hwndMain, sz, "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 
@@ -108,7 +108,7 @@ void NewBspCommand (HWND hwndDlg)
 		SendMessage(hwndDlg, WM_COMMAND, (WPARAM)(CBN_SELCHANGE << 16) + IDC_COMBO_BSPNAME, (LPARAM)h);
 	}
 	else
-		MessageBox(g_qeglobals.d_hwndMain, "Error adding string to combobox", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(g_qeglobals.d_hwndMain, "Error adding string to combobox", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 }
 
 /*
@@ -128,7 +128,7 @@ void DeleteBspCommand (HWND hwndDlg)
 
 	if (i == -1)
 	{
-		MessageBox(g_qeglobals.d_hwndMain, "Could not delete BSP command: Unmatched.", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(g_qeglobals.d_hwndMain, "Could not delete BSP command: Unmatched.", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 
@@ -171,7 +171,7 @@ static char szDirName[MAX_PATH];			// directory string
 static char szFile[MAX_PATH];				// filename string
 static char szFileTitle[_MAX_FNAME];		// file title string
 static char szProjectFilter[260] = 
-	"eQuaked Project (*.qe3)\0*.qe3\0\0";	// filter string
+	"eQuakEd Project (*.qe3)\0*.qe3\0\0";	// filter string
 
 
 
@@ -299,7 +299,7 @@ void SaveSettings (HWND hwndDlg)
 	file = fopen(buf, "w");
 	if (!file)
 	{
-		MessageBox(hwndDlg, "Could not open config file for writing.", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(hwndDlg, "Could not open config file for writing.", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 	
@@ -355,7 +355,7 @@ void SaveSettings (HWND hwndDlg)
 	fprintf(file, "\"defaultwads\" \"%s\"\n", buf);
 
 	fprintf(file, "\n");
-	fprintf(file, "// The \"BSP\" menu in eQuaked is filled with the following bsp_* commands when\n");
+	fprintf(file, "// The \"BSP\" menu in eQuakEd is filled with the following bsp_* commands when\n");
 	fprintf(file, "// selected, the value string will be expanded then executed in the background.\n");
 	fprintf(file, "// ! will be replaced with <rshcmd>\n");
 	fprintf(file, "// $ will be replaced with <remotebasepath>/maps/<currentmap>\n");
@@ -407,7 +407,7 @@ void SaveSettings (HWND hwndDlg)
 	fclose(file);
 
 	if (!g_bFirstProject)
-		MessageBox(g_qeglobals.d_hwndMain, "New settings require a restart to take effect.", "eQuaked: Project Settings", MB_OK | MB_ICONINFORMATION);
+		MessageBox(g_qeglobals.d_hwndMain, "New settings require a restart to take effect.", "eQuakEd: Project Settings", MB_OK | MB_ICONINFORMATION);
 }
 
 //=======================================================================
@@ -548,42 +548,42 @@ BOOL CALLBACK ProjectSettingsDlgProc (
 			SetCurrentDirectory(g_szCurrentDirectory);
 			if (!SendDlgItemMessage(hwndDlg, IDC_EDIT_PROJECTDIRECTORY, EM_LINELENGTH, 0, 0))
 			{
-				MessageBox(g_qeglobals.d_hwndMain, "No Project Directory Specified.", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+				MessageBox(g_qeglobals.d_hwndMain, "No Project Directory Specified.", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 				return FALSE;
 			}
 			else if (!SendDlgItemMessage(hwndDlg, IDC_EDIT_REMOTEBASEPATH, EM_LINELENGTH, 0, 0))
 			{
-				MessageBox(g_qeglobals.d_hwndMain, "No Remote Basepath Specified.", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+				MessageBox(g_qeglobals.d_hwndMain, "No Remote Basepath Specified.", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 				return FALSE;
 			}
 			else if (!SendDlgItemMessage(hwndDlg, IDC_EDIT_MAPSDIRECTORY, EM_LINELENGTH, 0, 0))
 			{
-				MessageBox(g_qeglobals.d_hwndMain, "No Maps Directory Specified.", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+				MessageBox(g_qeglobals.d_hwndMain, "No Maps Directory Specified.", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 				return FALSE;
 			}
 			else if (!SendDlgItemMessage(hwndDlg, IDC_EDIT_AUTOSAVEMAP, EM_LINELENGTH, 0, 0))
 			{
-				MessageBox(g_qeglobals.d_hwndMain, "No Auto-Save Map Specified.", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+				MessageBox(g_qeglobals.d_hwndMain, "No Auto-Save Map Specified.", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 				return FALSE;
 			}
 			else if (!SendDlgItemMessage(hwndDlg, IDC_EDIT_ENTITYFILES, EM_LINELENGTH, 0, 0))
 			{
-				MessageBox(g_qeglobals.d_hwndMain, "No Entity Definition Files Specified.", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+				MessageBox(g_qeglobals.d_hwndMain, "No Entity Definition Files Specified.", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 				return FALSE;
 			}
 			else if (!SendDlgItemMessage(hwndDlg, IDC_EDIT_TEXTUREDIRECTORY, EM_LINELENGTH, 0, 0))
 			{
-				MessageBox(g_qeglobals.d_hwndMain, "No Texture Directory Specified.", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+				MessageBox(g_qeglobals.d_hwndMain, "No Texture Directory Specified.", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 				return FALSE;
 			}
 			else if (!SendDlgItemMessage(hwndDlg, IDC_EDIT_DEFAULTWADS, EM_LINELENGTH, 0, 0))
 			{
-				MessageBox(g_qeglobals.d_hwndMain, "No Default Wad Specified.", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+				MessageBox(g_qeglobals.d_hwndMain, "No Default Wad Specified.", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 				return FALSE;
 			}
 			else if (!SendDlgItemMessage(hwndDlg, IDC_EDIT_TOOLSDIRECTORY, EM_LINELENGTH, 0, 0))
 			{
-				MessageBox(g_qeglobals.d_hwndMain, "No Tools Directory Specified.", "eQuaked: Error", MB_OK | MB_ICONEXCLAMATION);
+				MessageBox(g_qeglobals.d_hwndMain, "No Tools Directory Specified.", "eQuakEd: Error", MB_OK | MB_ICONEXCLAMATION);
 				return FALSE;
 			}
 			else
@@ -604,7 +604,7 @@ BOOL CALLBACK ProjectSettingsDlgProc (
 			if (!g_bFirstProject)
 				EndDialog(hwndDlg, 0);
 			else
-				if (MessageBox(g_qeglobals.d_hwndMain, "eQuaked cannot run without a default project.\nPress OK to exit, or CANCEL to continue editing the project.", "eQuaked: Info", MB_OKCANCEL | MB_ICONINFORMATION) == IDOK)
+				if (MessageBox(g_qeglobals.d_hwndMain, "eQuakEd cannot run without a default project.\nPress OK to exit, or CANCEL to continue editing the project.", "eQuakEd: Info", MB_OKCANCEL | MB_ICONINFORMATION) == IDOK)
 					exit(0);
 			return TRUE;
 									

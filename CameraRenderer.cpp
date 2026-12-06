@@ -211,7 +211,7 @@ static void DrawFrozenShade(const std::vector<Brush*> &frozen)
 		for (Face *f = b->faces; f; f = f->fnext)
 		{
 			Winding &w = f->GetWinding();
-			if (w.Count() < 3 || (g_cfgUI.ViewFilter & f->texdef.Tex()->showflags & BFL_SKIP))
+			if (w.Count() < 3 || FACE_FILTERED(f->texdef.Tex()))
 				continue;
 			glBegin(GL_POLYGON);
 			for (int i = 0; i < w.Count(); i++)
@@ -395,7 +395,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 		{
 			Winding &w = face->GetWinding();
 			const int count = w.Count();
-			if (count < 3 || (g_cfgUI.ViewFilter & face->texdef.Tex()->showflags & BFL_SKIP))
+			if (count < 3 || FACE_FILTERED(face->texdef.Tex()))
 				continue;
 			const vec3 n = face->plane.normal;
 			if (glm::dot(n, eye - w[0]->point) <= 0)
@@ -511,6 +511,8 @@ behind walls are drawn faint
 */
 void CameraRenderer::DrawLightRadii()
 {
+	if (g_bGameViewNow)
+		return;
 	struct light_t { vec3 org, color; float radius; bool sel; };
 	std::vector<light_t> lights;
 
@@ -640,7 +642,7 @@ void CameraRenderer::DrawFaceGrid(Brush *pList)
 		{
 			Winding &w = face->GetWinding();
 			const int count = w.Count();
-			if (!count || (g_cfgUI.ViewFilter & face->texdef.Tex()->showflags & BFL_SKIP))
+			if (!count || FACE_FILTERED(face->texdef.Tex()))
 				continue;
 
 			const vec3 normal = face->plane.normal;
@@ -865,6 +867,7 @@ CameraRenderer::Draw
 void CameraRenderer::Draw()
 {
 	double	start, end;
+	struct gameViewScope { gameViewScope() { g_bGameViewNow = g_bGameView; } ~gameViewScope() { g_bGameViewNow = false; } } gameViewOn;
 
 	//if (!g_map.brActive.next)
 	//	return;	// not valid yet

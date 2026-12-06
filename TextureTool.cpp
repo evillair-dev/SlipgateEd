@@ -1613,7 +1613,7 @@ void TextureTool::RemoveWad(const std::string& name)
 	if (used > 0)
 	{
 		std::string text = _S("%i texture(s) from %s are used in this map.\n\nRemove it anyway? Those faces will show as missing the next time the map is opened.") << used << name;
-		if (Theme::Message(g_hwndMain, text.c_str(), "eQuaked: Remove WAD", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+		if (Theme::Message(g_hwndMain, text.c_str(), "eQuakEd: Remove WAD", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
 			return;
 	}
 	std::vector<std::string> wads = MapWads(), keep;

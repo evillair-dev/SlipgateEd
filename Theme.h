@@ -905,7 +905,7 @@ namespace Theme
 		{
 			mb = (msgBox_t*)lParam;
 			SetWindowLongPtr(dlg, DWLP_USER, (LONG_PTR)mb);
-			SetWindowTextA(dlg, mb->caption ? mb->caption : "eQuaked");
+			SetWindowTextA(dlg, mb->caption ? mb->caption : "eQuakEd");
 
 			// measure the text
 			HDC dc = GetDC(dlg);

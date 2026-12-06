@@ -270,7 +270,7 @@ void Config::ExpandProjectPath(const std::string& src, std::string& dest, const 
 			last = ofs;
 			continue;
 		}
-		// $EQD is the folder eQuaked runs from; $QE3, its old name, still works in saved projects
+		// $EQD is the folder eQuakEd runs from; $QE3, its old name, still works in saved projects
 		if (std::strncmp(&src[ofs], "EQD", 3) == 0 || std::strncmp(&src[ofs], "QE3", 3) == 0)
 		{
 			dest.append(g_qePath);
@@ -509,7 +509,7 @@ void Config::StandardColorPresets()
 */
 
 // debug builds keep their own settings, so a test run can't spoil the real ones.
-// old: the names from before eQuaked, still read if the new file isn't there yet
+// old: the names from before eQuakEd, still read if the new file isn't there yet
 static const char *Config_FileName(bool old)
 {
 #ifdef _DEBUG

@@ -274,7 +274,7 @@ Entity::IsFiltered
 */
 bool Entity::IsFiltered() const
 {
-	if (g_cfgUI.ViewFilter & (showflags | eclass->showFlags))
+	if (VIEWFILTER_NOW & (showflags | eclass->showFlags))
 	 	return true;
 
 	return false;

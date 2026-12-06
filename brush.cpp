@@ -13,6 +13,10 @@
 bool g_bShowBoxes = true;	// View > Show Boxes Without Models
 bool g_bAnimModels = true;	// View > Toggle > Animate Models
 bool g_bAnimModelsDrawn = false;	// an animated model was drawn last frame: keep redrawing
+bool g_bGameView = false;
+bool g_bGameViewNow = false;
+bool g_bShowLights = true;		// View > Toggle > Show Lights (the diamond markers)
+bool g_bShowLightModels = true;	// View > Toggle > Show Light Models (lights drawn as a 3D model)
 bool g_bShowModels = true;	// Window > Show Models
 #include <iostream>
 
@@ -101,7 +105,7 @@ bool Brush::IsFiltered() const
 	if (!owner)
 		return true;		// during construction
 
-	if (g_cfgUI.ViewFilter & showFlags)
+	if (VIEWFILTER_NOW & showFlags)
 		return true;
 
 	if (Layers::IsHidden(layer))
@@ -699,7 +703,17 @@ void Brush::Draw ()
 
 	if (owner->IsPoint())
 	{
-		if (g_cfgUI.ShowAngles && (owner->eclass->form & EntClass::ECF_ANGLE))
+		if (owner->eclass->showFlags & EFL_LIGHT)
+		{
+			std::string mname;
+			int mframe, mskin;
+			const bool hasModel = g_bShowModels && Models::Resolve(owner->eclass->name, owner->GetKeyValueInt("spawnflags"),
+				g_map.world->GetKeyValueInt("worldtype"), mname, mframe, mskin);
+			if (hasModel ? !g_bShowLightModels : (!g_bShowLights || g_bGameViewNow))
+				return;
+		}
+
+		if (g_cfgUI.ShowAngles && !g_bGameViewNow && (owner->eclass->form & EntClass::ECF_ANGLE))
 			DrawFacingAngle();
 
 		if (g_bShowModels)
@@ -737,12 +751,7 @@ void Brush::Draw ()
 						float t = GetTickCount() / 100.0f + (float)((((uintptr_t)this) >> 4) % 13);
 						int step = (int)t % a.count;
 						vec3 org = mins - owner->eclass->mins;
-						glMatrixMode(GL_MODELVIEW);
-						glPushMatrix();
-						glTranslatef(org.x, org.y, org.z);
-						glRotatef(angle < 0 ? 0 : angle, 0, 0, 1);
-						Models::DrawAnim(*am, a.first + step, a.first + (step + 1) % a.count, t - floorf(t), owner->eclass->color, textured);
-						glPopMatrix();
+						Models::DrawAnim(*am, a.first + step, a.first + (step + 1) % a.count, t - floorf(t), owner->eclass->color, textured, org, angle < 0 ? 0 : angle);
 						g_bAnimModelsDrawn = true;
 						glBindTexture(GL_TEXTURE_2D, 0);
 						if (textured)
@@ -768,7 +777,7 @@ void Brush::Draw ()
 			return;
 		}
 
-		if (!g_bShowBoxes)
+		if (!g_bShowBoxes || g_bGameViewNow)
 			return;	// no model: the box stays hidden (selection outline is drawn apart)
 
 		if (g_cfgUI.DrawMode == CD_TEXTURED)
@@ -787,7 +796,7 @@ void Brush::Draw ()
 			continue;	// freed face
 
 		// brushes that are only partly skip stay, but lose those faces
-		if (g_cfgUI.ViewFilter & face->texdef.Tex()->showflags & BFL_SKIP)
+		if (FACE_FILTERED(face->texdef.Tex()))
 			continue;
 
 		//assert(face->texdef.tex);
