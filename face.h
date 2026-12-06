@@ -41,6 +41,11 @@ public:
 	TexDef		texdef;
 	vec3		d_color;
 
+	// the light preview's per-corner light, kept until the lights or the face change
+	std::vector<vec3> litCols;
+	unsigned	litStamp = 0, litSig = 0;
+	bool		lit = false;
+
 	Face	*Clone();
 	static void	ClearChain(Face **f);
 	void	BoundsOnAxis(const vec3 a, float* min, float* max);

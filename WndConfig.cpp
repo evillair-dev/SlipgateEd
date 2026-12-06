@@ -694,6 +694,8 @@ void WndCfg_ColorComboChanged()
 #define IDC_PREF_MSAA		4928	// antialiasing: Off, 2x, 4x, 8x
 #define IDC_PREF_SHADE		4929	// 3D shading slider: 0-10 = 0-100%
 #define IDC_PREF_SHADEVAL	4930
+#define IDC_PREF_LIGHT		4931	// light preview slider: 0-10 = off, 10-100%
+#define IDC_PREF_LIGHTVAL	4932
 
 // texture filtering choices and the g_textureModes entry each one uses
 static const struct { const char *name; int mode; bool aniso; } prefFilters[] = {
@@ -910,6 +912,7 @@ struct prefLayout_t
 	static const int labelX = 24, labelW = 148, ctrlX = 184, rowH = 30, checkH = 26;
 	HWND page;
 	int y;
+	int pitch = rowH;	// distance from one row to the next; a page can pack tighter
 
 	prefLayout_t(HWND p) : page(p), y(14)
 	{
@@ -1005,7 +1008,7 @@ struct prefLayout_t
 		Static(IDC_PREF_LABEL, text, x + 58, y, 240, 28, SS_LEFT | SS_CENTERIMAGE);
 		y += 28;
 	}
-	void Next(int h = rowH) { y += h; }
+	void Next(int h = -1) { y += h < 0 ? pitch : h; }
 };
 
 static void Pref_LayoutEditor(HWND p)
@@ -1214,7 +1217,7 @@ static void Pref_PaintLayoutCard(HWND wnd, HDC target)
 	SelectObject(dc, oldPen);
 	DeleteObject(ring);
 
-	RECT t = { r.left + 4, r.bottom - 50, r.right - 4, r.bottom - 30 };
+	RECT t = { r.left + 4, win.bottom + 3, r.right - 4, win.bottom + 21 };	// under the icon, inside the card
 	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
 	SetBkMode(dc, TRANSPARENT);
 	SetTextColor(dc, on ? Theme::Accent : Theme::Text);
@@ -1283,9 +1286,10 @@ static void Pref_RefreshLayoutCards()
 static void Pref_LayoutUI(HWND p)
 {
 	prefLayout_t L(p);
+	L.pitch = 25;	// this page is packed tighter, it has a lot of rows
 	const int x = L.ctrlX;
 	L.Heading("Layout");
-	const int cardW = 156, cardH = 110, cardGap = 10;
+	const int cardW = 140, cardH = 102, cardGap = 10;
 	RECT pr;
 	GetClientRect(p, &pr);
 	int pageW = pr.right > 0 ? (int)pr.right : PREF_W;
@@ -1293,14 +1297,14 @@ static void Pref_LayoutUI(HWND p)
 	for (int i = 0; i < NUM_LAYOUTS; i++)
 		SetWindowSubclass(L.Static(IDC_PREF_LAYOUT0 + i, "", left + i * (cardW + cardGap), L.y, cardW, cardH, SS_NOTIFY),
 			Pref_LayoutCardProc, 0, 0);
-	L.Next(cardH + 8);
+	L.Next(cardH + 4);
 	L.Static(IDC_PREF_HINT, "Click a layout, then Apply or OK. View > Presets switches right away.",
 		0, L.y - 4, pageW, 20, SS_CENTER);	// centered under the cards
-	L.y += 18;
+	L.y += 14;
 	L.Heading("Rendering");
 	L.Label("Texture Filtering");
 	L.Place(IDC_COMBO_RENDERMODE, x, 220);
-	L.Next();
+	L.Next(32);	// the dropdown is taller than a slider row: room for its whole border
 	L.Label("Anisotropic");
 	{
 		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
@@ -1322,8 +1326,8 @@ static void Pref_LayoutUI(HWND p)
 		Theme::DarkChild(cb, 0);
 		L.Place(IDC_PREF_MSAA, x + 384, 90);
 	}
-	L.Next();
-	L.Hint("Anisotropic keeps surfaces sharp at an angle. Antialiasing applies after restarting eQuaked.");
+	L.Next(30);
+	L.Hint("Antialiasing applies after a restart.");
 	L.Label("Field of View");
 	{
 		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
@@ -1346,11 +1350,23 @@ static void Pref_LayoutUI(HWND p)
 		L.Static(IDC_PREF_SHADEVAL, "", x + 392, L.y, 60, L.rowH, SS_LEFT | SS_CENTERIMAGE);
 	}
 	L.Next();
-	L.Label("Gamma");
-	Theme::Paint(L.Place(IDC_SLIDER_GAMMA, x, 380, 30), Pref_PaintSlider);
-	L.Static(IDC_PREF_GAMMAVAL, "", x + 392, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+	L.Label("Light Preview");
+	{
+		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
+			0, 0, 10, 10, p, (HMENU)(INT_PTR)IDC_PREF_LIGHT, g_qeglobals.d_hInstance, NULL);
+		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(0, 10));
+		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
+		SendMessage(tb, TBM_SETPAGESIZE, 0, 2);
+		Theme::Paint(L.Place(IDC_PREF_LIGHT, x, 300, 30), Pref_PaintSlider);
+		L.Static(IDC_PREF_LIGHTVAL, "", x + 306, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+		L.Static(IDC_PREF_HINT, "no shadows", x + 362, L.y, 160, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+	}
 	L.Next();
-	L.Hint("Left is lighter, right is darker.");
+	L.Label("Gamma");
+	Theme::Paint(L.Place(IDC_SLIDER_GAMMA, x, 300, 30), Pref_PaintSlider);
+	L.Static(IDC_PREF_GAMMAVAL, "", x + 306, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+	L.Static(IDC_PREF_HINT, "left: lighter", x + 362, L.y, 160, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+	L.Next();
 	L.Label("Brightness");
 	Theme::Paint(L.Place(IDC_SLIDER_BRIGHTNESS, x, 380, 30), Pref_PaintSlider);
 	L.Static(IDC_PREF_BRIGHTVAL, "", x + 392, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
@@ -1530,6 +1546,14 @@ static void Pref_UpdateSliderValues()
 	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADE, TBM_GETPOS, 0, 0) * 10);
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_SHADEVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_SHADE), NULL, FALSE);
+
+	int light = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_GETPOS, 0, 0) * 10;
+	if (light > 0)
+		sprintf(sz, "%d%%", light);
+	else
+		strcpy(sz, "Off");
+	SetDlgItemTextA(hwndCfgUI, IDC_PREF_LIGHTVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_LIGHT), NULL, FALSE);
 }
 
 /*
@@ -1634,6 +1658,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_SETPOS, TRUE, Pref_AnisoPos(ui.Anisotropy));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_SETPOS, TRUE, min(max(12, (ui.FieldOfView + 2) / 5), 24));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADE, TBM_SETPOS, TRUE, min(max(0, (ui.ShadeStrength + 5) / 10), 10));
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_SETPOS, TRUE, min(max(0, (ui.LightPreview + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_SETCURSEL, ui.Antialiasing >= 8 ? 3 : ui.Antialiasing >= 4 ? 2 : ui.Antialiasing >= 2 ? 1 : 0, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Gamma * 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Brightness * 10));
@@ -1755,6 +1780,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.Anisotropy = 1 << (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_GETPOS, 0, 0);
 	cfgUI.FieldOfView = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_GETPOS, 0, 0) * 5;
 	cfgUI.ShadeStrength = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADE, TBM_GETPOS, 0, 0) * 10;
+	cfgUI.LightPreview = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_GETPOS, 0, 0) * 10;
 	{
 		int m = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_GETCURSEL, 0, 0);
 		cfgUI.Antialiasing = m <= 0 ? 0 : 1 << m;
@@ -2036,7 +2062,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			return TRUE;
 		}
 		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_ANISO) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOV) ||
-			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) ||
+			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) ||
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_GAMMA) || 
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_BRIGHTNESS))
 		{

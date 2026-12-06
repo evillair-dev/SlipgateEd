@@ -450,6 +450,7 @@
 #define ID_TOGGLE_HIDECLIP              40509
 #define ID_TOGGLE_HIDEDETAIL            40510
 #define ID_TOGGLE_SHOWSKIP              40511
+#define ID_VIEW_LIGHTPREVIEW            40512
 #define ID_VIEW_STATUSBAR               40339
 #define ID_VIEW_CAMSPEED                40340
 #define ID_SELECTION_SELECTMATCHINGTEXTURES 40352
@@ -560,7 +561,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        205
-#define _APS_NEXT_COMMAND_VALUE         40512
+#define _APS_NEXT_COMMAND_VALUE         40513
 #define _APS_NEXT_CONTROL_VALUE         1331
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

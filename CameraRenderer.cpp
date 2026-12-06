@@ -262,6 +262,179 @@ void CameraRenderer::DrawActive()
 
 /*
 ==============
+CameraRenderer::DrawLightPass
+
+the light preview: every light entity adds its _color to nearby faces, drawn on top
+of the normal shading with additive blending. the same falloff the compiler uses
+(light - distance * wait), scaled by the angle to the face. no shadows. the light
+at each face corner is kept on the face until the lights or the face change
+==============
+*/
+void CameraRenderer::DrawLightPass(Brush *pList)
+{
+	struct light_t { vec3 org, color; float light, wait; };
+	static std::vector<light_t> lights;
+	static unsigned stamp = 1, lastSig = 0;
+	static bool first = true;
+
+	// gather the lights from both lists once per frame (the selected one's pass reuses them)
+	if (pList == &g_map.brActive)
+	{
+		lights.clear();
+		unsigned sig = 2166136261u;
+		auto mix = [&](float f) { unsigned u; memcpy(&u, &f, 4); sig = (sig ^ u) * 16777619u; };
+		Brush *lists[2] = { &g_map.brActive, &g_brSelectedBrushes };
+		for (Brush *l : lists)
+			for (Brush *br = l->Next(); br != l; br = br->Next())
+			{
+				Entity *e = br->owner;
+				if (!e || !e->IsPoint() || !(e->eclass->showFlags & EFL_LIGHT))
+					continue;
+				light_t lt;
+				lt.light = e->GetKeyValueFloat("light");
+				if (lt.light == 0)
+					lt.light = 300;
+				if (lt.light < 0)
+					continue;
+				lt.wait = e->GetKeyValueFloat("wait");
+				if (lt.wait <= 0)
+					lt.wait = 1;
+				lt.org = (br->mins + br->maxs) * 0.5f;
+				lt.color = vec3(1);
+				if (e->GetKeyValueVector("_color", lt.color))
+				{
+					float mag = max(lt.color.x, max(lt.color.y, lt.color.z));
+					lt.color = mag > 0 ? lt.color / mag : vec3(1);
+				}
+				lights.push_back(lt);
+				mix(lt.org.x); mix(lt.org.y); mix(lt.org.z);
+				mix(lt.light); mix(lt.wait); mix(lt.color.x); mix(lt.color.y); mix(lt.color.z);
+			}
+		if (first || sig != lastSig)
+			stamp++;
+		first = false;
+		lastSig = sig;
+	}
+	if (lights.empty())
+		return;
+
+	const float strength = g_cfgUI.LightPreview * 0.01f;
+	const vec3 eye = cv.GetOrigin();
+	const bool textured = g_cfgUI.DrawMode == CD_TEXTURED;
+
+	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT);
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_ONE, GL_ONE);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LEQUAL);
+	glDepthMask(GL_FALSE);
+	glShadeModel(GL_SMOOTH);
+	glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+	if (!textured)
+		glDisable(GL_TEXTURE_2D);
+	else
+		glEnable(GL_TEXTURE_2D);
+	Texture *bound = nullptr;
+
+	for (Brush *brush = pList->Next(); brush != pList; brush = brush->Next())
+	{
+		if (brush->IsFiltered() || brush->owner->IsPoint() || (brush->showFlags & BFL_TRANS) || cv.CullBrush(brush))
+			continue;
+		for (Face *face = brush->faces; face; face = face->fnext)
+		{
+			Winding &w = face->GetWinding();
+			const int count = w.Count();
+			if (count < 3 || (g_cfgUI.ViewFilter & face->texdef.Tex()->showflags & BFL_SKIP))
+				continue;
+			const vec3 n = face->plane.normal;
+			if (glm::dot(n, eye - w[0]->point) <= 0)
+				continue;	// facing away
+
+			// the light at each corner, worked out again only when something changed
+			unsigned sig = (unsigned)count;
+			for (int i = 0; i < count; i++)
+			{
+				unsigned u;
+				float f = w[i]->point.x + w[i]->point.y * 3 + w[i]->point.z * 7;
+				memcpy(&u, &f, 4);
+				sig = (sig ^ u) * 16777619u;
+			}
+			if (face->litStamp != stamp || face->litSig != sig || (int)face->litCols.size() != count)
+			{
+				face->litStamp = stamp;
+				face->litSig = sig;
+				face->litCols.assign(count, vec3(0));
+				face->lit = false;
+
+				vec3 centre(0);
+				for (int i = 0; i < count; i++)
+					centre += vec3(w[i]->point);
+				centre /= (float)count;
+				float rad = 0;
+				for (int i = 0; i < count; i++)
+					rad = max(rad, glm::length(vec3(w[i]->point) - centre));
+
+				for (const light_t &lt : lights)
+				{
+					const float reach = lt.light / lt.wait;
+					if (glm::length(lt.org - centre) - rad > reach)
+						continue;
+					// light behind the face's plane doesn't reach it
+					if (glm::dot(n, lt.org) - face->plane.dist < -0.5f)
+						continue;
+					for (int i = 0; i < count; i++)
+					{
+						const vec3 p = w[i]->point;
+						vec3 d = lt.org - p;
+						const float dist = glm::length(d);
+						const float val = lt.light - dist * lt.wait;
+						if (val <= 0 || dist < 0.01f)
+							continue;
+						const float c = glm::dot(n, d / dist);
+						if (c <= 0)
+							continue;
+						face->litCols[i] += lt.color * (val / 255.0f * (0.5f + 0.5f * c));
+					}
+				}
+				for (const vec3 &c : face->litCols)
+					if (c.x + c.y + c.z > 0.004f)
+						face->lit = true;
+			}
+			if (!face->lit)
+				continue;
+
+			Texture *tex = face->texdef.Tex();
+			vec3 tint(1);
+			if (textured)
+			{
+				if (tex != bound)
+				{
+					tex->glTex.Bind();
+					bound = tex;
+				}
+			}
+			else
+				tint = tex->color;
+
+			glBegin(GL_POLYGON);
+			for (int i = 0; i < count; i++)
+			{
+				const vec3 c = face->litCols[i] * strength * tint;
+				glColor3f(min(c.x, 1.0f), min(c.y, 1.0f), min(c.z, 1.0f));
+				if (textured)
+					glTexCoord2fv(&w[i]->s);
+				glVertex3fv(&w[i]->point[0]);
+			}
+			glEnd();
+		}
+	}
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glPopAttrib();
+}
+
+/*
+==============
 CameraRenderer::DrawLightRadii
 
 a wire sphere around each light, as far as its light reaches (the "light"
@@ -656,6 +829,11 @@ void CameraRenderer::Draw()
 	// <---sikk
 
 	DrawActive();
+	if (g_cfgUI.LightPreview > 0 && g_cfgUI.DrawMode != CD_WIRE)
+	{
+		DrawLightPass(&g_map.brActive);
+		DrawLightPass(&g_brSelectedBrushes);
+	}
 	DrawFaceGrid(&g_map.brActive);
 	if (!DrawTools())
 		DrawSelected(&g_brSelectedBrushes, g_colors.selection);

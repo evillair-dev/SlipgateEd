@@ -387,6 +387,21 @@ LONG WINAPI WndMain_Command(
 		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
+	case ID_VIEW_LIGHTPREVIEW:
+	{	// on at the last strength used (60% the first time), off at 0
+		static int last = 60;
+		if (g_cfgUI.LightPreview > 0)
+		{
+			last = g_cfgUI.LightPreview;
+			g_cfgUI.LightPreview = 0;
+		}
+		else
+			g_cfgUI.LightPreview = last;
+		g_qeconfig.Save();
+		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		WndMain_UpdateWindows(W_CAMERA);
+		break;
+	}
 	case ID_VIEW_SHOWFACEGRID:
 		g_bShowFaceGrid = !g_bShowFaceGrid;
 		Sys_RegistrySaveInfo("ShowFaceGrid", &g_bShowFaceGrid, sizeof(g_bShowFaceGrid));
@@ -1000,6 +1015,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CAMERA,	IsWindowVisible(g_hwndCamera));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CONSOLE,	WndMain_ConsoleShown());
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMODELS,	g_bShowModels);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_LIGHTPREVIEW,	g_cfgUI.LightPreview > 0);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWFACEGRID,	g_bShowFaceGrid);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XY,	IsWindowVisible(g_hwndGrid[0]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XZ,	IsWindowVisible(g_hwndGrid[2]));

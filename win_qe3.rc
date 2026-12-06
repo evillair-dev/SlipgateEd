@@ -294,6 +294,7 @@ BEGIN
         MENUITEM "&Texture View\tT",            ID_VIEW_TEXTURE
         MENUITEM "&Level (Layers)",             ID_VIEW_LEVEL
         MENUITEM "Show &Models",                ID_VIEW_SHOWMODELS
+        MENUITEM "Light &Preview",              ID_VIEW_LIGHTPREVIEW
         MENUITEM "XY View (Top)\tAlt+1",        ID_VIEW_TOGGLE_XY
         MENUITEM "XZ View (Front)\tAlt+2",      ID_VIEW_TOGGLE_XZ
         MENUITEM "&YZ View (Side)\tAlt+3",      ID_VIEW_TOGGLE_YZ
