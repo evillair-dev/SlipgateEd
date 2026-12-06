@@ -17,6 +17,10 @@
 #include "modify.h"
 #include "strlib.h"
 #include "EntKeys.h"
+#include "WindowGL.h"
+#include "map.h"
+#include "Models.h"
+#include <glm/gtc/matrix_transform.hpp>
 
 #define IDC_E_DEFAULTS	5050
 #define IDC_E_FILTER	5051
@@ -69,6 +73,235 @@ static void SavePct(const char *name, int pct)
 }
 
 // each gap is a little window of its own, so the mouse goes straight to it
+/*
+========================================================================
+
+PREVIEW
+
+the selected class, in 3D beside the class list: its model where the game
+has one, else a box in the class color. drag to turn it, wheel to zoom
+========================================================================
+*/
+
+static struct {
+	HWND wnd;
+	HDC dc;
+	HGLRC rc;
+	const EntClass *ec;
+	float yaw = 30, pitch = 18, zoom = 1;
+	bool dragging;
+	POINT last;
+} g_ep;
+
+static void EntPreview_Set(const EntClass *ec)
+{
+	if (g_ep.ec == ec)
+		return;
+	g_ep.ec = ec;
+	g_ep.zoom = 1;
+	if (g_ep.wnd)
+		InvalidateRect(g_ep.wnd, NULL, FALSE);
+}
+
+static void EntPreview_Box(const vec3 &mn, const vec3 &mx, const vec3 &color)
+{
+	static const int faces[6][4] = { { 0, 2, 3, 1 }, { 4, 5, 7, 6 }, { 0, 1, 5, 4 }, { 2, 6, 7, 3 }, { 0, 4, 6, 2 }, { 1, 3, 7, 5 } };
+	static const vec3 normals[6] = { vec3(0, 0, -1), vec3(0, 0, 1), vec3(0, -1, 0), vec3(0, 1, 0), vec3(-1, 0, 0), vec3(1, 0, 0) };
+	vec3 v[8];
+	for (int i = 0; i < 8; i++)
+		v[i] = vec3(i & 4 ? mx.x : mn.x, i & 2 ? mx.y : mn.y, i & 1 ? mx.z : mn.z);
+	glBegin(GL_QUADS);
+	for (int f = 0; f < 6; f++)
+	{
+		float s = FakeShade(normals[f]);
+		glColor3f(color.x * s, color.y * s, color.z * s);
+		for (int k = 0; k < 4; k++)
+			glVertex3fv(&v[faces[f][k]].x);
+	}
+	glEnd();
+}
+
+static void EntPreview_Render(int w, int h)
+{
+	glViewport(0, 0, w, h);
+	float bg[3] = { GetRValue(Theme::Field) / 255.0f, GetGValue(Theme::Field) / 255.0f, GetBValue(Theme::Field) / 255.0f };
+	glClearColor(bg[0], bg[1], bg[2], 1);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	const EntClass *ec = g_ep.ec;
+	if (!ec)
+		return;
+
+	vec3 mn = ec->mins, mx = ec->maxs;
+	if (!ec->IsPointClass() || mx.x <= mn.x)
+	{	// brush entities have no size of their own: a cube stands in
+		mn = vec3(-16);
+		mx = vec3(16);
+	}
+	vec3 center = (mn + mx) * 0.5f;
+	float radius = max(8.0f, glm::length(mx - mn) * 0.5f);
+	const float fov = 40.0f * (float)Q_PI / 180;
+	float dist = radius / sinf(fov * 0.5f) * 1.05f / g_ep.zoom;
+	float yaw = g_ep.yaw * (float)Q_PI / 180, pitch = g_ep.pitch * (float)Q_PI / 180;
+	vec3 eye = center + dist * vec3(cosf(pitch) * cosf(yaw), cosf(pitch) * sinf(yaw), sinf(pitch));
+
+	glMatrixMode(GL_PROJECTION);
+	glm::mat4 proj = glm::perspective(fov, (float)w / max(1, h), 1.0f, dist + radius * 4);
+	glLoadMatrixf(&proj[0][0]);
+	glMatrixMode(GL_MODELVIEW);
+	glm::mat4 view = glm::lookAt(eye, center, vec3(0, 0, 1));
+	glLoadMatrixf(&view[0][0]);
+
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_BLEND);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LEQUAL);
+	glDepthMask(GL_TRUE);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+
+	// a faint grid under its feet
+	glDisable(GL_TEXTURE_2D);
+	glLineWidth(1);
+	glColor3f(bg[0] + 0.08f, bg[1] + 0.08f, bg[2] + 0.08f);
+	float g = 16, ext = ceilf(radius * 1.5f / g) * g;
+	glBegin(GL_LINES);
+	for (float t = -ext; t <= ext; t += g)
+	{
+		glVertex3f(center.x + t, center.y - ext, mn.z);
+		glVertex3f(center.x + t, center.y + ext, mn.z);
+		glVertex3f(center.x - ext, center.y + t, mn.z);
+		glVertex3f(center.x + ext, center.y + t, mn.z);
+	}
+	glEnd();
+
+	bool drawn = ec->IsPointClass() && Models::Draw(g_project.basePath, ec->name, 0,
+		g_map.world ? g_map.world->GetKeyValueInt("worldtype") : 0, vec3(0), 0, ec->color, true);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glDisable(GL_TEXTURE_2D);
+	if (!drawn)
+		EntPreview_Box(mn, mx, ec->color);
+}
+
+static void EntPreview_Paint()
+{
+	RECT r;
+	GetClientRect(g_ep.wnd, &r);
+	if (r.right <= 0 || r.bottom <= 0)
+		return;
+	// models' skins live in the main views' context, so wait until it exists
+	if (!g_ep.rc)
+	{
+		if (!WindowGL::wBaseHGLRC)
+		{
+			FillRect(g_ep.dc, &r, Theme::Brush(Theme::Field));
+			return;
+		}
+		g_ep.rc = wglCreateContext(g_ep.dc);
+		if (!g_ep.rc)
+			return;
+		if (!wglShareLists(WindowGL::wBaseHGLRC, g_ep.rc))
+		{
+			wglDeleteContext(g_ep.rc);
+			g_ep.rc = NULL;
+			return;
+		}
+	}
+	HDC prevDC = wglGetCurrentDC();
+	HGLRC prevRC = wglGetCurrentContext();
+	if (!wglMakeCurrent(g_ep.dc, g_ep.rc))
+		return;
+	EntPreview_Render(r.right, r.bottom);
+	SwapBuffers(g_ep.dc);
+	// the editor expects one of its own contexts to stay current
+	if (prevRC)
+		wglMakeCurrent(prevDC, prevRC);
+	else if (WindowGL::wBaseHGLRC)
+		wglMakeCurrent(WindowGL::wBaseHDC, WindowGL::wBaseHGLRC);
+}
+
+static LRESULT CALLBACK EntPreview_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	switch (msg)
+	{
+	case WM_CREATE:
+		g_ep.dc = GetDC(wnd);
+		if (!WindowGL::SetFormat(g_ep.dc))
+			return -1;
+		return 0;
+	case WM_DESTROY:
+		if (g_ep.rc)
+		{
+			if (wglGetCurrentContext() == g_ep.rc)
+			{
+				if (!WindowGL::wBaseHGLRC || !wglMakeCurrent(WindowGL::wBaseHDC, WindowGL::wBaseHGLRC))
+					wglMakeCurrent(NULL, NULL);
+			}
+			wglDeleteContext(g_ep.rc);
+		}
+		if (g_ep.dc)
+			ReleaseDC(wnd, g_ep.dc);
+		g_ep.rc = NULL;
+		g_ep.dc = NULL;
+		g_ep.wnd = NULL;
+		return 0;
+	case WM_ERASEBKGND:
+		return 1;
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		BeginPaint(wnd, &ps);
+		EntPreview_Paint();
+		EndPaint(wnd, &ps);
+		return 0;
+	}
+	case WM_LBUTTONDOWN:
+	case WM_RBUTTONDOWN:
+		g_ep.dragging = true;
+		g_ep.last = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		SetCapture(wnd);
+		return 0;
+	case WM_MOUSEMOVE:
+		if (g_ep.dragging && GetCapture() == wnd)
+		{
+			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			g_ep.yaw -= (p.x - g_ep.last.x) * 0.6f;
+			g_ep.pitch = min(85.0f, max(-60.0f, g_ep.pitch + (p.y - g_ep.last.y) * 0.4f));
+			g_ep.last = p;
+			InvalidateRect(wnd, NULL, FALSE);
+		}
+		return 0;
+	case WM_LBUTTONUP:
+	case WM_RBUTTONUP:
+	case WM_CAPTURECHANGED:
+		g_ep.dragging = false;
+		if (msg != WM_CAPTURECHANGED && GetCapture() == wnd)
+			ReleaseCapture();
+		return 0;
+	case WM_MOUSEWHEEL:
+		g_ep.zoom = min(4.0f, max(0.5f, g_ep.zoom * powf(1.15f, GET_WHEEL_DELTA_WPARAM(wParam) / (float)WHEEL_DELTA)));
+		InvalidateRect(wnd, NULL, FALSE);
+		return 0;
+	}
+	return DefWindowProc(wnd, msg, wParam, lParam);
+}
+
+static void EntPreview_Create(HWND parent)
+{
+	if (g_ep.wnd)
+		return;
+	// so the dialog's own painting leaves the GL view alone
+	SetWindowLong(parent, GWL_STYLE, GetWindowLong(parent, GWL_STYLE) | WS_CLIPCHILDREN);
+	WNDCLASSA wc = {};
+	wc.style = CS_OWNDC;
+	wc.lpfnWndProc = EntPreview_Proc;
+	wc.hInstance = g_qeglobals.d_hInstance;
+	wc.hCursor = LoadCursor(NULL, IDC_SIZEALL);
+	wc.lpszClassName = "EqdEntPreview";
+	RegisterClassA(&wc);
+	g_ep.wnd = CreateWindowExA(0, "EqdEntPreview", "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+		0, 0, 10, 10, parent, NULL, g_qeglobals.d_hInstance, NULL);
+}
+
 static LRESULT CALLBACK EntSplitterProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
 	return g_wndEntity->SplitterProc(wnd, uMsg, wParam, lParam);
@@ -128,16 +361,24 @@ LRESULT WndEntity::SplitterProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 		const int least = 40;
 		int move = p.y - dragY;
 		int list = dragList, comment = dragComment;
+		// the description can be squeezed to nothing; its bar stays to drag it back
+		const int fold = 16;
 		if (dragBar == 0)
 		{	// trade height between the class list and the description
-			move = max(least - list, min(move, comment - least));
+			move = max(least - list, min(move, comment));
 			list += move;
 			comment -= move;
 		}
 		else
 		{	// trade height between the description and the key/value table
-			move = max(least - comment, min(move, availH - list - comment - least));
+			move = max(-comment, min(move, availH - list - comment - least));
 			comment += move;
+		}
+		if (comment < fold)
+		{
+			if (dragBar == 0)
+				list += comment;
+			comment = 0;
 		}
 		// round up, so converting back to pixels doesn't creep
 		listPct = (list * 10000 + availH - 1) / availH;
@@ -197,10 +438,12 @@ void WndEntity::Initialize()
 	if (listPct <= 100) listPct *= 100;		// saved by an older build as percent
 	if (commentPct <= 100) commentPct *= 100;
 	listPct = max(500, min(listPct, 8000));
-	commentPct = max(500, min(commentPct, 9000 - listPct));
+	if (commentPct > 0)	// 0: the description is folded away, only its bar shows
+		commentPct = max(500, min(commentPct, 9000 - listPct));
 	CreateControls();
 	Theme::DarkDialog(w_hwndEntDialog);
 	CreateSplitters();	// after theming, which would give them borders
+	EntPreview_Create(w_hwndEntDialog);
 	w_hwndWads = WadPanel_Create(w_hwndEntDialog);	// also after theming; hidden until the wad row is picked
 	ResizeControls();
 	RestorePosition();	// something in ResizeControls forces the window to visible
@@ -760,6 +1003,7 @@ void WndEntity::SelectCurrentClass()
 	int nIndex = (int)SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)pec->name.data());
 	if (nIndex != LB_ERR)
 		SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_SETCURSEL, nIndex, 0);
+	EntPreview_Set(pec);
 }
 
 /*
@@ -854,6 +1098,7 @@ void WndEntity::UpdateListSel()
 
 	if (pec)
 		SendMessage(w_hwndCtrls[ENT_COMMENT], WM_SETTEXT, 0, (LPARAM)pec->comments.data());
+	EntPreview_Set(pec);
 }
 
 /*
@@ -1039,21 +1284,26 @@ void WndEntity::ResizeControls()
 	int listH = avail * listPct / 10000;
 	int commentH = avail * commentPct / 10000;
 	int propsH = avail - listH - commentH;
+	// class list on the left, the 3D preview beside it
+	int classW = max(80, (width - pad) * 11 / 20), previewW = max(0, width - classW - pad);
 
 	// dragging a splitter only moves the three boxes; redrawing everything
 	// else each step makes it stutter and flash
 	if (dragging)
 	{
+		ShowWindow(w_hwndCtrls[ENT_COMMENT], commentH > 0 ? SW_SHOWNA : SW_HIDE);
 		const HWND moved[5] = { w_hwndCtrls[ENT_CLASSLIST], w_hwndSplit[0], w_hwndCtrls[ENT_COMMENT],
 			w_hwndSplit[1], w_hwndCtrls[ENT_PROPS] };
 		const int height[5] = { listH, bar, commentH, bar, propsH };
-		HDWP defer = BeginDeferWindowPos(5);
+		HDWP defer = BeginDeferWindowPos(6);
 		y = top;
 		for (i = 0; i < 5 && defer; i++)
 		{
-			defer = DeferWindowPos(defer, moved[i], NULL, pad, y, width, height[i], SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+			defer = DeferWindowPos(defer, moved[i], NULL, pad, y, i ? width : classW, height[i], SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
 			y += height[i];
 		}
+		if (defer && g_ep.wnd)
+			defer = DeferWindowPos(defer, g_ep.wnd, NULL, pad + classW + pad, top, previewW, listH, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
 		if (defer)
 			EndDeferWindowPos(defer);
 		RedrawWindow(w_hwndEntDialog, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
@@ -1066,11 +1316,14 @@ void WndEntity::ResizeControls()
 	if (w_hwndCategory)
 		MoveWindow(w_hwndCategory, pad + width - catW, pad, catW, 300, TRUE);	// height includes the drop list
 	y = top;
-	MoveRect(w_hwndCtrls[ENT_CLASSLIST], pad, y, width, listH);
+	MoveRect(w_hwndCtrls[ENT_CLASSLIST], pad, y, classW, listH);
+	if (g_ep.wnd)
+		MoveRect(g_ep.wnd, pad + classW + pad, y, previewW, listH);
 	if (w_hwndSplit[0])
 		MoveRect(w_hwndSplit[0], pad, y + listH, width, bar);
 	y += listH + bar;
 	MoveRect(w_hwndCtrls[ENT_COMMENT], pad, y, width, commentH);
+	ShowWindow(w_hwndCtrls[ENT_COMMENT], commentH > 0 ? SW_SHOWNA : SW_HIDE);
 	if (w_hwndSplit[1])
 		MoveRect(w_hwndSplit[1], pad, y + commentH, width, bar);
 	y += commentH + bar;
