@@ -12,6 +12,17 @@
 
 // the state of the current world that all views are displaying
 
+#include <map>
+
+// browser settings remembered per map (texture size and filters, entity
+// category, dividers...), in eqd_maps.cfg next to the exe: the .map stays clean
+typedef std::map<std::string, std::string> mapState_t;
+namespace MapState
+{
+	void	Store(const std::string &mapName);		// what the browsers show now
+	void	Restore(const std::string &mapName);	// nothing saved: the browsers stay as they are
+}
+
 class Map
 {
 public:

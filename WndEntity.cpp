@@ -476,6 +476,7 @@ static struct {
 	int animIndex;
 	DWORD animStart;
 	HWND combo;				// picks the animation
+	bool hiddenForDrag;		// out of the way while a splitter is dragged
 } g_ep;
 
 #define EP_COMBO_H	24
@@ -590,16 +591,16 @@ static void EntPreview_Box(const vec3 &mn, const vec3 &mx, const vec3 &color, Te
 	}
 }
 
-static void EntPreview_Render(int w, int h)
+// where the preview looks from: shared by the GL view and the grid drawn while it's hidden
+struct EntPreviewCam
 {
-	glViewport(0, 0, w, h);
-	float bg[3] = { GetRValue(Theme::Field) / 255.0f, GetGValue(Theme::Field) / 255.0f, GetBValue(Theme::Field) / 255.0f };
-	glClearColor(bg[0], bg[1], bg[2], 1);
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	const EntClass *ec = g_ep.ec;
-	if (!ec)
-		return;
+	glm::mat4 proj, view;
+	vec3 mn, mx, center;
+	float radius;
+};
 
+static void EntPreview_Camera(const EntClass *ec, int w, int h, EntPreviewCam &cam)
+{
 	vec3 mn = ec->mins, mx = ec->maxs;
 	if (!ec->IsPointClass() || mx.x <= mn.x)
 	{	// brush entities have no size of their own: a cube stands in
@@ -620,13 +621,88 @@ static void EntPreview_Render(int w, int h)
 		eye += shift;
 		center += shift;
 	}
+	cam.proj = glm::perspective(fov, (float)w / max(1, h), 1.0f, dist + radius * 4);
+	cam.view = glm::lookAt(eye, center, vec3(0, 0, 1));
+	cam.mn = mn;
+	cam.mx = mx;
+	cam.center = center;
+	cam.radius = radius;
+}
 
+// the faint floor grid: its spacing and reach
+#define EP_GRID_STEP	16.0f
+static float EntPreview_GridExtent(const EntPreviewCam &cam)
+{
+	return ceilf(cam.radius * 1.5f / EP_GRID_STEP) * EP_GRID_STEP;
+}
+
+// the grid alone, drawn with GDI into the preview's spot while a splitter drag hides the GL view
+static void EntPreview_DrawGridGDI(HDC dc, const RECT &pv)
+{
+	const EntClass *ec = g_ep.ec;
+	int w = pv.right - pv.left, h = pv.bottom - pv.top;
+	if (!ec || w <= 0 || h <= 0)
+		return;
+	EntPreviewCam cam;
+	EntPreview_Camera(ec, w, h, cam);
+	glm::mat4 m = cam.proj * cam.view;
+	float ext = EntPreview_GridExtent(cam);
+	auto lighter = [](int c) { return min(255, c + 20); };	// the GL view's +0.08
+	HPEN pen = CreatePen(PS_SOLID, 1, RGB(lighter(GetRValue(Theme::Field)), lighter(GetGValue(Theme::Field)), lighter(GetBValue(Theme::Field))));
+	int saved = SaveDC(dc);
+	IntersectClipRect(dc, pv.left, pv.top, pv.right, pv.bottom);
+	SelectObject(dc, pen);
+	auto toScreen = [&](const glm::vec4 &c)
+	{
+		POINT s;
+		s.x = pv.left + (int)lroundf((c.x / c.w * 0.5f + 0.5f) * w);
+		s.y = pv.top + (int)lroundf((0.5f - c.y / c.w * 0.5f) * h);
+		return s;
+	};
+	auto line = [&](vec3 a, vec3 b)
+	{
+		glm::vec4 p = m * glm::vec4(a, 1), q = m * glm::vec4(b, 1);
+		// cut at the near plane (z >= -w), as GL does
+		float da = p.z + p.w, db = q.z + q.w;
+		if (da < 0 && db < 0)
+			return;
+		if (da < 0)
+			p = p + (q - p) * (da / (da - db));
+		else if (db < 0)
+			q = q + (p - q) * (db / (db - da));
+		if (p.w <= 1e-4f || q.w <= 1e-4f)
+			return;
+		POINT s[2] = { toScreen(p), toScreen(q) };
+		Polyline(dc, s, 2);
+	};
+	const vec3 &c = cam.center;
+	float z = cam.mn.z;
+	for (float t = -ext; t <= ext; t += EP_GRID_STEP)
+	{
+		line(vec3(c.x + t, c.y - ext, z), vec3(c.x + t, c.y + ext, z));
+		line(vec3(c.x - ext, c.y + t, z), vec3(c.x + ext, c.y + t, z));
+	}
+	RestoreDC(dc, saved);
+	DeleteObject(pen);
+}
+
+static void EntPreview_Render(int w, int h)
+{
+	glViewport(0, 0, w, h);
+	float bg[3] = { GetRValue(Theme::Field) / 255.0f, GetGValue(Theme::Field) / 255.0f, GetBValue(Theme::Field) / 255.0f };
+	glClearColor(bg[0], bg[1], bg[2], 1);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	const EntClass *ec = g_ep.ec;
+	if (!ec)
+		return;
+
+	EntPreviewCam cam;
+	EntPreview_Camera(ec, w, h, cam);
+	const vec3 mn = cam.mn, mx = cam.mx, center = cam.center;
 	glMatrixMode(GL_PROJECTION);
-	glm::mat4 proj = glm::perspective(fov, (float)w / max(1, h), 1.0f, dist + radius * 4);
-	glLoadMatrixf(&proj[0][0]);
+	glLoadMatrixf(&cam.proj[0][0]);
 	glMatrixMode(GL_MODELVIEW);
-	glm::mat4 view = glm::lookAt(eye, center, vec3(0, 0, 1));
-	glLoadMatrixf(&view[0][0]);
+	glLoadMatrixf(&cam.view[0][0]);
 
 	glDisable(GL_CULL_FACE);
 	glDisable(GL_BLEND);
@@ -640,9 +716,9 @@ static void EntPreview_Render(int w, int h)
 	glDisable(GL_TEXTURE_2D);
 	glLineWidth(1);
 	glColor3f(bg[0] + 0.08f, bg[1] + 0.08f, bg[2] + 0.08f);
-	float g = 16, ext = ceilf(radius * 1.5f / g) * g;
+	float ext = EntPreview_GridExtent(cam);
 	glBegin(GL_LINES);
-	for (float t = -ext; t <= ext; t += g)
+	for (float t = -ext; t <= ext; t += EP_GRID_STEP)
 	{
 		glVertex3f(center.x + t, center.y - ext, mn.z);
 		glVertex3f(center.x + t, center.y + ext, mn.z);
@@ -882,8 +958,20 @@ LRESULT WndEntity::SplitterProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 		dragClass = availW * classPct / 10000;
 		dragList = availH * listPct / 10000;
 		dragComment = availH * commentPct / 10000;
-		// draw the dialog off screen while dragging: no ghost frames or flashes
-		SetWindowLong(w_hwndEntDialog, GWL_EXSTYLE, GetWindowLong(w_hwndEntDialog, GWL_EXSTYLE) | WS_EX_COMPOSITED);
+		// bars that resize the preview: draw the dialog off screen while dragging,
+		// so no ghost frames or flashes. the GL preview can't take part in that
+		// (it goes black and smears the splitters), so it steps out until the drag
+		// ends. the bar under the description leaves the preview alone: the preview
+		// stays and only the boxes below it are redrawn
+		if (dragBar != 1)
+		{
+			if (g_ep.wnd && IsWindowVisible(g_ep.wnd))
+			{
+				ShowWindow(g_ep.wnd, SW_HIDE);
+				g_ep.hiddenForDrag = true;
+			}
+			SetWindowLong(w_hwndEntDialog, GWL_EXSTYLE, GetWindowLong(w_hwndEntDialog, GWL_EXSTYLE) | WS_EX_COMPOSITED);
+		}
 		SetCapture(wnd);
 		return 0;
 
@@ -940,6 +1028,11 @@ LRESULT WndEntity::SplitterProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 		{
 			dragBar = -1;
 			SetWindowLong(w_hwndEntDialog, GWL_EXSTYLE, GetWindowLong(w_hwndEntDialog, GWL_EXSTYLE) & ~WS_EX_COMPOSITED);
+			if (g_ep.hiddenForDrag)
+			{
+				g_ep.hiddenForDrag = false;
+				ShowWindow(g_ep.wnd, SW_SHOWNA);
+			}
 			RedrawWindow(w_hwndEntDialog, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
 			SavePct("EntListPct", listPct);
 			SavePct("EntCommentPct", commentPct);
@@ -1280,6 +1373,19 @@ BOOL CALLBACK WndEntityProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 BOOL CALLBACK WndEntity::EntityDlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
 	INT_PTR themed;
+	if (uMsg == WM_ERASEBKGND && g_ep.hiddenForDrag && g_ep.wnd)
+	{	// a splitter drag hid the preview: its spot keeps the dark background and the grid
+		HDC dc = (HDC)wParam;
+		RECT c, pv;
+		GetClientRect(w_hwndEntDialog, &c);
+		Theme::Fill(dc, c, Theme::Panel);
+		GetWindowRect(g_ep.wnd, &pv);
+		MapWindowPoints(NULL, w_hwndEntDialog, (POINT*)&pv, 2);
+		Theme::Fill(dc, pv, Theme::Field);
+		EntPreview_DrawGridGDI(dc, pv);	// the floor grid stays; only the model steps out
+		SetWindowLongPtr(w_hwndEntDialog, DWLP_MSGRESULT, TRUE);
+		return TRUE;
+	}
 	if (Theme::DialogMessage(w_hwndEntDialog, uMsg, wParam, lParam, themed))
 		return (BOOL)themed;
 	if (uMsg == WM_COMMAND && (HWND)lParam == g_ep.combo && g_ep.combo)
@@ -1575,6 +1681,54 @@ void WndEntity::FillClassList()
 	InvalidateRect(w_hwndCtrls[ENT_CLASSLIST], NULL, TRUE);
 }
 
+void WndEntity::GetMapState(std::map<std::string, std::string> &kv)
+{
+	kv["ent.cat"] = std::to_string(w_hwndCategory ? (int)SendMessage(w_hwndCategory, CB_GETCURSEL, 0, 0) : 0);
+	kv["ent.class"] = g_ep.ec ? g_ep.ec->name : std::string();
+	kv["ent.anim"] = std::to_string(g_ep.animIndex);
+	kv["ent.listpct"] = std::to_string(listPct);
+	kv["ent.descpct"] = std::to_string(commentPct);
+	kv["ent.classpct"] = std::to_string(classPct);
+}
+
+void WndEntity::SetMapState(const std::map<std::string, std::string> &kv)
+{
+	auto num = [&](const char *k, int fallback) {
+		auto it = kv.find(k);
+		return it == kv.end() || it->second.empty() ? fallback : atoi(it->second.c_str());
+	};
+	listPct = max(500, min(num("ent.listpct", listPct), 8000));
+	commentPct = num("ent.descpct", commentPct);
+	if (commentPct > 0)
+		commentPct = max(500, min(commentPct, 9000 - listPct));
+	classPct = max(1000, min(num("ent.classpct", classPct), 9000));
+	int cat = num("ent.cat", -1);
+	if (w_hwndCategory && cat >= 0 && cat < (int)SendMessage(w_hwndCategory, CB_GETCOUNT, 0, 0))
+		SendMessage(w_hwndCategory, CB_SETCURSEL, cat, 0);
+	FillClassList();
+	auto cls = kv.find("ent.class");
+	if (!Selection::HasBrushes() && cls != kv.end() && !cls->second.empty())
+	{	// nothing selected: the class previewed last time, with its animation
+		int row = (int)SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)cls->second.c_str());
+		if (row != LB_ERR)
+		{
+			SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_SETCURSEL, row, 0);
+			EntPreview_Set((const EntClass*)SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_GETITEMDATA, row, 0));
+			int anim = num("ent.anim", -1);
+			if (g_ep.anim && anim >= 0 && anim < (int)g_ep.anim->anims.size())
+			{
+				g_ep.animIndex = anim;
+				g_ep.animStart = GetTickCount();
+				if (g_ep.combo)
+					SendMessage(g_ep.combo, CB_SETCURSEL, anim, 0);
+			}
+		}
+	}
+	else
+		SelectCurrentClass();
+	ResizeControls();
+}
+
 // after refilling, highlight the selected entity's class again if it's still listed
 void WndEntity::SelectCurrentClass()
 {
@@ -1637,7 +1791,7 @@ void WndEntity::CreateControls()
 	w_hwndFilter = CreateWindowA("EDIT", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
 		0, 0, 10, 10, w_hwndEntDialog, (HMENU)IDC_E_FILTER, g_qeglobals.d_hInstance, NULL);
 	SendMessage(w_hwndFilter, WM_SETFONT, (WPARAM)Theme::UIFont(), (LPARAM)TRUE);
-	SendMessageW(w_hwndFilter, 0x1501 /*EM_SETCUEBANNER*/, TRUE, (LPARAM)L"Filter entities...");
+	Theme::SearchBox(w_hwndFilter, L"Filter entities...");
 	SetWindowPos(w_hwndFilter, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);	// first in tab order
 	DefaultFilterProc = (WNDPROC)GetWindowLongPtr(w_hwndFilter, GWLP_WNDPROC);
 	SetWindowLongPtr(w_hwndFilter, GWLP_WNDPROC, (LONG_PTR)&WndFilterProc);
@@ -1868,6 +2022,16 @@ void WndEntity::ResizeControls()
 	// class list on the left, the 3D preview beside it, a draggable bar between
 	availW = max(1, width - bar);
 	int classW = max(80, min(availW * classPct / 10000, availW - 60)), previewW = max(0, width - classW - bar);
+	// the animation picker: as tall as its closed box (the font decides), a small gap above the bar under it
+	int comboH = EP_COMBO_H;
+	if (g_ep.combo)
+	{
+		RECT cr;
+		GetWindowRect(g_ep.combo, &cr);
+		comboH = max(EP_COMBO_H, (int)(cr.bottom - cr.top));
+	}
+	const int comboY = max(0, listH - comboH - 2);		// from the top of the class list
+	const int previewH = max(0, comboY - 2);
 
 	// dragging a splitter only moves the three boxes; redrawing everything
 	// else each step makes it stutter and flash
@@ -1887,12 +2051,20 @@ void WndEntity::ResizeControls()
 		if (defer && w_hwndSplit[2])
 			defer = DeferWindowPos(defer, w_hwndSplit[2], NULL, pad + classW, top, bar, listH, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
 		if (defer && g_ep.wnd)
-			defer = DeferWindowPos(defer, g_ep.wnd, NULL, pad + classW + bar, top, previewW, max(0, listH - EP_COMBO_H - 2), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+			defer = DeferWindowPos(defer, g_ep.wnd, NULL, pad + classW + bar, top, previewW, previewH, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
 		if (defer && g_ep.combo)
-			defer = DeferWindowPos(defer, g_ep.combo, NULL, pad + classW + bar, top + max(0, listH - EP_COMBO_H), previewW, 300, SWP_NOZORDER | SWP_NOACTIVATE);
+			defer = DeferWindowPos(defer, g_ep.combo, NULL, pad + classW + bar, top + comboY, previewW, 300, SWP_NOZORDER | SWP_NOACTIVATE);
 		if (defer)
 			EndDeferWindowPos(defer);
-		RedrawWindow(w_hwndEntDialog, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
+		if (dragBar == 1)
+		{	// the preview didn't move: only the description and what's below it
+			RECT below;
+			GetClientRect(w_hwndEntDialog, &below);
+			below.top = top + listH + bar;
+			RedrawWindow(w_hwndEntDialog, &below, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
+		}
+		else
+			RedrawWindow(w_hwndEntDialog, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
 		return;
 	}
 
@@ -1906,9 +2078,9 @@ void WndEntity::ResizeControls()
 	if (w_hwndSplit[2])
 		MoveRect(w_hwndSplit[2], pad + classW, y, bar, listH);
 	if (g_ep.wnd)	// the preview, its animation picker under it
-		MoveRect(g_ep.wnd, pad + classW + bar, y, previewW, max(0, listH - EP_COMBO_H - 2));
+		MoveRect(g_ep.wnd, pad + classW + bar, y, previewW, previewH);
 	if (g_ep.combo)
-		MoveWindow(g_ep.combo, pad + classW + bar, y + max(0, listH - EP_COMBO_H), previewW, 300, TRUE);
+		MoveWindow(g_ep.combo, pad + classW + bar, y + comboY, previewW, 300, TRUE);
 	if (w_hwndSplit[0])
 		MoveRect(w_hwndSplit[0], pad, y + listH, width, bar);
 	y += listH + bar;

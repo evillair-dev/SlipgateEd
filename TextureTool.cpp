@@ -271,7 +271,7 @@ bool TextureTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 			break;
 
 		case ID_TEXTURES_RESETSCALE:	// sikk - Reset Texture View Scale
-			g_vTexture.SetScale(1.0f);
+			g_vTexture.SetScale(0.5f);	// the default size, 50%
 			WndMain_UpdateWindows(W_TEXTURE);
 			break;
 
@@ -851,7 +851,7 @@ static void FR_OpenPicker(HWND dlg, int field, HWND under)
 	g_pick.search = CreateWindowA("EDIT", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
 		0, 0, 10, 10, g_hwndTexPick, (HMENU)FR_PICKSEARCH, g_qeglobals.d_hInstance, NULL);
 	SendMessage(g_pick.search, WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
-	SendMessageW(g_pick.search, 0x1501 /*EM_SETCUEBANNER*/, TRUE, (LPARAM)L"Search textures...");
+	Theme::SearchBox(g_pick.search, L"Search textures...");
 	g_pick.searchProc = (WNDPROC)GetWindowLongPtr(g_pick.search, GWLP_WNDPROC);
 	SetWindowLongPtr(g_pick.search, GWLP_WNDPROC, (LONG_PTR)FR_PickSearchProc);
 

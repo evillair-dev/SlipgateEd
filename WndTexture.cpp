@@ -46,8 +46,8 @@ void WndTexture::Initialize()
 	w_hwndSearch = CreateWindowEx(0, "EDIT", "", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL,
 		0, 0, 10, 10, wHwnd, NULL, g_qeglobals.d_hInstance, NULL);
 	SendMessage(w_hwndSearch, WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
-	SendMessageW(w_hwndSearch, 0x1501 /*EM_SETCUEBANNER*/, TRUE, (LPARAM)L"Search...");
-	const char *labels[TEXBTN_COUNT] = { "Name", "Usage", "Group", "Used" };
+	Theme::SearchBox(w_hwndSearch);
+	const char *labels[TEXBTN_COUNT] = { "Usage", "Group", "Used" };
 	for (int i = 0; i < TEXBTN_COUNT; i++)
 	{
 		w_hwndButtons[i] = CreateWindowEx(0, "BUTTON", labels[i], WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
@@ -273,7 +273,7 @@ int WndTexture::OnMessage(UINT uMsg, WPARAM wParam, LPARAM lParam)
 	{
 		DRAWITEMSTRUCT *dis = (DRAWITEMSTRUCT*)lParam;
 		int i = (int)dis->CtlID - 100;
-		const bool on[TEXBTN_COUNT] = { !texv->SortByUsage(), texv->SortByUsage(), texv->Grouped(), g_cfgUI.HideUnusedTextures };
+		const bool on[TEXBTN_COUNT] = { texv->SortByUsage(), texv->Grouped(), g_cfgUI.HideUnusedTextures != 0 };
 		if (i < 0 || i >= TEXBTN_COUNT)
 			return 1;
 		char text[16] = "";
@@ -293,7 +293,7 @@ int WndTexture::OnMessage(UINT uMsg, WPARAM wParam, LPARAM lParam)
 		else if (i == TEXBTN_GROUP)
 			texv->ToggleGrouped();
 		else
-			texv->SetSortByUsage(i == TEXBTN_USAGE);
+			texv->SetSortByUsage(!texv->SortByUsage());	// off: by name
 		RefreshButtons();
 		SetFocus(wHwnd);	// so hotkeys keep working
 		WndMain_UpdateWindows(W_TEXTURE);

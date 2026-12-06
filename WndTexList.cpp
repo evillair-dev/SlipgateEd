@@ -12,6 +12,7 @@
 #include "WndTexture.h"
 #include <algorithm>
 #include "resource.h"
+#include "IO.h"
 
 HWND g_hwndTexList;
 static int	g_texListScroll;
@@ -396,11 +397,69 @@ void WndTexList_Create()
 	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
 	wc.lpszClassName = "EqdTexList";
 	RegisterClassA(&wc);
-	g_hwndTexList = CreateWindowExA(0, "EqdTexList", "", WS_CHILD | WS_CLIPSIBLINGS,
+	g_hwndTexList = CreateWindowExA(0, "EqdTexList", "", WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER,	// thin frame like the Entities boxes
 		0, 0, 100, 100, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
 	long size = sizeof(g_texShowAll);
 	Sys_RegistryLoadInfo("TexListAllWads", &g_texShowAll, &size);
 	TexList_Scan();
+}
+
+void WndTexList_GetMapState(std::map<std::string, std::string> &kv)
+{
+	kv["tex.size"] = std::to_string(g_vTexture.GetScale());
+	kv["tex.fixed"] = g_vTexture.FixedSize() ? "1" : "0";
+	kv["tex.usage"] = g_vTexture.SortByUsage() ? "1" : "0";
+	kv["tex.grouped"] = g_vTexture.Grouped() ? "1" : "0";
+	kv["tex.used"] = g_cfgUI.HideUnusedTextures ? "1" : "0";
+	kv["tex.allwads"] = g_texShowAll ? "1" : "0";
+	kv["tex.wad"] = g_vTexture.OnlyGroup();
+}
+
+void WndTexList_SetMapState(const std::map<std::string, std::string> &kv)
+{
+	auto get = [&](const char *k) -> const std::string* {
+		auto it = kv.find(k);
+		return it == kv.end() ? nullptr : &it->second;
+	};
+	const std::string *v;
+	if ((v = get("tex.size")) && !v->empty())
+		g_vTexture.SetSize((float)atof(v->c_str()));
+	if ((v = get("tex.fixed")))
+		g_vTexture.SetFixedSize(*v == "1");
+	if ((v = get("tex.usage")) && g_vTexture.SortByUsage() != (*v == "1"))
+		g_vTexture.SetSortByUsage(*v == "1");
+	if ((v = get("tex.grouped")) && g_vTexture.Grouped() != (*v == "1"))
+		g_vTexture.ToggleGrouped();
+	if ((v = get("tex.used")))
+		g_cfgUI.HideUnusedTextures = *v == "1";
+	if ((v = get("tex.allwads")))
+		g_texShowAll = *v == "1";
+	std::string wad;
+	if ((v = get("tex.wad")))
+		wad = *v;
+	if (!wad.empty())
+	{	// browsed but not in the map's list: load it again, if it's still there
+		bool loaded = false;
+		for (TextureGroup *tg : Textures::groups)
+			loaded = loaded || tg->name == wad;
+		if (!loaded && IO::FileExists(wad))
+		{
+			Textures::MenuLoadWad(wad);
+			for (TextureGroup *tg : Textures::groups)
+				loaded = loaded || tg->name == wad;
+		}
+		if (!loaded)
+			wad.clear();
+	}
+	g_vTexture.SetOnlyGroup(wad);
+	g_vTexture.Refresh();
+	if (g_wndTexture)
+		g_wndTexture->RefreshButtons();
+	TexList_Scan();
+	if (g_hwndTexList)
+		InvalidateRect(g_hwndTexList, NULL, FALSE);
+	if (g_hwndTexStrip)
+		InvalidateRect(g_hwndTexStrip, NULL, FALSE);
 }
 
 void WndTexList_Refresh()
@@ -440,10 +499,10 @@ static HWND g_texStripSearch;
 static int g_texStripHot = -1;
 static bool g_texStripSyncing;	// copying the search text, not typing it
 
-enum { TS_EYE, TS_FIND, TS_RELOAD, TS_NAME, TS_USAGE, TS_GROUP, TS_USED, TS_SIZE, TS_COUNT };
-static const char *tsLabels[TS_COUNT] = { "", "", "", "Name", "Usage", "Group", "Used", "" };
-static const char *tsTips[TS_COUNT] = { "View options", "Find / Replace texture", "Reload wads",
-	"Sort by name", "Sort by how often each is used", "Group by wad", "Show only textures used in the map", "Preview size" };
+enum { TS_EYE, TS_FIND, TS_RELOAD, TS_USAGE, TS_GROUP, TS_USED, TS_SIZE, TS_COUNT };
+static const char *tsLabels[TS_COUNT] = { "", "", "", "Usage", "Group", "Used", "" };
+static const char *tsTips[TS_COUNT] = { "View options", "Find / Replace texture", "Reset wads (back to the map's own)",
+	"Sort by how often each is used (off: by name)", "Group by wad", "Show only textures used in the map", "Preview size" };
 
 // where each control sits; the search box takes what's left
 static void TexStrip_Layout(HWND wnd, RECT rc[TS_COUNT], RECT &search)
@@ -457,28 +516,27 @@ static void TexStrip_Layout(HWND wnd, RECT rc[TS_COUNT], RECT &search)
 	{
 		int w = 26;
 		if (i == TS_EYE) w = 34;	// room for its menu arrow
-		else if (i >= TS_NAME && i <= TS_USED)
+		else if (i >= TS_USAGE && i <= TS_USED)
 		{
 			SIZE s;
 			GetTextExtentPoint32A(dc, tsLabels[i], (int)strlen(tsLabels[i]), &s);
 			w = s.cx + 16;
 		}
 		else if (i == TS_SIZE) w = 150;	// "Size", track, value
-		if (i == TS_NAME || i == TS_SIZE)
+		if (i == TS_USAGE || i == TS_SIZE)
 			x += 9;	// a divider before each group
 		rc[i] = { x, top, x + w, top + 24 };
 		x += w + 2;
 	}
 	SelectObject(dc, old);
 	ReleaseDC(wnd, dc);
-	search = { x + 9, top, max(x + 9 + 40, (int)c.right - 6), top + 24 };
+	search = { x + 9, top, max(x + 9 + 40, (int)c.right - 6), top + 24 };	// unused: search moved to the bottom bar
 }
 
 static bool TexStrip_On(int i)
 {
 	switch (i)
 	{
-	case TS_NAME:	return !g_vTexture.SortByUsage();
 	case TS_USAGE:	return g_vTexture.SortByUsage();
 	case TS_GROUP:	return g_vTexture.Grouped();
 	case TS_USED:	return g_cfgUI.HideUnusedTextures != 0;
@@ -625,7 +683,7 @@ static void TexStrip_Paint(HWND wnd, HDC dc)
 	{
 		RECT r = rc[i];
 		bool hot = i == g_texStripHot && i != TS_SIZE, on = TexStrip_On(i);
-		if (i == TS_NAME || i == TS_SIZE)
+		if (i == TS_USAGE || i == TS_SIZE)
 		{	// divider before the group
 			RECT div = { r.left - 6, r.top + 4, r.left - 5, r.bottom - 4 };
 			Theme::Fill(dc, div, Theme::Edge);
@@ -692,26 +750,9 @@ static LRESULT CALLBACK TexStrip_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM 
 	{
 	case WM_CREATE:
 	{
-		g_texStripSearch = CreateWindowExA(0, "EDIT", "", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL,
-			0, 0, 10, 10, wnd, NULL, g_qeglobals.d_hInstance, NULL);
-		SendMessage(g_texStripSearch, WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
-		SendMessageW(g_texStripSearch, 0x1501 /*EM_SETCUEBANNER*/, TRUE, (LPARAM)L"Search...");
-		Theme::DarkChild(g_texStripSearch, 0);
 		TexList_CreateTip(wnd);
 		return 0;
 	}
-	case WM_CTLCOLOREDIT:
-		SetTextColor((HDC)wParam, Theme::Text);
-		SetBkColor((HDC)wParam, Theme::Field);
-		return (LRESULT)Theme::Brush(Theme::Field);
-	case WM_COMMAND:
-		if ((HWND)lParam == g_texStripSearch && HIWORD(wParam) == EN_CHANGE && !g_texStripSyncing && g_wndTexture && g_wndTexture->w_hwndSearch)
-		{	// the browser's own (hidden) search box does the filtering
-			char text[64] = "";
-			GetWindowTextA(g_texStripSearch, text, sizeof(text));
-			SetWindowTextA(g_wndTexture->w_hwndSearch, text);
-		}
-		return 0;
 	case WM_NOTIFY:
 		if (((NMHDR*)lParam)->code == TTN_GETDISPINFOA)
 		{
@@ -744,9 +785,6 @@ static LRESULT CALLBACK TexStrip_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM 
 	}
 	case WM_SIZE:
 	{
-		RECT rc[TS_COUNT], search;
-		TexStrip_Layout(wnd, rc, search);
-		MoveWindow(g_texStripSearch, search.left, search.top, search.right - search.left, search.bottom - search.top, TRUE);
 		HWND tip = (HWND)GetWindowLongPtr(wnd, GWLP_USERDATA);
 		if (tip)
 		{
@@ -778,10 +816,10 @@ static LRESULT CALLBACK TexStrip_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM 
 			SendMessage(g_hwndMain, WM_COMMAND, ID_TEXTURES_RELOAD, 0);
 			WndTexList_Refresh();
 			break;
-		case TS_NAME: case TS_USAGE: case TS_GROUP: case TS_USED:
+		case TS_USAGE: case TS_GROUP: case TS_USED:
 			// the browser's buttons do the work
 			if (g_wndTexture)
-				SendMessage(g_wndTexture->wHwnd, WM_COMMAND, MAKEWPARAM(100 + i - TS_NAME, BN_CLICKED), 0);
+				SendMessage(g_wndTexture->wHwnd, WM_COMMAND, MAKEWPARAM(100 + TEXBTN_USAGE + i - TS_USAGE, BN_CLICKED), 0);
 			break;
 		case TS_SIZE:
 			SetCapture(wnd);
@@ -827,10 +865,93 @@ static LRESULT CALLBACK TexStrip_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM 
 	return DefWindowProc(wnd, msg, wParam, lParam);
 }
 
+/*
+========================================================================
+
+SEARCH BAR
+
+under the browser, across the tab: a magnifier and the search field.
+its top edge is where the browser visibly ends
+========================================================================
+*/
+
+HWND g_hwndTexSearchBar;
+
+static RECT TexSearch_Field(HWND wnd)
+{
+	RECT c;
+	GetClientRect(wnd, &c);
+	RECT f = { 6, 5, max(6 + 60, (int)c.right - 6), (int)c.bottom - 4 };
+	return f;
+}
+
+static LRESULT CALLBACK TexSearch_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	switch (msg)
+	{
+	case WM_CREATE:
+		g_texStripSearch = CreateWindowExA(0, "EDIT", "", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+			0, 0, 10, 10, wnd, NULL, g_qeglobals.d_hInstance, NULL);
+		SendMessage(g_texStripSearch, WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
+		Theme::DarkChild(g_texStripSearch, 0);	// bordered like every other field
+		Theme::SearchBox(g_texStripSearch);
+		return 0;
+	case WM_CTLCOLOREDIT:
+		SetTextColor((HDC)wParam, Theme::Text);
+		SetBkColor((HDC)wParam, Theme::Field);
+		return (LRESULT)Theme::Brush(Theme::Field);
+	case WM_COMMAND:
+		if ((HWND)lParam == g_texStripSearch && HIWORD(wParam) == EN_CHANGE && !g_texStripSyncing && g_wndTexture && g_wndTexture->w_hwndSearch)
+		{	// the browser's own (hidden) search box does the filtering
+			char text[64] = "";
+			GetWindowTextA(g_texStripSearch, text, sizeof(text));
+			SetWindowTextA(g_wndTexture->w_hwndSearch, text);
+		}
+		return 0;
+	case WM_ERASEBKGND:
+		return 1;
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		HDC dc = BeginPaint(wnd, &ps);
+		RECT c;
+		GetClientRect(wnd, &c);
+		Theme::Fill(dc, c, Theme::Panel);
+		RECT edge = { 0, 0, c.right, 1 };
+		Theme::Fill(dc, edge, Theme::Edge);
+		EndPaint(wnd, &ps);
+		return 0;
+	}
+	case WM_SIZE:
+	{
+		RECT f = TexSearch_Field(wnd);
+		HDC dc = GetDC(wnd);
+		HGDIOBJ old = SelectObject(dc, Theme::UIFont());
+		TEXTMETRICA tm;
+		GetTextMetricsA(dc, &tm);
+		SelectObject(dc, old);
+		ReleaseDC(wnd, dc);
+		int h = tm.tmHeight + 8;	// as tall as the Entities filter
+		MoveWindow(g_texStripSearch, f.left, (f.top + f.bottom - h) / 2 + 1, f.right - f.left, h, TRUE);
+		InvalidateRect(wnd, NULL, FALSE);
+		return 0;
+	}
+	}
+	return DefWindowProc(wnd, msg, wParam, lParam);
+}
+
 void WndTexStrip_Create()
 {
 	if (g_hwndTexStrip)
 		return;
+	WNDCLASSA sc = {};
+	sc.lpfnWndProc = TexSearch_Proc;
+	sc.hInstance = g_qeglobals.d_hInstance;
+	sc.hCursor = LoadCursor(NULL, IDC_IBEAM);
+	sc.lpszClassName = "EqdTexSearch";
+	RegisterClassA(&sc);
+	g_hwndTexSearchBar = CreateWindowExA(0, "EqdTexSearch", "", WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+		0, 0, 100, TEXSEARCH_H, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
 	WNDCLASSA wc = {};
 	wc.lpfnWndProc = TexStrip_Proc;
 	wc.hInstance = g_qeglobals.d_hInstance;

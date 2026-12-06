@@ -23,6 +23,8 @@
 #include "CmdImportMap.h"
 #include "CmdPaste.h"
 #include "win_dlg.h"
+#include "WndTexList.h"
+#include "WndEntity.h"
 
 #include <fstream>
 #include <sstream>
@@ -104,6 +106,7 @@ void Map::Save(const std::string& filename)
 	//if (use_region)
 	//	RegionRemove();
 
+	MapState::Store(filename);	// also files a Save As under its new name
 	Log::Print("Saved.\n");
 	WndMain_Status("Saved.", 0);
 }
@@ -296,6 +299,7 @@ void Map::Load(const std::string& filename)
 
 	SanityCheck();
 
+	MapState::Restore(name);
 	WndMain_UpdateWindows(W_ALL);
 	WndMain_SetInspectorMode(W_TEXTURE);
 
@@ -307,6 +311,89 @@ void Map::Load(const std::string& filename)
 
 
 /*
+========================================================================
+
+MAP STATE
+
+one line per map in eqd_maps.cfg: the path, then key=value pairs, tab separated
+========================================================================
+*/
+
+static std::string MapState_File() { return g_qePath + "\\eqd_maps.cfg"; }
+
+static std::string MapState_Key(const std::string &mapName)
+{
+	std::string k = mapName;
+	std::replace(k.begin(), k.end(), '/', '\\');
+	for (char &c : k)
+		c = (char)tolower((unsigned char)c);
+	return k;
+}
+
+// every map's line, by key
+static std::map<std::string, std::string> MapState_ReadAll()
+{
+	std::map<std::string, std::string> lines;
+	std::ifstream f(MapState_File());
+	std::string line;
+	while (std::getline(f, line))
+	{
+		if (!line.empty() && line.back() == '\r')
+			line.pop_back();
+		size_t tab = line.find('\t');
+		if (tab != std::string::npos && tab > 0)
+			lines[line.substr(0, tab)] = line.substr(tab + 1);
+	}
+	return lines;
+}
+
+void MapState::Store(const std::string &mapName)
+{
+	if (mapName.empty())
+		return;
+	mapState_t kv;
+	WndTexList_GetMapState(kv);
+	if (g_wndEntity)
+		g_wndEntity->GetMapState(kv);
+	std::string pairs;
+	for (auto &p : kv)
+	{
+		std::string v = p.second;
+		v.erase(std::remove_if(v.begin(), v.end(), [](char c) { return c == '\t' || c == '\n' || c == '\r'; }), v.end());
+		if (!pairs.empty())
+			pairs += '\t';
+		pairs += p.first + "=" + v;
+	}
+	auto lines = MapState_ReadAll();
+	lines[MapState_Key(mapName)] = pairs;
+	std::ofstream f(MapState_File(), std::ios::out | std::ios::trunc);
+	for (auto &l : lines)
+		f << l.first << '\t' << l.second << '\n';
+}
+
+void MapState::Restore(const std::string &mapName)
+{
+	if (mapName.empty())
+		return;
+	auto lines = MapState_ReadAll();
+	auto it = lines.find(MapState_Key(mapName));
+	if (it == lines.end())
+		return;
+	mapState_t kv;
+	std::stringstream ss(it->second);
+	std::string pair;
+	while (std::getline(ss, pair, '\t'))
+	{
+		size_t eq = pair.find('=');
+		if (eq != std::string::npos)
+			kv[pair.substr(0, eq)] = pair.substr(eq + 1);
+	}
+	WndTexList_SetMapState(kv);
+	if (g_wndEntity)
+		g_wndEntity->SetMapState(kv);
+}
+
+/*
 ================
 Map::Free
 
@@ -315,6 +402,8 @@ trashes all map data, but does not restore a workable blank state (use New() for
 */
 void Map::Free()
 {
+	if (hasFilename)
+		MapState::Store(name);	// the browsers as this map leaves them
 	valve220 = false;
 	g_cfgUI.ViewFilter &= ~BFL_ISOLATED;
 	Pointfile_Clear();

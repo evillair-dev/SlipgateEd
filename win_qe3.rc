@@ -269,7 +269,7 @@ BEGIN
         MENUITEM "&Default Texture Scale...",   ID_TEXTURES_DEFAULTSCALE
         MENUITEM SEPARATOR
         MENUITEM "Hide &Unused\tU",             ID_TEXTURES_HIDEUNUSED
-        MENUITEM "&Reload Wads",                ID_TEXTURES_RELOAD
+        MENUITEM "R&eset Wads",                 ID_TEXTURES_RELOAD
         MENUITEM SEPARATOR
         MENUITEM "Reset &Window Scale",         ID_TEXTURES_RESETSCALE
         MENUITEM SEPARATOR

@@ -347,7 +347,7 @@ static void WndMain_PaintSideTabs(HDC dc)
 		// draggable gap between the wad list and the previews
 		RECT a = WndMain_SideArea();
 		int gap = a.left + WndTexList_Width(a.right - a.left, g_nTexListW);
-		RECT strip = { gap, a.top + SIDE_TABHEIGHT + TEXSTRIP_H, gap + DOCK_GAP, a.bottom };
+		RECT strip = { gap, a.top + SIDE_TABHEIGHT + TEXSTRIP_H, gap + DOCK_GAP, a.bottom - TEXSEARCH_H };
 		Theme::Fill(dc, strip, Theme::Edge);
 		Theme::Grip(dc, gap + DOCK_GAP / 2, (strip.top + strip.bottom) / 2, true);
 	}
@@ -381,6 +381,8 @@ static void WndMain_ParkInspectors(bool park)
 			ShowWindow(g_hwndTexList, SW_HIDE);
 		if (g_hwndTexStrip)
 			ShowWindow(g_hwndTexStrip, SW_HIDE);
+		if (g_hwndTexSearchBar)
+			ShowWindow(g_hwndTexSearchBar, SW_HIDE);
 		g_wndTexture->ShowBar(true);
 	}
 }
@@ -438,11 +440,27 @@ static void WndMain_PlaceSidePanel()
 		if (g_hwndTexStrip)	// the controls, across the whole tab
 			SetWindowPos(g_hwndTexStrip, HWND_TOP, a.left, a.top, a.right - a.left, TEXSTRIP_H, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 		a.top += TEXSTRIP_H;
+		if (g_hwndTexSearchBar)	// search under it all
+		{
+			a.bottom -= TEXSEARCH_H;
+			SetWindowPos(g_hwndTexSearchBar, HWND_TOP, a.left, a.bottom, a.right - a.left, TEXSEARCH_H, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+		}
 		int listW = WndTexList_Width(a.right - a.left, g_nTexListW);
 		if (g_hwndTexList)
 		{
 			SetWindowPos(g_hwndTexList, HWND_TOP, a.left, a.top, listW, a.bottom - a.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 			WndTexList_Refresh();
+		}
+		{	// docked, the browser gets the thin frame the Entities boxes have
+			LONG style = GetWindowLong(g_wndTexture->wHwnd, GWL_STYLE);
+			if (!(style & WS_BORDER))
+			{
+				SetWindowLong(g_wndTexture->wHwnd, GWL_STYLE, style | WS_BORDER);
+				SetWindowPos(g_wndTexture->wHwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+				RECT c;	// its client shrank: lay out again
+				GetClientRect(g_wndTexture->wHwnd, &c);
+				SendMessage(g_wndTexture->wHwnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM(c.right, c.bottom));
+			}
 		}
 		WndMain_DockPanel(g_wndTexture, a.left + listW + DOCK_GAP, a.top, a.right, a.bottom);
 		return;
@@ -451,6 +469,8 @@ static void WndMain_PlaceSidePanel()
 		ShowWindow(g_hwndTexList, SW_HIDE);
 	if (g_hwndTexStrip)
 		ShowWindow(g_hwndTexStrip, SW_HIDE);
+	if (g_hwndTexSearchBar)
+		ShowWindow(g_hwndTexSearchBar, SW_HIDE);
 
 	if (surfaces)
 	{
@@ -727,7 +747,7 @@ static int WndMain_DividerAt(POINT p)
 		{
 			RECT side = WndMain_SideArea();
 			int gap = side.left + WndTexList_Width(side.right - side.left, g_nTexListW);
-			if (p.y > side.top + SIDE_TABHEIGHT + TEXSTRIP_H && p.x >= gap - 1 && p.x <= gap + DOCK_GAP)
+			if (p.y > side.top + SIDE_TABHEIGHT + TEXSTRIP_H && p.y < side.bottom - TEXSEARCH_H && p.x >= gap - 1 && p.x <= gap + DOCK_GAP)
 				return DIV_TEXLIST;
 		}
 		if (false)	// the Surfaces/Textures splitter went with the Textures tab
@@ -1177,6 +1197,8 @@ LONG WINAPI WMain_WndProc(
 		return 0;
 
 	case WM_DESTROY:
+		if (g_map.hasFilename)
+			MapState::Store(g_map.name);
 		WndMain_DestroyMRU();
 		g_qeconfig.Save();
 		PostQuitMessage(0);

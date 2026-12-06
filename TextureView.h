@@ -17,7 +17,7 @@ extern int g_texBarHeight;	// 0 in the Textures tab, where the strip on top has 
 #define TEXBAR_HEIGHT g_texBarHeight
 #define TEXBTN_WIDTH 56
 #define TEXBTN_STEP 60		// button i is at MARGIN_X + i * TEXBTN_STEP
-enum { TEXBTN_NAME, TEXBTN_USAGE, TEXBTN_GROUP, TEXBTN_USED, TEXBTN_COUNT };
+enum { TEXBTN_USAGE, TEXBTN_GROUP, TEXBTN_USED, TEXBTN_COUNT };	// off = sorted by name
 #define TEXSEARCH_X (MARGIN_X + TEXBTN_COUNT * TEXBTN_STEP)
 
 class TextureView : public DisplayView

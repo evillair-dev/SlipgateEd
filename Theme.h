@@ -163,6 +163,24 @@ namespace Theme
 			ReleaseDC(NULL, screen);
 			DeleteObject(art);
 		}
+		{
+			// no blue in the icons: blue-leaning pixels become a grey of the same lightness
+			HDC dc = CreateCompatibleDC(NULL);
+			HGDIOBJ old = SelectObject(dc, bmp);
+			for (int y = 0; y < size; y++)
+				for (int x = 0; x < count * size; x++)
+				{
+					COLORREF c = GetPixel(dc, x, y);
+					int r = GetRValue(c), g = GetGValue(c), b = GetBValue(c);
+					if (c == Panel || b <= r + 10 || b < g)
+						continue;
+					int grey = (r * 30 + g * 59 + b * 11) / 100;
+					grey = min(255, (grey + max(r, max(g, b))) / 2);	// keep light blues light
+					SetPixel(dc, x, y, RGB(grey, grey, grey));
+				}
+			SelectObject(dc, old);
+			DeleteDC(dc);
+		}
 		if (dimmed)
 		{
 			// greyed-out buttons: fade the art toward the toolbar color. the system's
@@ -229,6 +247,8 @@ namespace Theme
 			HDC dc = BeginPaint(wnd, &ps);
 			GetClientRect(wnd, &r);
 			Fill(dc, r, Panel);
+			RECT top = { r.left, r.top, r.right, r.top + 2 };	// the panels above end here, edge to edge
+			Fill(dc, top, Edge);
 			HGDIOBJ old = SelectObject(dc, (HFONT)SendMessage(wnd, WM_GETFONT, 0, 0));
 			SetBkMode(dc, TRANSPARENT);
 			SetTextColor(dc, Text);
@@ -569,6 +589,56 @@ namespace Theme
 		return DefSubclassProc(wnd, msg, wParam, lParam);
 	}
 	inline void NoErase(HWND wnd) { SetWindowSubclass(wnd, NoEraseProc, 3, 0); }
+
+	// every search box: a grey magnifier in the edit's own left margin.
+	// drawn smooth: each pixel's cover from 4 samples against the lens ring and handle
+	inline void DrawMagnifier(HDC dc, int ox, int oy, COLORREF bg, COLORREF fg)
+	{
+		for (int y = 0; y < 16; y++)
+			for (int x = 0; x < 16; x++)
+			{
+				int hits = 0;
+				for (int s = 0; s < 4; s++)
+				{
+					float px = x + 0.25f + 0.5f * (s & 1), py = y + 0.25f + 0.5f * (s >> 1);
+					float ring = fabsf(hypotf(px - 6.5f, py - 6.5f) - 4.4f) - 0.8f;
+					float t = ((px - 9.8f) + (py - 9.8f)) / 7.2f;	// along the handle, 0..1
+					t = t < 0 ? 0 : t > 1 ? 1 : t;
+					float hx = 9.8f + 3.6f * t, hy = 9.8f + 3.6f * t;
+					float handle = hypotf(px - hx, py - hy) - 1.2f;
+					if (min(ring, handle) < 0)
+						hits++;
+				}
+				if (!hits)
+					continue;
+				int a = hits * 64;
+				SetPixel(dc, ox + x, oy + y, RGB((GetRValue(fg) * a + GetRValue(bg) * (256 - a)) >> 8,
+					(GetGValue(fg) * a + GetGValue(bg) * (256 - a)) >> 8, (GetBValue(fg) * a + GetBValue(bg) * (256 - a)) >> 8));
+			}
+	}
+	inline LRESULT CALLBACK SearchBoxProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
+	{
+		if (msg == WM_NCDESTROY)
+			RemoveWindowSubclass(wnd, SearchBoxProc, id);
+		LRESULT r = DefSubclassProc(wnd, msg, wParam, lParam);
+		if (msg == WM_PAINT || msg == WM_ERASEBKGND || msg == WM_SETFOCUS || msg == WM_KILLFOCUS || msg == WM_SIZE)
+		{
+			RECT c;
+			GetClientRect(wnd, &c);
+			HDC dc = GetDC(wnd);
+			DrawMagnifier(dc, 4, (c.bottom - 16) / 2, Field, RGB(150, 152, 155));
+			ReleaseDC(wnd, dc);
+		}
+		return r;
+	}
+	// themed edit (one border, field colors from the parent's WM_CTLCOLOREDIT) with the magnifier
+	inline void SearchBox(HWND edit, const wchar_t *cue = L"Search...")
+	{
+		SendMessage(edit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(24, 2));
+		if (cue)
+			SendMessageW(edit, 0x1501 /*EM_SETCUEBANNER*/, TRUE, (LPARAM)cue);
+		SetWindowSubclass(edit, SearchBoxProc, 7, 0);
+	}
 
 	// a draggable gap: dark strip with a short grip in the middle
 	inline void Grip(HDC dc, int x, int y, bool vertical)

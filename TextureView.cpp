@@ -16,7 +16,7 @@ TextureView g_vTexture;
 int g_texBarHeight = TEXBAR_FULL;
 
 TextureView::TextureView() : 
-	stale(true), scale(1.0f), 
+	stale(true), scale(0.5f), 	// 50% until a map says otherwise
 	scroll(0), layoutLength(0)
 {
 }

@@ -6,6 +6,7 @@
 #define __WND_ENTITY_H__
 
 #include "Window.h"
+#include <map>
 
 class EntityView;
 
@@ -32,6 +33,9 @@ public:
 	bool TryPaste();
 
 	void FillClassList();
+	// per map: category, previewed class and its animation, divider positions
+	void GetMapState(std::map<std::string, std::string> &kv);
+	void SetMapState(const std::map<std::string, std::string> &kv);
 	HWND w_hwndWads = nullptr;	// the Wad Files section, shown while worldspawn's "wad" row is selected
 	bool wadsShown = false;
 	void UpdateWadsShown();

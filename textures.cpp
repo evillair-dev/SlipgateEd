@@ -844,8 +844,31 @@ Textures::MenuReloadAll
 ==================
 */
 void Textures::MenuReloadAll()
-{
+{	// "Reset wads": back to the worldspawn's wads (plus the fallback), read fresh;
+	// wads opened just for browsing go, unless the map uses one of their textures
+	std::string key = g_map.world ? g_map.world->GetKeyValue("wad") : std::string();
+	std::vector<std::string> keep;
+	if (!g_project.fallbackWad.empty())
+		keep.push_back(Wads_Base(g_project.fallbackWad));
+	Tokenizer tkr(key);
+	tkr.SplitBy(";");
+	while (!tkr.AtEnd())
+	{
+		std::string w(tkr.Next());
+		if (!w.empty() && w != ";")
+			keep.push_back(Wads_Base(w));
+	}
+	std::vector<std::string> drop;
+	for (TextureGroup *tg : groups)
+		if (std::find(keep.begin(), keep.end(), Wads_Base(tg->name)) == keep.end() && WadTexturesInUse(tg->name) <= 0)
+			drop.push_back(tg->name);
+	for (const std::string &w : drop)
+	{
+		UnloadWad(w);
+		Log::Print(_S("Unloaded %s\n") << w);
+	}
 	ReloadAll();
+	LoadWadsFromWadstring(key);	// anything listed but not loaded
 	g_map.BuildBrushData();
 }
 
