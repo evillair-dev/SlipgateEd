@@ -15,6 +15,7 @@
 #include "MapParser.h"
 #include "MapWriter.h"
 #include "Layers.h"
+#include "Groups.h"
 #include "IO.h"
 
 #include "CameraView.h"
@@ -245,7 +246,9 @@ void Map::Load(const std::string& filename)
 	}
 
 	// TrenchBroom layers become tags on the brushes
+	Groups::PreLoad(*this);
 	Layers::AfterLoad(*this);
+	Groups::AfterLoad(*this);
 
 	// must be known before the faces are built
 	valve220 = world->GetKeyValueInt("mapversion") == 220;
@@ -435,6 +438,7 @@ void Map::Free()
 	Textures::FlushAll();
 	g_qeglobals.d_workTexDef = TexDef();
 	Layers::Reset();
+	Groups::Reset();
 
 	g_cmdQueue.Clear();
 	autosaveTime = 0;

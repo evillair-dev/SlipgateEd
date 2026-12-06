@@ -32,6 +32,8 @@ private:
 	bool DrawTools();
 	void DrawFaceGrid(Brush *pList);
 	void DrawLightRadii();
+	void DrawGroups();
+	void DrawGroupLabels();
 	void DrawLightPass(Brush *pList);
 
 };

@@ -191,6 +191,15 @@ bool WndCfg_GetDefaultWads(HWND hwndDlg)
 	if (!SendMessage(hwndEdit, WM_GETTEXT, (WPARAM)MAX_PATH - 1, (LPARAM)szDirName))
 		strcpy(szDirName, g_szCurrentDirectory);
 
+	// the box holds $QUAKE and friends: the file dialog needs a real folder
+	const std::string quakeDir = GetDialogText(hwndCfgEditor, IDC_EDIT_GAMEPATH);
+	std::string wadDirNow;
+	Config::ExpandProjectPath(szDirName, wadDirNow, quakeDir, true);
+	if (!IO::DirExists(wadDirNow))
+		wadDirNow = quakeDir;
+	strncpy(szDirName, wadDirNow.c_str(), MAX_PATH - 1);
+	szDirName[MAX_PATH - 1] = 0;
+
 	szFile[0] = 0;
 
 	ofn.lStructSize = sizeof(OPENFILENAME);
@@ -213,9 +222,31 @@ bool WndCfg_GetDefaultWads(HWND hwndDlg)
 
 			dir = ofn.lpstrFile;
 			file = (ofn.lpstrFile + strlen(ofn.lpstrFile) + 1);
+
+			// the folder the wads are in; it becomes the Wad Directory if that one holds no wads
+			std::string folder = dir;
+			if (*file == '\0' && strrchr(dir, '\\'))
+				folder = std::string(dir, strrchr(dir, '\\') - dir);
+			{
+				std::string cur;
+				Config::ExpandProjectPath(GetDialogText(hwndCfgProject, IDC_EDIT_TEXTUREDIRECTORY), cur, quakeDir, true);
+				if (!IO::FileWithExtensionExists(cur, "wad"))
+				{
+					std::string q = quakeDir;
+					if (!q.empty() && q.back() != '\\' && q.back() != '/')
+						q.push_back('\\');
+					if (!q.empty() && folder.size() + 1 >= q.size() && _strnicmp((folder + "\\").c_str(), q.c_str(), q.size()) == 0)
+						folder = "$QUAKE\\" + folder.substr(std::min(folder.size(), q.size()));
+					if (folder.back() != '\\')
+						folder.push_back('\\');
+					SetDlgItemTextA(hwndDlg, IDC_EDIT_TEXTUREDIRECTORY, folder.c_str());
+					g_needApply = true;
+				}
+			}
+
 			if (*file == '\0') // Single file selected
 			{
-				// need to strip off the path
+				// the name only: wads are looked up in the Wad Directory
 				file = strrchr(dir, '\\') + 1;
 				SetDlgItemText(hwndDlg, IDC_EDIT_DEFAULTWADS, file);
 			}
@@ -1850,6 +1881,27 @@ void WndCfg_WndToConfig(cfgContext_t cfgCtx)
 	WndCfg_WndToColors(cfgCtx.cfgColor);
 }
 
+// a default wad that exists (as a full path, or in the Wad or Quake folder) is as good as wads in the Wad Directory
+static bool DefaultWadFound(const qecfgProject_t &prj)
+{
+	const std::string &all = prj.defaultWads;
+	for (size_t b = 0; b <= all.size();)
+	{
+		size_t e = all.find(';', b);
+		if (e == std::string::npos)
+			e = all.size();
+		std::string one = all.substr(b, e - b);
+		b = e + 1;
+		size_t l = one.find_first_not_of(" \t"), r = one.find_last_not_of(" \t");
+		if (l == std::string::npos)
+			continue;
+		one = one.substr(l, r - l + 1);
+		if (IO::FileExists(one) || IO::FileExists(prj.wadPath, one) || IO::FileExists(g_cfgEditor.QuakePath, one))
+			return true;
+	}
+	return false;
+}
+
 bool WndCfg_VerifyConfig(cfgContext_t cfgCtx)
 {
 	int		nTexMode = g_cfgUI.TextureMode;
@@ -1960,7 +2012,7 @@ bool WndCfg_VerifyConfig(cfgContext_t cfgCtx)
 		DLGERRCOPY(ERR_NOTEX);
 		cfgOK = false;
 	}
-	else if (!IO::FileWithExtensionExists(projTest.wadPath, "wad"))
+	else if (!IO::FileWithExtensionExists(projTest.wadPath, "wad") && !DefaultWadFound(projTest))
 	{
 		DLGERRCOPY(ERR_BADTEX);
 		cfgOK = false;
@@ -2018,8 +2070,11 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	if (reloadPalette)
 		Textures::LoadPalette();
 
-	int i = SendDlgItemMessage(hwndCfgProject, IDC_COMBO_PROJECT, CB_GETCURSEL, 0, 0);
-	g_qeconfig.projectPresets[i] = cfgCtx.cfgProj;
+	int i = (int)SendDlgItemMessage(hwndCfgProject, IDC_COMBO_PROJECT, CB_GETCURSEL, 0, 0);
+	if (i < 0 || i >= (int)g_qeconfig.projectPresets.size())
+		i = 0;	// nothing picked in the list: the first (active) project
+	if (!g_qeconfig.projectPresets.empty())
+		g_qeconfig.projectPresets[i] = cfgCtx.cfgProj;
 
 	g_qeconfig.Save();
 	g_needApply = false;

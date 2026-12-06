@@ -66,6 +66,7 @@ namespace Selection
 	void	SelectBrush(Brush *b);
 	void	SelectBrushSorted(Brush *b);
 	void	HandleBrush(Brush *b, bool bComplete);
+	void	DrillGroup(const vec3 origin, const vec3 dir, bool deeper, int flags);
 
 	bool	DeselectAllFaces();
 	bool	IsFaceSelected(const Face *face);

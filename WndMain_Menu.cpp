@@ -40,6 +40,7 @@ extern bool g_bShowFaceGrid;
 #include "PolyTool.h"
 #include "BuildDlg.h"
 #include "WndLevel.h"
+#include "Groups.h"
 
 
 /*
@@ -259,6 +260,22 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_SHOWANGLES:
 		g_cfgUI.ShowAngles ^= true;
 		WndMain_UpdateWindows(W_XY | W_CAMERA);
+		break;
+	case ID_VIEW_SHOWGROUPNAMES:
+		g_cfgUI.ShowGroupNames ^= true;
+		WndMain_UpdateWindows(W_CAMERA);
+		break;
+	case ID_SELECTION_GROUP:
+		Groups::GroupSelected();
+		break;
+	case ID_SELECTION_UNGROUP:
+		Groups::UngroupSelected();
+		break;
+	case ID_SELECTION_MERGEGROUPS:
+		Groups::MergeSelected();
+		break;
+	case ID_SELECTION_RENAMEGROUPS:
+		Groups::RenameSelected();
 		break;
 
 	case ID_TARGETLINES_ALL:
@@ -975,6 +992,11 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWSIZEINFO, g_cfgUI.ShowSizeInfo);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWWORKZONE, g_cfgUI.ShowWorkzone);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWANGLES, g_cfgUI.ShowAngles);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPNAMES, g_cfgUI.ShowGroupNames);
+	EnableMenuItem(hMenu, ID_SELECTION_GROUP, Groups::CanGroup() ? MF_ENABLED : MF_GRAYED);
+	EnableMenuItem(hMenu, ID_SELECTION_UNGROUP, Groups::CanUngroup() ? MF_ENABLED : MF_GRAYED);
+	EnableMenuItem(hMenu, ID_SELECTION_MERGEGROUPS, Groups::CanMerge() ? MF_ENABLED : MF_GRAYED);
+	EnableMenuItem(hMenu, ID_SELECTION_RENAMEGROUPS, Groups::CanRename() ? MF_ENABLED : MF_GRAYED);
 
 	WndMain_CheckMenuItem(hMenu, ID_TEXTURES_HIDEUNUSED, g_cfgUI.HideUnusedTextures);
 

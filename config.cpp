@@ -56,7 +56,8 @@ ConfigVarBool	cfgv_ShowNames(g_cfgUI.ShowNames, "ShowNames", 0);
 ConfigVarBool	cfgv_ShowSizeInfo(g_cfgUI.ShowSizeInfo, "ShowSizeInfo", 1);
 ConfigVarBool	cfgv_ShowWorkzone(g_cfgUI.ShowWorkzone, "ShowWorkzone", 0);
 ConfigVarBool	cfgv_ShowAngles(g_cfgUI.ShowAngles, "ShowAngles", 1);
-ConfigVarBool	cfgv_TextureLock(g_cfgUI.TextureLock, "TextureLock", 0);
+ConfigVarBool	cfgv_ShowGroupNames(g_cfgUI.ShowGroupNames, "ShowGroupNames", 1);
+ConfigVarBool	cfgv_TextureLock(g_cfgUI.TextureLock, "TextureLock", 1);
 ConfigVarBool	cfgv_SnapToGrid(g_cfgUI.SnapToGrid, "SnapToGrid", 1);
 ConfigVarBool	cfgv_ShowGrid(g_cfgUI.ShowGrid, "ShowGrid", 1);
 
@@ -91,6 +92,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_ShowSizeInfo,
 	&cfgv_ShowWorkzone,
 	&cfgv_ShowAngles,
+	&cfgv_ShowGroupNames,
 
 	&cfgv_TextureLock,
 	&cfgv_SnapToGrid,
@@ -117,7 +119,7 @@ ConfigVarInt	cfgv_CloneStyle(g_cfgEditor.CloneStyle, "CloneStyle", CLONE_DRAG);
 ConfigVarInt	cfgv_CameraMoveStyle(g_cfgEditor.CameraMoveStyle, "CameraMoveStyle", CAMERA_WASD);
 ConfigVarInt	cfgv_TexProjectionMode(g_cfgEditor.TexProjectionMode, "TexProjectionMode", TEX_PROJECT_AXIAL);
 
-ConfigVarBool	cfgv_CubicClip(g_cfgEditor.CubicClip, "CubicClip", 1);
+ConfigVarBool	cfgv_CubicClip(g_cfgEditor.CubicClip, "CubicClip", 0);
 ConfigVarInt	cfgv_CubicScale(g_cfgEditor.CubicScale, "CubicScale", 32);
 ConfigVarInt	cfgv_CameraSpeed(g_cfgEditor.CameraSpeed, "CameraSpeed", 1024);
 ConfigVarInt	cfgv_MouseSpeed(g_cfgEditor.MouseSpeed, "MouseSpeed", 100);

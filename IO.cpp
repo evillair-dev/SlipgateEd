@@ -4,20 +4,23 @@
 
 std::string IO::GetAppPath()
 {
-	return std::filesystem::current_path().string();
+	std::error_code ec;
+	return std::filesystem::current_path(ec).string();
 }
 
 bool IO::FileExists(const std::string& f)
 {
-	if (std::filesystem::is_directory(f))
+	std::error_code ec;
+	if (std::filesystem::is_directory(f, ec))
 		return false;
-	return std::filesystem::exists(f);
+	return std::filesystem::exists(f, ec);
 }
 
 bool IO::FileExists(const std::string& dir, const std::string& f)
 {
 	auto p = std::filesystem::path(dir) / f;
-	return std::filesystem::exists(p);
+	std::error_code ec;
+	return std::filesystem::exists(p, ec);
 }
 
 bool IO::FileWithExtensionExists(const std::string& path)
@@ -30,15 +33,16 @@ bool IO::FileWithExtensionExists(const std::string& path)
 
 bool IO::FileWithExtensionExists(const std::string& dir, const std::string& ext)
 {
-	std::string dext;
-	if (ext[0] != '.')
-		dext = "." + ext;
-	else
-		dext = ext;
+	// a missing, empty or unreadable directory just has no such file
+	if (dir.empty() || ext.empty())
+		return false;
+	std::string dext = ext[0] != '.' ? "." + ext : ext;
 
-	for (auto f : std::filesystem::directory_iterator(dir))
+	std::error_code ec;
+	std::filesystem::directory_iterator it(std::filesystem::path(dir), ec), end;
+	for (; !ec && it != end; it.increment(ec))
 	{
-		if (f.path().extension().string() == dext)
+		if (it->path().extension().string() == dext)
 			return true;
 	}
 	return false;
@@ -46,9 +50,10 @@ bool IO::FileWithExtensionExists(const std::string& dir, const std::string& ext)
 
 bool IO::DirExists(const std::string& d)
 {
-	if (!std::filesystem::is_directory(d))
+	std::error_code ec;
+	if (!std::filesystem::is_directory(d, ec))
 		return false;
-	return std::filesystem::exists(d);
+	return std::filesystem::exists(d, ec);
 }
 
 std::string IO::ChangeExtension(const std::string& path, const char* ext)
@@ -82,11 +87,15 @@ int IO::AllWithWildcard(const std::string& path, std::list<std::string>& out)
 int IO::AllWithExtension(const std::string_view& dir, const std::string_view& ext, std::list<std::string>& out)
 {
 	int i = 0;
-	for (auto f : std::filesystem::directory_iterator(dir))
+	if (dir.empty())
+		return 0;
+	std::error_code ec;
+	std::filesystem::directory_iterator it(std::filesystem::path(dir), ec), end;
+	for (; !ec && it != end; it.increment(ec))
 	{
-		if (f.path().extension() == ext)
+		if (it->path().extension() == ext)
 		{
-			out.push_back(f.path().string());
+			out.push_back(it->path().string());
 			++i;
 		}
 	}
@@ -95,7 +104,8 @@ int IO::AllWithExtension(const std::string_view& dir, const std::string_view& ex
 
 void IO::RenameFile(const std::string& from, const std::string& to)
 {
+	std::error_code ec;
 	if (FileExists(to))
-		std::filesystem::remove(to);
-	std::filesystem::rename(from, to);
+		std::filesystem::remove(to, ec);
+	std::filesystem::rename(from, to, ec);
 }

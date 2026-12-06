@@ -99,6 +99,7 @@ BEGIN
         BEGIN
             MENUITEM "Show A&xis",                  ID_VIEW_SHOWAXIS, CHECKED
             MENUITEM "Show &Angles",                ID_VIEW_SHOWANGLES, CHECKED
+            MENUITEM "Group &Names",                ID_VIEW_SHOWGROUPNAMES, CHECKED
             MENUITEM "Show Entities as &Boxes",     ID_VIEW_SHOWBOXES
             MENUITEM "&Fog",                        ID_VIEW_FOG
             MENUITEM "Animate Te&xtures",           ID_VIEW_ANIMTEX, CHECKED
@@ -173,6 +174,11 @@ BEGIN
         MENUITEM "Dese&lect/Cancel\tEsc",       ID_SELECTION_DESELECT
         MENUITEM "&Invert\tI",                  ID_SELECTION_INVERT
         MENUITEM "&Next Brush In Group\tCtrl+Tab", ID_SELECTION_GROUPNEXTBRUSH
+        MENUITEM SEPARATOR
+        MENUITEM "&Group Selected Objects\tCtrl+G", ID_SELECTION_GROUP
+        MENUITEM "&Ungroup Selected Objects\tCtrl+Shift+G", ID_SELECTION_UNGROUP
+        MENUITEM "&Merge Groups",               ID_SELECTION_MERGEGROUPS
+        MENUITEM "&Rename Selected Groups\tCtrl+Alt+G", ID_SELECTION_RENAMEGROUPS
         MENUITEM SEPARATOR
         MENUITEM "Select All of T&ype\tCtrl+Shift+A", ID_SELECTION_SELECTALLTYPE
         MENUITEM "Select Matching Textures\tCtrl+T", ID_SELECTION_SELECTMATCHINGTEXTURES
@@ -374,6 +380,11 @@ BEGIN
         MENUITEM "Deselect",                    ID_SELECTION_DESELECT
         MENUITEM "Invert",                      ID_SELECTION_INVERT
         MENUITEM "Delete",                      ID_SELECTION_DELETE
+        MENUITEM SEPARATOR
+        MENUITEM "Group Selected Objects\tCtrl+G", ID_SELECTION_GROUP
+        MENUITEM "Ungroup Selected Objects\tCtrl+Shift+G", ID_SELECTION_UNGROUP
+        MENUITEM "Merge Groups",                ID_SELECTION_MERGEGROUPS
+        MENUITEM "Rename Selected Groups\tCtrl+Alt+G", ID_SELECTION_RENAMEGROUPS
         MENUITEM SEPARATOR
         POPUP "CSG"
         BEGIN
@@ -1194,6 +1205,9 @@ BEGIN
     "T",            ID_SELECTION_SELECTTOUCHING, VIRTKEY, ALT, NOINVERT
     VK_RETURN,      ID_SELECTION_SPLITSELECTED, VIRTKEY, SHIFT, NOINVERT
     "U",            ID_SELECTION_UNGROUPENTITY, VIRTKEY, CONTROL, NOINVERT
+    "G",            ID_SELECTION_GROUP, VIRTKEY, CONTROL, NOINVERT
+    "G",            ID_SELECTION_UNGROUP, VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "G",            ID_SELECTION_RENAMEGROUPS, VIRTKEY, ALT, CONTROL, NOINVERT
     VK_OEM_5,       ID_VIEW_CUBICCLIP,      VIRTKEY, CONTROL, NOINVERT
     VK_OEM_6,       ID_VIEW_CUBICCLIPFARTHER, VIRTKEY, CONTROL, NOINVERT
     VK_OEM_4,       ID_VIEW_CUBICCLIPNEARER, VIRTKEY, CONTROL, NOINVERT
@@ -1863,7 +1877,7 @@ STRINGTABLE
 BEGIN
     ID_BRUSH_CONE           "Create N-Sided Cone (Ctrl+B)"
     ID_BRUSH_SPHERE         "Create N-Sided Sphere (Ctrl+Shift+B)"
-    ID_VIEW_CUBICCLIP       "Cubic Clip the Camera Vew (Ctrl+\\)"
+    ID_VIEW_CUBICCLIP       "Cubic Clip the Camera View (Ctrl+\\)"
     ID_VIEW_CUBICCLIPNEARER "Cubic Clip Nearer (Ctrl+[)"
 END
 

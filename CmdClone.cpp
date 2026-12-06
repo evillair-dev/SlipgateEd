@@ -5,6 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 #include "CmdClone.h"
+#include "Groups.h"
 #include <glm/gtc/matrix_transform.hpp>
 
 CmdClone::CmdClone(Brush *brList, const vec3 offset) : Command("Clone")
@@ -23,6 +24,7 @@ void CmdClone::Clone(Brush *brList, const vec3 offset)
 {
 	Brush	*n;
 	Entity	*e, *laste;
+	std::map<int, int> made;	// a copy of a group is a group of its own
 
 	laste = nullptr;
 
@@ -53,12 +55,15 @@ void CmdClone::Clone(Brush *brList, const vec3 offset)
 				e->MakeBrush();
 			else
 				e->Transform(mat);
+			if (b->group && e->brushes.ENext() != &e->brushes)
+				e->brushes.ENext()->group = Groups::Remap(made, b->group);
 		}
 		else
 		{
 			n = b->Clone();
 			n->Build();		// must have geo before the move for texture lock
 			n->owner = e;
+			n->group = Groups::Remap(made, b->group);
 			if (offset != vec3(0))
 				n->Transform(mat, g_qeglobals.d_bTextureLock);
 			cmdAR.AddedBrush(n);

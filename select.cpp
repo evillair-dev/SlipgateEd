@@ -6,6 +6,8 @@
 #include "qe3.h"
 #include "select.h"
 #include "Layers.h"
+#include "Groups.h"
+#include <set>
 #include "map.h"
 #include "TextureView.h"
 #include "Tool.h"
@@ -799,6 +801,79 @@ void Selection::Drill(const vec3 origin, const vec3 dir, bool deeper, int flags)
 }
 
 /*
+===============
+Selection::DrillGroup
+
+Ctrl+Shift+wheel: step through the members of the group under the mouse, one at
+a time, nearest first, wrapping around. everything outside the group is ignored
+===============
+*/
+void Selection::DrillGroup(const vec3 origin, const vec3 dir, bool deeper, int flags)
+{
+	std::vector<std::pair<float, Brush*>> hits;
+	Brush* lists[2] = { &g_map.brActive, &g_brSelectedBrushes };
+	for (Brush* list : lists)
+	{
+		for (Brush* b = list->Next(); b != list; b = b->Next())
+		{
+			float dist;
+			if (Test_BrushFilter(b, 0) && HitBrush(b, origin, dir, &dist, flags) && dist > 0)
+				hits.push_back({ dist, b });
+		}
+	}
+	if (hits.empty())
+		return;
+	std::stable_sort(hits.begin(), hits.end(),
+		[](const std::pair<float, Brush*> &a, const std::pair<float, Brush*> &b) { return a.first < b.first; });
+
+	// the group being walked: the one already being walked if the mouse is still over it,
+	// else the one of the front object under the mouse
+	int group = hits[0].second->group;
+	for (auto &h : hits)
+		if (h.second->group && IsBrushSelected(h.second))
+		{
+			group = h.second->group;
+			break;
+		}
+	if (!group)
+		return;
+
+	// every member, in order of distance: the ones under the mouse by where the ray meets them,
+	// the others by their centre
+	std::vector<std::pair<float, Brush*>> members;
+	for (Brush* list : lists)
+		for (Brush* b = list->Next(); b != list; b = b->Next())
+		{
+			if (b->group != group || !Test_BrushFilter(b, 0))
+				continue;
+			float d = glm::length((b->mins + b->maxs) * 0.5f - origin) + 100000.0f;	// after the ones under the mouse
+			for (auto &h : hits)
+				if (h.second == b) { d = h.first; break; }
+			members.push_back({ d, b });
+		}
+	if (members.empty())
+		return;
+	std::stable_sort(members.begin(), members.end(),
+		[](const std::pair<float, Brush*> &a, const std::pair<float, Brush*> &b) { return a.first < b.first; });
+
+	// a single member selected is where we are; anything else starts at the front
+	int count = 0, at = -1;
+	for (int i = 0; i < (int)members.size(); i++)
+		if (IsBrushSelected(members[i].second))
+		{
+			count++;
+			at = i;
+		}
+	const int n = (int)members.size();
+	int next = (count == 1 && n > 1) ? at + (deeper ? 1 : -1) : 0;
+	next = (next % n + n) % n;
+
+	DeselectAllFaces();
+	DeselectAll();
+	SelectBrush(members[next].second);
+}
+
+/*
 ================
 Selection::Ray
 
@@ -857,9 +932,18 @@ int Selection::Ray(const vec3 origin, const vec3 dir, int flags)
 		{
 			if (flags & SF_UNSELECTED) return 0;
 			out |= SF_SELECTED;
-			t.brush->RemoveFromList();
-			t.brush->AddToList(g_map.brActive);
-			Selection::Changed();
+			if (t.brush->group)
+			{
+				// a click takes the whole group out of the selection; a doubleclick
+				// then picks just the entity under the mouse out of it
+				Groups::DeselectGroup(t.brush->group);
+			}
+			else
+			{
+				t.brush->RemoveFromList();
+				t.brush->AddToList(g_map.brActive);
+				Selection::Changed();
+			}
 			if (flags & SF_EXPAND)
 				HandleBrush(t.brush, true);	
 		}
@@ -878,6 +962,12 @@ int Selection::Ray(const vec3 origin, const vec3 dir, int flags)
 					b->AddToList(g_map.brActive);
 					Selection::Changed();
 				}
+			}
+			else if (t.brush->group)
+			{
+				// a click takes the whole group; Alt+click, Ctrl+wheel and doubleclick pick parts of it
+				Groups::SelectGroup(t.brush->group);
+				Selection::Changed();
 			}
 			else
 				HandleBrush(t.brush, false);

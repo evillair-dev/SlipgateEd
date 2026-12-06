@@ -27,7 +27,7 @@ Brush::Brush
 */
 Brush::Brush() :
 	prev(this), next(this), oprev(this), onext(this),
-	owner(nullptr), showFlags(0), layer(Layers_ActiveId()),
+	owner(nullptr), showFlags(0), layer(Layers_ActiveId()), group(0),
 	faces(nullptr), mins(99999), maxs(-99999)
 {}
 
@@ -235,6 +235,7 @@ Brush *Brush::Clone() const
 	n = new Brush();
 	n->owner = owner;
 	n->layer = layer;
+	n->group = group;
 
 	n->mins = mins;
 	n->maxs = maxs;

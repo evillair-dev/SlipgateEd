@@ -14,6 +14,7 @@
 #include "winding.h"
 #include "Texture.h"
 #include "Layers.h"
+#include "Groups.h"
 #include "WndEntity.h"
 #include "WndMain.h"
 
@@ -786,6 +787,123 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 
 }
 
+// group colours: purple lines for a group that isn't selected, red for one that is
+static const vec3 GROUP_COLOR(0.72f, 0.42f, 1.0f);
+static const vec3 GROUP_SELECTED_COLOR(0.86f, 0.22f, 0.22f);
+
+/*
+==============
+CameraRenderer::DrawGroups
+
+a purple wireframe over every brush of a group that isn't selected, so groups
+can be told from loose brushes
+==============
+*/
+void CameraRenderer::DrawGroups()
+{
+	bool any = false;
+	for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive && !any; b = b->Next())
+		any = b->group != 0;
+	if (!any)
+		return;
+
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_BLEND);
+	glDisable(GL_LIGHTING);
+	glEnable(GL_DEPTH_TEST);
+	glEnable(GL_POLYGON_OFFSET_LINE);
+	glPolygonOffset(-1.0f, -1.0f);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+	glColor3fv(&GROUP_COLOR.r);
+	for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
+	{
+		if (!b->group || b->IsFiltered())
+			continue;
+		for (Face *f = b->faces; f; f = f->fnext)
+			f->Draw();
+	}
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glDisable(GL_POLYGON_OFFSET_LINE);
+}
+
+/*
+==============
+CameraRenderer::DrawGroupLabels
+
+each group's name in a box above it, red when it's selected. done in screen
+space: the corner is projected by hand, because the camera keeps its whole
+transform in the projection matrix
+==============
+*/
+void CameraRenderer::DrawGroupLabels()
+{
+	if (!g_cfgUI.ShowGroupNames)
+		return;
+	std::vector<Groups::Info> groups;
+	Groups::Draw(groups);
+	if (groups.empty())
+		return;
+
+	const int W = cv.GetWidth(), H = cv.GetHeight();
+	const float boxH = 20, padX = 6;
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_TRANSFORM_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_BLEND);
+	glDisable(GL_FOG);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0, W, 0, H, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+
+	for (const Groups::Info &g : groups)
+	{
+		glm::vec4 clip = matProj * glm::vec4((g.mins.x + g.maxs.x) * 0.5f, (g.mins.y + g.maxs.y) * 0.5f, g.maxs.z, 1.0f);
+		if (clip.w <= 1.0f)
+			continue;	// behind the camera
+		float sx = (clip.x / clip.w * 0.5f + 0.5f) * W;
+		float sy = (clip.y / clip.w * 0.5f + 0.5f) * H + 8;
+		if (sx < -300 || sx > W + 300 || sy < -50 || sy > H + 50)
+			continue;
+
+		// how wide the text will be: draw it once unseen and see how far the raster position moves
+		GLfloat end[4];
+		const char *text = g.name.c_str();
+		const GLsizei len = (GLsizei)g.name.size();
+		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+		glRasterPos2i(0, 10);
+		glCallLists(len, GL_UNSIGNED_BYTE, text);
+		glGetFloatv(GL_CURRENT_RASTER_POSITION, end);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		const float w = end[0] + 2 * padX;
+
+		const float x0 = floorf(sx - w * 0.5f), y0 = floorf(sy);
+		const vec3 &col = g.selected ? GROUP_SELECTED_COLOR : GROUP_COLOR;
+		glColor3f(col.r * (g.selected ? 1.0f : 0.7f), col.g * (g.selected ? 1.0f : 0.7f), col.b * (g.selected ? 1.0f : 0.7f));
+		glBegin(GL_QUADS);
+		glVertex2f(x0, y0);
+		glVertex2f(x0 + w, y0);
+		glVertex2f(x0 + w, y0 + boxH);
+		glVertex2f(x0, y0 + boxH);
+		glEnd();
+		glColor3f(1, 1, 1);
+		glRasterPos2f(x0 + padX, y0 + 6);
+		glCallLists(len, GL_UNSIGNED_BYTE, text);
+	}
+
+	glPopMatrix();
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glPopAttrib();
+}
+
 /*
 ==============
 CameraRenderer::DrawTools
@@ -963,8 +1081,11 @@ void CameraRenderer::Draw()
 		glDisable(GL_FOG);
 
 	// sikk---> Camera Grid/Axis/Map Boundary Box
-	DrawGrid();
-	DrawBoundary();
+	if (!g_bGameViewNow)
+	{
+		DrawGrid();
+		DrawBoundary();
+	}
 	// <---sikk
 
 	DrawActive();
@@ -982,21 +1103,31 @@ void CameraRenderer::Draw()
 		if (fog)
 			glFogfv(GL_FOG_COLOR, fogCol);
 	}
-	DrawFaceGrid(&g_map.brActive);
+	if (!g_bGameViewNow)
+		DrawFaceGrid(&g_map.brActive);
 	if (!DrawTools())
 		DrawSelected(&g_brSelectedBrushes, g_colors.selection);
 	SelectTool::DrawFaceDrag();
 
 	glDisable(GL_FOG);	// lines, spheres and helpers stay clear
 	glEnable(GL_DEPTH_TEST);
-	DrawPathLines();
-	DrawLifts(true);
-	DrawPushArcs();
-	DrawLightRadii();
+	if (!g_bGameViewNow)
+	{	// editor overlays: target lines, lift and push outlines, light radii, group outlines
+		DrawPathLines();
+		DrawLifts(true);
+		DrawPushArcs();
+	}
+	DrawLightRadii();	// (hides itself in game view)
+	if (!g_bGameViewNow)
+		DrawGroups();
 	EntGhost_Draw3D();
 	if (g_qeglobals.d_nPointfileDisplayList)
 		Pointfile_Draw();
-	DrawAxis();
+	if (!g_bGameViewNow)
+	{
+		DrawAxis();
+		DrawGroupLabels();
+	}
 
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glFinish();

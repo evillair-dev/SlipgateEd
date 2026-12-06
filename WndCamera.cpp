@@ -20,6 +20,7 @@
 #include "CmdPaste.h"
 #include "Theme.h"
 #include "WndLevel.h"
+#include "Groups.h"
 #include <algorithm>
 
 HWND g_hwndCamera;
@@ -517,6 +518,11 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(menu, on(clip && haveHit), CTX_PASTEHERE, "Paste Here");
 	AppendMenuA(menu, on(brushes), ID_SELECTION_DELETE, "Delete\tDel");
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+	AppendMenuA(menu, on(Groups::CanGroup()), ID_SELECTION_GROUP, "Group Selected Objects\tCtrl+G");
+	AppendMenuA(menu, on(Groups::CanUngroup()), ID_SELECTION_UNGROUP, "Ungroup Selected Objects\tCtrl+Shift+G");
+	AppendMenuA(menu, on(Groups::CanMerge()), ID_SELECTION_MERGEGROUPS, "Merge Groups");
+	AppendMenuA(menu, on(Groups::CanRename()), ID_SELECTION_RENAMEGROUPS, "Rename Selected Groups\tCtrl+Alt+G");
+	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	WndLevel_AddToLayerMenu(menu, brushes ? 0 : MF_GRAYED);
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	HMENU selMenu = CreatePopupMenu();
@@ -641,6 +647,13 @@ void WndCamera::MouseWheel(const int x, const int y, bool up, const int buttons)
 	{
 		cv->ChangeFloor(up);
 		ManipTool::swallowAltMenu = true;
+	}
+	else if ((buttons & MK_CONTROL) && (buttons & MK_SHIFT))
+	{	// cycle through just the members of the group under the mouse
+		vec3 ray;
+		cv->PointToRay(x, y, ray);
+		Selection::DrillGroup(cv->GetOrigin(), ray, up, SF_CAMERA);
+		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
 	}
 	else if (buttons & MK_CONTROL)
 	{	// cycle through the brushes under the mouse

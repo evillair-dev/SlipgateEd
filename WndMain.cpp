@@ -1525,7 +1525,7 @@ void WndMain_Create()
 		if (g_cfgEditor.CubicClip)
 		{
 			CheckMenuItem(hMenu, ID_VIEW_CUBICCLIP, MF_CHECKED);
-			SendMessage(g_hwndToolbar[7], TB_CHECKBUTTON, (WPARAM)ID_VIEW_CUBICCLIP,
+			SendMessage(g_hwndToolbar[10], TB_CHECKBUTTON, (WPARAM)ID_VIEW_CUBICCLIP,
 				(g_cfgEditor.CubicClip ? (LPARAM)true : (LPARAM)false));
 		}
 	}

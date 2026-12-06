@@ -12,6 +12,7 @@
 #include "CameraView.h"
 #include "ZView.h"
 #include "Tool.h"
+#include "Groups.h"
 
 HWND g_hwndGrid[4];
 
@@ -194,6 +195,11 @@ void WndGrid::DoPopupMenu(int x, int y)
 		EnableMenuItem(hMenu, ID_MISC_SELECTENTITYCOLOR, MF_GRAYED);
 		break;
 	}
+
+	EnableMenuItem(hMenu, ID_SELECTION_GROUP, Groups::CanGroup() ? MF_ENABLED : MF_GRAYED);
+	EnableMenuItem(hMenu, ID_SELECTION_UNGROUP, Groups::CanUngroup() ? MF_ENABLED : MF_GRAYED);
+	EnableMenuItem(hMenu, ID_SELECTION_MERGEGROUPS, Groups::CanMerge() ? MF_ENABLED : MF_GRAYED);
+	EnableMenuItem(hMenu, ID_SELECTION_RENAMEGROUPS, Groups::CanRename() ? MF_ENABLED : MF_GRAYED);
 
 	EnableMenuItem(hMenu, ID_REGION_SETXZ, (g_wndGrid[2]->IsOpen() ? MF_ENABLED : MF_GRAYED));
 	EnableMenuItem(hMenu, ID_REGION_SETYZ, (g_wndGrid[1]->IsOpen() ? MF_ENABLED : MF_GRAYED));

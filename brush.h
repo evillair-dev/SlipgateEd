@@ -21,6 +21,7 @@ public:
 
 	unsigned int showFlags;	// lunaran: hiddenBrush now rolled into a whole set of bitflags
 	int		layer;			// Layers id, 0 is the default layer
+	int		group;			// Groups id, 0 is none
 
 private:
 	friend class _brush_ent_accessor;

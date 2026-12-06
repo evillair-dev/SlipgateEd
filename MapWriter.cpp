@@ -11,6 +11,7 @@
 #include "Face.h"
 #include "select.h"
 #include "Layers.h"
+#include "Groups.h"
 
 #include <fstream>
 #include <algorithm>
@@ -37,6 +38,7 @@ void MapWriter::WriteMap(Map& map, std::ostream& out, const int subset)
 		for (int i = 1; i < (int)Layers::list.size(); i++)
 			if (!forCompile || !Layers::list[i].omit)
 				WriteLayer(i, map, out);
+		WriteGroups(map, out);
 		for (Entity* e = map.entities.Next(); e != &map.entities; e = e->Next())
 			if (!forCompile || !Layers::IsOmitted(Layers::EntityLayer(e)))
 				WriteCompleteEntity(*e, map, out);
@@ -93,7 +95,7 @@ void MapWriter::WriteCompleteEntity(Entity& e, Map& map, std::ostream& out)
 	{
 		writtenEntBrushes = 0;
 		for (Brush* b = e.brushes.ENext(); b != &e.brushes; b = b->ENext())
-			if (!writeLayers || !e.IsWorld() || Layers::IndexOf(b->layer) <= 0)
+			if (!writeLayers || !e.IsWorld() || (Layers::IndexOf(b->layer) <= 0 && !b->group))
 				if (!forCompile || !e.IsWorld() || !Layers::list[0].omit)
 					WriteBrush(*b, out);
 	}
@@ -118,9 +120,55 @@ void MapWriter::WriteLayer(int index, Map& map, std::ostream& out)
 		out << "\"_tb_layer_omit_from_export\" \"1\"\n";
 	writtenEntBrushes = 0;
 	for (Brush* b = map.world->brushes.ENext(); b != &map.world->brushes; b = b->ENext())
-		if (b->layer == l.id)
+		if (b->layer == l.id && !b->group)
 			WriteBrush(*b, out);
 	CloseEntity(out);
+}
+
+/*
+==================
+MapWriter::WriteGroups
+
+one func_group per group that has something in it (and per group around one),
+holding its world brushes. its layer is the layer of its contents
+==================
+*/
+void MapWriter::WriteGroups(Map& map, std::ostream& out)
+{
+	std::map<int, int> layerOf;		// group -> layer of its first member
+	auto scan = [&](Brush *list)
+	{
+		for (Brush *b = list->Next(); b != list; b = b->Next())
+			if (b->group && !layerOf.count(b->group))
+				layerOf[b->group] = Layers::IndexOf(b->layer) < 0 ? 0 : b->layer;
+	};
+	scan(&g_map.brActive);
+	scan(&g_brSelectedBrushes);
+	// groups around those, which hold nothing themselves
+	for (auto it = layerOf.begin(); it != layerOf.end(); ++it)
+		for (int p = Groups::Parent(it->first), n = 0; p && n < 16; p = Groups::Parent(p), n++)
+			if (!layerOf.count(p))
+				layerOf[p] = it->second;
+
+	for (auto &g : layerOf)
+	{
+		if (forCompile && Layers::IsOmitted(g.second))
+			continue;
+		if (writtenEnts > 0)
+			out << "// entity " << writtenEnts << "\n";
+		out << "{\n\"classname\" \"func_group\"\n\"_tb_type\" \"_tb_group\"\n";
+		out << "\"_tb_name\" \"" << Groups::Name(g.first) << "\"\n";
+		out << "\"_tb_id\" \"" << g.first << "\"\n";
+		if (Groups::Parent(g.first))
+			out << "\"_tb_group\" \"" << Groups::Parent(g.first) << "\"\n";
+		else if (g.second)
+			out << "\"_tb_layer\" \"" << g.second << "\"\n";
+		writtenEntBrushes = 0;
+		for (Brush* b = map.world->brushes.ENext(); b != &map.world->brushes; b = b->ENext())
+			if (b->group == g.first)
+				WriteBrush(*b, out);
+		CloseEntity(out);
+	}
 }
 
 void MapWriter::WritePartialEntity(Entity& e, Map& map, std::ostream& out, std::vector<Brush*>::iterator brIt, int count)
@@ -145,12 +193,16 @@ void MapWriter::OpenEntity(Entity& e, std::ostream& out)
 	else
 		out << "{\n";
 	for (EPair* ep = e.epairs; ep; ep = ep->next)
-		if (!writeLayers || ep->GetKey() != "_tb_layer")
+		if (!writeLayers || (ep->GetKey() != "_tb_layer" && ep->GetKey() != "_tb_group"))
 			WriteEPair(*ep, out);
 	if (writeLayers && !e.IsWorld())
 	{
+		// an entity in a group takes the layer from the group
+		int group = Groups::EntityGroup(&e);
 		int layer = Layers::EntityLayer(&e);
-		if (layer)
+		if (group)
+			out << "\"_tb_group\" \"" << group << "\"\n";
+		else if (layer)
 			out << "\"_tb_layer\" \"" << layer << "\"\n";
 	}
 }
