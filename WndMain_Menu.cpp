@@ -25,6 +25,7 @@ extern bool g_bShowFaceGrid;
 #include "WndEntity.h"
 #include "WndTexture.h"
 #include "WndConsole.h"
+#include "Validate.h"
 #include "WndSurf.h"
 #include "WndConfig.h"
 
@@ -889,6 +890,10 @@ LONG WINAPI WndMain_Command(
 	//===================================
 	// Misc menu
 	//===================================
+	case ID_FILE_CHECKMAP:
+		Validate::CheckMap();
+		break;
+
 	case ID_MISC_NEXTLEAKSPOT:
 		Pointfile_Next();
 		break;

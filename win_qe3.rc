@@ -39,6 +39,7 @@ BEGIN
         MENUITEM "&Build and Run...\tF9",       40997
         MENUITEM "Build Setti&ngs...\tShift+F9",  40996
         MENUITEM "&Pointfile (load / clear)",      ID_FILE_POINTFILE
+        MENUITEM "&Check Map",                  ID_FILE_CHECKMAP
         MENUITEM SEPARATOR
         MENUITEM "E&xit",                       ID_FILE_EXIT
     END

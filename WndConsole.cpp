@@ -4,11 +4,36 @@
 
 #include "pre.h"
 #include <uxtheme.h>
+#include <commctrl.h>
+#include <richedit.h>
+#include "Theme.h"
 #include "qe3.h"
 #include "WndConsole.h"
 
 HWND g_hwndConsole;
-std::string WndConsole::buf;
+std::vector<std::pair<std::string, COLORREF>> WndConsole::chunks;
+bool (*WndConsole::lineClick)(const std::string&) = nullptr;
+
+// double click on a line runs the hook (the map checker selects what the line names)
+static LRESULT CALLBACK ConsoleLineProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
+{
+	if (msg == WM_LBUTTONDBLCLK && WndConsole::lineClick)
+	{
+		POINTL pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		LRESULT ch = SendMessage(wnd, EM_CHARFROMPOS, 0, (LPARAM)&pt);
+		int line = (int)SendMessage(wnd, EM_LINEFROMCHAR, (WPARAM)ch, 0);
+		char buf[512];
+		*(WORD*)buf = (WORD)(sizeof(buf) - 1);
+		int n = (int)SendMessage(wnd, EM_GETLINE, (WPARAM)line, (LPARAM)buf);
+		if (n > 0 && n < (int)sizeof(buf))
+		{
+			buf[n] = 0;
+			if (WndConsole::lineClick(buf))
+				return 0;
+		}
+	}
+	return DefSubclassProc(wnd, msg, wParam, lParam);
+}
 
 WndConsole::WndConsole()
 {
@@ -29,10 +54,12 @@ void WndConsole::Initialize()
 	SetTitle("Console");
 	GetClientRect(wHwnd, &clientRect);
 
+	// a rich edit so lines can have colors (the map checker's errors and warnings)
+	static HMODULE richLib = LoadLibraryA("Msftedit.dll");
 	w_hwndCons = CreateWindowEx(0,
-		"EDIT",
+		richLib ? "RICHEDIT50W" : "EDIT",
 		NULL,
-		ES_MULTILINE | ES_READONLY | WS_CHILD | WS_TABSTOP | WS_VISIBLE | WS_VSCROLL,
+		ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_CHILD | WS_TABSTOP | WS_VISIBLE | WS_VSCROLL,
 		clientRect.left, clientRect.top, clientRect.right - clientRect.left, clientRect.bottom - clientRect.top,
 		wHwnd,
 		(HMENU)IDC_E_STATUS,
@@ -46,6 +73,9 @@ void WndConsole::Initialize()
 		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
 	SendMessage(w_hwndCons, WM_SETFONT, (WPARAM)font, (LPARAM)TRUE);
 	SetWindowTheme(w_hwndCons, L"DarkMode_Explorer", NULL);		// dark scrollbar
+	if (richLib)
+		SendMessage(w_hwndCons, EM_SETBKGNDCOLOR, 0, (LPARAM)Theme::Console);
+	SetWindowSubclass(w_hwndCons, ConsoleLineProc, 1, 0);
 
 	g_hwndConsole = w_hwndCons;
 }
@@ -58,9 +88,10 @@ void WndConsole::ScrollToEnd()
 	SendMessage(g_hwndConsole, EM_SETSEL, (WPARAM)0, (LPARAM)-1);
 	SendMessage(g_hwndConsole, EM_SETSEL, (WPARAM)-1, (LPARAM)-1);
 	SendMessage(g_hwndConsole, EM_SCROLLCARET, 0, 0);
+	SendMessage(g_hwndConsole, WM_VSCROLL, SB_BOTTOM, 0);	// the caret scroll does nothing in a read-only rich edit that has no focus
 }
 
-void WndConsole::Print(const char* txt)
+void WndConsole::Print(const char* txt, COLORREF col)
 {
 	std::string temp;
 	temp.reserve(strlen(txt) + 8);
@@ -72,7 +103,10 @@ void WndConsole::Print(const char* txt)
 		temp.push_back(*c);
 	}
 
-	buf.append(temp);
+	if (!chunks.empty() && chunks.back().second == col)
+		chunks.back().first.append(temp);
+	else
+		chunks.push_back({ temp, col });
 	WndMain_UpdateWindows(W_CONSOLE);
 }
 
@@ -82,7 +116,7 @@ void WndConsole::AddText()
 	DWORD		oldPosS, oldPosE;	// PGM
 	HWND cons = g_hwndConsole;
 
-	if (buf.length() == 0)
+	if (chunks.empty())
 		return;
 
 	result = SendMessage(cons, EM_GETLINECOUNT, 0, 0);
@@ -107,11 +141,19 @@ void WndConsole::AddText()
 	}
 	// <---PGM
 
-	SendMessage(cons, EM_REPLACESEL, 0, (LPARAM)buf.c_str());
+	for (auto &c : chunks)
+	{	// each chunk in its own color: set it on the (empty) selection at the end, then type
+		CHARFORMATA cf = {};
+		cf.cbSize = sizeof(cf);
+		cf.dwMask = CFM_COLOR;
+		cf.crTextColor = (c.second == (COLORREF)-1) ? Theme::Text : c.second;
+		SendMessage(cons, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
+		SendMessage(cons, EM_REPLACESEL, 0, (LPARAM)c.first.c_str());
+	}
 	SendMessage(cons, EM_SCROLLCARET, 0, 0); // eerie // sikk - removed comment
 
 	g_wndConsole->ScrollToEnd();
-	buf.clear();
+	chunks.clear();
 }
 
 int WndConsole::OnResized()

@@ -104,7 +104,7 @@ struct qecfgProject_t
 		name("Quake"), basePath("$QUAKE/id1/"), mapPath("$QUAKE/id1/maps/"), 
 		autosaveFile("$QUAKE/id1/maps/autosave.map"), 
 		entityFiles("$EQD/fgds/Quake.fgd"), entityFiles2(""),
-		wadPath("$QUAKE/gfx/"), defaultWads("common.wad"), fallbackWad("zznetCom.wad"), paletteFile(""),
+		wadPath("$QUAKE\\id1\\gfx\\"), defaultWads("start.wad"), fallbackWad("zznetCom.wad"), paletteFile(""),
 		extTargets(false)
 	{}
 };

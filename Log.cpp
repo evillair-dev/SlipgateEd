@@ -38,7 +38,7 @@ void Log::Init()
 
 // ================================================================
 
-static void _print(const std::string& str, const char* prefix = nullptr)
+static void _print(const std::string& str, const char* prefix = nullptr, COLORREF col = (COLORREF)-1)
 {
 	if (g_logFile.is_open())
 	{
@@ -51,7 +51,7 @@ static void _print(const std::string& str, const char* prefix = nullptr)
 	OutputDebugStringA(str.c_str());
 #endif
 
-	WndConsole::Print(str.c_str());
+	WndConsole::Print(str.c_str(), col);
 }
 
 void Log::Print(const char* msg)
@@ -59,16 +59,27 @@ void Log::Print(const char* msg)
 	_print(msg);
 }
 
+void Log::PrintColor(const char* msg, unsigned long color)
+{
+	_print(msg, nullptr, (COLORREF)color);
+}
+
 void Log::Warning(const char* warning)
 {
 	g_warningOrError = true;
-	_print(warning, "Warning:");
+	std::string s(warning);
+	if (s.empty() || s.back() != '\n')
+		s += "\n";	// a warning is always a line of its own
+	_print(s, "Warning:", Log::WarningColor);
 }
 
 void Log::Error(const char* error)
 {
 	g_warningOrError = true;
-	_print(error, "ERROR:");
+	std::string s(error);
+	if (s.empty() || s.back() != '\n')
+		s += "\n";
+	_print(s, "ERROR:", Log::ErrorColor);
 }
 
 bool Log::CheckWarningOrError()

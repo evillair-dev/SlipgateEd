@@ -102,14 +102,10 @@ const int cfgUIVarCount = sizeof(cfgUIVars) / sizeof(ConfigVar*);
 
 // editor/env vars:
 ConfigVarString	cfgv_QuakePath(g_cfgEditor.QuakePath, "QuakePath", "c:/quake/");
-#ifdef _DEBUG
-ConfigVarBool	cfgv_LogConsole(g_cfgEditor.LogConsole, "LogConsole", 1);
-#else
 ConfigVarBool	cfgv_LogConsole(g_cfgEditor.LogConsole, "LogConsole", 0);
-#endif
-ConfigVarBool	cfgv_LoadLastMap(g_cfgEditor.LoadLastMap, "LoadLastMap", 0);
+ConfigVarBool	cfgv_LoadLastMap(g_cfgEditor.LoadLastMap, "LoadLastMap", 1);
 ConfigVarInt	cfgv_AutosaveTime(g_cfgEditor.AutosaveTime, "AutosaveTime", 5);
-ConfigVarBool	cfgv_Autosave(g_cfgEditor.Autosave, "Autosave", 1);
+ConfigVarBool	cfgv_Autosave(g_cfgEditor.Autosave, "Autosave", 0);
 
 ConfigVarInt	cfgv_MapSize(g_cfgEditor.MapSize, "MapSize", 8192);
 ConfigVarInt	cfgv_UndoLevels(g_cfgEditor.UndoLevels, "UndoLevels", 32);

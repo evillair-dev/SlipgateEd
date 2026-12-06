@@ -598,31 +598,31 @@ void QE_CheckOpenGLForErrors (void)
 		switch (i)
 		{
 		case GL_INVALID_ENUM:
-			Log::Print("OpenGL Error: GL_INVALID_ENUM");
+			Log::Print("OpenGL Error: GL_INVALID_ENUM\n");
 			break;
 		case GL_INVALID_VALUE:
-			Log::Print("OpenGL Error: GL_INVALID_VALUE");
+			Log::Print("OpenGL Error: GL_INVALID_VALUE\n");
 			break;
 		case GL_INVALID_OPERATION:
-			Log::Print("OpenGL Error: GL_INVALID_OPERATION");
+			Log::Print("OpenGL Error: GL_INVALID_OPERATION\n");
 			break;
 		case GL_STACK_OVERFLOW:
-			Log::Print("OpenGL Error: GL_STACK_OVERFLOW");
+			Log::Print("OpenGL Error: GL_STACK_OVERFLOW\n");
 			break;
 		case GL_STACK_UNDERFLOW:
-			Log::Print("OpenGL Error: GL_STACK_UNDERFLOW");
+			Log::Print("OpenGL Error: GL_STACK_UNDERFLOW\n");
 			break;
 		case GL_OUT_OF_MEMORY:
-			Log::Print("OpenGL Error: GL_OUT_OF_MEMORY");
+			Log::Print("OpenGL Error: GL_OUT_OF_MEMORY\n");
 			break;
 		case GL_INVALID_FRAMEBUFFER_OPERATION:
-			Log::Print("OpenGL Error: GL_INVALID_FRAMEBUFFER_OPERATION");
+			Log::Print("OpenGL Error: GL_INVALID_FRAMEBUFFER_OPERATION\n");
 			break;
 		case GL_CONTEXT_LOST:
-			Log::Print("OpenGL Error: GL_CONTEXT_LOST");
+			Log::Print("OpenGL Error: GL_CONTEXT_LOST\n");
 			break;
 		case GL_TABLE_TOO_LARGE:
-			Log::Print("OpenGL Error: GL_TABLE_TOO_LARGE");
+			Log::Print("OpenGL Error: GL_TABLE_TOO_LARGE\n");
 			break;
 		}
     }
