@@ -15,6 +15,7 @@
 #include "map.h"
 #include "MapWriter.h"
 #include "Layers.h"
+#include "points.h"
 #include "Window.h"
 #include "Theme.h"
 #include "FilePick.h"
@@ -399,6 +400,7 @@ namespace Build
 			return Replace(s, "{gamedir}", gameDir);
 		};
 
+		g_buildMapsDir = settings.maps;
 		job_t job;
 		job.window = window;
 		job.launch = launch;

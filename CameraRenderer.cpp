@@ -937,6 +937,31 @@ void CameraRenderer::Draw()
 
 	DrawMode(g_cfgUI.DrawMode);
 
+	// fog: the map's worldspawn "fog" key (density r g b, as the Quake engines read it),
+	// else the Fog Distance preference in the background colour
+	const bool fog = g_cfgUI.FogOn && g_cfgUI.DrawMode != CD_WIRE;
+	if (fog)
+	{
+		float col[4] = { g_colors.camBackground[0], g_colors.camBackground[1], g_colors.camBackground[2], 1 };
+		float endDist = (float)max(g_cfgUI.FogDist, 64);
+		if (g_map.world)
+		{
+			float dens = 0, r = 0.5f, g = 0.5f, b = 0.5f;
+			if (sscanf(g_map.world->GetKeyValue("fog").c_str(), "%f %f %f %f", &dens, &r, &g, &b) >= 1 && dens > 0)
+			{
+				endDist = 1.0f / min(dens, 1.0f);
+				col[0] = r; col[1] = g; col[2] = b;
+			}
+		}
+		glFogi(GL_FOG_MODE, GL_LINEAR);
+		glFogf(GL_FOG_START, 0.0f);
+		glFogf(GL_FOG_END, endDist);
+		glFogfv(GL_FOG_COLOR, col);
+		glEnable(GL_FOG);
+	}
+	else
+		glDisable(GL_FOG);
+
 	// sikk---> Camera Grid/Axis/Map Boundary Box
 	DrawGrid();
 	DrawBoundary();
@@ -945,14 +970,24 @@ void CameraRenderer::Draw()
 	DrawActive();
 	if (g_cfgUI.LightPreview > 0 && g_cfgUI.DrawMode != CD_WIRE)
 	{
+		const float black[4] = { 0, 0, 0, 1 };	// the light is added on top: fog adds nothing
+		GLfloat fogCol[4];
+		if (fog)
+		{
+			glGetFloatv(GL_FOG_COLOR, fogCol);
+			glFogfv(GL_FOG_COLOR, black);
+		}
 		DrawLightPass(&g_map.brActive);
 		DrawLightPass(&g_brSelectedBrushes);
+		if (fog)
+			glFogfv(GL_FOG_COLOR, fogCol);
 	}
 	DrawFaceGrid(&g_map.brActive);
 	if (!DrawTools())
 		DrawSelected(&g_brSelectedBrushes, g_colors.selection);
 	SelectTool::DrawFaceDrag();
 
+	glDisable(GL_FOG);	// lines, spheres and helpers stay clear
 	glEnable(GL_DEPTH_TEST);
 	DrawPathLines();
 	DrawLifts(true);

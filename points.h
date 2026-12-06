@@ -4,7 +4,11 @@
 //	points.h
 //==============================
 
+#include <string>
+
 #define	MAX_POINTFILE	8192	// eerie - changed from 4096
+
+extern std::string g_buildMapsDir;	// the maps folder the last compile ran in: the compiler leaves the .pts there
 
 void Pointfile_Delete ();
 void Pointfile_Next ();

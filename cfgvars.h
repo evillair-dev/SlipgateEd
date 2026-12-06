@@ -13,6 +13,8 @@ struct qecfgUI_t
 	int		Anisotropy;		// 1 (off), 2, 4, 8 or 16
 	int		FieldOfView;	// 3D view, horizontal, degrees
 	int		GridSize;		// grid step, remembered between sessions
+	int		FogOn;			// 3D fog, View > Toggle > Fog
+	int		FogDist;		// where the fog is solid, in units (when the map has no fog key)
 	int		LightShadows;	// light preview shadows: 0 off, 1 low (per face), 2 high (per corner)
 	int		LightPreview;	// 3D light entity preview strength, percent: 0 = off
 	int		ShadeStrength;	// 3D fake lighting contrast, percent: 0 = the old mild look

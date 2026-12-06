@@ -15,6 +15,7 @@
 #include "map.h"
 #include "Layers.h"
 #include "WndEntity.h"
+#include "points.h"
 
 // a renderer is bound to one view for its entire lifetime
 GridViewRenderer::GridViewRenderer(GridView &view) : gv(view) {}
@@ -831,7 +832,7 @@ void GridViewRenderer::Draw()
 
 	// draw pointfile
 	if (g_qeglobals.d_nPointfileDisplayList)
-		glCallList(g_qeglobals.d_nPointfileDisplayList);
+		Pointfile_Draw();
 
 	if (!DrawTools())
 		DrawSelection(g_colors.selection);

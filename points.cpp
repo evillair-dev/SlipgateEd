@@ -8,6 +8,9 @@
 #include "map.h"
 #include "CameraView.h"
 #include "GridView.h"
+#include "Theme.h"
+#include <string>
+#include <vector>
 
 
 static vec3		s_pointvecs[MAX_POINTFILE];
@@ -83,53 +86,63 @@ void Pointfile_Prev ()
 /*
 ==================
 Pointfile_Check
+
+load the leak line the compiler wrote. it sits next to the .bsp (the maps folder the
+last compile used), named after the map or after the "_compile" copy of it
 ==================
 */
+std::string g_buildMapsDir;
+
 bool Pointfile_Check ()
 {
-	char	name[1024];
-	FILE   *f;
-	vec3	v;
+	std::string path = g_map.name;
+	std::string stem = path.substr(0, path.find_last_of('.') == std::string::npos ? path.size() : path.find_last_of('.'));
+	size_t slash = stem.find_last_of("\\/");
+	std::string base = slash == std::string::npos ? stem : stem.substr(slash + 1);
+	std::vector<std::string> dirs;
+	if (slash != std::string::npos)
+		dirs.push_back(stem.substr(0, slash));
+	if (!g_buildMapsDir.empty())
+		dirs.push_back(g_buildMapsDir);
+	if (!g_project.mapPath.empty())
+		dirs.push_back(g_project.mapPath);
 
-	strcpy(name, g_map.name.c_str());
-	StripExtension(name);
-	strcat(name, ".pts");
-
-	f = fopen(name, "r");
+	FILE *f = nullptr;
+	std::string found;
+	std::string tried;
+	for (const std::string &d : dirs)
+		for (const char *suffix : { ".pts", "_compile.pts" })
+		{
+			std::string name = d + "\\" + base + suffix;
+			tried += "  " + name + "\n";
+			if (!f && (f = fopen(name.c_str(), "r")))
+				found = name;
+		}
 	if (!f)
+	{
+		Log::Print(_S("No pointfile found. Looked for:\n%s") << tried);
+		Theme::Message(g_hwndMain, "No pointfile found.\n\nThe compiler writes a .pts file next to the .bsp only when the map leaks. Compile the map first.", "eQuakEd: Pointfile", MB_OK | MB_ICONINFORMATION);
 		return false;
+	}
 
-	Log::Print(_S("Reading pointfile %s\n")<< name);
-
-	if (!g_qeglobals.d_nPointfileDisplayList)
-		g_qeglobals.d_nPointfileDisplayList = glGenLists(1);
+	Log::Print(_S("Reading pointfile %s\n") << found);
 
 	s_num_points = 0;
-    glNewList(g_qeglobals.d_nPointfileDisplayList,  GL_COMPILE);
-	glColor3f(1, 0, 0);
-	glDisable(GL_TEXTURE_2D);
-	glDisable(GL_TEXTURE_1D);
-	glLineWidth(4);
-	glBegin(GL_LINE_STRIP);
-	do
-	{
-		if (fscanf(f, "%f %f %f\n", &v[0], &v[1], &v[2]) != 3)
-			break;
+	vec3 v;
+	while (fscanf(f, "%f %f %f\n", &v[0], &v[1], &v[2]) == 3)
 		if (s_num_points < MAX_POINTFILE)
-		{
-			s_pointvecs[s_num_points] = v;
-			s_num_points++;
-		}
-		glVertex3fv(&v.x);
-	} while (1);
-	glEnd();
-	glLineWidth(1);
-	glEndList();
-
-	s_check_point = 0;
+			s_pointvecs[s_num_points++] = v;
 	fclose(f);
-	Pointfile_Next();
 
+	if (s_num_points < 2)
+	{
+		s_num_points = 0;
+		Log::Print("The pointfile is empty.\n");
+		return false;
+	}
+	g_qeglobals.d_nPointfileDisplayList = 1;	// only says "a line is loaded": it is drawn point by point, so every view can
+	s_check_point = 0;
+	Pointfile_Next();
 	return true;
 }
 
@@ -165,8 +178,8 @@ void Pointfile_Clear ()
 	if (!g_qeglobals.d_nPointfileDisplayList)
 		return;
 
-	glDeleteLists(g_qeglobals.d_nPointfileDisplayList, 1);
 	g_qeglobals.d_nPointfileDisplayList = 0;
+	s_num_points = 0;
 
 	WndMain_UpdateWindows(W_SCENE);
 }

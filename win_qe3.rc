@@ -38,7 +38,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Build and Run...\tF9",       40997
         MENUITEM "Build Setti&ngs...\tShift+F9",  40996
-        MENUITEM "&Pointfile",                  ID_FILE_POINTFILE
+        MENUITEM "&Pointfile (load / clear)",      ID_FILE_POINTFILE
         MENUITEM SEPARATOR
         MENUITEM "E&xit",                       ID_FILE_EXIT
     END
@@ -100,6 +100,7 @@ BEGIN
             MENUITEM "Show A&xis",                  ID_VIEW_SHOWAXIS, CHECKED
             MENUITEM "Show &Angles",                ID_VIEW_SHOWANGLES, CHECKED
             MENUITEM "Show Entities as &Boxes",     ID_VIEW_SHOWBOXES
+            MENUITEM "&Fog",                        ID_VIEW_FOG
             MENUITEM "Animate Te&xtures",           ID_VIEW_ANIMTEX, CHECKED
             MENUITEM "Animate Mo&dels",             ID_VIEW_ANIMMODELS, CHECKED
             MENUITEM "Show Light &Markers",         ID_VIEW_SHOWLIGHTMARKERS, CHECKED

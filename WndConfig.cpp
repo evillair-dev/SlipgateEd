@@ -696,6 +696,8 @@ void WndCfg_ColorComboChanged()
 #define IDC_PREF_SHADEVAL	4930
 #define IDC_PREF_LIGHT		4931	// light preview slider: 0-10 = off, 10-100%
 #define IDC_PREF_LIGHTVAL	4932
+#define IDC_PREF_FOG		4934	// fog distance slider: 1-16 = 512-8192 units
+#define IDC_PREF_FOGVAL		4935
 #define IDC_PREF_SHADOWS	4933	// light preview shadows: Off, Low, High
 
 // texture filtering choices and the g_textureModes entry each one uses
@@ -1351,6 +1353,18 @@ static void Pref_LayoutUI(HWND p)
 		L.Static(IDC_PREF_SHADEVAL, "", x + 392, L.y, 60, L.rowH, SS_LEFT | SS_CENTERIMAGE);
 	}
 	L.Next();
+	L.Label("Fog Distance");
+	{
+		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
+			0, 0, 10, 10, p, (HMENU)(INT_PTR)IDC_PREF_FOG, g_qeglobals.d_hInstance, NULL);
+		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(1, 16));
+		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
+		SendMessage(tb, TBM_SETPAGESIZE, 0, 2);
+		Theme::Paint(L.Place(IDC_PREF_FOG, x, 300, 30), Pref_PaintSlider);
+		L.Static(IDC_PREF_FOGVAL, "", x + 306, L.y, 60, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+		L.Static(IDC_PREF_HINT, "View > Toggle > Fog", x + 362, L.y, 160, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+	}
+	L.Next();
 	L.Label("Light Preview");
 	{
 		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
@@ -1556,6 +1570,9 @@ static void Pref_UpdateSliderValues()
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_SHADEVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_SHADE), NULL, FALSE);
 
+	sprintf(sz, "%d", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOG, TBM_GETPOS, 0, 0) * 512);
+	SetDlgItemTextA(hwndCfgUI, IDC_PREF_FOGVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_FOG), NULL, FALSE);
 	int light = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_GETPOS, 0, 0) * 10;
 	if (light > 0)
 		sprintf(sz, "%d%%", light);
@@ -1667,6 +1684,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_SETPOS, TRUE, Pref_AnisoPos(ui.Anisotropy));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_SETPOS, TRUE, min(max(12, (ui.FieldOfView + 2) / 5), 24));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADE, TBM_SETPOS, TRUE, min(max(0, (ui.ShadeStrength + 5) / 10), 10));
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOG, TBM_SETPOS, TRUE, min(max(1, (ui.FogDist + 256) / 512), 16));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_SETPOS, TRUE, min(max(0, (ui.LightPreview + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_SETCURSEL, min(max(0, ui.LightShadows), 2), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_SETCURSEL, ui.Antialiasing >= 8 ? 3 : ui.Antialiasing >= 4 ? 2 : ui.Antialiasing >= 2 ? 1 : 0, 0);
@@ -1791,6 +1809,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.FieldOfView = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_GETPOS, 0, 0) * 5;
 	cfgUI.ShadeStrength = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADE, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.LightPreview = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_GETPOS, 0, 0) * 10;
+	cfgUI.FogDist = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOG, TBM_GETPOS, 0, 0) * 512;
 	cfgUI.LightShadows = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_GETCURSEL, 0, 0)), 2);
 	{
 		int m = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_GETCURSEL, 0, 0);
@@ -2073,7 +2092,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			return TRUE;
 		}
 		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_ANISO) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOV) ||
-			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) ||
+			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOG) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) ||
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_GAMMA) || 
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_BRIGHTNESS))
 		{

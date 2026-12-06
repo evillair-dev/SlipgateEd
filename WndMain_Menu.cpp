@@ -382,6 +382,10 @@ LONG WINAPI WndMain_Command(
 		if (WndMain_Layout() != LAYOUT_C)	// in the side panel layout it's always showing
 			WndLevel_ShowFloating();
 		break;
+	case ID_VIEW_FOG:
+		g_cfgUI.FogOn = !g_cfgUI.FogOn;
+		WndMain_UpdateWindows(W_CAMERA);
+		break;
 	case ID_VIEW_GAMEVIEW:
 		g_bGameView = !g_bGameView;
 		WndMain_UpdateToggleBand();
@@ -1057,6 +1061,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_ANIMTEX,	Textures::animate);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_ANIMMODELS,	g_bAnimModels);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_GAMEVIEW,	g_bGameView);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_FOG,	g_cfgUI.FogOn != 0);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWLIGHTMARKERS,	g_bShowLights);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWLIGHTMODELS,	g_bShowLightModels);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_LIGHTPREVIEW,	g_cfgUI.LightPreview > 0);
