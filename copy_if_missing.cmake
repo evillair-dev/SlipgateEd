@@ -1,0 +1,5 @@
+# copies SRC to DST unless DST exists (used by the build, see CMakeLists.txt)
+if(NOT EXISTS "${DST}")
+	file(COPY_FILE "${SRC}" "${DST}")
+	message(STATUS "Created ${DST}")
+endif()

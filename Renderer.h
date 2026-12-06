@@ -22,7 +22,8 @@ protected:
 	void	DrawPathLines();
 	void	DrawLifts(bool fill);	// where each func_plat travels to
 	void	DrawPushArcs();			// where each trigger_push throws the player
-	void	DrawArrayGhosts(bool fill);	// the copies Selection > Array would make
+	void	DrawArrayGhosts(bool fill);	// the copies Array > Stairs would make
+	void	DrawBridgeGhosts(bool fill);	// the segments Array > Bridge would make
 	void	GLSelectionColor();
 	void	GLSelectionColorAlpha(float alpha);
 	void	Text(const char* str, int x, int y);

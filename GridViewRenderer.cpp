@@ -833,6 +833,7 @@ void GridViewRenderer::Draw()
 	DrawLifts(false);
 	DrawPushArcs();
 	DrawArrayGhosts(false);
+	DrawBridgeGhosts(false);
 
 	// draw pointfile
 	if (g_qeglobals.d_nPointfileDisplayList)

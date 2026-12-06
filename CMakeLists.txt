@@ -24,3 +24,19 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/fgds")
 		COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/fgds" "$<TARGET_FILE_DIR:quaked3>/fgds"
 		COMMENT "Copying fgds/ next to the exe")
 endif()
+
+# settings survive a "Delete Cache and Reconfigure": keep a copy of your cfg in the source root as
+# eqd_default.cfg and it is put next to the exe (as eqd_debug.cfg for Debug, eqd.cfg otherwise) after
+# each build, but only if that file is not there yet, so a live cfg is never overwritten
+if(EXISTS "${CMAKE_SOURCE_DIR}/eqd_default.cfg")
+	add_custom_command(TARGET quaked3 POST_BUILD
+		COMMAND ${CMAKE_COMMAND} "-DSRC=${CMAKE_SOURCE_DIR}/eqd_default.cfg" "-DDST=$<TARGET_FILE_DIR:quaked3>/$<IF:$<CONFIG:Debug>,eqd_debug.cfg,eqd.cfg>" -P "${CMAKE_SOURCE_DIR}/copy_if_missing.cmake"
+		COMMENT "Putting the default settings file next to the exe if there is none")
+endif()
+
+# the old-style defs/ folder (if the source root has one) goes next to the exe too
+if(EXISTS "${CMAKE_SOURCE_DIR}/defs")
+	add_custom_command(TARGET quaked3 POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/defs" "$<TARGET_FILE_DIR:quaked3>/defs"
+		COMMENT "Copying defs/ next to the exe")
+endif()

@@ -9,6 +9,7 @@
 #include "select.h"
 #include "winding.h"
 #include "ArrayTool.h"
+#include "Bridge.h"
 
 
 Renderer::Renderer() : timing(false)
@@ -265,6 +266,72 @@ void Renderer::DrawArrayGhosts(bool fill)
 					}
 					glEnd();
 				}
+			}
+		}
+	}
+	glPopAttrib();
+}
+
+/*
+==================
+Renderer::DrawBridgeGhosts
+
+the bridge's cross sections joined up: shaded translucent sides in 3D, rings and edges in both
+==================
+*/
+void Renderer::DrawBridgeGhosts(bool fill)
+{
+	if (!Bridge::active || Bridge::rings.size() < 2)
+		return;
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT | GL_LINE_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_FOG);
+	glDisable(GL_ALPHA_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_LINE_STIPPLE);
+	glDisable(GL_POLYGON_STIPPLE);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glShadeModel(GL_FLAT);
+	glDepthFunc(GL_LEQUAL);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_FALSE);
+	glLineWidth(1.0f);
+
+	const auto &R = Bridge::rings;
+	const int n = (int)R[0].size();
+	for (int pass = 0; pass < (fill ? 2 : 1); pass++)
+	{
+		for (size_t j = 0; j + 1 < R.size(); j++)
+		{
+			for (int i = 0; i < n; i++)
+			{
+				const vec3 &a = R[j][i], &b = R[j][(i + 1) % n], &c = R[j + 1][(i + 1) % n], &d = R[j + 1][i];
+				if (fill && pass == 0)
+				{
+					vec3 nrm = glm::cross(c - a, d - b);
+					float len = glm::length(nrm);
+					if (len > 0.001f)
+						nrm /= len;
+					const float sh = 0.4f + 0.7f * FakeShade(nrm);
+					glColor4f(std::min(1.0f, 0.5f * sh), std::min(1.0f, 0.85f * sh), std::min(1.0f, 1.0f * sh), 0.42f);
+					glBegin(GL_QUADS);
+				}
+				else
+				{
+					glColor4f(0.45f, 0.85f, 1.0f, 0.9f);
+					glBegin(GL_LINE_LOOP);
+				}
+				glVertex3f(a.x, a.y, a.z);
+				glVertex3f(b.x, b.y, b.z);
+				glVertex3f(c.x, c.y, c.z);
+				glVertex3f(d.x, d.y, d.z);
+				glEnd();
 			}
 		}
 	}

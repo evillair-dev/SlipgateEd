@@ -174,8 +174,6 @@ BEGIN
         MENUITEM "Dese&lect/Cancel\tEsc",       ID_SELECTION_DESELECT
         MENUITEM "&Invert\tI",                  ID_SELECTION_INVERT
         MENUITEM SEPARATOR
-        MENUITEM "&Array...",                   ID_SELECTION_ARRAY
-        MENUITEM SEPARATOR
         MENUITEM "&Group Selected Objects\tCtrl+G", ID_SELECTION_GROUP
         MENUITEM "&Ungroup Selected Objects\tCtrl+Shift+G", ID_SELECTION_UNGROUP
         MENUITEM "&Merge Groups",               ID_SELECTION_MERGEGROUPS
@@ -254,6 +252,12 @@ BEGIN
             MENUITEM "&Sphere...",                  ID_BRUSH_SPHERE
             MENUITEM SEPARATOR
             MENUITEM "&Teleporter",                 ID_PRIMITIVES_TELEPORTER
+        END
+        POPUP "&Generate"
+        BEGIN
+            MENUITEM "&Stairs...",                  ID_SELECTION_ARRAY
+            MENUITEM "&Bridge...",                  ID_GENERATE_BRIDGE
+            MENUITEM "&Arch Bridge...",             ID_ARRAY_BRIDGE
         END
     END
     POPUP "&Grid"

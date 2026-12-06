@@ -179,8 +179,8 @@ namespace
 		{
 			NMHDR *nm = (NMHDR*)lParam;
 			if (nm->code == UDN_DELTAPOS && nm->idFrom >= ID_SPIN && nm->idFrom < ID_SPIN + 4)
-			{	// iDelta < 0 is the up arrow
-				StepField(dlg, (int)nm->idFrom - ID_SPIN, ((NMUPDOWN*)lParam)->iDelta < 0 ? 1 : -1);
+			{	// iDelta > 0 is the up arrow (the range here runs low to high)
+				StepField(dlg, (int)nm->idFrom - ID_SPIN, ((NMUPDOWN*)lParam)->iDelta > 0 ? 1 : -1);
 				SetWindowLongPtr(dlg, DWLP_MSGRESULT, TRUE);	// the field holds the value, not the spinner
 				return TRUE;
 			}
