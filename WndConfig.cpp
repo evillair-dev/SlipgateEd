@@ -345,6 +345,7 @@ void WndCfg_CheckProjectAlteration()
 		std::rotate(g_qeconfig.projectPresets.begin(), g_qeconfig.projectPresets.begin() + p, g_qeconfig.projectPresets.begin() + p + 1);
 
 	g_qeconfig.ExpandProjectPaths(*(g_qeconfig.projectPresets.begin()), g_project);
+	const bool wadDirChanged = oldPrj.wadPath != g_project.wadPath;
 
 	// if the config has changed in a significant way, force a save and reload to 
 	// get any new entity definitions/palette/etc
@@ -366,6 +367,11 @@ void WndCfg_CheckProjectAlteration()
 		QE_InitProject();
 		if (!maptemp.empty())
 			g_map.Load(maptemp);
+	}
+	else if (wadDirChanged)
+	{
+		Textures::WadDirectoryChanged();
+		WndMain_UpdateWindows(W_SCENE | W_TEXTURE);
 	}
 }
 
@@ -696,6 +702,8 @@ void WndCfg_ColorComboChanged()
 #define IDC_PREF_MSAA		4928	// antialiasing: Off, 2x, 4x, 8x
 #define IDC_PREF_SHADE		4929	// 3D shading slider: 0-10 = 0-100%
 #define IDC_PREF_SHADEVAL	4930
+#define IDC_PREF_CLONEMOUSE	4940	// clone toward mouse checkbox
+#define IDC_PREF_CLONEDIST	4941	// clone distance edit
 #define IDC_PREF_LIGHT		4931	// light preview slider: 0-10 = off, 10-100%
 #define IDC_PREF_LIGHTVAL	4932
 #define IDC_PREF_FOG		4934	// fog distance slider: 1-16 = 512-8192 units
@@ -1044,6 +1052,27 @@ static void Pref_LayoutEditor(HWND p)
 	L.Check(IDC_CHECK_BRUSHPRECISION);
 	L.Check(IDC_CHECK_LOADLASTMAP);
 	L.Check(IDC_CHECK_LOGCONSOLE);
+
+	L.Heading("Clone (Space)");
+	L.Label("Distance");
+	{
+		HWND e = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
+			0, 0, 10, 200, p, (HMENU)(INT_PTR)IDC_PREF_CLONEDIST, g_qeglobals.d_hInstance, NULL);
+		SendMessage(e, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+		static const char *cd[] = { "16", "32", "64" };
+		for (auto m : cd)
+			SendMessage(e, CB_ADDSTRING, 0, (LPARAM)m);
+		Theme::DarkChild(e, 0);
+		L.Place(IDC_PREF_CLONEDIST, x, 80);
+		L.Unit("units", x + 88, 80);
+		L.Next();
+	}
+	{
+		HWND c = CreateWindowExA(0, "BUTTON", "Clone toward mouse", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+			0, 0, 10, 10, p, (HMENU)(INT_PTR)IDC_PREF_CLONEMOUSE, g_qeglobals.d_hInstance, NULL);
+		SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+		L.Check(IDC_PREF_CLONEMOUSE);
+	}
 
 	L.Heading("Camera");
 	// mouse turn (MouseSpeed) and camera speed (CameraSpeed) as sliders; the old
@@ -1663,6 +1692,8 @@ void WndCfg_EditorToWnd(const qecfgEditor_t &ed)
 
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOGCONSOLE, BM_SETCHECK, (ed.LogConsole ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_VFEEXCLUSIVE, BM_SETCHECK, (ed.VFEModesExclusive ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEMOUSE, BM_SETCHECK, (ed.CloneToMouse ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEDIST, CB_SETCURSEL, ed.CloneDist <= 16 ? 0 : ed.CloneDist >= 64 ? 2 : 1, 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_BRUSHPRECISION, BM_SETCHECK, (ed.BrushPrecision ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOADLASTMAP, BM_SETCHECK, (ed.LoadLastMap ? BST_CHECKED : BST_UNCHECKED), 0);
 
@@ -1777,6 +1808,8 @@ void WndCfg_WndToConfigEditor(qecfgEditor_t &cfgEd)
 
 	cfgEd.LogConsole = SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOGCONSOLE, BM_GETCHECK, 0, 0) != 0;
 	cfgEd.VFEModesExclusive = SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_VFEEXCLUSIVE, BM_GETCHECK, 0, 0) != 0;
+	cfgEd.CloneToMouse = SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEMOUSE, BM_GETCHECK, 0, 0) != 0;
+	cfgEd.CloneDist = 16 << max(0, (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEDIST, CB_GETCURSEL, 0, 0));
 	cfgEd.BrushPrecision = SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_BRUSHPRECISION, BM_GETCHECK, 0, 0) != 0;
 	cfgEd.LoadLastMap = SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOADLASTMAP, BM_GETCHECK, 0, 0);
 }
@@ -2155,6 +2188,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 				Pref_UpdateSliderValues();	// anisotropic only means something for some filters
 				// fall through
 			case IDC_PREF_MSAA:
+			case IDC_PREF_CLONEDIST:
 			case IDC_PREF_SHADOWS:
 			case IDC_COMBO_MAPSIZE:
 				g_needApply = true;
@@ -2232,6 +2266,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_CHECK_VFEEXCLUSIVE:
 		case IDC_CHECK_BRUSHPRECISION:
 		case IDC_CHECK_LOADLASTMAP:
+		case IDC_PREF_CLONEMOUSE:
 			g_needApply = true;
 			break;
 		}
@@ -2320,6 +2355,8 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 		SendMessageA(tt, TTM_SETDELAYTIME, TTDT_AUTOPOP, 20000);
 		struct { int id; const char *text; } tips[] = {
 			{ IDC_CHECK_VFEEXCLUSIVE, "Vertex, edge and face editing are mutually exclusive: switching to one turns the others off and deselects their handles. When off, the modes can be combined." },
+			{ IDC_PREF_CLONEMOUSE, "Space clones to the side the mouse is on (2D: X or Y axis; 3D: nearest horizontal axis). Off: always the same direction." },
+			{ IDC_PREF_CLONEDIST, "How far Space moves the clone, in units." },
 			{ IDC_CHECK_BRUSHPRECISION, "Saves brush plane points as decimals instead of rounding them to whole numbers. Keeps rotated and off-grid brushes exact, but some compilers and engines may not read decimal plane points." },
 		};
 		for (auto &t : tips)

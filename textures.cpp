@@ -984,6 +984,26 @@ void Textures::MenuReloadAll()
 
 /*
 ==================
+Textures::WadDirectoryChanged
+
+the Wad Directory setting changed: everything is read again from the new folder
+(the worldspawn's wads and the fallback wad; wads opened just for browsing go)
+==================
+*/
+void Textures::WadDirectoryChanged()
+{
+	std::vector<std::string> names;
+	for (TextureGroup *tg : groups)
+		names.push_back(tg->name);
+	for (const std::string &w : names)
+		UnloadWad(w);
+	LoadWadsFromWadstring(g_map.world ? g_map.world->GetKeyValue("wad") : std::string());
+	LibraryChanged();
+	g_map.BuildBrushData();
+}
+
+/*
+==================
 Textures::MenuReloadGroup
 ==================
 */

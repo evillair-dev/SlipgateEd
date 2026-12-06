@@ -56,6 +56,7 @@ namespace Textures
 
 	void MenuLoadWad(const std::string& menuwad);
 	void MenuReloadAll();
+	void WadDirectoryChanged();	// the Wad Directory setting changed: read the wads again from there
 	void MenuReloadGroup(TextureGroup* tg);
 
 	void SetTextureMode(const int mode);

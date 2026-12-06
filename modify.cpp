@@ -11,6 +11,8 @@
 #include "GridView.h"
 #include "CameraView.h"
 #include "ZView.h"
+#include "WndCamera.h"
+#include "Log.h"
 
 #include "CmdDelete.h"
 #include "CmdReparentBrush.h"
@@ -51,15 +53,108 @@ Creates an exact duplicate of the selection in place, then moves
 the selected brushes off of their old positions
 ================
 */
+// which way Space clones: a unit step along one axis, toward the mouse
+// (2D: the view axis the cursor is farther along; 3D: nearest horizontal axis)
+static bool Clone_MouseDir(vec3 &dir)
+{
+	vec3 mins, maxs;
+	if (!Selection::GetBounds(mins, maxs))
+		return false;
+	vec3 mid = (mins + maxs) * 0.5f;
+
+	POINT pt;
+	if (!GetCursorPos(&pt))
+		return false;
+	HWND hw = WindowFromPoint(pt);
+	if (!hw)
+		return false;
+
+	for (int i = 0; i < 4; i++)
+	{
+		if (!g_hwndGrid[i] || (hw != g_hwndGrid[i] && !IsChild(g_hwndGrid[i], hw)))
+			continue;
+		POINT c = pt;
+		ScreenToClient(g_hwndGrid[i], &c);
+		RECT cr;
+		GetClientRect(g_hwndGrid[i], &cr);
+		vec3 w(0.0f);
+		g_vGrid[i].ScreenToWorld(c.x, (int)cr.bottom - c.y, w);	// the view wants y from the bottom
+		int u = g_vGrid[i].DimU(), v = g_vGrid[i].DimV();
+		float du = w[u] - mid[u], dv = w[v] - mid[v];
+		dir = vec3(0.0f);
+		if (fabsf(du) >= fabsf(dv))
+			dir[u] = du >= 0 ? 1.0f : -1.0f;
+		else
+			dir[v] = dv >= 0 ? 1.0f : -1.0f;
+		{ char b[200]; sprintf(b, "clone: view %d cursor %.0f %.0f %.0f  center %.0f %.0f %.0f  dir %.0f %.0f %.0f\n", i,
+			w[0], w[1], w[2], mid[0], mid[1], mid[2], dir[0], dir[1], dir[2]); Log::Print(b); }
+		return true;
+	}
+
+	if (g_hwndCamera && (hw == g_hwndCamera || IsChild(g_hwndCamera, hw)))
+	{
+		POINT c = pt;
+		ScreenToClient(g_hwndCamera, &c);
+		vec3 ray, R, U, F;
+		RECT cr;
+		GetClientRect(g_hwndCamera, &cr);
+		g_vCamera.PointToRay(c.x, (int)cr.bottom - c.y, ray);	// y from the bottom, like the grid
+		if (!g_vCamera.GetBasis(R, U, F))
+			return false;
+		vec3 org = g_vCamera.GetOrigin();
+		// screen position (tangent units) of a world point; false when behind the camera
+		auto proj = [&](const vec3 &pt, float &sx, float &sy) {
+			vec3 p = pt - org;
+			float f = glm::dot(p, F);
+			if (f < 1.0f) return false;
+			sx = glm::dot(p, R) / f;
+			sy = glm::dot(p, U) / f;
+			return true;
+		};
+		float cf = glm::dot(ray, F);
+		if (cf <= 0.0001f)
+			return false;
+		float cx = glm::dot(ray, R) / cf, cy = glm::dot(ray, U) / cf;
+		float mx, my;
+		if (!proj(mid, mx, my))
+			return false;
+		static const float ax[4][2] = { {1,0}, {-1,0}, {0,1}, {0,-1} };
+		float best = -1e30f;
+		int bi = 0;
+		for (int k = 0; k < 4; k++)
+		{
+			float px, py;
+			vec3 q = mid + vec3(ax[k][0], ax[k][1], 0.0f) * 64.0f;
+			if (!proj(q, px, py))
+				continue;
+			float sc = (px - mx) * (cx - mx) + (py - my) * (cy - my);
+			if (sc > best) { best = sc; bi = k; }
+		}
+		dir = vec3(ax[bi][0], ax[bi][1], 0.0f);
+		{ char b[200]; sprintf(b, "clone: 3D cursor %.2f %.2f sel %.2f %.2f  dir %.0f %.0f\n", cx, cy, mx, my, dir[0], dir[1]); Log::Print(b); }
+		return true;
+	}
+	return false;
+}
+
 void Modify::Clone()
 {
-	vec3	delta(g_qeglobals.d_nGridSize);
-
 	if (Selection::g_selMode != sel_brush) return;
 	if (!Selection::HasBrushes()) return;
 
-	// move cloned brushes based on active XY view
-	delta[g_vGrid[0].GetAxis()] = 0;
+	float dist = g_cfgEditor.CloneDist > 0 ? (float)g_cfgEditor.CloneDist : 32.0f;
+	vec3 delta(dist);
+
+	vec3 dir;
+	if (g_cfgEditor.CloneToMouse && Clone_MouseDir(dir))
+	{
+		delta = dir * dist;
+	}
+	else
+	{
+		// move cloned brushes based on active XY view
+		delta[g_vGrid[0].GetAxis()] = 0;
+	}
 
 	CmdClone *cmd = new CmdClone(&g_brSelectedBrushes, delta);
 	Selection::DeselectAll();

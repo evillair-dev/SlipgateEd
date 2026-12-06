@@ -7,7 +7,7 @@
 
 #define QE_VERSION_MAJOR	2026	// year
 #define	QE_VERSION_MINOR	12		// month
-#define QE_VERSION_BUILD	1
+#define QE_VERSION_BUILD	3
 
 #ifdef _DEBUG
 #define QE3_WIN_REGISTRY "Software\\id\\QuakeEd3X"
