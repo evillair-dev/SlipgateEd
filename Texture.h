@@ -25,6 +25,10 @@ public:
 	std::vector<Texture*>	animSeq;
 	size_t					animStamp = (size_t)-1;
 
+	// quake sky (2:1): the right half is the solid back layer, the left half the clouds in front
+	GLTexture	skyBack, skyFront;
+	bool		sky2 = false;
+
 	void	Use();
 private:
 	void	SetFlags();

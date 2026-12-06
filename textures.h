@@ -20,6 +20,7 @@ namespace Textures
 	extern bool animate;	// View > Animate Textures
 	bool IsAnimated(Texture* t);	// is it one frame of a +0.. / +a.. set?
 	Texture* Frame(Texture* t, bool firstOnly = false);	// the frame to show now (t itself if not animated)
+	bool DrawSky(Texture* t, const double* normal, const std::vector<vec3>& pts, float dim);	// moving two-layer sky; false = not a sky
 	bool AnyAnimated();	// any + set or * liquid loaded (decides whether the views redraw on a timer)
 	void WarpST(Texture* t, const vec3& p, const float* st, float* out);	// * liquids: the wobble Quake gives them
 

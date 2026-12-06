@@ -78,10 +78,47 @@ void Textures::WarpST(Texture *t, const vec3 &p, const float *st, float *out)
 	out[1] += 0.035f * sinf(p.x * 0.04f + tm * 1.3f) + 0.02f * sinf(p.z * 0.05f + tm * 1.9f);
 }
 
+bool Textures::DrawSky(Texture *t, const double *normal, const std::vector<vec3> &pts, float dim)
+{
+	if (!animate || !t || !t->sky2 || pts.size() < 3)
+		return false;
+	// flat mapping from the dominant axis of the face, so neighbouring faces line up
+	const double ax = fabs(normal[0]), ay = fabs(normal[1]), az = fabs(normal[2]);
+	const int ua = ax >= ay && ax >= az ? 1 : 0, va = (az >= ax && az >= ay) ? 1 : 2;
+	const float tm = (float)Sys_DoubleTime();
+	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT);
+	glEnable(GL_TEXTURE_2D);
+	glColor4f(dim, dim, dim, 1.0f);
+	for (int layer = 0; layer < 2; layer++)
+	{
+		if (layer == 0)
+		{
+			glDisable(GL_BLEND);
+			t->skyBack.Bind();
+		}
+		else
+		{
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			t->skyFront.Bind();
+		}
+		const float scale = 1.0f / 256.0f, speed = layer == 0 ? 0.012f : 0.03f;
+		glBegin(GL_POLYGON);
+		for (const vec3 &p : pts)
+		{
+			glTexCoord2f(p[ua] * scale + tm * speed, p[va] * scale + tm * speed * 0.5f);
+			glVertex3f(p.x, p.y, p.z);
+		}
+		glEnd();
+	}
+	glPopAttrib();
+	return true;
+}
+
 bool Textures::AnyAnimated()
 {
 	for (auto &kv : texMap)
-		if (kv.second && (IsAnimated(kv.second) || (!kv.second->name.empty() && kv.second->name[0] == '*')))
+		if (kv.second && (kv.second->sky2 || IsAnimated(kv.second) || (!kv.second->name.empty() && kv.second->name[0] == '*')))
 			return true;
 	return false;
 }

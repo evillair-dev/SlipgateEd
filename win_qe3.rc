@@ -101,6 +101,7 @@ BEGIN
             MENUITEM "Show &Angles",                ID_VIEW_SHOWANGLES, CHECKED
             MENUITEM "Show Boxes &Without Models",  ID_VIEW_SHOWBOXES, CHECKED
             MENUITEM "Animate Te&xtures",           ID_VIEW_ANIMTEX, CHECKED
+            MENUITEM "Animate Mo&dels",             ID_VIEW_ANIMMODELS, CHECKED
             MENUITEM "Show &Blocks",                ID_VIEW_SHOWBLOCKS
             MENUITEM "Show Camera &Grid",           ID_VIEW_SHOWCAMERAGRID, CHECKED
             MENUITEM "Show Grid on &Faces",         ID_VIEW_SHOWFACEGRID, CHECKED

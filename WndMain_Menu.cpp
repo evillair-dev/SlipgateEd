@@ -5,7 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 extern bool g_bShowModels;
-extern bool g_bShowBoxes;
+extern bool g_bShowBoxes, g_bAnimModels;
 extern bool g_bShowFaceGrid;
 #include "WndMain.h"
 #include "WndFiles.h"
@@ -381,6 +381,11 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_LEVEL:
 		if (WndMain_Layout() != LAYOUT_C)	// in the side panel layout it's always showing
 			WndLevel_ShowFloating();
+		break;
+	case ID_VIEW_ANIMMODELS:
+		g_bAnimModels = !g_bAnimModels;
+		Sys_RegistrySaveInfo("AnimModels", &g_bAnimModels, sizeof(g_bAnimModels));
+		WndMain_UpdateWindows(W_CAMERA);
 		break;
 	case ID_VIEW_ANIMTEX:
 		Textures::animate = !Textures::animate;
@@ -1028,6 +1033,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMODELS,	g_bShowModels);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWBOXES,	g_bShowBoxes);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_ANIMTEX,	Textures::animate);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_ANIMMODELS,	g_bAnimModels);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_LIGHTPREVIEW,	g_cfgUI.LightPreview > 0);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWFACEGRID,	g_bShowFaceGrid);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XY,	IsWindowVisible(g_hwndGrid[0]));

@@ -11,6 +11,8 @@
 #include "Layers.h"
 
 bool g_bShowBoxes = true;	// View > Show Boxes Without Models
+bool g_bAnimModels = true;	// View > Toggle > Animate Models
+bool g_bAnimModelsDrawn = false;	// an animated model was drawn last frame: keep redrawing
 bool g_bShowModels = true;	// Window > Show Models
 #include <iostream>
 
@@ -710,6 +712,45 @@ void Brush::Draw ()
 			// boxes and the like don't turn with an angle key in game
 			if (owner->eclass->name.compare(0, 5, "item_") == 0 && owner->eclass->name != "item_sigil")
 				angle = 0;
+			if (g_bAnimModels)
+			{
+				const Models::animModel_t *am = Models::LoadAnim(g_project.basePath, owner->eclass->name,
+					g_map.world->GetKeyValueInt("worldtype"));
+				if (am && !am->anims.empty() && !am->frames.empty())
+				{
+					// stand/idle-like loop at 10 frames a second, blended, each model out of step
+					static std::map<const Models::animModel_t *, int> pick;
+					auto pit = pick.find(am);
+					if (pit == pick.end())
+					{
+						static const char *idle[] = { "stand", "idle", "hover", "swim", "fly" };
+						int p = -1;
+						for (const char *want : idle)
+							for (int k = 0; k < (int)am->anims.size() && p < 0; k++)
+								if (!am->anims[k].name.compare(0, strlen(want), want))
+									p = k;
+						pit = pick.emplace(am, p < 0 ? 0 : p).first;
+					}
+					const Models::anim_t &a = am->anims[pit->second];
+					if (a.count > 0)
+					{
+						float t = GetTickCount() / 100.0f + (float)((((uintptr_t)this) >> 4) % 13);
+						int step = (int)t % a.count;
+						vec3 org = mins - owner->eclass->mins;
+						glMatrixMode(GL_MODELVIEW);
+						glPushMatrix();
+						glTranslatef(org.x, org.y, org.z);
+						glRotatef(angle < 0 ? 0 : angle, 0, 0, 1);
+						Models::DrawAnim(*am, a.first + step, a.first + (step + 1) % a.count, t - floorf(t), owner->eclass->color, textured);
+						glPopMatrix();
+						g_bAnimModelsDrawn = true;
+						glBindTexture(GL_TEXTURE_2D, 0);
+						if (textured)
+							glEnable(GL_TEXTURE_2D);
+						return;
+					}
+				}
+			}
 			if (Models::Draw(g_project.basePath, owner->eclass->name, owner->GetKeyValueInt("spawnflags"),
 				g_map.world->GetKeyValueInt("worldtype"), mins - owner->eclass->mins,
 				angle < 0 ? 0 : angle, owner->eclass->color, textured))
@@ -755,6 +796,16 @@ void Brush::Draw ()
 			// set the texture for this face
 			tprev = face->texdef.Tex();
 			Textures::Frame(tprev)->glTex.Bind();
+		}
+
+		if (g_cfgUI.DrawMode == CD_TEXTURED && face->texdef.Tex()->sky2 && Textures::animate)
+		{
+			std::vector<vec3> pts;
+			for (int k = 0; k < w.Count(); k++)
+				pts.push_back(vec3(w[k]->point));
+			const double nrm[3] = { face->plane.normal.x, face->plane.normal.y, face->plane.normal.z };
+			if (Textures::DrawSky(face->texdef.Tex(), nrm, pts, dim))
+				continue;
 		}
 
 //		glColor3fv(face->d_color);
