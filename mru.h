@@ -1,77 +1,23 @@
-//*************************************************************
-//  File name: mru.h
+//==============================
+//	mru.h
 //
-//  Description:	Header for MRU support
-//
-//  Development Team:	Gilles Vollant (100144.2636@compuserve.com) 
-//
-//*************************************************************
-
+//	recent files in the File menu, kept in the registry as File1..File9
+//==============================
 #ifndef __MRU_H__
 #define __MRU_H__
 
-#define NBMRUMENUSHOW   6       // Default number of MRU showed in the menu File
-#define NBMRUMENU       9       // Default number of MRU stored
-#define IDMRU           8000    // Default First ID of MRU
+#define IDMRU		8000	// separator; the files are IDMRU+1 .. IDMRU+MRU_STORED
+#define MRU_SHOWN	6		// listed in the menu
+#define MRU_STORED	9		// remembered
 
-#ifdef  OFS_MAXPATHNAME
-#define MAXSIZEMRUITEM  OFS_MAXPATHNAME
-#else
-#define MAXSIZEMRUITEM  128     // Default max size of an entry
-#endif
-
-typedef struct
+namespace Mru
 {
-	WORD	wNbItemFill;
-	WORD	wNbLruShow;
-	WORD	wNbLruMenu;
-	WORD	wMaxSizeLruItem;
-	WORD	wIdMru;
-	LPSTR	lpMRU;
-} MRUMENU;
+	void	Load(const char *regKey);
+	void	Save(const char *regKey);
+	void	Add(const std::string &path);		// to the top, or moved there
+	bool	Get(int n, std::string &path);		// n counts from 1
+	void	Remove(int n);
+	void	PlaceInMenu(HMENU menu, UINT beforeId);
+}
 
-typedef MRUMENU FAR *LPMRUMENU;
-
-#ifdef __cplusplus
-LPMRUMENU	CreateMruMenu (WORD wNbLruShowInit = NBMRUMENUSHOW,
-                           WORD wNbLruMenuInit = NBMRUMENU,
-                           WORD wMaxSizeLruItemInit = MAXSIZEMRUITEM,
-                           WORD wIdMruInit = IDMRU);
-#else
-LPMRUMENU	CreateMruMenu (WORD wNbLruShowInit,
-                           WORD wNbLruMenuInit,
-                           WORD wMaxSizeLruItemInit,
-                           WORD wIdMruInit);
-#endif
-
-LPMRUMENU CreateMruMenuDefault ();
-
-void DeleteMruMenu (LPMRUMENU lpMruMenu);  
-
-void SetNbLruShow (LPMRUMENU lpMruMenu, WORD wNbLruShowInit);
-BOOL SetMenuItem (LPMRUMENU lpMruMenu, WORD wItem, LPSTR lpItem);
-BOOL GetMenuItem (LPMRUMENU lpMruMenu, WORD wItem, BOOL fIDMBased, LPSTR lpItem, UINT uiSize);
-BOOL DelMenuItem (LPMRUMENU lpMruMenu, WORD wItem,BOOL fIDMBased);
-void AddNewItem (LPMRUMENU lpMruMenu, LPSTR lpItem);
-void PlaceMenuMRUItem (LPMRUMENU lpMruMenu, HMENU hMenu, UINT uiItem);
-
-BOOL SaveMruInIni (LPMRUMENU lpMruMenu, LPSTR lpszSection, LPSTR lpszFile);
-BOOL LoadMruInIni (LPMRUMENU lpMruMenu, LPSTR lpszSection, LPSTR lpszFile);
-#ifdef WIN32
-BOOL SaveMruInReg (LPMRUMENU lpMruMenu, LPSTR lpszKey);
-BOOL LoadMruInReg (LPMRUMENU lpMruMenu, LPSTR lpszKey);
-
-// lunaran - unused
-/*
-typedef enum 
-{
-	WIN32S,
-	WINNT,
-	WIN95ORGREATHER
-} WIN32KIND;
-WIN32KIND GetWin32Kind();
-*/
-#endif
-
-//////////////////////////////////////////////////////////////
 #endif

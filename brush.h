@@ -5,13 +5,11 @@
 //	brush.h
 //==============================
 
-#include "SlabAllocator.h"
-
 class Entity;
 class Face;
 class TexDef;
 
-class Brush : public SlabAllocator<Brush>
+class Brush
 {
 public:
 	Brush();

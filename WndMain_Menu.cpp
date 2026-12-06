@@ -52,7 +52,6 @@ extern bool g_bShowFaceGrid;
 //#define	MAX_TEXTUREDIRS	128
 //int		g_nTextureNumMenus;
 //char	g_szTextureMenuNames[MAX_TEXTUREDIRS][64];
-LPMRUMENU   g_lpMruMenu;
 
 /*
 ==============
@@ -1109,41 +1108,34 @@ int WndMain_RotForModifiers()
 ==============
 WndMain_UpdateMRU
 
-Copied from MSDN
+open recent file wId (from 1); drops it from the list if it is gone
 ==============
 */
 BOOL WndMain_UpdateMRU(WORD wId)
 {
-	char		szFileName[128];
-	OFSTRUCT	of;
-	BOOL		fExist;
-
 	// lunaran: save confirmation from MRU
 	if (!ConfirmModified())
 		return FALSE;
 
-	GetMenuItem(g_lpMruMenu, wId + IDMRU, TRUE, szFileName, sizeof(szFileName));
+	std::string fileName;
+	if (!Mru::Get(wId, fileName))
+		return FALSE;
 
-	// Test if the file exists.
-	fExist = OpenFile(szFileName, &of, OF_EXIST) != HFILE_ERROR;
-
+	DWORD attr = GetFileAttributesA(fileName.c_str());
+	BOOL fExist = attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
 	if (fExist)
 	{
-		// Place the file on the top of MRU
-		AddNewItem(g_lpMruMenu, (LPSTR)szFileName);
-
-		// Now perform opening this file !!!
-		g_map.Load(szFileName);
+		Mru::Add(fileName);	// to the top
+		g_map.Load(fileName);
 	}
 	else
 	{
-		Log::Warning(_S("%s not found on disk!") << szFileName);
-		// Remove the file on MRU.
-		DelMenuItem(g_lpMruMenu, wId + IDMRU, TRUE);
+		Log::Warning(_S("%s not found on disk!") << fileName);
+		Mru::Remove(wId);
 	}
 
 	// Refresh the File menu.
-	PlaceMenuMRUItem(g_lpMruMenu, GetSubMenu(GetMenu(g_hwndMain), 0), ID_FILE_EXIT);
+	Mru::PlaceInMenu(GetSubMenu(GetMenu(g_hwndMain), 0), ID_FILE_EXIT);
 
 	return fExist;
 }
@@ -1155,11 +1147,8 @@ WndMain_AddMRUItem
 */
 void WndMain_AddMRUItem(LPSTR lpItem)
 {
-	// Add the file in MRU.
-	AddNewItem(g_lpMruMenu, lpItem);
-
-	// Refresh the File menu.
-	PlaceMenuMRUItem(g_lpMruMenu, GetSubMenu(GetMenu(g_hwndMain), 0), ID_FILE_EXIT);
+	Mru::Add(lpItem ? lpItem : "");
+	Mru::PlaceInMenu(GetSubMenu(GetMenu(g_hwndMain), 0), ID_FILE_EXIT);
 }
 
 /*
@@ -1169,11 +1158,8 @@ WndMain_CreateMRU
 */
 void WndMain_CreateMRU()
 {
-	g_lpMruMenu = CreateMruMenuDefault();
-	LoadMruInReg(g_lpMruMenu, QE3_WIN_REGISTRY_MRU);
-
-	// Refresh the File menu.
-	PlaceMenuMRUItem(g_lpMruMenu, GetSubMenu(GetMenu(g_hwndMain), 0), ID_FILE_EXIT);
+	Mru::Load(QE3_WIN_REGISTRY_MRU);
+	Mru::PlaceInMenu(GetSubMenu(GetMenu(g_hwndMain), 0), ID_FILE_EXIT);
 }
 
 /*
@@ -1183,6 +1169,5 @@ WndMain_DestroyMRU
 */
 void WndMain_DestroyMRU()
 {
-	SaveMruInReg(g_lpMruMenu, QE3_WIN_REGISTRY_MRU);
-	DeleteMruMenu(g_lpMruMenu);
+	Mru::Save(QE3_WIN_REGISTRY_MRU);
 }

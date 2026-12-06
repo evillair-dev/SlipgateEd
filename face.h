@@ -5,7 +5,6 @@
 //	face.h
 //==============================
 
-#include "SlabAllocator.h"
 #include "Plane.h"
 #include "TexDef.h"
 #include "Winding.h"
@@ -26,7 +25,7 @@ struct winding_t;
 
 //========================================================================
 
-class Face : public SlabAllocator<Face>
+class Face
 {
 public:
 	Face();
