@@ -293,6 +293,7 @@ bool Config::ParseProject(ConfigReader& cfgFile)
 	cfgFile.ReadString("entityFiles2", proj.entityFiles2);
 	cfgFile.ReadString("wadPath", proj.wadPath);
 	cfgFile.ReadString("defaultWads", proj.defaultWads);
+	cfgFile.ReadString("fallbackWad", proj.fallbackWad);
 	cfgFile.ReadString("paletteFile", proj.paletteFile);
 
 	cfgFile.ReadBool("extTargets", proj.extTargets);
@@ -310,6 +311,7 @@ void Config::WriteProject(std::ofstream &f, qecfgProject_t &proj)
 	f << "\"entityFiles\" \"" << proj.entityFiles << "\"\n";
 	f << "\"wadPath\" \"" << proj.wadPath << "\"\n";
 	f << "\"defaultWads\" \"" << proj.defaultWads << "\"\n";
+	f << "\"fallbackWad\" \"" << proj.fallbackWad << "\"\n";
 	f << "\"paletteFile\" \"" << proj.paletteFile << "\"\n";
 
 	f << "\"extTargets\" \"" << (proj.extTargets ? "1" : "0") << "\"\n";

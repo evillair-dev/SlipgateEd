@@ -92,6 +92,7 @@ struct qecfgProject_t
 				entityFiles2,
 				wadPath,
 				defaultWads,
+				fallbackWad,	// always loaded, under the map's wads: special textures (trigger, clip, skip...)
 				paletteFile;
 	bool	extTargets;
 
@@ -99,7 +100,7 @@ struct qecfgProject_t
 		name("Quake"), basePath("$QUAKE/id1/"), mapPath("$QUAKE/id1/maps/"), 
 		autosaveFile("$QUAKE/id1/maps/autosave.map"), 
 		entityFiles("$EQD/defs/quake.def"), entityFiles2(""),
-		wadPath("$QUAKE/gfx/"), defaultWads("common.wad"), paletteFile(""),
+		wadPath("$QUAKE/gfx/"), defaultWads("common.wad"), fallbackWad("zznetCom.wad"), paletteFile(""),
 		extTargets(false)
 	{}
 };

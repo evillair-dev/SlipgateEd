@@ -51,8 +51,7 @@ void Map::New()
 
 	world = CreateWorldspawn();
 	std::string wads = world->GetKeyValue("wad");
-	if (!wads.empty())
-		Textures::LoadWadsFromWadstring(wads);
+	Textures::LoadWadsFromWadstring(wads);	// an empty key still brings the fallback wad
 
 	g_vCamera.Reset();
 	g_vGrid[0].Center(vec3(0));
@@ -259,8 +258,7 @@ void Map::Load(const std::string& filename)
 	std::string wads = world->GetKeyValue("wad");
 	if (wads.empty())
 		Log::Warning("No \"wad\" key.");
-	else
-		Textures::LoadWadsFromWadstring(wads);
+	Textures::LoadWadsFromWadstring(wads);	// an empty key still brings the fallback wad
 
 	BuildBrushData();
 

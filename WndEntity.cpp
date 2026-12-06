@@ -10,6 +10,8 @@
 #include "EntityView.h"
 #include "WndCamera.h"
 #include "WndGrid.h"
+#include "GridView.h"
+#include "CmdAddRemove.h"
 #include "win_dlg.h"
 #include "CmdSetSpawnflag.h"
 #include "CmdSetKeyvalue.h"
@@ -21,6 +23,7 @@
 #include "WindowGL.h"
 #include "map.h"
 #include "Models.h"
+#include "surface.h"
 #include <glm/gtc/matrix_transform.hpp>
 
 #define IDC_E_DEFAULTS	5050
@@ -89,7 +92,23 @@ static struct {
 	bool armed, active;
 	int ghostView = -1;	// where the stand-in shows: 0-3 grid views, 4 the camera
 	vec3 ghost;			// its origin
+	const EntClass *shape;	// what the stand-in looks like: the class, or a cube for a brush class
+	bool convert;		// a brush class with brushes selected: the drop turns them into it
 } g_entDrag;
+
+// a brush class dropped with nothing selected gets a new cube this size
+#define ENTDRAG_CUBE	32
+
+static const EntClass *EntDrag_Cube(const EntClass *ec)
+{
+	static EntClass cube;
+	cube.name = ec->name;
+	cube.color = ec->color;
+	cube.mins = vec3(-ENTDRAG_CUBE);
+	cube.maxs = vec3(ENTDRAG_CUBE);
+	cube.form = EntClass::ECF_POINT;	// so the drop helpers treat it as a box to place
+	return &cube;
+}
 
 // arrow with a small + badge: dragging will add something
 static HCURSOR EntDrag_Cursor()
@@ -200,9 +219,9 @@ static void EntGhost_Box(const vec3 &mn, const vec3 &mx, const vec3 &col, float 
 
 void EntGhost_Draw3D()
 {
-	if (g_entDrag.ghostView < 0 || !g_entDrag.ec)	// shown in every view, wherever the cursor is
+	if (g_entDrag.ghostView < 0 || !g_entDrag.shape)	// shown in every view, wherever the cursor is
 		return;
-	const EntClass *ec = g_entDrag.ec;
+	const EntClass *ec = g_entDrag.shape;
 	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_DEPTH_BUFFER_BIT | GL_POLYGON_BIT);
 	glDisable(GL_CULL_FACE);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
@@ -223,9 +242,9 @@ void EntGhost_Draw3D()
 
 void EntGhost_Draw2D(int axis)
 {
-	if (g_entDrag.ghostView < 0 || !g_entDrag.ec)
+	if (g_entDrag.ghostView < 0 || !g_entDrag.shape)
 		return;
-	const EntClass *ec = g_entDrag.ec;
+	const EntClass *ec = g_entDrag.shape;
 	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_DEPTH_BUFFER_BIT);
 	glDisable(GL_TEXTURE_2D);
 	glDisable(GL_LINE_STIPPLE);
@@ -258,8 +277,33 @@ static void EntDrag_Arm(const EntClass *ec)
 {
 	g_entDrag.ec = ec;
 	GetCursorPos(&g_entDrag.start);
-	g_entDrag.armed = ec && ec->IsPointClass() && ec != EntClass::Worldspawn();
+	g_entDrag.armed = ec && ec != EntClass::Worldspawn();
 	g_entDrag.active = false;
+	g_entDrag.convert = false;
+	g_entDrag.shape = ec;
+	if (g_entDrag.armed && !ec->IsPointClass())
+	{	// brush class: turn the selected brushes into it, or else make a cube for it
+		g_entDrag.convert = Selection::HasBrushes() && !Selection::OnlyPointEntities();
+		g_entDrag.shape = EntDrag_Cube(ec);
+	}
+}
+
+// where the drop would put the stand-in's origin
+static bool EntDrag_Origin(int target, POINT client, POINT screen, vec3 &origin)
+{
+	RECT cr;
+	GetClientRect(WindowFromPoint(screen), &cr);
+	int y = cr.bottom - 1 - client.y;	// the views count up from the bottom
+	if (target == 4)
+		return WndCamera_DropOrigin(g_entDrag.shape, client.x, y, origin);
+	if (!WndGrid_DropOrigin(target, g_entDrag.shape, client.x, y, origin))
+		return false;
+	if (g_entDrag.shape != g_entDrag.ec)
+	{	// a new cube stands on the working height rather than straddling it
+		int axis = g_wndGrid[target]->gv->GetAxis();
+		origin[axis] += ENTDRAG_CUBE;
+	}
+	return true;
 }
 
 // true while dragging: the caller then leaves the mouse move alone
@@ -280,18 +324,74 @@ static bool EntDrag_Move()
 	int target = EntDrag_Target(p, client);
 	SetCursor(target >= 0 ? EntDrag_Cursor() : LoadCursor(NULL, IDC_NO));
 	vec3 origin;
-	if (target >= 0)
-	{
-		RECT cr;
-		GetClientRect(WindowFromPoint(p), &cr);
-		int y = cr.bottom - 1 - client.y;	// the views count up from the bottom
-		bool ok = target == 4 ? WndCamera_DropOrigin(g_entDrag.ec, client.x, y, origin) :
-			WndGrid_DropOrigin(target, g_entDrag.ec, client.x, y, origin);
-		if (!ok)
-			target = -1;
-	}
-	EntDrag_SetGhost(target, origin);
+	if (target >= 0 && !g_entDrag.convert && !EntDrag_Origin(target, client, p, origin))
+		target = -1;
+	EntDrag_SetGhost(g_entDrag.convert ? -1 : target, origin);	// converting shows no stand-in
 	return true;
+}
+
+// the "trigger" texture: from the loaded wads, else the first wad in the
+// project's wad folder that has it gets loaded (the map's wad key follows)
+static Texture *EntDrag_TriggerTex()
+{
+	auto loadedTex = []() -> Texture* {
+		auto it = Textures::texMap.find("trigger");
+		return it == Textures::texMap.end() ? nullptr : it->second;
+	};
+	if (Texture *t = loadedTex())
+		return t;
+	std::string dir = g_project.wadPath;
+	if (dir.empty())
+		return nullptr;
+	if (dir.back() != '/' && dir.back() != '\\')
+		dir.push_back('/');
+	WIN32_FIND_DATAA fd;
+	HANDLE h = FindFirstFileA((dir + "*.wad").c_str(), &fd);
+	if (h == INVALID_HANDLE_VALUE)
+		return nullptr;
+	std::string found;
+	do
+	{
+		if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+			continue;
+		FILE *f = fopen((dir + fd.cFileName).c_str(), "rb");
+		if (!f)
+			continue;
+		struct { char id[4]; int numlumps, infotableofs; } hdr;
+		struct { int filepos, disksize, size; char type, compression, pad1, pad2; char name[16]; } lump;
+		if (fread(&hdr, sizeof(hdr), 1, f) == 1 && !strncmp(hdr.id, "WAD2", 4) &&
+			hdr.numlumps > 0 && !fseek(f, hdr.infotableofs, SEEK_SET))
+		{
+			for (int i = 0; i < hdr.numlumps && found.empty(); i++)
+			{
+				if (fread(&lump, sizeof(lump), 1, f) != 1)
+					break;
+				lump.name[15] = 0;
+				if (!_stricmp(lump.name, "trigger"))
+					found = dir + fd.cFileName;
+			}
+		}
+		fclose(f);
+	} while (found.empty() && FindNextFileA(h, &fd));
+	FindClose(h);
+	if (found.empty())
+		return nullptr;
+	Textures::LoadWad(found);
+	Textures::wadsDirty = true;
+	Log::Print(_S("Loaded %s for the trigger texture\n") << found);
+	return loadedTex();
+}
+
+// triggers get the trigger texture; says so when there is none
+static Texture *EntDrag_TriggerTexOrWarn()
+{
+	Texture *t = EntDrag_TriggerTex();
+	if (!t)
+	{
+		Log::Warning("No \"trigger\" texture in the loaded wads or the wad folder: the trigger keeps its texture\n");
+		WndMain_Status("No \"trigger\" texture found: the trigger keeps its texture", 0);
+	}
+	return t;
 }
 
 // on button up: true if a drag ended here (dropped or not)
@@ -307,14 +407,49 @@ static bool EntDrag_Drop()
 	int target = EntDrag_Target(p, client);
 	if (target < 0)
 		return true;
-	RECT cr;
-	GetClientRect(WindowFromPoint(p), &cr);
-	int y = cr.bottom - 1 - client.y;	// the views count up from the bottom
 	EntClass *ec = const_cast<EntClass*>(g_entDrag.ec);
-	if (target == 4)
-		WndCamera_DropEntity(ec, client.x, y);
+	if (g_entDrag.convert)
+	{	// the selected brushes become this brush entity
+		if (!ec->name.compare(0, 8, "trigger_"))
+		{
+			if (Texture *t = EntDrag_TriggerTexOrWarn())
+			{
+				TexDef td;
+				td.Set(t);
+				Surface::SetTexdef(td, SFI_ALL & ~SFI_NAME);	// only the name changes
+			}
+		}
+		Entity::Create(ec);
+		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+		return true;
+	}
+	vec3 origin;
+	if (!EntDrag_Origin(target, client, p, origin))
+		return true;
+	if (g_entDrag.shape != ec)
+	{	// a brush class with nothing selected: a new cube there, then made into the entity
+		// triggers get the trigger texture
+		TexDef td = g_qeglobals.d_workTexDef;
+		if (!ec->name.compare(0, 8, "trigger_"))
+			if (Texture *t = EntDrag_TriggerTexOrWarn())
+				td.Set(t);
+		Brush *b = Brush::Create(origin - vec3(ENTDRAG_CUBE), origin + vec3(ENTDRAG_CUBE), &td);
+		b->owner = g_map.world;
+		b->Build();
+		Selection::DeselectAll();
+		CmdAddRemove *cmdAR = new CmdAddRemove();
+		cmdAR->AddedBrush(b);
+		g_cmdQueue.Complete(cmdAR);
+		cmdAR->Select();
+		Entity::Create(ec);
+	}
 	else
-		WndGrid_DropEntity(target, ec, client.x, y);
+	{
+		Selection::DeselectAll();
+		g_brSelectedBrushes.mins = origin;	// Entity::Create reads the spot from here
+		Entity::Create(ec);
+	}
+	WndMain_UpdateWindows(W_SCENE | W_ENTITY);
 	return true;
 }
 
@@ -411,22 +546,48 @@ static void EntPreview_Set(const EntClass *ec)
 		InvalidateRect(g_ep.wnd, NULL, FALSE);
 }
 
-static void EntPreview_Box(const vec3 &mn, const vec3 &mx, const vec3 &color)
+// tex: drawn with it, projected per axis like the map's faces; else flat color
+static void EntPreview_Box(const vec3 &mn, const vec3 &mx, const vec3 &color, Texture *tex = nullptr)
 {
 	static const int faces[6][4] = { { 0, 2, 3, 1 }, { 4, 5, 7, 6 }, { 0, 1, 5, 4 }, { 2, 6, 7, 3 }, { 0, 4, 6, 2 }, { 1, 3, 7, 5 } };
-	static const vec3 normals[6] = { vec3(0, 0, -1), vec3(0, 0, 1), vec3(0, -1, 0), vec3(0, 1, 0), vec3(-1, 0, 0), vec3(1, 0, 0) };
+	static const vec3 normals[6] = { vec3(-1, 0, 0), vec3(1, 0, 0), vec3(0, -1, 0), vec3(0, 1, 0), vec3(0, 0, -1), vec3(0, 0, 1) };
 	vec3 v[8];
 	for (int i = 0; i < 8; i++)
 		v[i] = vec3(i & 4 ? mx.x : mn.x, i & 2 ? mx.y : mn.y, i & 1 ? mx.z : mn.z);
+	if (tex)
+	{
+		glEnable(GL_TEXTURE_2D);
+		tex->glTex.Bind();
+	}
 	glBegin(GL_QUADS);
 	for (int f = 0; f < 6; f++)
 	{
 		float s = FakeShade(normals[f]);
-		glColor3f(color.x * s, color.y * s, color.z * s);
+		if (tex)
+			glColor3f(s, s, s);
+		else
+			glColor3f(color.x * s, color.y * s, color.z * s);
+		// read from outside: sides upright, top and bottom with +y up, never mirrored
+		vec3 up = f < 4 ? vec3(0, 0, 1) : vec3(0, 1, 0);
+		vec3 right = glm::cross(-normals[f], up);
 		for (int k = 0; k < 4; k++)
-			glVertex3fv(&v[faces[f][k]].x);
+		{
+			const vec3 &p = v[faces[f][k]];
+			if (tex)
+			{	// box mapped: one tile across each face, the texture's own proportions kept
+				vec3 r = (p - mn) / glm::max(mx - mn, vec3(1));
+				float aspect = (float)max(1, tex->width) / max(1, tex->height);
+				glTexCoord2f(glm::dot(r, right), -glm::dot(r, up) * aspect);
+			}
+			glVertex3fv(&p.x);
+		}
 	}
 	glEnd();
+	if (tex)
+	{
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glDisable(GL_TEXTURE_2D);
+	}
 }
 
 static void EntPreview_Render(int w, int h)
@@ -505,7 +666,16 @@ static void EntPreview_Render(int w, int h)
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glDisable(GL_TEXTURE_2D);
 	if (!drawn)
-		EntPreview_Box(mn, mx, ec->color);
+	{
+		Texture *tex = nullptr;	// triggers show the trigger texture when one is loaded
+		if (!ec->IsPointClass() && !ec->name.compare(0, 8, "trigger_"))
+		{
+			auto it = Textures::texMap.find("trigger");
+			if (it != Textures::texMap.end() && it->second && it->second->glTex.TexNum() != (unsigned)-1)
+				tex = it->second;
+		}
+		EntPreview_Box(mn, mx, ec->color, tex);
+	}
 }
 
 static void EntPreview_Paint()
@@ -671,7 +841,7 @@ void WndEntity::CreateSplitters()
 	wc.lpszClassName = "EntSplitter";
 	RegisterClassA(&wc);
 
-	for (int i = 0; i < 2; i++)
+	for (int i = 0; i < 3; i++)
 	{
 		w_hwndSplit[i] = CreateWindowA("EntSplitter", "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
 			0, 0, 10, 10, w_hwndEntDialog, NULL, g_qeglobals.d_hInstance, NULL);
@@ -691,15 +861,25 @@ LRESULT WndEntity::SplitterProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 		HDC dc = BeginPaint(wnd, &ps);
 		GetClientRect(wnd, &r);
 		Theme::Fill(dc, r, Theme::Edge);
-		Theme::Grip(dc, r.right / 2, r.bottom / 2, false);
+		Theme::Grip(dc, r.right / 2, r.bottom / 2, GetWindowLongPtr(wnd, GWLP_USERDATA) == 2);
 		EndPaint(wnd, &ps);
 		return 0;
 	}
+
+	case WM_SETCURSOR:
+		if (GetWindowLongPtr(wnd, GWLP_USERDATA) == 2)
+		{	// the one between the list and the preview drags sideways
+			SetCursor(LoadCursor(NULL, IDC_SIZEWE));
+			return TRUE;
+		}
+		break;
 
 	case WM_LBUTTONDOWN:
 		GetCursorPos(&p);	// screen coordinates, because the splitter moves
 		dragBar = (int)GetWindowLongPtr(wnd, GWLP_USERDATA);
 		dragY = p.y;
+		dragX = p.x;
+		dragClass = availW * classPct / 10000;
 		dragList = availH * listPct / 10000;
 		dragComment = availH * commentPct / 10000;
 		// draw the dialog off screen while dragging: no ghost frames or flashes
@@ -712,6 +892,15 @@ LRESULT WndEntity::SplitterProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 		if (dragBar < 0 || availH <= 0 || GetCapture() != wnd)
 			return 0;
 		GetCursorPos(&p);
+		if (dragBar == 2)
+		{	// share the width between the class list and the preview
+			if (availW <= 0)
+				return 0;
+			int w = max(80, min(dragClass + (int)(p.x - dragX), availW - 60));
+			classPct = (w * 10000 + availW - 1) / availW;
+			ResizeControls();
+			return 0;
+		}
 		const int least = 40;
 		int move = p.y - dragY;
 		int list = dragList, comment = dragComment;
@@ -754,6 +943,7 @@ LRESULT WndEntity::SplitterProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 			RedrawWindow(w_hwndEntDialog, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
 			SavePct("EntListPct", listPct);
 			SavePct("EntCommentPct", commentPct);
+			SavePct("EntClassWPct", classPct);
 		}
 		return 0;
 	}
@@ -789,6 +979,7 @@ void WndEntity::Initialize()
 	ev = new EntityView();
 	listPct = LoadPct("EntListPct", listPct);
 	commentPct = LoadPct("EntCommentPct", commentPct);
+	classPct = max(1000, min(LoadPct("EntClassWPct", classPct), 9000));
 	if (listPct <= 100) listPct *= 100;		// saved by an older build as percent
 	if (commentPct <= 100) commentPct *= 100;
 	listPct = max(500, min(listPct, 8000));
@@ -1674,8 +1865,9 @@ void WndEntity::ResizeControls()
 	int listH = avail * listPct / 10000;
 	int commentH = avail * commentPct / 10000;
 	int propsH = avail - listH - commentH;
-	// class list on the left, the 3D preview beside it
-	int classW = max(80, (width - pad) * 11 / 20), previewW = max(0, width - classW - pad);
+	// class list on the left, the 3D preview beside it, a draggable bar between
+	availW = max(1, width - bar);
+	int classW = max(80, min(availW * classPct / 10000, availW - 60)), previewW = max(0, width - classW - bar);
 
 	// dragging a splitter only moves the three boxes; redrawing everything
 	// else each step makes it stutter and flash
@@ -1685,17 +1877,19 @@ void WndEntity::ResizeControls()
 		const HWND moved[5] = { w_hwndCtrls[ENT_CLASSLIST], w_hwndSplit[0], w_hwndCtrls[ENT_COMMENT],
 			w_hwndSplit[1], w_hwndCtrls[ENT_PROPS] };
 		const int height[5] = { listH, bar, commentH, bar, propsH };
-		HDWP defer = BeginDeferWindowPos(7);
+		HDWP defer = BeginDeferWindowPos(8);
 		y = top;
 		for (i = 0; i < 5 && defer; i++)
 		{
 			defer = DeferWindowPos(defer, moved[i], NULL, pad, y, i ? width : classW, height[i], SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
 			y += height[i];
 		}
+		if (defer && w_hwndSplit[2])
+			defer = DeferWindowPos(defer, w_hwndSplit[2], NULL, pad + classW, top, bar, listH, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
 		if (defer && g_ep.wnd)
-			defer = DeferWindowPos(defer, g_ep.wnd, NULL, pad + classW + pad, top, previewW, max(0, listH - EP_COMBO_H - 2), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+			defer = DeferWindowPos(defer, g_ep.wnd, NULL, pad + classW + bar, top, previewW, max(0, listH - EP_COMBO_H - 2), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
 		if (defer && g_ep.combo)
-			defer = DeferWindowPos(defer, g_ep.combo, NULL, pad + classW + pad, top + max(0, listH - EP_COMBO_H), previewW, 300, SWP_NOZORDER | SWP_NOACTIVATE);
+			defer = DeferWindowPos(defer, g_ep.combo, NULL, pad + classW + bar, top + max(0, listH - EP_COMBO_H), previewW, 300, SWP_NOZORDER | SWP_NOACTIVATE);
 		if (defer)
 			EndDeferWindowPos(defer);
 		RedrawWindow(w_hwndEntDialog, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
@@ -1709,10 +1903,12 @@ void WndEntity::ResizeControls()
 		MoveWindow(w_hwndCategory, pad + width - catW, pad, catW, 300, TRUE);	// height includes the drop list
 	y = top;
 	MoveRect(w_hwndCtrls[ENT_CLASSLIST], pad, y, classW, listH);
+	if (w_hwndSplit[2])
+		MoveRect(w_hwndSplit[2], pad + classW, y, bar, listH);
 	if (g_ep.wnd)	// the preview, its animation picker under it
-		MoveRect(g_ep.wnd, pad + classW + pad, y, previewW, max(0, listH - EP_COMBO_H - 2));
+		MoveRect(g_ep.wnd, pad + classW + bar, y, previewW, max(0, listH - EP_COMBO_H - 2));
 	if (g_ep.combo)
-		MoveWindow(g_ep.combo, pad + classW + pad, y + max(0, listH - EP_COMBO_H), previewW, 300, TRUE);
+		MoveWindow(g_ep.combo, pad + classW + bar, y + max(0, listH - EP_COMBO_H), previewW, 300, TRUE);
 	if (w_hwndSplit[0])
 		MoveRect(w_hwndSplit[0], pad, y + listH, width, bar);
 	y += listH + bar;

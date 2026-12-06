@@ -67,7 +67,8 @@ private:
 	int listPct = 3500, commentPct = 2500;	// in 1/10000ths of the height
 	int availH = 0;
 	int dragBar = -1, dragY = 0, dragList = 0, dragComment = 0;
-	HWND w_hwndSplit[2] = {};
+	int classPct = 5500, availW = 0, dragX = 0, dragClass = 0;	// class list's share of the width, 1/10000ths
+	HWND w_hwndSplit[3] = {};	// under the list, under the description, between list and preview
 	void CreateSplitters();
 public:
 	LRESULT SplitterProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lParam);

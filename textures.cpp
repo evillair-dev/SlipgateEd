@@ -660,6 +660,7 @@ Textures::LoadWadsFromWadstring
 */
 void Textures::LoadWadsFromWadstring(const std::string& wadstring)
 {
+	LoadFallbackWad(wadstring);	// first, so the map's own wads win on shared names
 	std::string w = wadstring;
 	Tokenizer tkr(wadstring);
 	tkr.SplitBy(";");
@@ -672,6 +673,36 @@ void Textures::LoadWadsFromWadstring(const std::string& wadstring)
 	}
 
 	LibraryChanged();
+}
+
+/*
+==================
+Textures::LoadFallbackWad
+
+the project's fallback wad holds the special textures (trigger, clip, skip...)
+so they always show; it only joins the map's wad key once one is used
+==================
+*/
+void Textures::LoadFallbackWad(const std::string& wadstring)
+{
+	const std::string &fb = g_project.fallbackWad;
+	if (fb.empty())
+		return;
+	std::string base = Wads_Base(fb);
+	Tokenizer tkr(wadstring);
+	tkr.SplitBy(";");
+	while (!tkr.AtEnd())
+	{
+		std::string w(tkr.Next());
+		if (w != ";" && Wads_Base(w) == base)
+			return;	// the map lists it: loaded with the rest
+	}
+	for (TextureGroup *tg : groups)
+		if (Wads_Base(tg->name) == base)
+			return;	// already here
+	if (!IO::FileExists(Wad_FullPath(fb)))
+		return;
+	LoadWad(fb);
 }
 
 /*
