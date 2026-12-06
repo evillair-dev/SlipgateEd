@@ -227,9 +227,28 @@ namespace Theme
 			{
 				bool checked = (cd->nmcd.uItemState & CDIS_CHECKED) != 0;
 				bool hot = (cd->nmcd.uItemState & (CDIS_HOT | CDIS_SELECTED)) != 0;
-				Fill(cd->nmcd.hdc, cd->nmcd.rc, hot ? Hot : Panel);
+				// a pressed button sits a shade darker than the toolbar
+				Fill(cd->nmcd.hdc, cd->nmcd.rc, hot ? Hot : checked ? RGB(44, 45, 46) : Panel);
 				if (checked)
+				{	// the toolbar would lay its light checked-button dither under the icon
+					// (it ignores NOBACKGROUND without the newer common controls), so a
+					// pressed button is drawn here whole: darker background, icon, orange frame
+					HWND tb = cd->nmcd.hdr.hwndFrom;
+					TBBUTTONINFOA info = {};
+					info.cbSize = sizeof(info);
+					info.dwMask = TBIF_IMAGE;
+					HIMAGELIST list = (HIMAGELIST)SendMessage(tb, (cd->nmcd.uItemState & CDIS_DISABLED) ? TB_GETDISABLEDIMAGELIST : TB_GETIMAGELIST, 0, 0);
+					if (list && SendMessage(tb, TB_GETBUTTONINFOA, (WPARAM)cd->nmcd.dwItemSpec, (LPARAM)&info) >= 0 && info.iImage >= 0)
+					{
+						int w = 0, h = 0;
+						ImageList_GetIconSize(list, &w, &h);
+						const RECT &r = cd->nmcd.rc;
+						ImageList_Draw(list, info.iImage, cd->nmcd.hdc, (r.left + r.right - w) / 2, (r.top + r.bottom - h) / 2, ILD_TRANSPARENT);
+						Frame(cd->nmcd.hdc, cd->nmcd.rc, Accent);
+						return CDRF_SKIPDEFAULT;
+					}
 					Frame(cd->nmcd.hdc, cd->nmcd.rc, Accent);
+				}
 				return TBCDRF_NOEDGES | TBCDRF_NOOFFSET | TBCDRF_NOBACKGROUND | TBCDRF_NOMARK;
 			}
 		}

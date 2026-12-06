@@ -191,6 +191,7 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_TOOLBAR_TEXTUREBAND:
 	case ID_VIEW_TOOLBAR_VIEWBAND:
 	case ID_VIEW_TOOLBAR_MISCBAND:
+	case ID_VIEW_TOOLBAR_TOGGLEBAND:
 	{
 		int bandID = LOWORD(wParam) - ID_VIEW_TOOLBAR_FILEBAND;
 		int nBandIndex = SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)ID_TOOLBAR + bandID, (LPARAM)0);
@@ -308,6 +309,20 @@ LONG WINAPI WndMain_Command(
 		break;
 	case ID_VIEW_SHOWTRIGGERS:
 		WndMain_ToggleViewFilter(EFL_TRIGGER);
+		break;
+
+	// Toggle Band: the same view filters, as on/off buttons
+	case ID_TOGGLE_HIDETRIGGERS:
+		WndMain_ToggleViewFilter(EFL_TRIGGER);
+		break;
+	case ID_TOGGLE_HIDECLIP:
+		WndMain_ToggleViewFilter(BFL_CLIP);
+		break;
+	case ID_TOGGLE_HIDEDETAIL:
+		WndMain_ToggleViewFilter(EFL_DETAIL);
+		break;
+	case ID_TOGGLE_SHOWSKIP:	// skip faces drawn and clickable in 3D while the filter is off
+		WndMain_ToggleViewFilter(BFL_SKIP);
 		break;
 
 	case ID_VIEW_FILTER_POPUP:
@@ -918,6 +933,7 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWDETAIL, !(g_cfgUI.ViewFilter & EFL_DETAIL));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMONSTERS, !(g_cfgUI.ViewFilter & EFL_MONSTER));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWTRIGGERS, !(g_cfgUI.ViewFilter & EFL_TRIGGER));
+	WndMain_UpdateToggleBand();
 
 	CheckMenuItem(hMenu, ID_FILTER_SHOWEASYSKILL, MF_UNCHECKED);
 	CheckMenuItem(hMenu, ID_FILTER_SHOWMEDIUMSKILL, MF_UNCHECKED);
@@ -973,6 +989,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_TEXTUREBAND,	IsWindowVisible(g_hwndToolbar[9]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_VIEWBAND,		IsWindowVisible(g_hwndToolbar[10]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_MISCBAND,		IsWindowVisible(g_hwndToolbar[11]));
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_TOGGLEBAND,	IsWindowVisible(g_hwndToolbar[12]));
 
 	// Status Bar
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_STATUSBAR,	IsWindowVisible(g_hwndStatus));
@@ -1088,7 +1105,27 @@ WndMain_ToggleViewFilter
 void WndMain_ToggleViewFilter(int filt)
 {
 	g_cfgUI.ViewFilter ^= filt;
+	WndMain_UpdateToggleBand();
 	WndMain_UpdateWindows(W_SCENE | W_TARGETGRAPH);
+}
+
+/*
+==================
+WndMain_UpdateToggleBand
+
+the Toggle Band's hide buttons stay pressed while what they hide is filtered out;
+the Skip button stays pressed while skip faces are shown
+==================
+*/
+void WndMain_UpdateToggleBand()
+{
+	HWND tb = g_hwndToolbar[12];
+	if (!tb)
+		return;
+	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDETRIGGERS, (g_cfgUI.ViewFilter & EFL_TRIGGER) ? TRUE : FALSE);
+	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDECLIP, (g_cfgUI.ViewFilter & BFL_CLIP) ? TRUE : FALSE);
+	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDEDETAIL, (g_cfgUI.ViewFilter & EFL_DETAIL) ? TRUE : FALSE);
+	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_SHOWSKIP, (g_cfgUI.ViewFilter & BFL_SKIP) ? FALSE : TRUE);
 }
 
 /*

@@ -5,7 +5,7 @@
 #ifndef __WND_MAIN_H__
 #define __WND_MAIN_H__
 
-#define REBARBANDCOUNT 12
+#define REBARBANDCOUNT 13
 
 extern HWND g_hwndMain;
 extern HWND g_hwndStatus;
@@ -66,6 +66,7 @@ BOOL	WndMain_UpdateMRU(WORD wId);
 void	WndMain_AddMRUItem(LPSTR lpItem);
 void	WndMain_ViewFilterPopup();
 void	WndMain_ToggleViewFilter(int filt);
+void	WndMain_UpdateToggleBand();
 int		WndMain_RotForModifiers();
 
 // WndMain_Status

@@ -49,13 +49,17 @@ static void WndMain_RestoreRebarLayout()
 {
 	qeRebarLayout_t layout;
 	long l = sizeof(layout);
-	if (!Sys_RegistryLoadInfo(qe_rebarRegKey, &layout, &l) ||
-		l != sizeof(layout) || layout.nSize != l || layout.nCount != REBARBANDCOUNT)
+	// a layout saved before a band was added is shorter: it still says which of
+	// the bands it knew were hidden, and the new ones start out shown
+	const long head = (long)offsetof(qeRebarLayout_t, bands);
+	if (!Sys_RegistryLoadInfo(qe_rebarRegKey, &layout, &l) || l < head ||
+		layout.nSize != l || layout.nCount < 1 || layout.nCount > REBARBANDCOUNT ||
+		l != head + layout.nCount * (long)sizeof(rebarBand_t))
 		return;
 
 	// toolbars no longer move, so only which ones are hidden carries over:
 	// they keep their default order and widths, on one row
-	for (int i = 0; i < REBARBANDCOUNT; i++)
+	for (int i = 0; i < layout.nCount; i++)
 	{
 		int at = (int)SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)layout.bands[i].id, 0);
 		if (at < 0)
@@ -475,6 +479,14 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 	};
 	QEMAKETOOLBARBAND(tb_misc);
 
+	TBBUTTON tb_toggle[] = {	// 12: on/off view filters
+		{ 72, ID_TOGGLE_HIDETRIGGERS, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
+		{ 73, ID_TOGGLE_HIDECLIP, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
+		{ 74, ID_TOGGLE_HIDEDETAIL, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
+		{ 75, ID_TOGGLE_SHOWSKIP, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },	// this one: pressed = shown
+	};
+	QEMAKETOOLBARBAND(tb_toggle);
+
 	assert(tb == REBARBANDCOUNT);
 
 	g_hwndRebar = hwndRB;
@@ -483,5 +495,6 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 		SendMessage(g_hwndRebar, RB_SHOWBAND, (WPARAM)i, (LPARAM)TRUE);
 	WndMain_RestoreRebarLayout();
 	WndMain_PackRebar();
+	WndMain_UpdateToggleBand();
 }
 
