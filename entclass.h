@@ -6,6 +6,9 @@
 
 #include "TexDef.h"
 #include <map>
+#include <string.h>
+#include <string>
+#include <vector>
 
 class EntClass
 {
@@ -22,6 +25,21 @@ public:
 	static const int MAX_FLAGS = 16;
 	std::string		flagnames[MAX_FLAGS];
 	std::string		comments;
+
+	// what the definitions say about this class's keys (.fgd only so far)
+	struct KeyDef
+	{
+		std::string name, label, def, desc;
+		std::vector<std::pair<std::string, std::string>> choices;	// value, label
+	};
+	std::vector<KeyDef> keys;
+	const KeyDef *FindKey(const std::string &key) const
+	{
+		for (const KeyDef &k : keys)
+			if (!_stricmp(k.name.c_str(), key.c_str()))
+				return &k;
+		return nullptr;
+	}
 
 	enum eclass_form_e {
 		ECF_POINT	= 0x0001,

@@ -6,6 +6,8 @@
 #include "QcDefReader.h"
 #include "FgdReader.h"
 #include "Config.h"
+#include <memory>
+#include "ModelSpecs.h"
 
 EntClassInitializer::EntClassInitializer()
 {
@@ -23,68 +25,76 @@ EntClassInitializer::InitForProject
 bool EntClassInitializer::InitForProject()
 {
 	StringViewList classnames;
-	std::string_view ext;
-	EntityDefReader *defrd1, *defrd2 = nullptr;
-	bool dual = false;
 
 	// eliminate all existing entclasses
 	EntClass::Reset();
 	EPair::defaultTypes.clear();
+	ModelSpecs::Clear();
 
-	// user can specify at least one source of entity definitions, with an optional second 
-	// as a supplement, because .qc and .fgd both define their own subsets of useful info
-	// (.def is implicitly .qc) 
+	// the Entity Definitions path is one file, a wildcard, or several of those
+	// separated by ; (e.g. Quake.fgd;quake.def). .fgd and .qc/.def each define
+	// their own subset of useful info:
 	//	- fgd: types and labels per class field, some helpfully overloaded types
 	//	- qc: long tutorial text for class use, progs-accurate field definitions
-	// user is also allowed to specify them in the config in either order, with conflicts 
-	// resolved in favor of the first one
-
-	ext = std::string_view(g_project.entityFiles).substr(g_project.entityFiles.rfind('.') + 1);
-	if (ext == "fgd")
-		defrd1 = new FgdReader();
-	else if (ext == "qc" || ext == "def")
-		defrd1 = new QcDefReader();
-	else
-	{
-		Error(_S("Unknown file format '%s' specified for entity definitions") << ext);
-		return false;
-	}
-	defrd1->ReadFromPath(g_project.entityFiles);
-
+	// on conflicts the file listed first wins. the old second path (entityFiles2)
+	// still counts, after the rest
+	std::vector<std::string> paths;
+	std::string all = g_project.entityFiles;
 	if (!g_project.entityFiles2.empty())
+		all += ";" + g_project.entityFiles2;
+	for (size_t b = 0; b <= all.size();)
 	{
-		dual = true;
-		ext = std::string_view(g_project.entityFiles2).substr(g_project.entityFiles2.rfind('.') + 1);
+		size_t e = all.find(';', b);
+		if (e == std::string::npos)
+			e = all.size();
+		std::string one = all.substr(b, e - b);
+		size_t l = one.find_first_not_of(" \t"), r = one.find_last_not_of(" \t");
+		if (l != std::string::npos)
+			paths.push_back(one.substr(l, r - l + 1));
+		b = e + 1;
+	}
+
+	std::vector<std::unique_ptr<EntityDefReader>> readers;
+	for (auto &path : paths)
+	{
+		std::string ext = path.substr(path.rfind('.') + 1);
+		for (auto &c : ext)
+			c = (char)tolower((unsigned char)c);
+		EntityDefReader *rd;
 		if (ext == "fgd")
-			defrd2 = new FgdReader();
+			rd = new FgdReader();
 		else if (ext == "qc" || ext == "def")
-			defrd2 = new QcDefReader();
+			rd = new QcDefReader();
 		else
 		{
 			Error(_S("Unknown file format '%s' specified for entity definitions") << ext);
 			return false;
 		}
-		defrd2->ReadFromPath(g_project.entityFiles2);
+		readers.emplace_back(rd);
+		rd->ReadFromPath(path);
+	}
+	if (readers.empty())
+	{
+		Error("No entity definitions specified");
+		return false;
 	}
 
 	// build classname list
-	defrd1->GetClassnames(classnames);
-	if (dual)
-	{
-		// getting * from both is 100% totally redundant if the fgd/def agree like they should
-		defrd2->GetClassnames(classnames);
+	for (auto &rd : readers)
+		rd->GetClassnames(classnames);
+	if (readers.size() > 1)
 		strlib::RemoveDuplicates(classnames);
-		// ... "if"
-	}
 
-	// zip the two channels of information together
+	// zip the channels of information together
 	for (std::string_view& classname : classnames)
 	{
 		EntClass* ec = new EntClass(classname);
 
-		// cheap conflict resolution: read in reverse order and let late overwrite early
-		if (dual) defrd2->GetDefinition(*ec);
-		defrd1->GetDefinition(*ec);
+		// cheap conflict resolution: read in reverse order and let late overwrite early.
+		// each file only fills in the classes it defines
+		for (size_t i = readers.size(); i-- > 0;)
+			if (readers.size() == 1 || readers[i]->HasClass(ec->name))
+				readers[i]->GetDefinition(*ec);
 
 		FinalizeEntClass(*ec);
 		ec->AddToClassList();
@@ -93,8 +103,8 @@ bool EntClassInitializer::InitForProject()
 	// digest global field defs - has to come after eclass parsing because the fgd reader
 	// has to extract types on a per-entity basis and see which option is most popular
 	// these are order-independent because there's a correct way some types override others
-	defrd1->GetTypes(EPair::defaultTypes);
-	if (dual) defrd2->GetTypes(EPair::defaultTypes);
+	for (auto &rd : readers)
+		rd->GetTypes(EPair::defaultTypes);
 
 	return true;
 }

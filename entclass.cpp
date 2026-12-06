@@ -40,7 +40,7 @@ EntClass::EntClass(std::string_view& _n) :
 EntClass::EntClass(const EntClass& other) :
 	form(other.form), comments(other.comments), name(other.name),
 	mins(other.mins), maxs(other.maxs), color(other.color),
-	showFlags(other.showFlags)//, texdef(other.texdef)
+	showFlags(other.showFlags), keys(other.keys)//, texdef(other.texdef)
 {
 	for (int i = 0; i < MAX_FLAGS; ++i)
 		flagnames[i] = other.flagnames[i];

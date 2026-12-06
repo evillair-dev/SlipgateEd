@@ -308,6 +308,21 @@ namespace Theme
 		return r;
 	}
 
+	// a small down chevron centred on x, y (the dropdown arrow)
+	inline void Chevron(HDC dc, int x, int y, COLORREF ink, int half = 4, int weight = 1)
+	{
+		HPEN pen = CreatePen(PS_SOLID, weight, ink);
+		HGDIOBJ old = SelectObject(dc, pen);
+		MoveToEx(dc, x - half, y - half / 2, NULL);
+		LineTo(dc, x, y + half / 2 + 1);
+		LineTo(dc, x + half + 1, y - half / 2 - 1);
+		SelectObject(dc, old);
+		DeleteObject(pen);
+	}
+
+	// set by the entity editor: true for keys that have choices to pick from
+	inline bool (*KeyHasChoices)(const char *key) = nullptr;
+
 	// a "key<tab>value" listbox row drawn as a two column table
 	inline void DrawKeyValueRow(DRAWITEMSTRUCT *dis)
 	{
@@ -351,6 +366,9 @@ namespace Theme
 		const DWORD fmt = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
 		RECT left = { r.left + 8, r.top, split - 4, r.bottom };
 		RECT right = { split + 8, r.top, r.right - 4, r.bottom };
+		bool choices = KeyHasChoices && KeyHasChoices(text);
+		if (choices)
+			right.right -= 18;	// room for the dropdown arrow
 		if (IsColorKey(text))
 		{	// a swatch of the color, or an empty square when it isn't set
 			RECT sw = KeyValueSwatch(r);
@@ -378,6 +396,8 @@ namespace Theme
 			DrawTextA(dis->hDC, value, -1, &right, fmt);
 		if (oldFont)
 			SelectObject(dis->hDC, oldFont);
+		if (choices)
+			Chevron(dis->hDC, r.right - 12, (r.top + r.bottom) / 2, selected ? RGB(190, 190, 190) : RGB(125, 125, 125), 3);
 	}
 
 	//	checkboxes, group boxes and dropdowns have no dark style without a manifest,
@@ -769,6 +789,30 @@ namespace Theme
 				return false;
 			char text[64] = "";
 			GetWindowTextA(dis->hwndItem, text, sizeof(text));
+			if (GetPropA(dis->hwndItem, "EqdDropArrow"))
+			{	// a dropdown button: field colours like the combo boxes, with an arrow
+				// flush against the value box: its fill, the outline on three sides
+				const RECT &b = dis->rcItem;
+				Fill(dis->hDC, b, (dis->itemState & ODS_SELECTED) ? Hot : Button);
+				RECT top = { b.left, b.top, b.right, b.top + 1 }, bottom = { b.left, b.bottom - 1, b.right, b.bottom },
+					right = { b.right - 1, b.top, b.right, b.bottom };
+				Fill(dis->hDC, top, Hot);
+				Fill(dis->hDC, bottom, Hot);
+				Fill(dis->hDC, right, Hot);
+				HANDLE swatch = GetPropA(dis->hwndItem, "EqdSwatch");
+				if (swatch)
+				{	// a color key: the button is a swatch of the value instead of an arrow
+					COLORREF c = (COLORREF)((INT_PTR)swatch & 0xFFFFFF);
+					int cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
+					RECT sq = { cx - 6, cy - 6, cx + 6, cy + 6 };
+					Fill(dis->hDC, sq, c);
+					Frame(dis->hDC, sq, RGB(130, 130, 130));
+				}
+				else
+					Chevron(dis->hDC, (b.left + b.right) / 2, (b.top + b.bottom) / 2, Text, 4, 2);
+				result = TRUE;
+				return true;
+			}
 			Fill(dis->hDC, dis->rcItem, (dis->itemState & ODS_SELECTED) ? Hot : Button);
 			Frame(dis->hDC, dis->rcItem, (dis->itemState & ODS_FOCUS) ? Accent : Edge);
 			SetBkMode(dis->hDC, TRANSPARENT);

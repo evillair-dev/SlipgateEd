@@ -99,6 +99,9 @@ private:
 	void SetKeyValue();
 	void RemoveKeyValue();
 	bool WheelValue(bool up);
+	void UpdateKeyHelp();
+	void UpdateColorSwatch();
+	void ChoicePopup();
 	void EditKeyValue();
 	void CreateEntity();
 	void RefreshKeyValues();

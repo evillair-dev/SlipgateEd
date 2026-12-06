@@ -159,7 +159,7 @@ bool WndCfg_GetEntityFiles(HWND hwndDlg)
 
 	ofn.lStructSize = sizeof(OPENFILENAME);
 	ofn.hwndOwner = hwndDlg;
-	ofn.lpstrFilter = "Entity Definitions (*.def)\0*.def\0QuakeC Source (*.qc)\0*.qc\0C Source (*.c)\0*.c\0All Files\0*.*\0\0";
+	ofn.lpstrFilter = "Entity Definitions (*.fgd;*.def)\0*.fgd;*.def\0Forge Game Data (*.fgd)\0*.fgd\0Quake Definitions (*.def)\0*.def\0QuakeC Source (*.qc)\0*.qc\0C Source (*.c)\0*.c\0All Files\0*.*\0\0";
 	ofn.nFilterIndex = 1;
 	ofn.lpstrFile = szFile;
 	ofn.nMaxFile = sizeof(szFile);
@@ -1384,7 +1384,7 @@ static void Pref_LayoutProject(HWND p)
 	L.PathRow("Color Palette", IDC_EDIT_PALETTEFILE, IDC_BUTTON_PALETTEFILE);
 	L.Next(8);
 	L.Hint("$QUAKE is the Quake Path from the Editor tab. $EQD is the folder eQuaked runs from.");
-	L.Hint("Entity Definitions takes .def files or a progs source; use wildcards for several (*.def, *.qc).");
+	L.Hint("Entity Definitions takes .fgd or .def files or a progs source; use wildcards (*.def) or ; between files for several (Quake.fgd;quake.def), the first one winning.");
 	L.Hint("Leave Default Wads blank for none, and Color Palette blank for the Quake palette.");
 }
 
@@ -1861,22 +1861,38 @@ bool WndCfg_VerifyConfig(cfgContext_t cfgCtx)
 		}
 	}
 
-	if (cfgCtx.cfgProj.entityFiles.empty() || IO::DirExists(projTest.entityFiles))
+	if (cfgCtx.cfgProj.entityFiles.empty())
 	{
 		DLGERRCOPY(ERR_NODEFS);
 		cfgOK = false;
 	}
 	else
-	{
-		if (projTest.entityFiles.find("*") != -1)
+	{	// one file, a wildcard, or several of those separated by ;
+		bool any = false, bad = false;
+		const std::string &all = projTest.entityFiles;
+		for (size_t b = 0; b <= all.size();)
 		{
-			if (!IO::FileWithExtensionExists(projTest.entityFiles))
-			{
-				DLGERRCOPY(ERR_BADDEFS);
-				cfgOK = false;
-			}
+			size_t e = all.find(';', b);
+			if (e == std::string::npos)
+				e = all.size();
+			std::string one = all.substr(b, e - b);
+			b = e + 1;
+			size_t l = one.find_first_not_of(" \t"), r = one.find_last_not_of(" \t");
+			if (l == std::string::npos)
+				continue;
+			one = one.substr(l, r - l + 1);
+			any = true;
+			if (IO::DirExists(one))
+				bad = true;
+			else if (one.find('*') != std::string::npos ? !IO::FileWithExtensionExists(one) : !IO::FileExists(one))
+				bad = true;
 		}
-		else if (!IO::FileExists(projTest.entityFiles))
+		if (!any)
+		{
+			DLGERRCOPY(ERR_NODEFS);
+			cfgOK = false;
+		}
+		else if (bad)
 		{
 			DLGERRCOPY(ERR_BADDEFS);
 			cfgOK = false;

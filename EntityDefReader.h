@@ -8,11 +8,12 @@ class EntityDefReader
 {
 public:
 	EntityDefReader() {};
-	~EntityDefReader() {};
+	virtual ~EntityDefReader() {};
 	virtual void ReadFromPath(const std::string& path) {};
 	virtual void GetTypes(std::map<std::string, EPairType>& epf) {};
 	virtual void GetClassnames(StringViewList& clist) {};
 	virtual void GetDefinition(EntClass& ec) {};
+	virtual bool HasClass(const std::string& name) { return false; };	// defines this class
 
 protected:
 	// for minimal string copying, keep all the file contents in memory and work

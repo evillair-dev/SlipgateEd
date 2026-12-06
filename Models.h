@@ -7,6 +7,7 @@
 #define __MODELS_H__
 
 #include "palette.h"
+#include "ModelSpecs.h"
 #include <fstream>
 #include <map>
 #include <memory>
@@ -319,6 +320,24 @@ namespace Models
 	// the file a class wears, with its frame and skin; false if it has none
 	inline bool Resolve(const std::string &classname, int spawnflags, int worldtype, std::string &name, int &frame, int &skin)
 	{
+		// the entity definitions' own model(), when the class has one
+		if (const ModelSpecs::Spec *spec = ModelSpecs::Find(classname))
+		{
+			const ModelSpecs::Rule *rule = ModelSpecs::Pick(*spec, spawnflags);
+			if (!rule || rule->path.size() < 5)
+				return false;
+			name = rule->path;
+			frame = rule->frame;
+			skin = rule->skin;
+			std::string ext = name.substr(name.size() - 4);
+			if (ext != ".mdl" && ext != ".bsp")
+				return false;	// sprites and the like aren't drawn
+			// the keys come in a set per world type
+			if (classname.compare(0, 8, "item_key") == 0 && name.compare(0, 8, "progs/w_") == 0)
+				name = std::string("progs/") + (worldtype == 1 ? "m_" : worldtype == 2 ? "b_" : "w_") + name.substr(8);
+			return true;
+		}
+
 		const entry_t *entry = nullptr;
 		for (const entry_t &e : table)
 			if (classname == e.classname)

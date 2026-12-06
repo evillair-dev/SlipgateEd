@@ -27,6 +27,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #define IDC_E_DEFAULTS	5050
+#define IDC_E_CHOICES	5060
 #define IDC_E_FILTER	5051
 #define IDC_E_CATEGORY	5052
 
@@ -53,6 +54,16 @@ static bool InEntCategory(const std::string &name, int cat)
 		if (HasClassPrefix(name, entCategories[i]))
 			return false;
 	return true;
+}
+
+static HWND g_choiceBtn;	// drop-down for keys with choices, at the end of the value box
+
+// the class the key boxes talk about: the selected entity's, else the one picked in the list
+static const EntClass *KeyClass()
+{
+	if (Selection::HasBrushes())
+		return g_brSelectedBrushes.Next()->owner->eclass;
+	return nullptr;
 }
 
 static bool ShowDefaultKeys()
@@ -1418,6 +1429,14 @@ BOOL CALLBACK WndEntity::EntityDlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 			UpdateUI();
 			break;
 		}
+		case IDC_E_CHOICES:
+			ChoicePopup();
+			break;
+		case IDC_E_VALUE_FIELD:
+		case IDC_E_KEY_FIELD:
+			if (HIWORD(wParam) == EN_CHANGE)
+				UpdateColorSwatch();
+			break;
 		case IDC_E_COLOR:
 			SelectEntityColor();
 			break;
@@ -1811,6 +1830,15 @@ void WndEntity::CreateControls()
 		0, 0, 10, 10, w_hwndEntDialog, (HMENU)IDC_E_DEFAULTS, g_qeglobals.d_hInstance, NULL);
 	SendMessage(w_hwndDefaults, WM_SETFONT, (WPARAM)Theme::UIFont(), (LPARAM)TRUE);
 	SendMessage(w_hwndDefaults, BM_SETCHECK, ShowDefaultKeys() ? BST_CHECKED : BST_UNCHECKED, 0);
+	// the choices button at the end of the value box, for keys a definition lists choices for
+	g_choiceBtn = CreateWindowA("BUTTON", "v", WS_CHILD | BS_OWNERDRAW | WS_TABSTOP,
+		0, 0, 10, 10, w_hwndEntDialog, (HMENU)IDC_E_CHOICES, g_qeglobals.d_hInstance, NULL);
+	SetPropA(g_choiceBtn, "EqdDropArrow", (HANDLE)1);
+	Theme::KeyHasChoices = [](const char *key) -> bool {
+		const EntClass *pec = KeyClass();
+		const EntClass::KeyDef *kd = pec ? pec->FindKey(key) : nullptr;
+		return kd && !kd->choices.empty();
+	};
 	ResizeControls();
 	FillClassList();
 	return;
@@ -1834,6 +1862,8 @@ void WndEntity::UpdateListSel()
 	if (pec)
 		SendMessage(w_hwndCtrls[ENT_COMMENT], WM_SETTEXT, 0, (LPARAM)pec->comments.data());
 	EntPreview_Set(pec);
+	if (g_choiceBtn)
+		ShowWindow(g_choiceBtn, SW_HIDE);
 }
 
 /*
@@ -1857,6 +1887,8 @@ void WndEntity::UpdateUI()
 	{
 		SendMessage(w_hwndCtrls[ENT_COMMENT], WM_SETTEXT, 0, (LPARAM)"");
 		SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_SETCURSEL, -1, 0);
+		if (g_choiceBtn)
+			ShowWindow(g_choiceBtn, SW_HIDE);
 		for (i = 0; i < EntClass::MAX_FLAGS; i++)
 		{
 			HWND hwnd = w_hwndCtrls[ENT_CHECK1 + i];
@@ -1874,6 +1906,7 @@ void WndEntity::UpdateUI()
 
 		// Set up the description
 		SendMessage(w_hwndCtrls[ENT_COMMENT], WM_SETTEXT, 0, (LPARAM)pec->comments.data());
+		UpdateKeyHelp();
 
 		// if a spawnflag has no name it doesn't exist
 		for (i = 0; i < EntClass::MAX_FLAGS; i++)
@@ -2095,9 +2128,17 @@ void WndEntity::ResizeControls()
 	y += row + pad;
 
 	MoveRect(w_hwndCtrls[ENT_KEYLABEL], pad, y + 3, 40, row - 3);
+	const int choiceW = 26;	// room for the choices button
 	MoveRect(w_hwndCtrls[ENT_KEYFIELD], pad + 44, y, width - 44, row);
 	MoveRect(w_hwndCtrls[ENT_VALUELABEL], pad, y + row + 3, 40, row - 3);
-	MoveRect(w_hwndCtrls[ENT_VALUEFIELD], pad + 44, y + row, width - 44, row);
+	MoveRect(w_hwndCtrls[ENT_VALUEFIELD], pad + 44, y + row, width - 44 - choiceW, row);
+	if (g_choiceBtn)
+	{	// exactly the value box's top and bottom, sharing its right border
+		RECT vr;
+		GetWindowRect(w_hwndCtrls[ENT_VALUEFIELD], &vr);
+		MapWindowPoints(NULL, w_hwndEntDialog, (POINT*)&vr, 2);
+		MoveWindow(g_choiceBtn, vr.right - 1, vr.top, pad + width - vr.right + 1, vr.bottom - vr.top, TRUE);
+	}
 	y += 2 * row + pad;
 	if (w_hwndWads)
 	{
@@ -2132,7 +2173,7 @@ void WndEntity::ResizeControls()
 	int keyX = rectAngle.left + 4.4 * x, keyW = 2.6 * x;
 	MoveRect(w_hwndCtrls[ENT_ADDPROP], keyX, rectAngle.top, keyW, y);	// sikk - Entity Window Addition
 	MoveRect(w_hwndCtrls[ENT_DELPROP], keyX, rectAngle.top + y, keyW, y);
-	MoveRect(w_hwndCtrls[ENT_COLOR], keyX, rectAngle.top + y * 2, keyW, y);	// sikk - Entity Window Addition
+	ShowWindow(w_hwndCtrls[ENT_COLOR], SW_HIDE);	// colors are set with the swatch beside the value box
 
 	int createX = keyX + keyW + pad;
 	int room = (int)clientRect.right - pad - createX;
@@ -2252,6 +2293,24 @@ bool WndEntity::WheelValue(bool up)
 	if (!key[0] || !Selection::HasBrushes())
 		return false;
 
+	// a key with choices steps through them
+	if (const EntClass *pec = KeyClass())
+	{
+		const EntClass::KeyDef *kd = pec->FindKey(key);
+		if (kd && !kd->choices.empty())
+		{
+			int at = -1, n = (int)kd->choices.size();
+			for (int i = 0; i < n; i++)
+				if (kd->choices[i].first == value)
+					at = i;
+			at = up ? min(n - 1, at + 1) : max(0, at < 0 ? 0 : at - 1);
+			SendMessageA(w_hwndCtrls[ENT_VALUEFIELD], WM_SETTEXT, 0, (LPARAM)kd->choices[at].first.c_str());
+			SetKeyValue();
+			WndMain_UpdateWindows(W_CAMERA | W_ENTITY);
+			return true;
+		}
+	}
+
 	// only a single number
 	char *end;
 	const double now = strtod(value, &end);
@@ -2318,8 +2377,11 @@ void WndEntity::EditKeyValue ()
 		if (char *tab = strchr(text, '\t'))
 			*tab = 0;
 		SetWindowTextA(w_hwndCtrls[ENT_KEYFIELD], text);
-		SetWindowTextA(w_hwndCtrls[ENT_VALUEFIELD], "");
+		// the definition's default, if it gives one
+		const EntClass::KeyDef *kd = KeyClass() ? KeyClass()->FindKey(text) : nullptr;
+		SetWindowTextA(w_hwndCtrls[ENT_VALUEFIELD], kd ? kd->def.c_str() : "");
 		SetFocus(w_hwndCtrls[ENT_VALUEFIELD]);
+		UpdateKeyHelp();
 		UpdateWadsShown();
 		return;
 	}
@@ -2328,7 +2390,131 @@ void WndEntity::EditKeyValue ()
 		SendMessage(w_hwndCtrls[ENT_VALUEFIELD], WM_SETTEXT, 0, (LPARAM)"");
 	else
 		SendMessage(w_hwndCtrls[ENT_VALUEFIELD], WM_SETTEXT, 0, (LPARAM)evep->kv.GetValue().c_str());
+	UpdateKeyHelp();
 	UpdateWadsShown();
+}
+
+/*
+==============
+WndEntity::UpdateKeyHelp
+
+what the definitions say about the key in the key box (its label, default, help
+and choices) goes above the class description, and the choices button shows
+when the key has choices
+==============
+*/
+void WndEntity::UpdateKeyHelp()
+{
+	char key[1024] = "";
+	SendMessageA(w_hwndCtrls[ENT_KEYFIELD], WM_GETTEXT, sizeof(key) - 1, (LPARAM)key);
+	const EntClass *pec = KeyClass();
+	const EntClass::KeyDef *kd = pec && key[0] ? pec->FindKey(key) : nullptr;
+
+	std::string text;
+	if (kd)
+	{
+		text = kd->name;
+		if (!kd->label.empty())
+			text += " - " + kd->label;
+		if (!kd->def.empty())
+			text += " (default " + kd->def + ")";
+		if (!kd->desc.empty())
+			text += "\n" + kd->desc;
+		for (auto &ch : kd->choices)
+			text += "\n    " + ch.first + " = " + ch.second;
+		text += "\n\n";
+		Sys_TranslateString(text);	// line breaks the edit box understands
+	}
+	if (pec)
+		text += pec->comments;
+	SendMessageA(w_hwndCtrls[ENT_COMMENT], WM_SETTEXT, 0, (LPARAM)text.c_str());
+	if (g_choiceBtn)
+	{
+		bool color = key[0] && Theme::IsColorKey(key);
+		ShowWindow(g_choiceBtn, color || (kd && !kd->choices.empty()) ? SW_SHOWNA : SW_HIDE);
+		UpdateColorSwatch();
+	}
+}
+
+/*
+==============
+WndEntity::UpdateColorSwatch
+
+for a color key, the button beside the value box shows the value's color
+(white when there is none) and opens the color picker
+==============
+*/
+void WndEntity::UpdateColorSwatch()
+{
+	if (!g_choiceBtn)
+		return;
+	char key[1024] = "", value[1024] = "";
+	SendMessageA(w_hwndCtrls[ENT_KEYFIELD], WM_GETTEXT, sizeof(key) - 1, (LPARAM)key);
+	if (!key[0] || !Theme::IsColorKey(key))
+	{
+		if (GetPropA(g_choiceBtn, "EqdSwatch"))
+		{
+			RemovePropA(g_choiceBtn, "EqdSwatch");
+			InvalidateRect(g_choiceBtn, NULL, TRUE);
+		}
+		return;
+	}
+	SendMessageA(w_hwndCtrls[ENT_VALUEFIELD], WM_GETTEXT, sizeof(value) - 1, (LPARAM)value);
+	float c[3] = { 1, 1, 1 };
+	if (sscanf(value, "%f %f %f", &c[0], &c[1], &c[2]) != 3)
+		c[0] = c[1] = c[2] = 1;
+	float mx = max(c[0], max(c[1], c[2]));
+	float scale = mx > 1 ? 1.0f / 255 : 1.0f;	// 0-255 values work too
+	int rgb[3];
+	for (int i = 0; i < 3; i++)
+	{
+		float f = c[i] * scale;
+		rgb[i] = (int)((f < 0 ? 0 : f > 1 ? 1 : f) * 255 + 0.5f);
+	}
+	SetPropA(g_choiceBtn, "EqdSwatch", (HANDLE)(INT_PTR)(RGB(rgb[0], rgb[1], rgb[2]) | 0x1000000));
+	InvalidateRect(g_choiceBtn, NULL, TRUE);
+}
+
+/*
+==============
+WndEntity::ChoicePopup
+
+the choices of the key in the key box, to pick one from
+==============
+*/
+void WndEntity::ChoicePopup()
+{
+	char key[1024] = "", value[1024] = "";
+	SendMessageA(w_hwndCtrls[ENT_KEYFIELD], WM_GETTEXT, sizeof(key) - 1, (LPARAM)key);
+	SendMessageA(w_hwndCtrls[ENT_VALUEFIELD], WM_GETTEXT, sizeof(value) - 1, (LPARAM)value);
+	if (key[0] && Theme::IsColorKey(key))
+	{	// a color key: the same picker as the swatch in the key list
+		if (Selection::HasBrushes())
+			SelectEntityColor(key);
+		return;
+	}
+	const EntClass *pec = KeyClass();
+	const EntClass::KeyDef *kd = pec && key[0] ? pec->FindKey(key) : nullptr;
+	if (!kd || kd->choices.empty() || !Selection::HasBrushes())
+		return;
+
+	HMENU menu = CreatePopupMenu();
+	for (size_t i = 0; i < kd->choices.size(); i++)
+	{
+		std::string label = kd->choices[i].first + "   " + kd->choices[i].second;
+		UINT flags = MF_STRING | (kd->choices[i].first == value ? MF_CHECKED : 0);
+		AppendMenuA(menu, flags, 1 + i, label.c_str());
+	}
+	RECT r;
+	GetWindowRect(g_choiceBtn, &r);
+	int pick = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, r.left, r.bottom, 0, w_hwndEntDialog, NULL);
+	DestroyMenu(menu);
+	if (pick > 0)
+	{
+		SendMessageA(w_hwndCtrls[ENT_VALUEFIELD], WM_SETTEXT, 0, (LPARAM)kd->choices[pick - 1].first.c_str());
+		SetKeyValue();
+		WndMain_UpdateWindows(W_CAMERA | W_ENTITY);
+	}
 }
 
 /*
@@ -2441,7 +2627,17 @@ void WndEntity::RefreshKeyValues()
 		reselect();
 		return;
 	}
-	for (const std::string &key : EntKeys_ForClass(std::string(g_brSelectedBrushes.Next()->owner->eclass->name)))
+	std::vector<std::string> defKeys;
+	{
+		const EntClass *pec = g_brSelectedBrushes.Next()->owner->eclass;
+		for (const EntClass::KeyDef &k : pec->keys)	// from the entity definitions
+			defKeys.push_back(k.name);
+		// plus the keys the stock game code reads (an .fgd often leaves out _color, angle...)
+		for (const std::string &k : EntKeys_ForClass(std::string(pec->name)))
+			if (std::find_if(defKeys.begin(), defKeys.end(), [&](const std::string &d) { return !_stricmp(d.c_str(), k.c_str()); }) == defKeys.end())
+				defKeys.push_back(k);
+	}
+	for (const std::string &key : defKeys)
 	{
 		if (ev->FindKV(key.c_str()))
 			continue;
