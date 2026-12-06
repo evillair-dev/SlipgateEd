@@ -32,6 +32,7 @@ static std::string Wad_FullPath(const std::string& wadfile);
 static std::vector<TextureGroup*> detachedGroups;	// unloaded wads: faces and undo steps may still point at their textures until the map closes
 std::map<std::string, Texture*>	Textures::texMap;
 bool Textures::animate = true;
+bool Textures::animDrawn = false;
 
 // animated texture sets: +0name..+9name cycle, +aname..+jname is the alternate set
 static void FindAnimSeq(Texture *t)
@@ -74,6 +75,7 @@ void Textures::WarpST(Texture *t, const vec3 &p, const float *st, float *out)
 	if (!animate || !t || t->name.empty() || t->name[0] != '*')
 		return;
 	const float tm = (float)Sys_DoubleTime();
+	animDrawn = true;
 	out[0] += 0.035f * sinf(p.y * 0.04f + tm * 1.6f) + 0.02f * sinf(p.z * 0.05f + tm * 1.1f);
 	out[1] += 0.035f * sinf(p.x * 0.04f + tm * 1.3f) + 0.02f * sinf(p.z * 0.05f + tm * 1.9f);
 }
@@ -85,6 +87,7 @@ bool Textures::DrawSky(Texture *t, const double *normal, const std::vector<vec3>
 	// flat mapping from the dominant axis of the face, so neighbouring faces line up
 	const double ax = fabs(normal[0]), ay = fabs(normal[1]), az = fabs(normal[2]);
 	const int ua = ax >= ay && ax >= az ? 1 : 0, va = (az >= ax && az >= ay) ? 1 : 2;
+	animDrawn = true;
 	const float tm = (float)Sys_DoubleTime();
 	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT);
 	glEnable(GL_TEXTURE_2D);
@@ -133,6 +136,7 @@ Texture *Textures::Frame(Texture *t, bool firstOnly)
 		if (c != '0' && c != 'a')
 			return t;
 	}
+	animDrawn = true;
 	// quake cycles at 5 frames a second
 	const size_t frame = (size_t)(Sys_DoubleTime() * 5.0) % t->animSeq.size();
 	return t->animSeq[frame];
@@ -1024,6 +1028,7 @@ void Textures::SetDrawMode(const int mode)
 	CheckMenuItem(hMenu, ID_DRAWMODE_WIREFRAME, MF_UNCHECKED);
 	CheckMenuItem(hMenu, ID_DRAWMODE_FLATSHADE, MF_UNCHECKED);
 	CheckMenuItem(hMenu, ID_DRAWMODE_TEXTURED, MF_UNCHECKED);
+	CheckMenuItem(hMenu, ID_DRAWMODE_GRAYBOX, MF_UNCHECKED);
 
 	switch (mode)
 	{
@@ -1034,6 +1039,10 @@ void Textures::SetDrawMode(const int mode)
 	case 1:	// flatshade
 		g_cfgUI.DrawMode = CD_FLAT;
 		CheckMenuItem(hMenu, ID_DRAWMODE_FLATSHADE, MF_CHECKED);
+		break;
+	case 3:	// graybox
+		g_cfgUI.DrawMode = CD_GRAYBOX;
+		CheckMenuItem(hMenu, ID_DRAWMODE_GRAYBOX, MF_CHECKED);
 		break;
 	case 2:	// textured
 	default:

@@ -214,6 +214,16 @@ void QE_Init ()
 
 	// initialize variables
 	g_qeglobals.d_nGridSize = 8;
+	{	// the grid from last time, if it's one of the steps on the Grid menu
+		static const int steps[] = { 1, 2, 4, 8, 16, 32, 64, 128, 256 };
+		static const int ids[] = { ID_GRID_1, ID_GRID_2, ID_GRID_4, ID_GRID_8, ID_GRID_16, ID_GRID_32, ID_GRID_64, ID_GRID_128, ID_GRID_256 };
+		for (int i = 0; i < 9; i++)
+			if (steps[i] == g_cfgUI.GridSize)
+			{
+				g_qeglobals.d_nGridSize = steps[i];
+				PostMessage(g_hwndMain, WM_COMMAND, ids[i], 0);	// menu check mark and status bar
+			}
+	}
 	g_qeglobals.d_bShowGrid = g_cfgUI.ShowGrid;
 	g_qeglobals.bGridSnap = g_cfgUI.SnapToGrid;
 	g_qeglobals.d_bTextureLock = g_cfgUI.TextureLock;

@@ -30,6 +30,7 @@ ConfigVarInt	cfgv_RenderMode(g_cfgUI.TextureMode, "TextureMode", 2);	// pixelate
 ConfigVarInt	cfgv_Anisotropy(g_cfgUI.Anisotropy, "Anisotropy", 1);
 ConfigVarInt	cfgv_FieldOfView(g_cfgUI.FieldOfView, "FieldOfView", 90);
 ConfigVarInt	cfgv_ShadeStrength(g_cfgUI.ShadeStrength, "ShadeStrength", 50);
+ConfigVarInt	cfgv_GridSize(g_cfgUI.GridSize, "GridSize", 8);
 ConfigVarInt	cfgv_LightShadows(g_cfgUI.LightShadows, "LightShadows", 0);
 ConfigVarInt	cfgv_LightPreview(g_cfgUI.LightPreview, "LightPreview", 0);
 ConfigVarInt	cfgv_Antialiasing(g_cfgUI.Antialiasing, "Antialiasing", 0);
@@ -62,6 +63,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_Anisotropy,
 	&cfgv_FieldOfView,
 	&cfgv_ShadeStrength,
+	&cfgv_GridSize,
 	&cfgv_LightShadows,
 	&cfgv_LightPreview,
 	&cfgv_Antialiasing,

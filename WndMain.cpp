@@ -1196,11 +1196,12 @@ LONG WINAPI WMain_WndProc(
 		if (wParam == QE_TIMERANIM)
 		{
 			extern bool g_bAnimModelsDrawn;
-			if (Textures::animate && Textures::AnyAnimated())
+			if (Textures::animate && Textures::animDrawn)
 				WndMain_UpdateWindows(W_CAMERA | W_TEXTURE);
 			else if (g_bAnimModelsDrawn)
 				WndMain_UpdateWindows(W_CAMERA);
 			g_bAnimModelsDrawn = false;
+			Textures::animDrawn = false;
 			return 0;
 		}
 		QE_CheckAutoSave();
@@ -1473,9 +1474,9 @@ void WndMain_Create()
 	WndMain_UpdateTitle();
 
 #ifdef _DEBUG
-	g_qeAppName = std::string(_S("eQuakEd %i.%02i DEBUG (build %i)") << QE_VERSION_MAJOR << QE_VERSION_MINOR << QE_VERSION_BUILD);
+	g_qeAppName = std::string(_S("eQuakEd %i.%i DEBUG (build %i)") << QE_VERSION_MAJOR << QE_VERSION_MINOR << QE_VERSION_BUILD);
 #else
-	g_qeAppName = std::string(_S("eQuakEd %i.%02i (build %i)") << QE_VERSION_MAJOR << QE_VERSION_MINOR << QE_VERSION_BUILD);
+	g_qeAppName = std::string(_S("eQuakEd %i.%i (build %i)") << QE_VERSION_MAJOR << QE_VERSION_MINOR << QE_VERSION_BUILD);
 #endif
 
 	WndMain_LoadStateForWindow(g_hwndMain, "MainWindow");
@@ -1503,10 +1504,10 @@ void WndMain_Create()
 		size = sizeof(shown);
 		if (Sys_RegistryLoadInfo("AnimModels", &shown, &size))
 			g_bAnimModels = shown;
-		extern bool g_bShowBoxes;
+		extern bool g_bBoxEntities;
 		size = sizeof(shown);
-		if (Sys_RegistryLoadInfo("ShowBoxes", &shown, &size))
-			g_bShowBoxes = shown;
+		if (Sys_RegistryLoadInfo("BoxEntities", &shown, &size))
+			g_bBoxEntities = shown;
 		extern bool g_bShowFaceGrid;
 		size = sizeof(shown);
 		if (Sys_RegistryLoadInfo("ShowFaceGrid", &shown, &size))

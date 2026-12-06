@@ -99,7 +99,7 @@ BEGIN
         BEGIN
             MENUITEM "Show A&xis",                  ID_VIEW_SHOWAXIS, CHECKED
             MENUITEM "Show &Angles",                ID_VIEW_SHOWANGLES, CHECKED
-            MENUITEM "Show Boxes &Without Models",  ID_VIEW_SHOWBOXES, CHECKED
+            MENUITEM "Show Entities as &Boxes",     ID_VIEW_SHOWBOXES
             MENUITEM "Animate Te&xtures",           ID_VIEW_ANIMTEX, CHECKED
             MENUITEM "Animate Mo&dels",             ID_VIEW_ANIMMODELS, CHECKED
             MENUITEM "Show Light &Markers",         ID_VIEW_SHOWLIGHTMARKERS, CHECKED
@@ -158,6 +158,7 @@ BEGIN
             MENUITEM "&Wireframe",                  ID_DRAWMODE_WIREFRAME
             MENUITEM "&Flat Color",                 ID_DRAWMODE_FLATSHADE
             MENUITEM "&Textured",                   ID_DRAWMODE_TEXTURED
+            MENUITEM "&Gray Box",                   ID_DRAWMODE_GRAYBOX
         END
     END
     POPUP "&Selection"

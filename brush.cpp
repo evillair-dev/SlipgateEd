@@ -10,7 +10,7 @@
 #include "Models.h"
 #include "Layers.h"
 
-bool g_bShowBoxes = true;	// View > Show Boxes Without Models
+bool g_bBoxEntities = false;	// View > Toggle > Show Entities as Boxes (GrayBox always does)
 bool g_bAnimModels = true;	// View > Toggle > Animate Models
 bool g_bAnimModelsDrawn = false;	// an animated model was drawn last frame: keep redrawing
 bool g_bGameView = false;
@@ -703,20 +703,32 @@ void Brush::Draw ()
 
 	if (owner->IsPoint())
 	{
+		// boxes instead of models: the switch, or GrayBox. Game View shows what the game shows,
+		// so there it's models whatever the switch says
+		bool useModels = g_bShowModels && (g_bGameViewNow || (!g_bBoxEntities && g_cfgUI.DrawMode != CD_GRAYBOX));
 		if (owner->eclass->showFlags & EFL_LIGHT)
 		{
 			std::string mname;
 			int mframe, mskin;
 			const bool hasModel = g_bShowModels && Models::Resolve(owner->eclass->name, owner->GetKeyValueInt("spawnflags"),
 				g_map.world->GetKeyValueInt("worldtype"), mname, mframe, mskin);
-			if (hasModel ? !g_bShowLightModels : (!g_bShowLights || g_bGameViewNow))
+			if (hasModel)
+			{
+				if (!g_bShowLightModels)
+				{
+					if (g_bGameViewNow)
+						return;
+					useModels = false;	// no model: a box, so you can still see the light is there
+				}
+			}
+			else if (!g_bShowLights || g_bGameViewNow)
 				return;
 		}
 
 		if (g_cfgUI.ShowAngles && !g_bGameViewNow && (owner->eclass->form & EntClass::ECF_ANGLE))
 			DrawFacingAngle();
 
-		if (g_bShowModels)
+		if (useModels)
 		{
 			struct dimScope { dimScope(float d) { Models::dim = d; } ~dimScope() { Models::dim = 1.0f; } };
 			dimScope dimmed(Layers::IsFrozen(layer) ? 0.4f : 1.0f);
@@ -777,11 +789,22 @@ void Brush::Draw ()
 			return;
 		}
 
-		if (!g_bShowBoxes || g_bGameViewNow)
-			return;	// no model: the box stays hidden (selection outline is drawn apart)
+		if (g_bGameViewNow)
+			return;	// game view: no box for an entity without a model
 
-		if (g_cfgUI.DrawMode == CD_TEXTURED)
+		if (g_cfgUI.DrawMode == CD_TEXTURED || g_cfgUI.DrawMode == CD_GRAYBOX)
 			glDisable(GL_TEXTURE_2D);
+	}
+
+	// graybox: one grid texture for every brush face, bound once per brush
+	const bool gray = g_cfgUI.DrawMode == CD_GRAYBOX && !owner->IsPoint();
+	// a line per grid step (steps under 8 units would only shimmer, so they stop there)
+	const float gridInv = 1.0f / (float)max(g_qeglobals.d_nGridSize, 8);
+	if (gray)
+	{
+		extern unsigned g_grayGridTex;
+		glEnable(GL_TEXTURE_2D);
+		glBindTexture(GL_TEXTURE_2D, g_grayGridTex);
 	}
 
 	// frozen point entities: darker boxes (frozen brushes get a film over them instead)
@@ -825,7 +848,18 @@ void Brush::Draw ()
 
 	    for (i = 0; i < w.Count(); i++)
 		{
-			if (g_cfgUI.DrawMode == CD_TEXTURED)
+			if (gray)
+			{	// world-aligned from the face's dominant axis, a line every grid step
+				const vec3 p(w[i]->point);
+				const double ax = fabs(face->plane.normal.x), ay = fabs(face->plane.normal.y), az = fabs(face->plane.normal.z);
+				if (az >= ax && az >= ay)
+					glTexCoord2f(p.x * gridInv, p.y * gridInv);
+				else if (ax >= ay)
+					glTexCoord2f(p.y * gridInv, p.z * gridInv);
+				else
+					glTexCoord2f(p.x * gridInv, p.z * gridInv);
+			}
+			else if (g_cfgUI.DrawMode == CD_TEXTURED)
 			{
 				float st[2];
 				Textures::WarpST(face->texdef.Tex(), vec3(w[i]->point), &w[i]->s, st);
@@ -836,7 +870,7 @@ void Brush::Draw ()
 		glEnd();
 	}
 
-	if (owner->IsPoint() && g_cfgUI.DrawMode == CD_TEXTURED)
+	if (owner->IsPoint() && (g_cfgUI.DrawMode == CD_TEXTURED || g_cfgUI.DrawMode == CD_GRAYBOX))
 		glEnable(GL_TEXTURE_2D);
 
 	glBindTexture(GL_TEXTURE_2D, 0);

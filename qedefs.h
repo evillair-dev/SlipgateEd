@@ -55,7 +55,7 @@ extern std::string g_qePath;
 #define	ROLL		2	// fall over
 
 #define QE_TIMERAUTOSAVE	1
-#define QE_TIMERANIM		2	// texture animation redraws
+#define QE_TIMERANIM		3	// texture animation redraws (2 is the splash screen's)
 #define QE_TIMERSPLASH		2
 
 #define	ON_EPSILON	0.01
@@ -139,7 +139,8 @@ enum drawMode_t
 {
 	CD_WIRE,
 	CD_FLAT,
-	CD_TEXTURED
+	CD_TEXTURED,
+	CD_GRAYBOX		// uniform gray, fake face lighting, a cheap grid texture
 };
 
 enum surfIgnoreFlags_t

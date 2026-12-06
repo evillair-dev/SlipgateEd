@@ -616,7 +616,7 @@ offset, so the lines can sit exactly on them
 */
 void CameraRenderer::DrawFaceGrid(Brush *pList)
 {
-	if (!g_bShowFaceGrid || g_cfgUI.DrawMode == CD_WIRE)
+	if (!g_bShowFaceGrid || g_cfgUI.DrawMode == CD_WIRE || g_cfgUI.DrawMode == CD_GRAYBOX)
 		return;
 
 	const vec3 eye = cv.GetOrigin();
@@ -801,10 +801,55 @@ bool CameraRenderer::DrawTools()
 	return false;
 }
 
+// the graybox grid: white with a darker line along two edges, repeating every 64 units.
+// mipmapped, so it fades at a distance instead of shimmering
+unsigned g_grayGridTex = 0;
+static void MakeGrayGridTexture()
+{
+	if (g_grayGridTex)
+		return;
+	// the first frames can be drawn before glewInit(): the entry points are still null then
+	if (!glGenerateMipmap)
+		return;
+	const int N = 128;
+	std::vector<unsigned char> px((size_t)N * N * 4, 255);
+	for (int y = 0; y < N; y++)
+		for (int x = 0; x < N; x++)
+			if (x < 2 || y < 2)
+			{
+				unsigned char *p = &px[((size_t)y * N + x) * 4];
+				p[0] = p[1] = p[2] = 120;
+			}
+	glGenTextures(1, &g_grayGridTex);
+	glBindTexture(GL_TEXTURE_2D, g_grayGridTex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, N, N, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+	glGenerateMipmap(GL_TEXTURE_2D);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+	if (GLEW_EXT_texture_filter_anisotropic)
+		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 8.0f);
+	glBindTexture(GL_TEXTURE_2D, 0);
+}
+
 void CameraRenderer::DrawMode(int mode)
 {
 	switch (mode)
 	{
+	case CD_GRAYBOX:
+		MakeGrayGridTexture();
+		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+		glCullFace(GL_FRONT);
+		glShadeModel(GL_FLAT);
+		glEnable(GL_CULL_FACE);
+		glEnable(GL_TEXTURE_2D);
+		glEnable(GL_DEPTH_TEST);
+		glDepthFunc(GL_LEQUAL);
+		glDisable(GL_BLEND);
+		glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+		break;
+
 	case CD_WIRE:
 		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 

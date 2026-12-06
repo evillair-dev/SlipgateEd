@@ -5,7 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 extern bool g_bShowModels;
-extern bool g_bShowBoxes, g_bAnimModels, g_bShowLights, g_bShowLightModels;
+extern bool g_bBoxEntities, g_bAnimModels, g_bShowLights, g_bShowLightModels;
 extern bool g_bShowFaceGrid;
 #include "WndMain.h"
 #include "WndFiles.h"
@@ -408,8 +408,8 @@ LONG WINAPI WndMain_Command(
 		WndMain_UpdateWindows(W_CAMERA | W_TEXTURE);
 		break;
 	case ID_VIEW_SHOWBOXES:
-		g_bShowBoxes = !g_bShowBoxes;
-		Sys_RegistrySaveInfo("ShowBoxes", &g_bShowBoxes, sizeof(g_bShowBoxes));
+		g_bBoxEntities = !g_bBoxEntities;
+		Sys_RegistrySaveInfo("BoxEntities", &g_bBoxEntities, sizeof(g_bBoxEntities));
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
 	case ID_VIEW_SHOWMODELS:
@@ -805,6 +805,7 @@ LONG WINAPI WndMain_Command(
 		case ID_GRID_256:	g_qeglobals.d_nGridSize = 256;	break;
 		}
 
+		g_cfgUI.GridSize = g_qeglobals.d_nGridSize;
 		CheckMenuItem(hMenu, LOWORD(wParam), MF_CHECKED);
 		WndMain_UpdateWindows(W_XY | W_Z | W_CAMERA);
 		WndMain_UpdateGridStatusBar();
@@ -844,6 +845,12 @@ LONG WINAPI WndMain_Command(
 	case ID_DRAWMODE_FLATSHADE:
 		g_cfgUI.DrawMode = CD_FLAT;
 		Textures::SetDrawMode(CD_FLAT);
+		g_map.BuildBrushData();
+		WndMain_UpdateWindows(W_CAMERA);
+		break;
+	case ID_DRAWMODE_GRAYBOX:
+		g_cfgUI.DrawMode = CD_GRAYBOX;
+		Textures::SetDrawMode(CD_GRAYBOX);
 		g_map.BuildBrushData();
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
@@ -1046,7 +1053,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CAMERA,	IsWindowVisible(g_hwndCamera));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CONSOLE,	WndMain_ConsoleShown());
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMODELS,	g_bShowModels);
-	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWBOXES,	g_bShowBoxes);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWBOXES,	g_bBoxEntities);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_ANIMTEX,	Textures::animate);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_ANIMMODELS,	g_bAnimModels);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_GAMEVIEW,	g_bGameView);

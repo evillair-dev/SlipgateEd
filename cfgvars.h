@@ -12,6 +12,7 @@ struct qecfgUI_t
 	int		TextureMode;	// filtering: index into g_textureModes (GLTexture.cpp)
 	int		Anisotropy;		// 1 (off), 2, 4, 8 or 16
 	int		FieldOfView;	// 3D view, horizontal, degrees
+	int		GridSize;		// grid step, remembered between sessions
 	int		LightShadows;	// light preview shadows: 0 off, 1 low (per face), 2 high (per corner)
 	int		LightPreview;	// 3D light entity preview strength, percent: 0 = off
 	int		ShadeStrength;	// 3D fake lighting contrast, percent: 0 = the old mild look
