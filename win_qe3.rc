@@ -994,13 +994,13 @@ BEGIN
             VALUE "Comments", "Level Editing Software for id Software's Quake™"
             VALUE "CompanyName", "id Software"
             VALUE "FileDescription", "eQuakEd"
-            VALUE "FileVersion", "3.3 b2"
+            VALUE "FileVersion", "3.3.b2"
             VALUE "InternalName", "eQuakEd"
             VALUE "LegalCopyright", "Copyright © 1997-2020"
             VALUE "LegalTrademarks", "Quake™ 1996-2020"
             VALUE "OriginalFilename", "eQuakEd.exe"
             VALUE "ProductName", "eQuakEd"
-            VALUE "ProductVersion", "3.3 b2"
+            VALUE "ProductVersion", "3.3.b2"
         END
     END
     BLOCK "VarFileInfo"
