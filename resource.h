@@ -341,6 +341,7 @@
 #define ID_SELECTION_ARRAY              40530
 #define ID_ARRAY_BRIDGE                 40531
 #define ID_GENERATE_BRIDGE              40532
+#define ID_GENERATE_JUMPPAD             40533
 #define ID_VIEW_SHOWGROUPNAMES          40524
 #define ID_SELECTION_GROUP              40525
 #define ID_SELECTION_UNGROUP            40526
@@ -408,7 +409,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        205
-#define _APS_NEXT_COMMAND_VALUE         40533
+#define _APS_NEXT_COMMAND_VALUE         40534
 #define _APS_NEXT_CONTROL_VALUE         1331
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

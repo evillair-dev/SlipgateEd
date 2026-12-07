@@ -343,7 +343,7 @@ static bool EntDrag_Move()
 
 // the "trigger" texture: from the loaded wads, else the first wad in the
 // project's wad folder that has it gets loaded (the map's wad key follows)
-static Texture *EntDrag_TriggerTex()
+Texture *EntDrag_TriggerTex()
 {
 	auto loadedTex = []() -> Texture* {
 		auto it = Textures::texMap.find("trigger");

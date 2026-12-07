@@ -22,6 +22,7 @@ void FrameViews();
 void	ConnectEntities();
 void	SetKeyValue(const char *key, const char *value);
 void	SetKeyValueSeries(const char *key, const char *value, const char *firstSuffix);
+	void InsertJumppad();	// a trigger_push pad, where the camera looks
 	void InsertTeleporter();	// a framed teleporter and its destination, where the camera looks
 void	SetKeyValueSeriesAlpha(const char *key, const char *value, const char *firstSuffix);
 void	SetKeyValueSeriesNum(const char *key, const char *value, const int firstSuffix);

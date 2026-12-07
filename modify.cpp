@@ -657,6 +657,89 @@ void Modify::InsertTeleporter()
 	WndMain_UpdateWindows(W_SCENE | W_ENTITY | W_TEXTURE);
 }
 
+Texture *EntDrag_TriggerTex();	// WndEntity.cpp: loads the wad that has "trigger" if needed
+
+/*
+===============
+Modify::InsertJumppad
+
+a 64x64x16 trigger_push pad on the floor in the middle of the view, pushing up
+===============
+*/
+void Modify::InsertJumppad()
+{
+	const vec3 view = g_vCamera.GetViewDir();
+	trace_t t = Selection::TestRay(g_vCamera.GetOrigin(), view, SF_NOFIXEDSIZE | SF_CAMERA);
+	float dist = 256;
+	if (t.brush)
+		dist = std::min(std::max(t.dist - 24.0f, 0.0f), 512.0f);
+	vec3 at = g_vCamera.GetOrigin() + view * dist;
+
+	float fall = -1;
+	for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
+	{
+		float d;
+		if (b->IsFiltered() || !b->owner->IsWorld())
+			continue;
+		if (b->RayTest(at + vec3(0, 0, 1), vec3(0, 0, -1), &d) && d > 0 && (fall < 0 || d < fall))
+			fall = d;
+	}
+	const int cx = (int)(floor(at.x / 32 + 0.5f) * 32), cy = (int)(floor(at.y / 32 + 0.5f) * 32);
+	const int z0 = (int)floor((fall >= 0 ? at.z + 1 - fall : at.z) + 0.5f), z1 = z0 + 16;
+	const int X0 = cx - 32, X1 = cx + 32, Y0 = cy - 32, Y1 = cy + 32;
+
+	const char *tex = "trigger";
+	if (!EntDrag_TriggerTex())
+		Log::Warning("No \"trigger\" texture in the loaded wads or the wad folder\n");
+
+	// the first jp<n> nothing is using
+	int n = 1;
+	for (bool used = true; used; )
+	{
+		used = false;
+		for (Entity *e = g_map.entities.Next(); e != &g_map.entities && !used; e = e->Next())
+			used = e->GetKeyValue("targetname") == "jp" + std::to_string(n);
+		if (used)
+			n++;
+	}
+	const std::string jp = "jp" + std::to_string(n);
+	const int tx = X0 + 32, ty = Y0 + 96, tz = z0 + 160;
+
+	// the plate under the trigger: slip2, else whatever texture is current
+	std::string plateTex = Textures::texMap.count("slip2") ? "slip2" : g_qeglobals.d_workTexDef.Name();
+	std::stringstream out;
+	auto box = [&](int zTop, const char *top, const char *bottom) {
+		const int c[6][9] = {
+			{ X0,Y0,zTop, X0,Y0,z0, X0,Y1,z0 },
+			{ X1,Y1,z0, X1,Y0,z0, X1,Y0,zTop },
+			{ X1,Y0,z0, X0,Y0,z0, X0,Y0,zTop },
+			{ X0,Y1,zTop, X0,Y1,z0, X1,Y1,z0 },
+			{ X0,Y1,z0, X0,Y0,z0, X1,Y0,z0 },
+			{ X1,Y0,zTop, X0,Y0,zTop, X0,Y1,zTop },
+		};
+		out << "{\n";
+		for (int f = 0; f < 6; f++)
+		{
+			for (int p = 0; p < 3; p++)
+				out << "( " << c[f][p * 3] << " " << c[f][p * 3 + 1] << " " << c[f][p * 3 + 2] << " ) ";
+			out << (f == 4 ? bottom : top) << " 0 0 0 1 1\n";
+		}
+		out << "}\n";
+	};
+	out << "{\n\"classname\" \"worldspawn\"\n";
+	box(z0 + 4, plateTex.c_str(), "skip");
+	out << "}\n";
+	out << "{\n\"classname\" \"trigger_push\"\n\"target\" \"" << jp << "\"\n\"speed\" \"50\"\n";
+	box(z1, tex, tex);
+	out << "}\n";
+	out << "{\n\"classname\" \"info_notnull\"\n\"targetname\" \"" << jp << "\"\n\"origin\" \"" << tx << " " << ty << " " << tz << "\"\n}\n";
+
+	CmdPaste *cmd = new CmdPaste(out.str());
+	cmd->name = "Insert Jumppad";
+	g_cmdQueue.Complete(cmd);
+	WndMain_UpdateWindows(W_SCENE | W_ENTITY | W_TEXTURE);
+}
+
 /*
 ===============
 Modify::SetKeyValueSeries

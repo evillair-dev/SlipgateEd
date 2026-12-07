@@ -470,7 +470,7 @@ void Surface::WrapProjection(Face* from, Face* to, TexDef &td)
 	fp3 -= org;
 
 	rot = CrossProduct(pfrom.normal, pto.normal);
-	if (g_cfgEditor.TexProjectionMode == TEX_PROJECT_AXIAL)
+	if (g_cfgEditor.TexProjectionMode == TEX_PROJECT_AXIAL && !td.valve)
 	{
 		// use dir as junk vector
 		norm1 = pfrom.GetTextureAxis(dir, dir);
@@ -483,7 +483,7 @@ void Surface::WrapProjection(Face* from, Face* to, TexDef &td)
 	}
 
 	// rotate absolutes around intersection vector
-	ang = acos(DotProduct(norm1, norm2));
+	ang = acos(glm::clamp((double)DotProduct(norm1, norm2), -1.0, 1.0));
 	if (!ang)
 		return;
 	fp1 = glm::rotate(fp1, ang, rot);

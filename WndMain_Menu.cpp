@@ -671,6 +671,9 @@ LONG WINAPI WndMain_Command(
 	case ID_PRIMITIVES_TELEPORTER:
 		Modify::InsertTeleporter();
 		break;
+	case ID_GENERATE_JUMPPAD:
+		Modify::InsertJumppad();
+		break;
 	case ID_SELECTION_DROPLIFT:
 		Selection::DropLift();
 		WndMain_UpdateWindows(W_SCENE | W_ENTITY);

@@ -216,9 +216,13 @@ Brush *CmdBrushClip::RoundedCut(Brush *original, Brush *flatKept)
 		const float a = (1 - t) * (1 - t), m = 2 * t * (1 - t) * weight, z = t * t;
 		vec3 p = v0 + (dir[0] * (reach[0] * a) + dir[1] * (reach[1] * z)) / (a + m + z);
 
-		// snap to whole units, whatever the working grid is, then back into the
+		// snap to the working grid (points stay whole units), then back into the
 		// cross section
-		p = glm::round(p);
+		{
+			// the grid only where it keeps the arc even, else whole units
+			const vec3 g = glm::round(pointOnGrid(p));
+			p = (glm::length(g - p) < 0.04f * 0.5f * (reach[0] + reach[1])) ? g : glm::round(p);
+		}
 		p -= along * glm::dot(along, p - v0);
 
 		const float x = glm::dot(p - v0, dir[0]), y = glm::dot(p - v0, dir[1]);

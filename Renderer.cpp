@@ -393,12 +393,22 @@ void Renderer::DrawPushArcs()
 
 	for (Entity *e : pushes)
 	{
+		// a target: thrown so it comes down on the target, as target_push does (apex
+		// at the target's height, lands after the same fall again)
+		vec3 tpos(0);
+		bool aimed = false;
+		const std::string tname = e->GetKeyValue("target");
+		if (!tname.empty())
+			for (Entity *t = g_map.entities.Next(); t != &g_map.entities && !aimed; t = t->Next())
+				if (t != e && t->GetKeyValue("targetname") == tname && t->GetKeyValueVector("origin", tpos))
+					aimed = true;
+
 		// direction as the game reads it. with no angle at all there is no push
 		vec3 dir;
 		vec3 angles(0);
 		if (!e->GetKeyValueVector("angles", angles))
 			angles = vec3(0, e->GetKeyValueFloat("angle"), 0);
-		if (angles == vec3(0))
+		if (angles == vec3(0) && !aimed)
 			continue;
 		if (angles == vec3(0, -1, 0))
 			dir = vec3(0, 0, 1);
@@ -414,6 +424,23 @@ void Renderer::DrawPushArcs()
 		if (!speed)
 			speed = 1000;
 		vec3 vel = glm::clamp(dir * (speed * 10), vec3(-maxSpeed), vec3(maxSpeed));
+		vec3 aimVel(0);
+		if (aimed)
+		{
+			vec3 mn, mx;
+			ClearBounds(mn, mx);
+			for (Brush *b = e->brushes.ENext(); b != &e->brushes; b = b->ENext())
+			{
+				mn = glm::min(mn, b->mins);
+				mx = glm::max(mx, b->maxs);
+			}
+			const vec3 from = (mn + mx) * 0.5f;
+			const float apex = std::max(tpos.z - from.z, 32.0f);
+			const float up = sqrt(2 * gravity * apex);
+			const float tm = up / gravity + sqrt(2 * std::max(apex - (tpos.z - from.z), 0.0f) / gravity);
+			aimVel = vec3((tpos.x - from.x) / tm, (tpos.y - from.y) / tm, up);
+			vel = aimVel;
+		}
 
 		vec3 mins, maxs;
 		ClearBounds(mins, maxs);
@@ -430,7 +457,7 @@ void Renderer::DrawPushArcs()
 
 		std::vector<vec3> path;
 		path.push_back(pos);
-		bool hit = false, pushed = true;
+		bool hit = false, pushed = !aimed;
 		for (int i = 0; i < 1200; i++)
 		{
 			if (pushed)

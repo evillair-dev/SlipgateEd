@@ -250,14 +250,15 @@ BEGIN
             MENUITEM "&Cylinder...",                ID_BRUSH_CYLINDER
             MENUITEM "C&one...",                    ID_BRUSH_CONE
             MENUITEM "&Sphere...",                  ID_BRUSH_SPHERE
-            MENUITEM SEPARATOR
-            MENUITEM "&Teleporter",                 ID_PRIMITIVES_TELEPORTER
         END
         POPUP "&Generate"
         BEGIN
             MENUITEM "&Stairs...",                  ID_SELECTION_ARRAY
             MENUITEM "&Bridge...",                  ID_GENERATE_BRIDGE
             MENUITEM "&Arch Bridge...",             ID_ARRAY_BRIDGE
+            MENUITEM SEPARATOR
+            MENUITEM "&Teleporter",                 ID_PRIMITIVES_TELEPORTER
+            MENUITEM "&Jumppad",                    ID_GENERATE_JUMPPAD
         END
     END
     POPUP "&Grid"
