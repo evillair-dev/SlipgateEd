@@ -236,7 +236,7 @@ void MapWriter::WriteFace(Face& f, std::ostream& out)
 		if (g_cfgEditor.BrushPrecision)
 			out << "( " << f.plane.pts[i][0] << " " << f.plane.pts[i][1] << " " << f.plane.pts[i][2] << " ) ";
 		else
-			out << "( " << (int)f.plane.pts[i][0] << " " << (int)f.plane.pts[i][1] << " " << (int)f.plane.pts[i][2] << " ) ";
+			out << "( " << lroundf(f.plane.pts[i][0]) << " " << lroundf(f.plane.pts[i][1]) << " " << lroundf(f.plane.pts[i][2]) << " ) ";
 
 	out << (f.texdef.Name().empty() ? "unnamed" : f.texdef.Name());
 

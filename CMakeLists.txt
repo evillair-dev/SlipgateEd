@@ -18,6 +18,46 @@ target_compile_definitions(quaked3 PRIVATE GLM_ENABLE_EXPERIMENTAL GLM_FORCE_CTO
 target_link_libraries(quaked3 PRIVATE GLEW::GLEW glm::glm opengl32 glu32 comctl32 dwmapi uxtheme)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT quaked3)
 
+# Quarry (Tools > Quarry) is hosted by the WebView2 control. The SDK comes from NuGet at configure
+# time (or put an unpacked Microsoft.Web.WebView2 package in a webview2/ folder here). Without it the
+# build still works and the menu item explains why Quarry is unavailable
+set(WV2_VERSION 1.0.2739.15)
+set(WV2_DIR "${CMAKE_BINARY_DIR}/webview2")
+if(EXISTS "${CMAKE_SOURCE_DIR}/webview2/build/native/include/WebView2.h")
+	set(WV2_DIR "${CMAKE_SOURCE_DIR}/webview2")
+elseif(NOT EXISTS "${WV2_DIR}/build/native/include/WebView2.h")
+	file(DOWNLOAD "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/${WV2_VERSION}/microsoft.web.webview2.${WV2_VERSION}.nupkg"
+		"${CMAKE_BINARY_DIR}/webview2.nupkg" STATUS WV2_STATUS TLS_VERIFY ON)
+	list(GET WV2_STATUS 0 WV2_CODE)
+	if(WV2_CODE EQUAL 0)
+		file(ARCHIVE_EXTRACT INPUT "${CMAKE_BINARY_DIR}/webview2.nupkg" DESTINATION "${WV2_DIR}")
+	else()
+		message(WARNING "Could not download the WebView2 SDK (${WV2_STATUS}). Quarry will be unavailable in this build.")
+	endif()
+endif()
+if(EXISTS "${WV2_DIR}/build/native/include/WebView2.h")
+	if(CMAKE_GENERATOR_PLATFORM MATCHES "ARM64")
+		set(WV2_ARCH arm64)
+	elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)
+		set(WV2_ARCH x64)
+	else()
+		set(WV2_ARCH x86)
+	endif()
+	target_include_directories(quaked3 PRIVATE "${WV2_DIR}/build/native/include")
+	target_compile_definitions(quaked3 PRIVATE EQ_HAS_WEBVIEW2)
+	target_link_libraries(quaked3 PRIVATE "${WV2_DIR}/build/native/${WV2_ARCH}/WebView2Loader.dll.lib")
+	add_custom_command(TARGET quaked3 POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different "${WV2_DIR}/build/native/${WV2_ARCH}/WebView2Loader.dll" "$<TARGET_FILE_DIR:quaked3>"
+		COMMENT "Copying WebView2Loader.dll next to the exe")
+endif()
+
+# the quarry/ folder (Quarry.html and its fonts) goes next to the exe on every build
+if(EXISTS "${CMAKE_SOURCE_DIR}/quarry")
+	add_custom_command(TARGET quaked3 POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/quarry" "$<TARGET_FILE_DIR:quaked3>/quarry"
+		COMMENT "Copying quarry/ next to the exe")
+endif()
+
 # the fgds/ folder of the source tree goes next to the exe on every build
 if(EXISTS "${CMAKE_SOURCE_DIR}/fgds")
 	add_custom_command(TARGET quaked3 POST_BUILD

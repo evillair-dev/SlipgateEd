@@ -8,6 +8,7 @@
 #include <richedit.h>
 #include "Theme.h"
 #include "qe3.h"
+#include "WndMain.h"
 #include "WndConsole.h"
 
 HWND g_hwndConsole;
@@ -31,6 +32,30 @@ static LRESULT CALLBACK ConsoleLineProc(HWND wnd, UINT msg, WPARAM wParam, LPARA
 			if (WndConsole::lineClick(buf))
 				return 0;
 		}
+	}
+	if (msg == WM_CONTEXTMENU)
+	{	// right click: Copy / Select All / Clear (empties the text only, eqd.log keeps everything)
+		POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		if (pt.x == -1 && pt.y == -1)
+			GetCursorPos(&pt);
+		CHARRANGE sel = {};
+		SendMessage(wnd, EM_EXGETSEL, 0, (LPARAM)&sel);
+		HMENU menu = CreatePopupMenu();
+		AppendMenuA(menu, MF_STRING | (sel.cpMax > sel.cpMin ? 0 : MF_GRAYED), 1, "&Copy");
+		AppendMenuA(menu, MF_STRING, 2, "Select &All");
+		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+		AppendMenuA(menu, MF_STRING, 3, "C&lear Console");
+		int cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, wnd, NULL);
+		DestroyMenu(menu);
+		if (cmd == 1)
+			SendMessage(wnd, WM_COPY, 0, 0);
+		else if (cmd == 2)
+			SendMessage(wnd, EM_SETSEL, 0, -1);
+		else if (cmd == 3)
+		{
+			WndConsole::Clear();
+		}
+		return 0;
 	}
 	return DefSubclassProc(wnd, msg, wParam, lParam);
 }
@@ -82,6 +107,14 @@ void WndConsole::Initialize()
 
 #define SCROLLBACK_MAX_LINES	600 // PGM
 #define SCROLLBACK_DEL_CHARS	500 // PGM
+
+void WndConsole::Clear()
+{
+	chunks.clear();
+	SetWindowTextA(g_hwndConsole, "");
+	WndMain_Status("", 0);			// the help text and "There were problems..." go with it
+	WndMain_UpdateGridStatusBar();
+}
 
 void WndConsole::ScrollToEnd()
 {

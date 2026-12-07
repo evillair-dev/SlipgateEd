@@ -2389,7 +2389,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 			{ IDC_PREF_CLONEMOUSE, "Space clones to the side the mouse is on (2D: X or Y axis; 3D: nearest horizontal axis). Off: always the same direction." },
 			{ IDC_PREF_NEWFORMAT, "Texture format of new maps. Valve220 allows skewed and free-angle textures; Standard works with every compiler." },
 			{ IDC_PREF_CLONEDIST, "How far Space moves the clone, in units." },
-			{ IDC_CHECK_BRUSHPRECISION, "Saves brush plane points as decimals instead of rounding them to whole numbers. Keeps rotated and off-grid brushes exact, but some compilers and engines may not read decimal plane points." },
+			{ IDC_CHECK_BRUSHPRECISION, "Keeps brush plane points as decimals instead of rounding them to whole numbers: when saving, and also while editing with Grid Snap on (the editor no longer snaps the planes of existing brushes). Needed to keep decimal brushes, such as Quarry bends, exact. Some compilers and engines may not read decimal plane points." },
 		};
 		for (auto &t : tips)
 		{

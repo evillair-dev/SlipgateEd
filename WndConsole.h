@@ -19,6 +19,7 @@ public:
 
 	void Initialize();
 	void ScrollToEnd();
+	static void Clear();	// empties the text (not the log file)
     //int OnPaint();
     int OnResized();
 	static void Print(const char* txt, COLORREF col = (COLORREF)-1);	// static so Log::Prints can happen before the window exists; col -1 = normal text

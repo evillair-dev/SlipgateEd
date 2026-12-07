@@ -261,6 +261,7 @@ BEGIN
             MENUITEM "&Teleporter",                 ID_PRIMITIVES_TELEPORTER
             MENUITEM "&Jumppad",                    ID_GENERATE_JUMPPAD
         END
+        MENUITEM "&Quarry (Prefabs)...",        ID_TOOLS_QUARRY
     END
     POPUP "&Grid"
     BEGIN

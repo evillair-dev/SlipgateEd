@@ -26,6 +26,7 @@ extern bool g_bShowFaceGrid;
 #include "WndTexture.h"
 #include "WndConsole.h"
 #include "Validate.h"
+#include "Quarry.h"
 #include "ArrayTool.h"
 #include "Bridge.h"
 #include "WndSurf.h"
@@ -912,6 +913,9 @@ LONG WINAPI WndMain_Command(
 	//===================================
 	// Misc menu
 	//===================================
+	case ID_TOOLS_QUARRY:
+		Quarry::Show();
+		break;
 	case ID_FILE_CHECKMAP:
 		Validate::CheckMap();
 		break;

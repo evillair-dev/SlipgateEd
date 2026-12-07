@@ -393,6 +393,8 @@ void Brush::SnapPlanePoints()
 {
 	if (!g_qeglobals.bGridSnap)
 		return;
+	if (g_cfgEditor.BrushPrecision)	// "Save plane points as decimals": decimal brushes (pasted Quarry bends, say) keep their exact planes
+		return;
 
 	for (Face *f = faces; f; f = f->fnext)
 		f->plane.Snap();
