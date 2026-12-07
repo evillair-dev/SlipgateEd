@@ -350,6 +350,7 @@
 #define ID_VIEW_SHOWMONSTERHULLS        40534
 #define ID_FILE_QUICKLIGHT              40535
 #define ID_VIEW_QUICKLIGHT              40536
+#define ID_FILTER_CATEGORIES            40538
 #define ID_SELECTION_GROUP              40525
 #define ID_SELECTION_UNGROUP            40526
 #define ID_SELECTION_MERGEGROUPS        40527

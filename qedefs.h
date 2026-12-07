@@ -174,7 +174,7 @@ enum entitymask_t
 	EFL_FUNCWALL	= 1 << 17,
 	EFL_DETAIL		= 1 << 18,	// func_detail*, including ericw-tools wall/illusionary detail
 	EFL_PATH		= 1 << 19,
-	EFL_CUSTOM1		= 1 << 20,
+	EFL_CATHIDDEN	= 1 << 20,	// set on the classes of a category hidden in View > Filter
 	EFL_CUSTOM2		= 1 << 21,
 	EFL_CUSTOM3		= 1 << 22,
 	EFL_PLAYERSTART	= 1 << 23,	// info_player_*, info_teleport_destination

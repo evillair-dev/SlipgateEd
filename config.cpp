@@ -42,6 +42,8 @@ ConfigVarInt	cfgv_LightPreview(g_cfgUI.LightPreview, "LightPreview", 0);
 ConfigVarInt	cfgv_Antialiasing(g_cfgUI.Antialiasing, "Antialiasing", 0);
 ConfigVarInt	cfgv_DrawMode(g_cfgUI.DrawMode, "DrawMode", 2);
 ConfigVarInt	cfgv_ViewFilter(g_cfgUI.ViewFilter, "ViewFilter", BFL_HIDDEN);
+std::string g_hiddenEntCats;	// View > Filter: entity categories hidden (EntFilter.cpp)
+ConfigVarString	cfgv_HiddenEntCats(g_hiddenEntCats, "HiddenEntCats", "");
 ConfigVarInt	cfgv_Stipple(g_cfgUI.Stipple, "Stipple", 1);
 ConfigVarInt	cfgv_RadiantLights(g_cfgUI.RadiantLights, "RadiantLights", 1);
 ConfigVarInt	cfgv_ToolbarSize(g_cfgUI.ToolbarSize, "ToolbarSize", 150);
@@ -83,6 +85,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_Antialiasing,
 	&cfgv_DrawMode,
 	&cfgv_ViewFilter,
+	&cfgv_HiddenEntCats,
 	&cfgv_Stipple,
 	&cfgv_RadiantLights,
 	&cfgv_ToolbarSize,

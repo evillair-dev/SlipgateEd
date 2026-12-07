@@ -3,6 +3,7 @@
 //==============================
 
 #include "pre.h"
+#include "EntFilter.h"
 #include "qe3.h"
 #include "map.h"
 #include "select.h"
@@ -717,6 +718,7 @@ bool QE_InitProject()
 
 	EntClassInitializer eci;
 	eci.InitForProject();
+	EntFilter::Apply();	// the category filter list comes from the loaded defs
 
 	if (g_wndEntity)	// not created yet when the first-run project setup runs; it fills its own list when created
 		g_wndEntity->FillClassList();

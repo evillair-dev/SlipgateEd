@@ -27,6 +27,7 @@ extern bool g_bShowFaceGrid;
 #include "WndConsole.h"
 #include "Validate.h"
 #include "QuickLight.h"
+#include "EntFilter.h"
 #include "Quarry.h"
 #include "ArrayTool.h"
 #include "Bridge.h"
@@ -74,6 +75,9 @@ LONG WINAPI WndMain_Command(
 )
 {
 	HMENU hMenu = GetMenu(hWnd);
+
+	if (EntFilter::Command(LOWORD(wParam)))
+		return 0;
 
 	switch (LOWORD(wParam))
 	{
@@ -1015,6 +1019,7 @@ WndMain_UpdateMenu
 #pragma warning(disable : 4800)     // shutup int to bool conversion warning
 void WndMain_UpdateMenuFilters(HMENU hMenu)
 {
+	EntFilter::FillMenu(hMenu);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWAXIS, g_cfgUI.ShowAxis);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWBLOCKS, g_cfgUI.ShowBlocks);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWCAMERAGRID, g_cfgUI.ShowCameraGrid);

@@ -76,10 +76,7 @@ BEGIN
             MENUITEM SEPARATOR
             MENUITEM "Show &Detail",                40421, CHECKED
             MENUITEM "Show &Func Wall",             ID_VIEW_SHOWFUNCWALL, CHECKED
-            MENUITEM "Show &Lights",                ID_VIEW_SHOWLIGHTS, CHECKED
-            MENUITEM "Show &Monsters",              ID_VIEW_SHOWMONSTERS, CHECKED
-            MENUITEM "Show &Player Starts / Destinations", ID_VIEW_SHOWPLAYERSTARTS, CHECKED
-            MENUITEM "Show &Triggers",              ID_VIEW_SHOWTRIGGERS, CHECKED
+            MENUITEM "Entity categories",           ID_FILTER_CATEGORIES
             MENUITEM SEPARATOR
             MENUITEM "Show Wo&rld",                 ID_VIEW_SHOWWORLD, CHECKED
             MENUITEM "Show &Brush Entities",        ID_VIEW_SHOWBRUSHENTS, CHECKED
@@ -473,10 +470,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "Show &Detail",                40421, CHECKED
         MENUITEM "Show &Func Wall",             ID_VIEW_SHOWFUNCWALL, CHECKED
-        MENUITEM "Show &Lights",                ID_VIEW_SHOWLIGHTS, CHECKED
-        MENUITEM "Show &Monsters",              ID_VIEW_SHOWMONSTERS, CHECKED
-        MENUITEM "Show &Player Starts / Destinations", ID_VIEW_SHOWPLAYERSTARTS, CHECKED
-        MENUITEM "Show &Triggers",              ID_VIEW_SHOWTRIGGERS, CHECKED
+        MENUITEM "Entity categories",           ID_FILTER_CATEGORIES
         MENUITEM SEPARATOR
         MENUITEM "Show Wo&rld",                 ID_VIEW_SHOWWORLD, CHECKED
         MENUITEM "Show &Brush Entities",        ID_VIEW_SHOWBRUSHENTS, CHECKED
