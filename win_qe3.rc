@@ -313,7 +313,7 @@ BEGIN
         MENUITEM "&Texture View\tT",            ID_VIEW_TEXTURE
         MENUITEM "&Level (Layers)",             ID_VIEW_LEVEL
         MENUITEM "Show &Models",                ID_VIEW_SHOWMODELS
-        MENUITEM "Enhanced 3D &Lighting",        ID_VIEW_LIGHTPREVIEW
+        MENUITEM "Enhanced 3D &Lighting\tF5",    ID_VIEW_LIGHTPREVIEW
         MENUITEM "XY View (Top)\tAlt+1",        ID_VIEW_TOGGLE_XY
         MENUITEM "XZ View (Front)\tAlt+2",      ID_VIEW_TOGGLE_XZ
         MENUITEM "&YZ View (Side)\tAlt+3",      ID_VIEW_TOGGLE_YZ
@@ -1017,6 +1017,7 @@ END
 
 IDR_ACCELERATOR1 ACCELERATORS
 BEGIN
+    VK_F5,          ID_VIEW_LIGHTPREVIEW,   VIRTKEY, NOINVERT
     VK_F9,          40997,                  VIRTKEY, NOINVERT
     VK_F9,          40996,                  VIRTKEY, SHIFT, NOINVERT
     "B",            ID_BRUSH_CONE,          VIRTKEY, CONTROL, NOINVERT
@@ -1593,7 +1594,7 @@ BEGIN
     ID_TOGGLE_HIDEHINT      "Show Hint Brushes (on/off)"
     ID_TOGGLE_HIDEDETAIL    "Hide func_detail Brushes (on/off)"
     ID_TOGGLE_SHOWSKIP      "Show Skip Faces, selectable in 3D (on/off)"
-    ID_VIEW_LIGHTPREVIEW    "Enhanced 3D Lighting: the light preview, shadows and contrast from Prefs (on/off)"
+    ID_VIEW_LIGHTPREVIEW    "Enhanced 3D Lighting: the light preview, shadows and contrast from Prefs (on/off) (F5)"
     ID_VIEW_GAMEVIEW        "Game View: hide everything the game does not show (on/off)"
 END
 

@@ -960,13 +960,15 @@ void CameraRenderer::DrawGroups()
 		return;
 
 	glDisable(GL_TEXTURE_2D);
-	glDisable(GL_BLEND);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	glDisable(GL_LIGHTING);
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_POLYGON_OFFSET_LINE);
 	glPolygonOffset(-1.0f, -1.0f);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-	glColor3fv(&GROUP_COLOR.r);
+	glLineWidth(1.0f);
+	glColor4f(0.55f, 0.38f, 0.75f, 0.3f);	// just a hint of membership
 	for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
 	{
 		if (!b->group || b->IsFiltered())
@@ -976,6 +978,7 @@ void CameraRenderer::DrawGroups()
 	}
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	glDisable(GL_POLYGON_OFFSET_LINE);
+	glDisable(GL_BLEND);
 }
 
 /*
