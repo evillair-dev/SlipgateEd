@@ -678,7 +678,7 @@ void WndCfg_ColorComboChanged()
 */
 
 #define PREF_W			780
-#define PREF_H			620		// tall enough for the Editor and UI pages
+#define PREF_H			690		// tall enough for the Editor and UI pages
 #define PREF_TABS_H		56
 #define PREF_FOOTER_H	56
 #define PREF_PAGES		4
@@ -1403,18 +1403,23 @@ static void Pref_LayoutUI(HWND p)
 		combo(1, "Antialiasing", IDC_PREF_MSAA, msaa, 4, true);
 		L.Next(rowPitch);
 		slider(0, "Anisotropic", IDC_PREF_ANISO, IDC_PREF_ANISOVAL, 0, 4, 1, true);
-		combo(1, "Shadows", IDC_PREF_SHADOWS, shadows, 3, true);
+		slider(1, "Field of View", IDC_PREF_FOV, IDC_PREF_FOVVAL, 12, 24, 2, true);
 		L.Next(rowPitch);
-		slider(0, "Field of View", IDC_PREF_FOV, IDC_PREF_FOVVAL, 12, 24, 2, true);
-		slider(1, "Fog Distance", IDC_PREF_FOG, IDC_PREF_FOGVAL, 1, 16, 2, true);
-		L.Next(rowPitch);
-		slider(0, "3D Shading", IDC_PREF_SHADE, IDC_PREF_SHADEVAL, 0, 10, 2, true);
-		slider(1, "Light Preview", IDC_PREF_LIGHT, IDC_PREF_LIGHTVAL, 0, 10, 2, true);
+		slider(0, "Fog Distance", IDC_PREF_FOG, IDC_PREF_FOGVAL, 1, 16, 2, true);
+		slider(1, "UI Font Size", IDC_PREF_FONTSIZE, IDC_PREF_FONTSIZEVAL, 11, 18, 1, true);
 		L.Next(rowPitch);
 		slider(0, "Gamma", IDC_SLIDER_GAMMA, IDC_PREF_GAMMAVAL, 0, 20, 2, false);
 		slider(1, "Brightness", IDC_SLIDER_BRIGHTNESS, IDC_PREF_BRIGHTVAL, 0, 20, 2, false);
 		L.Next(rowPitch);
-		slider(0, "UI Font Size", IDC_PREF_FONTSIZE, IDC_PREF_FONTSIZEVAL, 11, 18, 1, true);
+
+		// everything the toolbar's Enhanced 3D Lighting button switches, in one place
+		L.Heading("Enhanced 3D Lighting");
+		L.Check(IDC_PREF_ENHANCED, "Enabled (toolbar sphere button)");
+		L.y += 6;
+		slider(0, "3D Shading", IDC_PREF_SHADE, IDC_PREF_SHADEVAL, 0, 10, 2, true);
+		combo(1, "Shadows", IDC_PREF_SHADOWS, shadows, 3, true);
+		L.Next(rowPitch);
+		slider(0, "Light Preview", IDC_PREF_LIGHT, IDC_PREF_LIGHTVAL, 0, 10, 2, true);
 		slider(1, "Contrast", IDC_PREF_CONTRAST, IDC_PREF_CONTRASTVAL, 0, 10, 2, true);
 		L.Next(rowPitch);
 	}
@@ -1432,6 +1437,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_SHADOWS, "Shadows from light entities in the 3D view." },
 		{ IDC_PREF_FOG, "How far the 3D view fogs out. Fog is switched on in View > Toggle > Fog." },
 		{ IDC_PREF_FONTSIZE, "Size of the text in the editor's panels and dialogs, in pixels (the menu bar keeps the system size). Applies after a restart." },
+		{ IDC_PREF_ENHANCED, "Shows the light preview, shadows and contrast below in the 3D view. Off gives the plain viewport lighting. Same as the sphere button in the Toggle Band and View > Toggle > Enhanced 3D Lighting." },
 		{ IDC_PREF_CONTRAST, "Darkens the areas no light reaches. Only available while Light Preview is on." },
 		{ IDC_PREF_LIGHT, "Preview lighting from light entities in the 3D view. Off turns it off." },
 		{ IDC_PREF_SHADE, "How strongly faces are shaded by direction in the 3D view." },
@@ -1646,9 +1652,13 @@ static void Pref_UpdateSliderValues()
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_FONTSIZEVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_FONTSIZE), NULL, FALSE);
 
+	const bool enhanced = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
+	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SHADE), enhanced);
+	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_LIGHT), enhanced);	// all of these only count while Enhanced 3D Lighting is on
+	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SHADOWS), enhanced);
 	{	// contrast belongs to the light preview: greyed while that is off
 		HWND cs = GetDlgItem(hwndCfgUI, IDC_PREF_CONTRAST);
-		EnableWindow(cs, light > 0);
+		EnableWindow(cs, enhanced && light > 0);
 		int con = (int)SendMessage(cs, TBM_GETPOS, 0, 0) * 10;
 		if (light > 0 && con > 0)
 			sprintf(sz, "%d%%", con);
@@ -1765,6 +1775,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOG, TBM_SETPOS, TRUE, min(max(1, (ui.FogDist + 256) / 512), 16));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_SETPOS, TRUE, min(max(0, (ui.LightPreview + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_SETCURSEL, min(max(0, ui.LightShadows), 2), 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_SETCHECK, ui.EnhancedLighting ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_SETPOS, TRUE, min(max(11, ui.UIFontSize), 18));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_CONTRAST, TBM_SETPOS, TRUE, min(max(0, (ui.Contrast + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_SETCURSEL, ui.Antialiasing >= 8 ? 3 : ui.Antialiasing >= 4 ? 2 : ui.Antialiasing >= 2 ? 1 : 0, 0);
@@ -1892,6 +1903,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.LightPreview = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.FogDist = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOG, TBM_GETPOS, 0, 0) * 512;
 	cfgUI.LightShadows = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_GETCURSEL, 0, 0)), 2);
+	cfgUI.EnhancedLighting = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.UIFontSize = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_GETPOS, 0, 0);
 	cfgUI.Contrast = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_CONTRAST, TBM_GETPOS, 0, 0) * 10;
 	{
@@ -2125,6 +2137,8 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 		g_map.BuildBrushData();
 	g_vCamera.Resize(g_vCamera.GetWidth(), g_vCamera.GetHeight());	// picks up the field of view
 	WndMain_UpdateWindows(W_SCENE);
+	WndMain_UpdateToggleBand();	// the Enhanced 3D Lighting button follows the checkbox
+	WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 	SendDlgItemMessage(hwndCfgColor, IDC_COMBO_COLOR, CB_SETCURSEL, 0, 0);
 
 	if (reloadPalette)
@@ -2330,6 +2344,10 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_CHECK_LOADLASTMAP:
 		case IDC_PREF_CLONEMOUSE:
 			g_needApply = true;
+			break;
+		case IDC_PREF_ENHANCED:
+			g_needApply = true;
+			Pref_UpdateSliderValues();
 			break;
 		}
 		return 0;

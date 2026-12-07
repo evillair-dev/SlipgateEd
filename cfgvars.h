@@ -15,6 +15,7 @@ struct qecfgUI_t
 	int		GridSize;		// grid step, remembered between sessions
 	int		FogOn;			// 3D fog, View > Toggle > Fog
 	int		FogDist;		// where the fog is solid, in units (when the map has no fog key)
+	int		EnhancedLighting;	// the toolbar toggle: the light preview, shadows and contrast only apply while on
 	int		UIFontSize;		// pixel height of the UI font (needs a restart)
 	int		Contrast;		// light preview: how much the areas no light reaches are darkened, percent
 	int		LightShadows;	// light preview shadows: 0 off, 1 low (per face), 2 high (per corner)

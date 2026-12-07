@@ -2,6 +2,7 @@
 //	CameraRenderer.cpp
 //==============================
 
+#include <functional>
 #include "pre.h"
 #include "qe3.h"
 #include "CameraRenderer.h"
@@ -290,7 +291,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 		lights.clear();
 		surfaceLights.clear();
 		occluders.clear();
-		budget = 150;	// faces whose shadows may be worked out this frame
+		budget = 4000;	// light points that may be worked out this frame
 		unsigned sig = 2166136261u;
 		auto mix = [&](float f) { unsigned u; memcpy(&u, &f, 4); sig = (sig ^ u) * 16777619u; };
 		Brush *lists[2] = { &g_map.brActive, &g_brSelectedBrushes };
@@ -468,6 +469,8 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 	glEnable(GL_DEPTH_TEST);
 	glDepthFunc(GL_LEQUAL);
 	glDepthMask(GL_FALSE);
+	glEnable(GL_POLYGON_OFFSET_FILL);
+	glPolygonOffset(-1.0f, -2.0f);	// pull the overlay toward the eye so it never z-fights the base faces
 	glShadeModel(GL_SMOOTH);
 	glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
 	if (!textured)
@@ -490,7 +493,8 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 			if (glm::dot(n, eye - w[0]->point) <= 0)
 				continue;	// facing away
 
-			// the light at each corner, worked out again only when something changed
+			// the face is cut into small triangles; the light (and its shadow) is worked out at each
+			// point, again only when something changed. smooth edges instead of one hard patch per face
 			unsigned sig = (unsigned)count;
 			for (int i = 0; i < count; i++)
 			{
@@ -501,73 +505,109 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 			}
 			if (shadowMode > 0 && face->litStamp != stamp && budget <= 0)
 				WndMain_UpdateWindows(W_CAMERA);	// not baked yet: draw it next frame
-			else if (face->litStamp != stamp || face->litSig != sig || (int)face->litCols.size() != count)
+			else if (face->litStamp != stamp || face->litSig != sig || face->litPts.empty())
 			{
-				if (shadowMode > 0)
-					budget--;
 				face->litStamp = stamp;
 				face->litSig = sig;
-				face->litCols.assign(count, vec3(0));
+				face->litPts.clear();
+				face->litST.clear();
+				face->litCols.clear();
 				face->lit = false;
 
-				vec3 centre(0);
+				vec3 centre(0), cst(0);
 				for (int i = 0; i < count; i++)
+				{
 					centre += vec3(w[i]->point);
+					cst += vec3(w[i]->s, w[i]->t, 0);
+				}
 				centre /= (float)count;
+				cst /= (float)count;
 				float rad = 0;
 				for (int i = 0; i < count; i++)
 					rad = max(rad, glm::length(vec3(w[i]->point) - centre));
 
+				const float maxEdge = shadowMode == 0 ? 1e9f : (shadowMode == 1 ? 96.0f : 40.0f);
+				struct pv { vec3 p, st; };
+				std::function<void(const pv &, const pv &, const pv &, int)> sub = [&](const pv &a, const pv &b, const pv &c, int depth)
+				{
+					const float e = max(glm::length(a.p - b.p), max(glm::length(b.p - c.p), glm::length(c.p - a.p)));
+					if (e > maxEdge && depth < 5)
+					{
+						const pv ab = { (a.p + b.p) * 0.5f, (a.st + b.st) * 0.5f }, bc = { (b.p + c.p) * 0.5f, (b.st + c.st) * 0.5f }, ca = { (c.p + a.p) * 0.5f, (c.st + a.st) * 0.5f };
+						sub(a, ab, ca, depth + 1);
+						sub(ab, b, bc, depth + 1);
+						sub(ca, bc, c, depth + 1);
+						sub(ab, bc, ca, depth + 1);
+						return;
+					}
+					for (const pv *v : { &a, &b, &c })
+					{
+						face->litPts.push_back(v->p);
+						face->litST.push_back(v->st);
+					}
+				};
+				const pv cpv = { centre, cst };
+				for (int i = 0; i < count; i++)
+				{
+					const int j = (i + 1) % count;
+					const pv a = { vec3(w[i]->point), vec3(w[i]->s, w[i]->t, 0) }, b = { vec3(w[j]->point), vec3(w[j]->s, w[j]->t, 0) };
+					sub(cpv, a, b, 0);
+				}
+				face->litCols.assign(face->litPts.size(), vec3(0));
+				if (shadowMode > 0)
+					budget -= (int)face->litPts.size();
+
+				// only the lights that can reach this face
+				std::vector<const light_t *> nearLights;
 				for (const light_t &lt : lights)
 				{
-					const float reach = lt.light / lt.wait;
-					if (glm::length(lt.org - centre) - rad > reach)
+					if (glm::length(lt.org - centre) - rad > lt.light / lt.wait)
 						continue;
-					// light behind the face's plane doesn't reach it
-					if (glm::dot(n, lt.org) - face->plane.dist < -0.5f)
+					if (glm::dot(n, lt.org) - face->plane.dist < -0.5f)	// behind the face's plane
 						continue;
-					// low: one visibility test per face; high: one per corner
-					bool faceShadow = false;
-					if (shadowMode == 1 && !occluders.empty())
-						faceShadow = blocked(lt, centre + n * 1.5f);
-					if (faceShadow)
-						continue;
-					for (int i = 0; i < count; i++)
-					{
-						const vec3 p = w[i]->point;
-						vec3 d = lt.org - p;
-						const float dist = glm::length(d);
-						const float val = lt.light - dist * lt.wait;
-						if (val <= 0 || dist < 0.01f)
-							continue;
-						const float c = glm::dot(n, d / dist);
-						if (c <= 0)
-							continue;
-						if (lt.oneSided && glm::dot(lt.dir, p - lt.org) + lt.off < -0.5f)	// nothing behind the emitting face (the point sits "off" units out from it)
-							continue;
-						if (shadowMode == 2 && !occluders.empty() && blocked(lt, p + n * 1.5f + (centre - p) * (1.5f / max(glm::length(centre - p), 1.5f))))
-							continue;
-						face->litCols[i] += lt.color * (val / 255.0f * (0.5f + 0.5f * c));
-					}
+					nearLights.push_back(&lt);
 				}
+				if (!nearLights.empty())
+					for (size_t i = 0; i < face->litPts.size(); i++)
+					{
+						const vec3 p = face->litPts[i];
+						for (const light_t *pl : nearLights)
+						{
+							const light_t &lt = *pl;
+							vec3 d = lt.org - p;
+							const float dist = glm::length(d);
+							const float val = lt.light - dist * lt.wait;
+							if (val <= 0 || dist < 0.01f)
+								continue;
+							const float c = glm::dot(n, d / dist);
+							if (c <= 0)
+								continue;
+							if (lt.oneSided && glm::dot(lt.dir, p - lt.org) + lt.off < -0.5f)	// nothing behind the emitting face (the point sits "off" units out from it)
+								continue;
+							if (shadowMode > 0 && !occluders.empty() && blocked(lt, p + n * 1.5f))
+								continue;
+							face->litCols[i] += lt.color * (val / 255.0f * (0.5f + 0.5f * c));
+						}
+					}
 				for (const vec3 &c : face->litCols)
 					if (c.x + c.y + c.z > 0.004f)
 						face->lit = true;
 			}
-			if (contrast > 0 && (int)face->litCols.size() == count)
+			const int npts = (int)face->litPts.size();
+			if (contrast > 0 && npts > 0 && (int)face->litCols.size() == npts)
 			{	// darken what the light doesn't reach: the face is multiplied down, less where it is lit
 				glDisable(GL_TEXTURE_2D);
 				if (fogOn)
 					glDisable(GL_FOG);
 				glBlendFunc(GL_ZERO, GL_SRC_COLOR);
-				glBegin(GL_POLYGON);
-				for (int i = 0; i < count; i++)
+				glBegin(GL_TRIANGLES);
+				for (int i = 0; i < npts; i++)
 				{
 					const vec3 c = face->litCols[i] * strength;
 					const float lum = min(1.0f, max(c.x, max(c.y, c.z)));
 					const float f = 1.0f - contrast * (1.0f - lum);
 					glColor3f(f, f, f);
-					glVertex3fv(&w[i]->point[0]);
+					glVertex3fv(&face->litPts[i][0]);
 				}
 				glEnd();
 				glBlendFunc(GL_ONE, GL_ONE);
@@ -576,7 +616,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				if (textured)
 					glEnable(GL_TEXTURE_2D);
 			}
-			if (!face->lit || (int)face->litCols.size() != count)
+			if (!face->lit || npts == 0 || (int)face->litCols.size() != npts)
 				continue;
 
 			Texture *tex = face->texdef.Tex();
@@ -592,18 +632,18 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 			else
 				tint = tex->color;
 
-			glBegin(GL_POLYGON);
-			for (int i = 0; i < count; i++)
+			glBegin(GL_TRIANGLES);
+			for (int i = 0; i < npts; i++)
 			{
 				const vec3 c = face->litCols[i] * strength * tint;
 				glColor3f(min(c.x, 1.0f), min(c.y, 1.0f), min(c.z, 1.0f));
 				if (textured)
 				{
 					float st[2];
-					Textures::WarpST(tex, vec3(w[i]->point), &w[i]->s, st);
+					Textures::WarpST(tex, face->litPts[i], &face->litST[i][0], st);
 					glTexCoord2fv(st);
 				}
-				glVertex3fv(&w[i]->point[0]);
+				glVertex3fv(&face->litPts[i][0]);
 			}
 			glEnd();
 		}
@@ -1201,7 +1241,7 @@ void CameraRenderer::Draw()
 	// <---sikk
 
 	DrawActive();
-	if (g_cfgUI.LightPreview > 0 && g_cfgUI.DrawMode == CD_TEXTURED)	// the light prefs only apply to the Textured mode
+	if (g_cfgUI.EnhancedLighting && g_cfgUI.LightPreview > 0 && g_cfgUI.DrawMode == CD_TEXTURED)	// the light prefs only apply to the Textured mode
 	{
 		const float black[4] = { 0, 0, 0, 1 };	// the light is added on top: fog adds nothing
 		GLfloat fogCol[4];

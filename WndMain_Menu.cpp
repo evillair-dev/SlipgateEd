@@ -467,17 +467,13 @@ LONG WINAPI WndMain_Command(
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
 	case ID_VIEW_LIGHTPREVIEW:
-	{	// on at the last strength used (60% the first time), off at 0
-		static int last = 60;
-		if (g_cfgUI.LightPreview > 0)
-		{
-			last = g_cfgUI.LightPreview;
-			g_cfgUI.LightPreview = 0;
-		}
-		else
-			g_cfgUI.LightPreview = last;
+	{	// Enhanced 3D Lighting: the light preview, shadows and contrast from Prefs, on or off
+		g_cfgUI.EnhancedLighting = !g_cfgUI.EnhancedLighting;
+		if (g_cfgUI.EnhancedLighting && g_cfgUI.LightPreview <= 0)
+			g_cfgUI.LightPreview = 100;	// the preview slider was Off: switching it on should show something
 		g_qeconfig.Save();
 		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		WndMain_UpdateToggleBand();
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
 	}
@@ -1127,7 +1123,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_FOG,	g_cfgUI.FogOn != 0);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWLIGHTMARKERS,	g_bShowLights);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWLIGHTMODELS,	g_bShowLightModels);
-	WndMain_CheckMenuItem(hMenu, ID_VIEW_LIGHTPREVIEW,	g_cfgUI.LightPreview > 0);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_LIGHTPREVIEW,	g_cfgUI.EnhancedLighting != 0);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWFACEGRID,	g_bShowFaceGrid);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XY,	IsWindowVisible(g_hwndGrid[0]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XZ,	IsWindowVisible(g_hwndGrid[2]));
@@ -1255,6 +1251,7 @@ void WndMain_UpdateToggleBand()
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDEHINT, (g_cfgUI.ViewFilter & BFL_HINT) ? FALSE : TRUE);
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDEDETAIL, (g_cfgUI.ViewFilter & EFL_DETAIL) ? TRUE : FALSE);
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_SHOWSKIP, (g_cfgUI.ViewFilter & BFL_SKIP) ? FALSE : TRUE);
+	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_VIEW_LIGHTPREVIEW, g_cfgUI.EnhancedLighting ? TRUE : FALSE);
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_VIEW_GAMEVIEW, g_bGameView ? TRUE : FALSE);
 }
 

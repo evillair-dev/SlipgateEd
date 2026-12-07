@@ -551,7 +551,7 @@ float FakeShade(const vec3 &normal)
 		mild += normal[i] * normal[i] * axis[i];
 
 	// only the Textured mode follows the 3D Shading pref; Graybox keeps a fixed medium look so its shapes read
-	float s = g_cfgUI.DrawMode == CD_TEXTURED ? g_cfgUI.ShadeStrength * 0.01f : (g_cfgUI.DrawMode == CD_GRAYBOX ? 0.5f : 0.0f);
+	float s = g_cfgUI.DrawMode == CD_TEXTURED ? (g_cfgUI.EnhancedLighting ? g_cfgUI.ShadeStrength : 50) * 0.01f : (g_cfgUI.DrawMode == CD_GRAYBOX ? 0.5f : 0.0f);
 	if (s <= 0)
 		return mild;
 	if (s > 1)

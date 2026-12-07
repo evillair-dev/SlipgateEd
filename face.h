@@ -42,7 +42,7 @@ public:
 	vec3		d_color;
 
 	// the light preview's per-corner light, kept until the lights or the face change
-	std::vector<vec3> litCols;
+	std::vector<vec3> litCols, litPts, litST;	// the face cut into triangles, light at each point (litST = s,t)
 	unsigned	litStamp = 0, litSig = 0;
 	bool		lit = false;
 

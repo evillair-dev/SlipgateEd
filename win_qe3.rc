@@ -313,7 +313,7 @@ BEGIN
         MENUITEM "&Texture View\tT",            ID_VIEW_TEXTURE
         MENUITEM "&Level (Layers)",             ID_VIEW_LEVEL
         MENUITEM "Show &Models",                ID_VIEW_SHOWMODELS
-        MENUITEM "Light &Preview",              ID_VIEW_LIGHTPREVIEW
+        MENUITEM "Enhanced 3D &Lighting",        ID_VIEW_LIGHTPREVIEW
         MENUITEM "XY View (Top)\tAlt+1",        ID_VIEW_TOGGLE_XY
         MENUITEM "XZ View (Front)\tAlt+2",      ID_VIEW_TOGGLE_XZ
         MENUITEM "&YZ View (Side)\tAlt+3",      ID_VIEW_TOGGLE_YZ
@@ -861,6 +861,7 @@ BEGIN
     CONTROL         "Dotted Selection Lines",IDC_CHECK_NOSTIPPLE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,108,114,12
     CONTROL         "Radiant-Style (Diamond) Lights",IDC_CHECK_RADIANTLIGHTS,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,120,114,12
+    CONTROL         "Enabled",IDC_PREF_ENHANCED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,132,114,12
     CONTROL         "",IDC_SLIDER_GAMMA,"msctls_trackbar32",TBS_TOP | TBS_NOTICKS | WS_TABSTOP,6,48,102,15
     GROUPBOX        "Gamma",IDC_STATIC,0,30,114,36
     CTEXT           "0.0",IDC_STATIC,6,39,14,8,SS_CENTERIMAGE
@@ -1592,6 +1593,7 @@ BEGIN
     ID_TOGGLE_HIDEHINT      "Show Hint Brushes (on/off)"
     ID_TOGGLE_HIDEDETAIL    "Hide func_detail Brushes (on/off)"
     ID_TOGGLE_SHOWSKIP      "Show Skip Faces, selectable in 3D (on/off)"
+    ID_VIEW_LIGHTPREVIEW    "Enhanced 3D Lighting: the light preview, shadows and contrast from Prefs (on/off)"
     ID_VIEW_GAMEVIEW        "Game View: hide everything the game does not show (on/off)"
 END
 

@@ -328,6 +328,7 @@
 #define ID_TOGGLE_SHOWSKIP              40511
 #define ID_TOGGLE_HIDEHINT              40590
 #define ID_TOOLS_QUARRY                 40591
+#define IDC_PREF_ENHANCED               40592
 #define ID_VIEW_LIGHTPREVIEW            40512
 #define ID_VIEW_SHOWBOXES               40514
 #define ID_VIEW_ANIMTEX                 40515
@@ -412,7 +413,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        205
-#define _APS_NEXT_COMMAND_VALUE         40592
+#define _APS_NEXT_COMMAND_VALUE         40593
 #define _APS_NEXT_CONTROL_VALUE         1331
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
