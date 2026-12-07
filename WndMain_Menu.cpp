@@ -471,6 +471,7 @@ LONG WINAPI WndMain_Command(
 		g_cfgUI.EnhancedLighting = !g_cfgUI.EnhancedLighting;
 		if (g_cfgUI.EnhancedLighting && g_cfgUI.LightPreview <= 0)
 			g_cfgUI.LightPreview = 100;	// the preview slider was Off: switching it on should show something
+		g_bGameView = g_cfgUI.EnhancedLighting != 0;	// Enhanced lighting brings Game View with it (Game View alone stays independent)
 		g_qeconfig.Save();
 		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 		WndMain_UpdateToggleBand();

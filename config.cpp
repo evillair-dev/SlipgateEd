@@ -36,6 +36,7 @@ ConfigVarInt	cfgv_FogDist(g_cfgUI.FogDist, "FogDist", 2048);
 ConfigVarInt	cfgv_EnhancedLighting(g_cfgUI.EnhancedLighting, "EnhancedLighting", 0);
 ConfigVarInt	cfgv_UIFontSize(g_cfgUI.UIFontSize, "UIFontSize", 15);
 ConfigVarInt	cfgv_Contrast(g_cfgUI.Contrast, "Contrast", 0);
+ConfigVarInt	cfgv_SkyAmbient(g_cfgUI.SkyAmbient, "SkyAmbient", 30);
 ConfigVarInt	cfgv_LightShadows(g_cfgUI.LightShadows, "LightShadows", 0);
 ConfigVarInt	cfgv_LightPreview(g_cfgUI.LightPreview, "LightPreview", 0);
 ConfigVarInt	cfgv_Antialiasing(g_cfgUI.Antialiasing, "Antialiasing", 0);
@@ -76,6 +77,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_EnhancedLighting,
 	&cfgv_UIFontSize,
 	&cfgv_Contrast,
+	&cfgv_SkyAmbient,
 	&cfgv_LightShadows,
 	&cfgv_LightPreview,
 	&cfgv_Antialiasing,

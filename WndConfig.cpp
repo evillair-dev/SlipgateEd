@@ -678,7 +678,7 @@ void WndCfg_ColorComboChanged()
 */
 
 #define PREF_W			780
-#define PREF_H			690		// tall enough for the Editor and UI pages
+#define PREF_H			724		// tall enough for the Editor and UI pages
 #define PREF_TABS_H		56
 #define PREF_FOOTER_H	56
 #define PREF_PAGES		4
@@ -713,6 +713,8 @@ void WndCfg_ColorComboChanged()
 #define IDC_PREF_CONTRASTVAL	4944
 #define IDC_PREF_FONTSIZE	4945	// UI font size slider: 11-18 px, applies after a restart
 #define IDC_PREF_FONTSIZEVAL	4946
+#define IDC_PREF_SKYAMB	4947	// sky ambient slider: 0-10 = 0-100%
+#define IDC_PREF_SKYAMBVAL	4948
 #define IDC_PREF_SHADOWS	4933	// light preview shadows: Off, Low, High
 
 // texture filtering choices and the g_textureModes entry each one uses
@@ -1422,6 +1424,8 @@ static void Pref_LayoutUI(HWND p)
 		slider(0, "Light Preview", IDC_PREF_LIGHT, IDC_PREF_LIGHTVAL, 0, 10, 2, true);
 		slider(1, "Contrast", IDC_PREF_CONTRAST, IDC_PREF_CONTRASTVAL, 0, 10, 2, true);
 		L.Next(rowPitch);
+		slider(0, "Sky Ambient", IDC_PREF_SKYAMB, IDC_PREF_SKYAMBVAL, 0, 10, 2, true);
+		L.Next(rowPitch);
 	}
 
 	L.Heading("Display");
@@ -1438,6 +1442,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_FOG, "How far the 3D view fogs out. Fog is switched on in View > Toggle > Fog." },
 		{ IDC_PREF_FONTSIZE, "Size of the text in the editor's panels and dialogs, in pixels (the menu bar keeps the system size). Applies after a restart." },
 		{ IDC_PREF_ENHANCED, "Shows the light preview, shadows and contrast below in the 3D view. Off gives the plain viewport lighting. Same as the sphere button in the Toggle Band and View > Toggle > Enhanced 3D Lighting." },
+		{ IDC_PREF_SKYAMB, "Extra flat light from the map's _sunlight, _sunlight2 and _minlight keys. 30% is the normal amount." },
 		{ IDC_PREF_CONTRAST, "Darkens the areas no light reaches. Only available while Light Preview is on." },
 		{ IDC_PREF_LIGHT, "Preview lighting from light entities in the 3D view. Off turns it off." },
 		{ IDC_PREF_SHADE, "How strongly faces are shaded by direction in the 3D view." },
@@ -1654,6 +1659,10 @@ static void Pref_UpdateSliderValues()
 
 	const bool enhanced = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SHADE), enhanced);
+	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SKYAMB), enhanced);
+	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10);
+	SetDlgItemTextA(hwndCfgUI, IDC_PREF_SKYAMBVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_SKYAMB), NULL, FALSE);
 	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_LIGHT), enhanced);	// all of these only count while Enhanced 3D Lighting is on
 	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SHADOWS), enhanced);
 	{	// contrast belongs to the light preview: greyed while that is off
@@ -1777,6 +1786,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_SETCURSEL, min(max(0, ui.LightShadows), 2), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_SETCHECK, ui.EnhancedLighting ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_SETPOS, TRUE, min(max(11, ui.UIFontSize), 18));
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_SETPOS, TRUE, min(max(0, (ui.SkyAmbient + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_CONTRAST, TBM_SETPOS, TRUE, min(max(0, (ui.Contrast + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_SETCURSEL, ui.Antialiasing >= 8 ? 3 : ui.Antialiasing >= 4 ? 2 : ui.Antialiasing >= 2 ? 1 : 0, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Gamma * 10));
@@ -1905,6 +1915,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.LightShadows = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_GETCURSEL, 0, 0)), 2);
 	cfgUI.EnhancedLighting = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.UIFontSize = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_GETPOS, 0, 0);
+	cfgUI.SkyAmbient = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.Contrast = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_CONTRAST, TBM_GETPOS, 0, 0) * 10;
 	{
 		int m = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_GETCURSEL, 0, 0);
@@ -2129,7 +2140,10 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 
 	// copy values to the real config
 	g_cfgEditor = cfgCtx.cfgEd;
+	const bool enhChanged = cfgCtx.cfgUI.EnhancedLighting != g_cfgUI.EnhancedLighting;
 	g_cfgUI = cfgCtx.cfgUI;
+	if (enhChanged)
+		g_bGameView = g_cfgUI.EnhancedLighting != 0;	// same pairing as the toolbar button
 	g_colors = cfgCtx.cfgColor;
 	if (refilter)	// after the copy, so the new mode and anisotropy are used
 		Textures::SetTextureMode(g_cfgUI.TextureMode);
@@ -2225,7 +2239,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			return TRUE;
 		}
 		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_ANISO) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOV) ||
-			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOG) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CONTRAST) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FONTSIZE) ||
+			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOG) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CONTRAST) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SKYAMB) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FONTSIZE) ||
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_GAMMA) || 
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_BRIGHTNESS))
 		{

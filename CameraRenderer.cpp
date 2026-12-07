@@ -280,6 +280,10 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 	static std::vector<light_t> lights;
 	static std::vector<Brush *> occluders;	// solid world brushes that block light
 	static std::vector<std::pair<std::string, light_t>> surfaceLights;	// lights with a _surface key: texture name, the light
+	struct sun_t { vec3 toSun, color; float light; };
+	static std::vector<sun_t> suns;	// worldspawn sunlight keys
+	static float minlight = 0;
+	static vec3 skyAmbient(0);
 	static int budget = 0;
 	const int shadowMode = g_cfgUI.LightShadows;
 	static unsigned stamp = 1, lastSig = 0;
@@ -291,6 +295,9 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 		lights.clear();
 		surfaceLights.clear();
 		occluders.clear();
+		suns.clear();
+		minlight = 0;
+		skyAmbient = vec3(0);
 		budget = 4000;	// light points that may be worked out this frame
 		unsigned sig = 2166136261u;
 		auto mix = [&](float f) { unsigned u; memcpy(&u, &f, 4); sig = (sig ^ u) * 16777619u; };
@@ -312,14 +319,16 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 					lt.wait = 1;
 				lt.org = (br->mins + br->maxs) * 0.5f;
 				lt.color = vec3(1);
+				bool hasColor = false;
 				if (e->GetKeyValueVector("_color", lt.color))
 				{
 					float mag = max(lt.color.x, max(lt.color.y, lt.color.z));
 					lt.color = mag > 0 ? lt.color / mag : vec3(1);
+					hasColor = mag > 0;
 				}
 				lt.dir = vec3(0, 0, 1);
 				lt.oneSided = false;
-				lt.off = 0;
+				lt.off = hasColor ? 0 : -1;	// surface lights: -1 = no _color, take the texture's own colour
 				std::string surf = e->GetKeyValue("_surface");
 				if (!surf.empty())
 				{	// a surface light: not a point itself, every face with that texture emits it instead
@@ -388,6 +397,12 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 							for (const vec3 &p : pts)
 							{
 								light_t lt = sl.second;
+								if (lt.off < 0)
+								{	// no _color: emit the texture's average colour, pushed to full strength
+									lt.color = ft->color;
+									const float mag = max(lt.color.x, max(lt.color.y, lt.color.z));
+									lt.color = mag > 0.01f ? lt.color / mag : vec3(1);
+								}
 								lt.org = p + n * 20.0f;	// sits a little off the face like a real light would: the floor, ceiling and side walls get a broad pool instead of a grazing sliver
 								lt.dir = n;
 								lt.oneSided = true;
@@ -401,6 +416,46 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 						}
 					}
 				}
+		}
+		if (g_map.world)
+		{	// the map's own skylight keys (as the ericw-style compilers read them)
+			Entity *wd = g_map.world;
+			minlight = max(0.0f, wd->GetKeyValueFloat("_minlight"));
+			auto addSun = [&](const char *key, const char *colKey, bool up)
+			{
+				const float lv = wd->GetKeyValueFloat(key);
+				if (lv <= 0)
+					return;
+				sun_t sn;
+				sn.light = lv;
+				sn.color = vec3(1);
+				if (wd->GetKeyValueVector(colKey, sn.color))
+				{
+					const float mag = max(sn.color.x, max(sn.color.y, sn.color.z));
+					sn.color = mag > 0 ? sn.color / mag : vec3(1);
+				}
+				sn.toSun = vec3(0, 0, 1);
+				if (!up)
+				{	// mangle = yaw pitch roll of the direction the light travels; default straight down
+					vec3 m(0, -90, 0);
+					if (!wd->GetKeyValueVector("_sunlight_mangle", m))
+						if (!wd->GetKeyValueVector("_sun_mangle", m))
+							m = vec3(0, -90, 0);
+					const float yaw = glm::radians(m.x), pit = glm::radians(m.y);
+					sn.toSun = -vec3(cosf(yaw) * cosf(pit), sinf(yaw) * cosf(pit), sinf(pit));
+				}
+				suns.push_back(sn);
+				skyAmbient += sn.color * (sn.light / 255.0f * 0.08f);
+				mix(sn.toSun.x); mix(sn.toSun.y); mix(sn.toSun.z); mix(sn.light);
+				mix(sn.color.x); mix(sn.color.y); mix(sn.color.z);
+			};
+			addSun("_sunlight", "_sunlight_color", false);
+			addSun("_sunlight2", "_sunlight2_color", true);	// the dome: approximated as one light straight up
+			skyAmbient += vec3(minlight / 255.0f * 0.3f);
+			mix(minlight);
+			// capped, then scaled by the Sky Ambient pref (30% = as computed)
+			skyAmbient = glm::min(skyAmbient, vec3(0.15f)) * (g_cfgUI.SkyAmbient / 30.0f);
+			mix((float)g_cfgUI.SkyAmbient);
 		}
 		if (shadowMode > 0 && !lights.empty())
 		{
@@ -425,7 +480,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 		first = false;
 		lastSig = sig;
 	}
-	if (lights.empty())
+	if (lights.empty() && skyAmbient.x + skyAmbient.y + skyAmbient.z <= 0)
 		return;
 
 	// is the straight line a -> b blocked by any solid brush?
@@ -487,7 +542,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 		{
 			Winding &w = face->GetWinding();
 			const int count = w.Count();
-			if (count < 3 || FACE_FILTERED(face->texdef.Tex()))
+			if (count < 3 || FACE_FILTERED(face->texdef.Tex()) || (face->texdef.Tex() && !_strnicmp(face->texdef.Tex()->name.c_str(), "sky", 3)))
 				continue;
 			const vec3 n = face->plane.normal;
 			if (glm::dot(n, eye - w[0]->point) <= 0)
@@ -567,10 +622,11 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 						continue;
 					nearLights.push_back(&lt);
 				}
-				if (!nearLights.empty())
+				if (!nearLights.empty() || skyAmbient.x + skyAmbient.y + skyAmbient.z > 0)
 					for (size_t i = 0; i < face->litPts.size(); i++)
 					{
 						const vec3 p = face->litPts[i];
+						face->litCols[i] += skyAmbient;	// flat: the sky keys just brighten everything, no ray tests
 						for (const light_t *pl : nearLights)
 						{
 							const light_t &lt = *pl;
@@ -605,8 +661,10 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				{
 					const vec3 c = face->litCols[i] * strength;
 					const float lum = min(1.0f, max(c.x, max(c.y, c.z)));
-					const float f = 1.0f - contrast * (1.0f - lum);
-					glColor3f(f, f, f);
+					// per channel, so a coloured light leaves its own colour standing and darkens the rest
+					glColor3f(1.0f - contrast * (1.0f - (lum * 0.3f + min(1.0f, c.x) * 0.7f)),
+						1.0f - contrast * (1.0f - (lum * 0.3f + min(1.0f, c.y) * 0.7f)),
+						1.0f - contrast * (1.0f - (lum * 0.3f + min(1.0f, c.z) * 0.7f)));
 					glVertex3fv(&face->litPts[i][0]);
 				}
 				glEnd();
