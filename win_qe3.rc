@@ -1586,8 +1586,9 @@ END
 
 STRINGTABLE
 BEGIN
-    ID_TOGGLE_HIDETRIGGERS  "Hide Trigger Brushes (on/off)"
-    ID_TOGGLE_HIDECLIP      "Hide Clip Brushes (on/off)"
+    ID_TOGGLE_HIDETRIGGERS  "Show Trigger Brushes (on/off)"
+    ID_TOGGLE_HIDECLIP      "Show Clip Brushes (on/off)"
+    ID_TOGGLE_HIDEHINT      "Show Hint Brushes (on/off)"
     ID_TOGGLE_HIDEDETAIL    "Hide func_detail Brushes (on/off)"
     ID_TOGGLE_SHOWSKIP      "Show Skip Faces, selectable in 3D (on/off)"
     ID_VIEW_GAMEVIEW        "Game View: hide everything the game does not show (on/off)"

@@ -359,6 +359,9 @@ LONG WINAPI WndMain_Command(
 	case ID_TOGGLE_HIDECLIP:
 		WndMain_ToggleViewFilter(BFL_CLIP);
 		break;
+	case ID_TOGGLE_HIDEHINT:
+		WndMain_ToggleViewFilter(BFL_HINT);
+		break;
 	case ID_TOGGLE_HIDEDETAIL:
 		WndMain_ToggleViewFilter(EFL_DETAIL);
 		break;
@@ -1243,8 +1246,9 @@ void WndMain_UpdateToggleBand()
 	HWND tb = g_hwndToolbar[12];
 	if (!tb)
 		return;
-	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDETRIGGERS, (g_cfgUI.ViewFilter & EFL_TRIGGER) ? TRUE : FALSE);
-	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDECLIP, (g_cfgUI.ViewFilter & BFL_CLIP) ? TRUE : FALSE);
+	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDETRIGGERS, (g_cfgUI.ViewFilter & EFL_TRIGGER) ? FALSE : TRUE);
+	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDECLIP, (g_cfgUI.ViewFilter & BFL_CLIP) ? FALSE : TRUE);
+	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDEHINT, (g_cfgUI.ViewFilter & BFL_HINT) ? FALSE : TRUE);
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDEDETAIL, (g_cfgUI.ViewFilter & EFL_DETAIL) ? TRUE : FALSE);
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_SHOWSKIP, (g_cfgUI.ViewFilter & BFL_SKIP) ? FALSE : TRUE);
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_VIEW_GAMEVIEW, g_bGameView ? TRUE : FALSE);
