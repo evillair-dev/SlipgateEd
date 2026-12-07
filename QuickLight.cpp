@@ -406,11 +406,6 @@ namespace QuickLight
 			return;
 		}
 		enabled = !enabled;
-		if (enabled && g_cfgUI.EnhancedLighting)
-		{	// one lighting at a time
-			g_cfgUI.EnhancedLighting = 0;
-			g_qeconfig.Save();
-		}
 		WndMain_UpdateWindows(W_CAMERA);
 	}
 
@@ -480,13 +475,8 @@ namespace QuickLight
 		if (Load(tempDir + "quick.bsp", tempDir + "quick.lit", why))
 		{
 			enabled = true;
-			if (g_cfgUI.EnhancedLighting)
-			{	// the lightmaps show alone: Enhanced lighting on top of them glitches (Game View stays as it is)
-				g_cfgUI.EnhancedLighting = 0;
-				g_qeconfig.Save();
-				WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
-				WndMain_UpdateToggleBand();
-			}
+			WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+			WndMain_UpdateToggleBand();
 			WndMain_Status("Quick Light: done", 0);
 		}
 		else
@@ -505,8 +495,6 @@ namespace QuickLight
 
 	void DrawPass(Brush *list, const glm::vec3 &eye)
 	{
-		if (g_cfgUI.EnhancedLighting && enabled)
-			enabled = false;	// switched on in Prefs
 		if (!loaded || !enabled || !glActiveTexture)
 			return;
 		for (unsigned id : deadTex)
@@ -527,14 +515,23 @@ namespace QuickLight
 				p.rgb.shrink_to_fit();
 			}
 
+		const float blend = std::min(1.0f, std::max(0.0f, g_cfgUI.QuickBlend * 0.01f));
+		if (blend >= 0.999f)
+			return;	// 100%: the Enhanced lighting only
 		glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_POLYGON_BIT);
 		glDisable(GL_CULL_FACE);
-		glDisable(GL_BLEND);
+		if (blend > 0.001f)
+		{	// the lightmaps fade into the face as it is (fake shading, and the Enhanced light drawn after)
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		}
+		else
+			glDisable(GL_BLEND);
 		glEnable(GL_DEPTH_TEST);
 		glDepthFunc(GL_LEQUAL);
 		glEnable(GL_POLYGON_OFFSET_FILL);
 		glPolygonOffset(-1.0f, -1.0f);
-		glColor3f(1, 1, 1);
+		glColor4f(1, 1, 1, 1.0f - blend);
 		glActiveTexture(GL_TEXTURE0);
 		glEnable(GL_TEXTURE_2D);
 		glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);

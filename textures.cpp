@@ -921,7 +921,7 @@ void Textures::LoadPalette()
 		if (pr.Load(pfname))
 			return;
 
-		Log::Warning("Couldn't load palette!");
+		Log::Print("Palette file not found: using the built-in Quake palette.\n");
 	}
 
 	pr.LoadDefault();

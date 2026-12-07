@@ -545,8 +545,9 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 			const int count = w.Count();
 			if (count < 3 || FACE_FILTERED(face->texdef.Tex()) || (face->texdef.Tex() && !_strnicmp(face->texdef.Tex()->name.c_str(), "sky", 3)))
 				continue;
-			if (face->qlDrawn == QuickLight::frame)
-				continue;	// the compiled lightmap covers it
+			const float qk = face->qlDrawn == QuickLight::frame ? g_cfgUI.QuickBlend * 0.01f : 1.0f;	// the compiled lightmap covers it: the Enhanced lighting only adds its share
+			if (qk <= 0.001f)
+				continue;
 			const vec3 n = face->plane.normal;
 			if (glm::dot(n, eye - w[0]->point) <= 0)
 				continue;	// facing away
@@ -662,12 +663,13 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				glBegin(GL_TRIANGLES);
 				for (int i = 0; i < npts; i++)
 				{
-					const vec3 c = face->litCols[i] * strength;
+					const vec3 c = face->litCols[i] * strength * qk;
 					const float lum = min(1.0f, max(c.x, max(c.y, c.z)));
 					// per channel, so a coloured light leaves its own colour standing and darkens the rest
-					glColor3f(1.0f - contrast * (1.0f - (lum * 0.3f + min(1.0f, c.x) * 0.7f)),
-						1.0f - contrast * (1.0f - (lum * 0.3f + min(1.0f, c.y) * 0.7f)),
-						1.0f - contrast * (1.0f - (lum * 0.3f + min(1.0f, c.z) * 0.7f)));
+					const float ct = contrast * qk;
+					glColor3f(1.0f - ct * (1.0f - (lum * 0.3f + min(1.0f, c.x) * 0.7f)),
+						1.0f - ct * (1.0f - (lum * 0.3f + min(1.0f, c.y) * 0.7f)),
+						1.0f - ct * (1.0f - (lum * 0.3f + min(1.0f, c.z) * 0.7f)));
 					glVertex3fv(&face->litPts[i][0]);
 				}
 				glEnd();
@@ -696,7 +698,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 			glBegin(GL_TRIANGLES);
 			for (int i = 0; i < npts; i++)
 			{
-				const vec3 c = face->litCols[i] * strength * tint;
+				const vec3 c = face->litCols[i] * strength * tint * qk;
 				glColor3f(min(c.x, 1.0f), min(c.y, 1.0f), min(c.z, 1.0f));
 				if (textured)
 				{

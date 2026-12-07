@@ -14,8 +14,7 @@ bool PaletteReader::Load(const std::string& f)
 	}
 	catch (qe3_exception)
 	{
-		Log::Warning("Couldn't load palette!\n");
-		return false;
+		return false;	// a missing file is no error: the caller falls back to the built-in palette
 	}
 
 	if (fr.Size() != 768)

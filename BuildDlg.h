@@ -37,6 +37,7 @@ namespace Build
 	struct profile_t { std::string name, mapName, gameArgs; step_t steps[STEPS]; };
 	struct settings_t {
 		std::string tools, maps, game;
+		std::string quickQbsp, quickLight = "-lit";	// File > Quick Light: options for qbsp and light
 		std::vector<profile_t> profiles;
 		int current = 0;
 		bool closeOnRun = true, customize = false;
@@ -100,6 +101,8 @@ namespace Build
 		WriteIni("general", "count", std::to_string(settings.profiles.size()));
 		WriteIni("general", "close", settings.closeOnRun ? "1" : "0");
 		WriteIni("general", "customize", settings.customize ? "1" : "0");
+		WriteIni("quick", "qbsp", settings.quickQbsp);
+		WriteIni("quick", "light", settings.quickLight);
 		for (size_t i = 0; i < settings.profiles.size(); i++)
 		{
 			const profile_t &p = settings.profiles[i];
@@ -132,6 +135,8 @@ namespace Build
 		settings.current = atoi(ReadIni("general", "current", "0").c_str());
 		settings.closeOnRun = ReadIni("general", "close", "1") == "1";
 		settings.customize = ReadIni("general", "customize", "0") == "1";
+		settings.quickQbsp = ReadIni("quick", "qbsp", "");
+		settings.quickLight = ReadIni("quick", "light", "-lit");
 		settings.profiles.clear();
 		int count = atoi(ReadIni("general", "count", "0").c_str());
 		for (int i = 0; i < count; i++)

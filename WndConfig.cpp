@@ -12,6 +12,7 @@
 #include "Theme.h"
 #include "Command.h"
 #include "CameraView.h"
+#include "BuildDlg.h"
 #include <algorithm>
 #include <Shlobj.h>
 
@@ -715,6 +716,15 @@ void WndCfg_ColorComboChanged()
 #define IDC_PREF_FONTSIZEVAL	4946
 #define IDC_PREF_SKYAMB	4947	// sky ambient slider: 0-10 = 0-100%
 #define IDC_PREF_SKYAMBVAL	4948
+#define IDC_PB_TOOLS	4960	// the Build section of the Project page (stored in equaked_build.ini, same as the Build Settings window)
+#define IDC_PB_TOOLS_BTN	4961
+#define IDC_PB_GAME	4962
+#define IDC_PB_GAME_BTN	4963
+#define IDC_PB_QBSP	4964
+#define IDC_PB_LIGHT	4965
+#define IDC_PB_SETTINGS	4966
+#define IDC_PREF_QBLEND	4955	// quick light blend slider: 0-10 = 0-100%
+#define IDC_PREF_QBLENDVAL	4956
 #define IDC_PREF_SHADOWS	4933	// light preview shadows: Off, Low, High
 
 // texture filtering choices and the g_textureModes entry each one uses
@@ -1425,6 +1435,7 @@ static void Pref_LayoutUI(HWND p)
 		slider(1, "Contrast", IDC_PREF_CONTRAST, IDC_PREF_CONTRASTVAL, 0, 10, 2, true);
 		L.Next(rowPitch);
 		slider(0, "Sky Ambient", IDC_PREF_SKYAMB, IDC_PREF_SKYAMBVAL, 0, 10, 2, true);
+		slider(1, "Quick Light Blend", IDC_PREF_QBLEND, IDC_PREF_QBLENDVAL, 0, 10, 2, true);
 		L.Next(rowPitch);
 	}
 
@@ -1442,6 +1453,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_FOG, "How far the 3D view fogs out. Fog is switched on in View > Toggle > Fog." },
 		{ IDC_PREF_FONTSIZE, "Size of the text in the editor's panels and dialogs, in pixels (the menu bar keeps the system size). Applies after a restart." },
 		{ IDC_PREF_ENHANCED, "Shows the light preview, shadows and contrast below in the 3D view. Off gives the plain viewport lighting. Same as the sphere button in the Toggle Band and View > Toggle > Enhanced 3D Lighting." },
+		{ IDC_PREF_QBLEND, "Quick Light (the compiled lightmaps) against the Enhanced lighting. 0% shows the lightmaps only, 100% the Enhanced lighting only, in between mixes them. Faces edited since the compile always use the Enhanced lighting when it is on." },
 		{ IDC_PREF_SKYAMB, "Extra flat light from the map's _sunlight, _sunlight2 and _minlight keys. 30% is the normal amount." },
 		{ IDC_PREF_CONTRAST, "Darkens the areas no light reaches. Only available while Light Preview is on." },
 		{ IDC_PREF_LIGHT, "Preview lighting from light entities in the 3D view. Off turns it off." },
@@ -1473,13 +1485,49 @@ static void Pref_LayoutProject(HWND p)
 	L.PathRow("Entity Definitions", IDC_EDIT_ENTITYFILES, IDC_BUTTON_ENTITYFILES);
 	L.PathRow("Wad Directory", IDC_EDIT_TEXTUREDIRECTORY, IDC_BUTTON_TEXTUREDIRECTORY);
 	L.PathRow("Default Wads", IDC_EDIT_DEFAULTWADS, IDC_BUTTON_DEFAULTWADS);
-	L.PathRow("Color Palette", IDC_EDIT_PALETTEFILE, IDC_BUTTON_PALETTEFILE);
+	ShowWindow(GetDlgItem(p, IDC_EDIT_PALETTEFILE), SW_HIDE);	// the palette picker is gone from Prefs (the project keeps its value)
+	ShowWindow(GetDlgItem(p, IDC_BUTTON_PALETTEFILE), SW_HIDE);
+	// compile settings: the same values as File > Build Settings
+	{
+		L.Heading("Build");
+		auto mk = [&](const char *cls, DWORD style, DWORD ex, int id, const char *text) {
+			HWND c = CreateWindowExA(ex, cls, text, WS_CHILD | WS_VISIBLE | WS_TABSTOP | style, 0, 0, 10, 10, p, (HMENU)(INT_PTR)id, g_qeglobals.d_hInstance, NULL);
+			SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+			Theme::DarkChild(c, 0);
+		};
+		mk("EDIT", ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, IDC_PB_TOOLS, "");
+		mk("BUTTON", BS_PUSHBUTTON, 0, IDC_PB_TOOLS_BTN, "...");
+		mk("EDIT", ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, IDC_PB_GAME, "");
+		mk("BUTTON", BS_PUSHBUTTON, 0, IDC_PB_GAME_BTN, "...");
+		mk("EDIT", ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, IDC_PB_QBSP, "");
+		mk("EDIT", ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, IDC_PB_LIGHT, "");
+		mk("BUTTON", BS_PUSHBUTTON, 0, IDC_PB_SETTINGS, "Build Settings...");
+		L.PathRow("Tools Folder", IDC_PB_TOOLS, IDC_PB_TOOLS_BTN);
+		L.PathRow("Game Executable", IDC_PB_GAME, IDC_PB_GAME_BTN);
+		L.Label("Quick Light qbsp");
+		L.Place(IDC_PB_QBSP, x, 440);
+		L.Next();
+		L.Label("Quick Light light");
+		L.Place(IDC_PB_LIGHT, x, 440);
+		L.Next();
+		L.Place(IDC_PB_SETTINGS, x, 170, 26);
+		L.Next();
+		Build::Load();
+		SetDlgItemTextA(p, IDC_PB_TOOLS, Build::settings.tools.c_str());
+		SetDlgItemTextA(p, IDC_PB_GAME, Build::settings.game.c_str());
+		SetDlgItemTextA(p, IDC_PB_QBSP, Build::settings.quickQbsp.c_str());
+		SetDlgItemTextA(p, IDC_PB_LIGHT, Build::settings.quickLight.c_str());
+	}
 	Pref_Tips(p, {
+		{ IDC_PB_TOOLS, "The folder with qbsp.exe, vis.exe and light.exe (ericw-tools). Same as Tools in File > Build Settings." },
+		{ IDC_PB_GAME, "The game that File > Build and Run starts." },
+		{ IDC_PB_QBSP, "Extra options for qbsp when File > Quick Light compiles (no vis is run)." },
+		{ IDC_PB_LIGHT, "Options for light when File > Quick Light compiles. Keep -lit to get coloured lightmaps." },
+		{ IDC_PB_SETTINGS, "Profiles and the full qbsp / vis / light command lines." },
 		{ IDC_EDIT_GAMEBASEPATH, "$QUAKE is the Quake Path from the Editor tab. $EQD is the folder eQuakEd runs from." },
 		{ IDC_EDIT_MAPSDIRECTORY, "$QUAKE is the Quake Path from the Editor tab. $EQD is the folder eQuakEd runs from." },
 		{ IDC_EDIT_ENTITYFILES, "Takes .fgd files. Use wildcards (*.fgd) or ; between files for several, the first one winning. $QUAKE is the Quake Path, $EQD the folder eQuakEd runs from." },
 		{ IDC_EDIT_DEFAULTWADS, "Leave blank for none." },
-		{ IDC_EDIT_PALETTEFILE, "Leave blank for the Quake palette." },
 	});
 }
 
@@ -1663,6 +1711,9 @@ static void Pref_UpdateSliderValues()
 	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10);
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_SKYAMBVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_SKYAMB), NULL, FALSE);
+	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_GETPOS, 0, 0) * 10);
+	SetDlgItemTextA(hwndCfgUI, IDC_PREF_QBLENDVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_QBLEND), NULL, FALSE);
 	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_LIGHT), enhanced);	// all of these only count while Enhanced 3D Lighting is on
 	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SHADOWS), enhanced);
 	{	// contrast belongs to the light preview: greyed while that is off
@@ -1787,6 +1838,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_SETCHECK, ui.EnhancedLighting ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_SETPOS, TRUE, min(max(11, ui.UIFontSize), 18));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_SETPOS, TRUE, min(max(0, (ui.SkyAmbient + 5) / 10), 10));
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_SETPOS, TRUE, min(max(0, (ui.QuickBlend + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_CONTRAST, TBM_SETPOS, TRUE, min(max(0, (ui.Contrast + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_SETCURSEL, ui.Antialiasing >= 8 ? 3 : ui.Antialiasing >= 4 ? 2 : ui.Antialiasing >= 2 ? 1 : 0, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Gamma * 10));
@@ -1916,6 +1968,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.EnhancedLighting = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.UIFontSize = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_GETPOS, 0, 0);
 	cfgUI.SkyAmbient = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10;
+	cfgUI.QuickBlend = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.Contrast = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_CONTRAST, TBM_GETPOS, 0, 0) * 10;
 	{
 		int m = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_GETCURSEL, 0, 0);
@@ -1940,6 +1993,21 @@ void WndCfg_WndToConfigProject(qecfgProject_t &prj)
 	prj.paletteFile = GetDialogText(hwndCfgProject, IDC_EDIT_PALETTEFILE);
 
 	prj.extTargets = SendDlgItemMessage(hwndCfgProject, IDC_CHECK_EXTTARGETS, BM_GETCHECK, 0, 0) != 0;
+
+	if (GetDlgItem(hwndCfgProject, IDC_PB_TOOLS))
+	{	// compile settings go to the same file as the Build Settings window
+		Build::Load();
+		Build::settings.tools = GetDialogText(hwndCfgProject, IDC_PB_TOOLS);
+		Build::settings.game = GetDialogText(hwndCfgProject, IDC_PB_GAME);
+		Build::settings.quickQbsp = GetDialogText(hwndCfgProject, IDC_PB_QBSP);
+		Build::settings.quickLight = GetDialogText(hwndCfgProject, IDC_PB_LIGHT);
+		Build::Save();
+		if (Build::window)
+		{
+			SetDlgItemTextA(Build::window, Build::ID_TOOLS, Build::settings.tools.c_str());
+			SetDlgItemTextA(Build::window, Build::ID_GAME, Build::settings.game.c_str());
+		}
+	}
 
 }
 
@@ -2239,7 +2307,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			return TRUE;
 		}
 		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_ANISO) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOV) ||
-			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOG) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CONTRAST) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SKYAMB) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FONTSIZE) ||
+			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOG) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CONTRAST) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SKYAMB) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_QBLEND) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FONTSIZE) ||
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_GAMMA) || 
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_BRIGHTNESS))
 		{
@@ -2260,6 +2328,10 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			case IDC_EDIT_TEXTUREDIRECTORY:
 			case IDC_EDIT_DEFAULTWADS:
 			case IDC_EDIT_PALETTEFILE:
+			case IDC_PB_TOOLS:
+			case IDC_PB_GAME:
+			case IDC_PB_QBSP:
+			case IDC_PB_LIGHT:
 			case IDC_EDIT_GAMEPATH:
 			case IDC_EDIT_UNDOLEVELS:
 			case IDC_EDIT_MOUSESPEED:
@@ -2299,6 +2371,23 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		{
 		case IDC_BUTTON_GAMEPATH:
 			SelectDir(hwndDlg, IDC_EDIT_GAMEPATH, false, "Select Quake Directory");
+			break;
+		case IDC_PB_TOOLS_BTN:
+			SelectDir(hwndDlg, IDC_PB_TOOLS, false, "Select Tools Folder (qbsp, vis, light)");
+			g_needApply = true;
+			break;
+		case IDC_PB_GAME_BTN:
+		{
+			std::string path;
+			if (FilePick::Show(hwndDlg, FilePick::OPEN, path, NULL, "Programs (*.exe)\0*.exe\0", "Select Game"))
+			{
+				SetDlgItemTextA(hwndDlg, IDC_PB_GAME, path.c_str());
+				g_needApply = true;
+			}
+			break;
+		}
+		case IDC_PB_SETTINGS:
+			Build::Open(false);
 			break;
 		case IDC_BUTTON_GAMEBASEPATH:
 			SelectDir(hwndDlg, IDC_EDIT_GAMEBASEPATH, true, "Select Game Base Directory");
