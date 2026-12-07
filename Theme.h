@@ -356,11 +356,11 @@ namespace Theme
 				bool checked = (cd->nmcd.uItemState & CDIS_CHECKED) != 0;
 				bool hot = (cd->nmcd.uItemState & (CDIS_HOT | CDIS_SELECTED)) != 0;
 				// a pressed button sits a shade darker than the toolbar
-				Fill(cd->nmcd.hdc, cd->nmcd.rc, hot ? Hot : checked ? RGB(44, 45, 46) : Panel);
+				Fill(cd->nmcd.hdc, cd->nmcd.rc, hot ? Hot : Panel);
 				if (checked)
 				{	// the toolbar would lay its light checked-button dither under the icon
 					// (it ignores NOBACKGROUND without the newer common controls), so a
-					// pressed button is drawn here whole: darker background, icon, orange frame
+					// pressed button is drawn here whole: background, icon, orange underline
 					HWND tb = cd->nmcd.hdr.hwndFrom;
 					TBBUTTONINFOA info = {};
 					info.cbSize = sizeof(info);
@@ -372,10 +372,14 @@ namespace Theme
 						ImageList_GetIconSize(list, &w, &h);
 						const RECT &r = cd->nmcd.rc;
 						ImageList_Draw(list, info.iImage, cd->nmcd.hdc, (r.left + r.right - w) / 2, (r.top + r.bottom - h) / 2, ILD_TRANSPARENT);
-						Frame(cd->nmcd.hdc, cd->nmcd.rc, Accent);
+						RECT ul = { r.left + 2, r.bottom - 2, r.right - 2, r.bottom };
+						Fill(cd->nmcd.hdc, ul, Accent);	// ON = a 2px orange underline, like the Textures strip toggles
 						return CDRF_SKIPDEFAULT;
 					}
-					Frame(cd->nmcd.hdc, cd->nmcd.rc, Accent);
+				{
+					RECT ul = { cd->nmcd.rc.left + 2, cd->nmcd.rc.bottom - 2, cd->nmcd.rc.right - 2, cd->nmcd.rc.bottom };
+					Fill(cd->nmcd.hdc, ul, Accent);
+				}
 				}
 				return TBCDRF_NOEDGES | TBCDRF_NOOFFSET | TBCDRF_NOBACKGROUND | TBCDRF_NOMARK;
 			}
