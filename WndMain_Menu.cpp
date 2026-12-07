@@ -268,6 +268,10 @@ LONG WINAPI WndMain_Command(
 		g_cfgUI.ShowGroupNames ^= true;
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
+	case ID_VIEW_SHOWMONSTERHULLS:
+		g_cfgUI.ShowMonsterHulls ^= true;
+		WndMain_UpdateWindows(W_XY | W_CAMERA);
+		break;
 	case ID_GENERATE_BRIDGE:
 		Bridge::Open(true);
 		break;
@@ -1010,6 +1014,7 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWWORKZONE, g_cfgUI.ShowWorkzone);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWANGLES, g_cfgUI.ShowAngles);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPNAMES, g_cfgUI.ShowGroupNames);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMONSTERHULLS, g_cfgUI.ShowMonsterHulls);
 	EnableMenuItem(hMenu, ID_ARRAY_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_ARRAY, (Selection::g_selMode == sel_brush && Selection::HasBrushes()) ? MF_ENABLED : MF_GRAYED);

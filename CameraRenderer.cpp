@@ -1115,6 +1115,8 @@ void CameraRenderer::Draw()
 	{	// editor overlays: target lines, lift and push outlines, light radii, group outlines
 		DrawPathLines();
 		DrawLifts(true);
+		DrawTrainPaths();
+		DrawMonsterHulls();
 		DrawPushArcs();
 		DrawArrayGhosts(true);
 		DrawBridgeGhosts(true);

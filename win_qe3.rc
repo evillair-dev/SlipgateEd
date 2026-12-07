@@ -101,6 +101,7 @@ BEGIN
             MENUITEM "Show A&xis",                  ID_VIEW_SHOWAXIS, CHECKED
             MENUITEM "Show &Angles",                ID_VIEW_SHOWANGLES, CHECKED
             MENUITEM "Group &Names",                ID_VIEW_SHOWGROUPNAMES, CHECKED
+            MENUITEM "&Monster Hulls",              ID_VIEW_SHOWMONSTERHULLS
             MENUITEM "Show Entities as &Boxes",     ID_VIEW_SHOWBOXES
             MENUITEM "&Fog",                        ID_VIEW_FOG
             MENUITEM "Animate Te&xtures",           ID_VIEW_ANIMTEX, CHECKED

@@ -21,6 +21,8 @@ public:
 protected:
 	void	DrawPathLines();
 	void	DrawLifts(bool fill);	// where each func_plat travels to
+	void	DrawTrainPaths();		// func_train / path_corner chains
+	void	DrawMonsterHulls();		// monster_* hull, facing and sight cone
 	void	DrawPushArcs();			// where each trigger_push throws the player
 	void	DrawArrayGhosts(bool fill);	// the copies Array > Stairs would make
 	void	DrawBridgeGhosts(bool fill);	// the segments Array > Bridge would make

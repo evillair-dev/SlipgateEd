@@ -3,6 +3,8 @@
 //==============================
 
 #include "pre.h"
+#include <set>
+#include <map>
 #include "qe3.h"
 #include "Renderer.h"
 #include "map.h"
@@ -102,7 +104,7 @@ void Renderer::DrawLifts(bool fill)
 		for (Brush *br = lists[l]->Next(); br != lists[l]; br = br->Next())
 		{
 			Entity *e = br->owner;
-			if (!e || br->IsFiltered() || e->GetKeyValue("classname") != "func_plat")
+			if (!e || br->IsFiltered() || (e->GetKeyValue("classname") != "func_plat" && e->GetKeyValue("classname") != "func_door" && e->GetKeyValue("classname") != "func_button"))
 				continue;
 			if (std::find(done.begin(), done.end(), e) != done.end())
 				continue;
@@ -116,6 +118,75 @@ void Renderer::DrawLifts(bool fill)
 				maxs = glm::max(maxs, b->maxs);
 			}
 
+			auto corner = [](const vec3 &lo, const vec3 &hi, int i, float z) {
+				return vec3((i == 1 || i == 2) ? hi.x : lo.x, (i >= 2) ? hi.y : lo.y, z);
+			};
+			// doors and buttons slide along their angle by their size less the lip
+			const std::string cname = e->GetKeyValue("classname");
+			if (cname != "func_plat")
+			{
+				float ang = e->GetKeyValueFloat("angle");
+				vec3 dir;
+				if (ang == -1) dir = vec3(0, 0, 1);
+				else if (ang == -2) dir = vec3(0, 0, -1);
+				else dir = vec3(cosf(glm::radians(ang)), sinf(glm::radians(ang)), 0);
+				float lip = e->GetKeyValue("lip").empty() ? (cname == "func_button" ? 4.0f : 8.0f) : e->GetKeyValueFloat("lip");
+				const float dist = fabsf(glm::dot(dir, maxs - mins)) - lip;
+				if (dist <= 0)
+					continue;
+				const vec3 off = dir * dist, lo = mins + off, hi = maxs + off;
+				const float al = (l == 0) ? 1.0f : 0.45f;
+				if (fill)
+				{
+					glDepthMask(GL_FALSE);
+					glColor4f(0.2f, 0.8f, 1.0f, 0.18f * al);
+					glBegin(GL_QUADS);
+					for (int i = 0; i < 4; i++)
+					{
+						const int j = (i + 1) % 4;
+						const vec3 a = corner(lo, hi, i, lo.z), b = corner(lo, hi, j, lo.z);
+						const vec3 c = corner(lo, hi, j, hi.z), d = corner(lo, hi, i, hi.z);
+						glVertex3fv(&a.x); glVertex3fv(&b.x); glVertex3fv(&c.x); glVertex3fv(&d.x);
+					}
+					glEnd();
+					glDepthMask(GL_TRUE);
+				}
+								if (l == 0)
+					glDisable(GL_DEPTH_TEST);	// only the selected one shows through walls
+				glColor4f(0.2f, 0.8f, 1.0f, al);
+				glBegin(GL_LINES);
+				for (int i = 0; i < 4; i++)
+				{
+					const int j = (i + 1) % 4;
+					for (float z : { lo.z, hi.z })
+					{
+						const vec3 a = corner(lo, hi, i, z), b = corner(lo, hi, j, z);
+						glVertex3fv(&a.x); glVertex3fv(&b.x);
+					}
+					const vec3 u = corner(lo, hi, i, hi.z), d = corner(lo, hi, i, lo.z);
+					glVertex3fv(&u.x); glVertex3fv(&d.x);
+				}
+				const vec3 c0 = (mins + maxs) * 0.5f, c1 = c0 + off;
+				glVertex3fv(&c0.x); glVertex3fv(&c1.x);
+				{
+					// arrowhead at the open end
+					vec3 side = glm::cross(dir, vec3(0, 0, 1));
+					if (glm::length(side) < 0.01f) side = vec3(1, 0, 0);
+					side = glm::normalize(side);
+					const vec3 up = glm::normalize(glm::cross(side, dir));
+					const float h = std::min(8.0f, dist * 0.4f);
+					for (const vec3 &w : { side, -side, up, -up })
+					{
+						const vec3 t = c1 - dir * h + w * h * 0.5f;
+						glVertex3fv(&c1.x); glVertex3fv(&t.x);
+					}
+				}
+				glEnd();
+				if (l == 0)
+					glEnable(GL_DEPTH_TEST);
+				continue;
+			}
+
 			// as the game works it out: the "height" key, or its own height less 8
 			float travel = e->GetKeyValueFloat("height");
 			if (!travel)
@@ -124,9 +195,6 @@ void Renderer::DrawLifts(bool fill)
 				continue;
 
 			// corners 0-3 at one end, 4-7 the same ones at the other
-			auto corner = [](const vec3 &lo, const vec3 &hi, int i, float z) {
-				return vec3((i == 1 || i == 2) ? hi.x : lo.x, (i >= 2) ? hi.y : lo.y, z);
-			};
 			const vec3 low(mins.x, mins.y, mins.z - travel);
 			const float top = maxs.z, bottom = maxs.z - travel;	// travel of the walking surface
 
@@ -171,6 +239,316 @@ void Renderer::DrawLifts(bool fill)
 			}
 			glEnd();
 		}
+	}
+
+	glPopAttrib();
+}
+
+/*
+==================
+Renderer::DrawTrainPaths
+
+func_train / path_corner chains: an arrowed line from each corner to its target
+(red marker if the target is missing), a tick where a corner has a wait, and a
+ghost of each train at its first corner (its mins sit on the corner origin).
+chains touching a selected train or corner are drawn through walls
+==================
+*/
+void Renderer::DrawTrainPaths()
+{
+	std::map<std::string, Entity*> corners;
+	std::vector<Entity*> trains, all;
+	std::set<Entity*> sel;
+
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		if (b->owner)
+			sel.insert(b->owner);
+
+	for (Entity *e = g_map.entities.Next(); e != &g_map.entities; e = e->Next())
+	{
+		const std::string cn = e->GetKeyValue("classname");
+		if (cn == "path_corner")
+		{
+			all.push_back(e);
+			const std::string tn = e->GetKeyValue("targetname");
+			if (!tn.empty())
+				corners[tn] = e;
+		}
+		else if (cn == "func_train")
+			trains.push_back(e);
+	}
+	if (all.empty() && trains.empty())
+		return;
+
+	auto pos = [](Entity *e) { vec3 o(0, 0, 0); e->GetKeyValueVector("origin", o); return o; };
+	auto next = [&](Entity *e) -> Entity* {
+		auto it = corners.find(e->GetKeyValue("target"));
+		return it == corners.end() ? nullptr : it->second;
+	};
+
+	// corners reachable from a selected train or corner
+	std::set<Entity*> hot;
+	auto mark = [&](Entity *c) {
+		for (; c && !hot.count(c); c = next(c))
+			hot.insert(c);
+	};
+	for (Entity *e : all)
+		if (sel.count(e))
+			mark(e);
+	for (Entity *t : trains)
+	{
+		auto it = corners.find(t->GetKeyValue("target"));
+		if (sel.count(t) && it != corners.end())
+			mark(it->second);
+	}
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+	for (int pass = 0; pass < 2; pass++)	// 0: plain, depth tested; 1: selected chains on top
+	{
+		if (pass == 1)
+			glDisable(GL_DEPTH_TEST);
+		const float al = pass ? 1.0f : 0.6f;
+
+		glBegin(GL_LINES);
+		for (Entity *e : all)
+		{
+			if ((hot.count(e) != 0) != (pass == 1))
+				continue;
+			const vec3 a = pos(e);
+			const std::string tgt = e->GetKeyValue("target");
+
+			// wait tick
+			if (e->GetKeyValueFloat("wait") != 0)
+			{
+				glColor4f(0.7f, 1.0f, 0.3f, al);
+				const vec3 t1 = a + vec3(0, 0, 4), t2 = a + vec3(0, 0, 20);
+				glVertex3fv(&t1.x); glVertex3fv(&t2.x);
+				const vec3 s1 = a + vec3(-4, 0, 20), s2 = a + vec3(4, 0, 20);
+				glVertex3fv(&s1.x); glVertex3fv(&s2.x);
+			}
+
+			Entity *n = next(e);
+			if (!n)
+			{
+				// no target: fine for a one-way end only if it has none at all
+				if (!tgt.empty())
+				{
+					glColor4f(1.0f, 0.15f, 0.15f, al);
+					for (const vec3 &d : { vec3(-8, -8, 0), vec3(8, -8, 0) })
+					{
+						const vec3 p = a + d, q = a - d;
+						glVertex3fv(&p.x); glVertex3fv(&q.x);
+					}
+				}
+				continue;
+			}
+			const vec3 b = pos(n);
+			glColor4f(0.7f, 1.0f, 0.3f, al);
+			glVertex3fv(&a.x); glVertex3fv(&b.x);
+
+			vec3 dir = b - a;
+			const float len = glm::length(dir);
+			if (len < 1.0f)
+				continue;
+			dir /= len;
+			vec3 side = glm::cross(dir, vec3(0, 0, 1));
+			side = glm::length(side) < 0.01f ? vec3(1, 0, 0) : glm::normalize(side);
+			const vec3 m = (a + b) * 0.5f;
+			const vec3 w1 = m - dir * 8.0f + side * 5.0f, w2 = m - dir * 8.0f - side * 5.0f;
+			glVertex3fv(&m.x); glVertex3fv(&w1.x);
+			glVertex3fv(&m.x); glVertex3fv(&w2.x);
+		}
+
+		// train ghosts at every corner of the chain
+		for (Entity *t : trains)
+		{
+			auto it = corners.find(t->GetKeyValue("target"));
+			if (it == corners.end())
+				continue;
+			vec3 mins, maxs;
+			ClearBounds(mins, maxs);
+			for (Brush *br = t->brushes.ENext(); br != &t->brushes; br = br->ENext())
+			{
+				mins = glm::min(mins, br->mins);
+				maxs = glm::max(maxs, br->maxs);
+			}
+			if (mins.x > maxs.x)
+				continue;
+			const vec3 size = maxs - mins;
+			std::set<Entity*> seen;
+			for (Entity *c = it->second; c && !seen.count(c); c = next(c))
+			{
+				seen.insert(c);
+				if ((hot.count(c) != 0) != (pass == 1))
+					continue;
+				const vec3 lo = pos(c), hi = lo + size;
+				glColor4f(0.7f, 1.0f, 0.3f, al);
+				for (int i = 0; i < 4; i++)
+				{
+					const int j = (i + 1) % 4;
+					const vec3 p0((i == 1 || i == 2) ? hi.x : lo.x, (i >= 2) ? hi.y : lo.y, 0);
+					const vec3 p1((j == 1 || j == 2) ? hi.x : lo.x, (j >= 2) ? hi.y : lo.y, 0);
+					for (float z : { lo.z, hi.z })
+					{
+						glVertex3f(p0.x, p0.y, z); glVertex3f(p1.x, p1.y, z);
+					}
+					glVertex3f(p0.x, p0.y, lo.z); glVertex3f(p0.x, p0.y, hi.z);
+				}
+			}
+		}
+		glEnd();
+	}
+
+	glPopAttrib();
+}
+
+// does a hull (mins/maxs relative to org) overlap any of these brushes?
+static bool HullBlocked(const std::vector<Brush*> &solids, const vec3 &org, const vec3 &hmins, const vec3 &hmaxs)
+{
+	const vec3 half = (hmaxs - hmins) * 0.5f, mid = org + (hmins + hmaxs) * 0.5f;
+
+	for (Brush *b : solids)
+	{
+		if (glm::any(glm::greaterThanEqual(mid - half, b->maxs - 0.1f)) ||
+			glm::any(glm::lessThanEqual(mid + half, b->mins + 0.1f)))
+			continue;
+
+		bool inside = true;
+		for (Face *f = b->faces; f && inside; f = f->fnext)
+		{
+			const vec3 n = f->plane.normal;
+			const float reach = glm::dot(glm::abs(n), half);
+			if (glm::dot(n, mid) - f->plane.dist >= reach - 0.1f)
+				inside = false;
+		}
+		if (inside)
+			return true;
+	}
+	return false;
+}
+
+/*
+==================
+Renderer::DrawMonsterHulls
+
+monster_* hull box, facing arrow and a 90 degree sight cone on the floor plane.
+selected monsters draw through walls, the rest (View > Toggle > Monster Hulls)
+fade and are depth tested. a hull overlapping solid world turns red
+==================
+*/
+void Renderer::DrawMonsterHulls()
+{
+	std::vector<Entity*> mons, sel;
+	std::vector<Brush*> solids;
+
+	Brush *lists[2] = { &g_brSelectedBrushes, &g_map.brActive };
+	for (int l = 0; l < 2; l++)
+	{
+		for (Brush *br = lists[l]->Next(); br != lists[l]; br = br->Next())
+		{
+			Entity *e = br->owner;
+			if (!e || br->IsFiltered())
+				continue;
+			const std::string cls = e->GetKeyValue("classname");
+			if (!cls.compare(0, 8, "monster_"))
+			{
+				if (std::find(mons.begin(), mons.end(), e) == mons.end())
+				{
+					mons.push_back(e);
+					if (l == 0)
+						sel.push_back(e);
+				}
+				continue;
+			}
+			if (!e->IsWorld() && cls != "func_wall" && cls != "func_group" && cls.compare(0, 11, "func_detail"))
+				continue;
+			if (br->faces && br->faces->texdef.Name()[0] == '*')
+				continue;
+			solids.push_back(br);
+		}
+	}
+	if (mons.empty())
+		return;
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+	for (Entity *e : mons)
+	{
+		const bool selected = std::find(sel.begin(), sel.end(), e) != sel.end();
+		if (!selected && !g_cfgUI.ShowMonsterHulls)
+			continue;
+
+		const EntClass *ec = e->GetEntClass();
+		vec3 hmins(-16, -16, -24), hmaxs(16, 16, 40);
+		if (ec && ec->maxs != ec->mins && ec->maxs.x > 0 && ec->mins.x < 0)
+		{
+			hmins = ec->mins;
+			hmaxs = ec->maxs;
+		}
+		const vec3 org = e->GetOrigin();
+		const bool blocked = HullBlocked(solids, org, hmins, hmaxs);
+		const float al = selected ? 1.0f : 0.4f;
+		const vec3 col = blocked ? vec3(1.0f, 0.2f, 0.2f) : vec3(1.0f, 0.55f, 0.85f);
+
+		if (selected)
+			glDisable(GL_DEPTH_TEST);
+		else
+			glEnable(GL_DEPTH_TEST);
+
+		const vec3 lo = org + hmins, hi = org + hmaxs;
+		glColor4f(col.r, col.g, col.b, al);
+		glBegin(GL_LINES);
+		for (int i = 0; i < 4; i++)
+		{
+			const int j = (i + 1) % 4;
+			const vec3 p0((i == 1 || i == 2) ? hi.x : lo.x, (i >= 2) ? hi.y : lo.y, 0);
+			const vec3 p1((j == 1 || j == 2) ? hi.x : lo.x, (j >= 2) ? hi.y : lo.y, 0);
+			for (float z : { lo.z, hi.z })
+			{
+				glVertex3f(p0.x, p0.y, z); glVertex3f(p1.x, p1.y, z);
+			}
+			glVertex3f(p0.x, p0.y, lo.z); glVertex3f(p0.x, p0.y, hi.z);
+		}
+
+		// facing arrow from the middle of the hull
+		const float yaw = glm::radians(e->GetKeyValueFloat("angle"));
+		const vec3 dir(cosf(yaw), sinf(yaw), 0), side(-dir.y, dir.x, 0);
+		const vec3 mid = org + (hmins + hmaxs) * 0.5f, tip = mid + dir * 40.0f;
+		glVertex3fv(&mid.x); glVertex3fv(&tip.x);
+		const vec3 w1 = tip - dir * 10.0f + side * 6.0f, w2 = tip - dir * 10.0f - side * 6.0f;
+		glVertex3fv(&tip.x); glVertex3fv(&w1.x);
+		glVertex3fv(&tip.x); glVertex3fv(&w2.x);
+
+		// 90 degree sight cone on the floor plane, faint
+		glColor4f(col.r, col.g, col.b, al * 0.45f);
+		const float len = 512.0f;
+		const vec3 fl(org.x, org.y, lo.z + 1);
+		vec3 prev = fl;
+		for (int i = 0; i <= 12; i++)
+		{
+			const float a = yaw + glm::radians(-45.0f + 90.0f * i / 12.0f);
+			const vec3 p = fl + vec3(cosf(a), sinf(a), 0) * len;
+			if (i == 0 || i == 12)
+			{
+				glVertex3fv(&fl.x); glVertex3fv(&p.x);
+			}
+			if (i > 0)
+			{
+				glVertex3fv(&prev.x); glVertex3fv(&p.x);
+			}
+			prev = p;
+		}
+		glEnd();
 	}
 
 	glPopAttrib();

@@ -35,6 +35,7 @@ public:
 private:
 	std::string	name;		// must be limited to match the WAD2 spec (16)
 	Texture	*tex;
+	unsigned gen = 0;	// Texture::generation when tex was cached
 		
 	//	int		contents;
 	//	int		flags;

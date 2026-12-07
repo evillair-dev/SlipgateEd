@@ -11,7 +11,8 @@ class Texture
 {
 public:
 	Texture(int w, int h, const std::string& n, const vec3 c, const char* texData);
-	~Texture() {};
+	~Texture() { generation++; }
+	static inline unsigned generation = 0;	// bumped on every delete, so cached pointers can be revalidated
 
 	Texture*	next;
 	std::string	name;		// must remain limited to the WAD2 spec (16)

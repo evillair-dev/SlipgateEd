@@ -23,6 +23,12 @@ private:
 	std::vector<Brush*> sources;	// Array: the originals stay selected with the copies
 
 	void Clone(Brush* brList, const vec3 offset);
+	bool ChainLink(Entity* orig, Entity* copy);	// t1 -> t2: the copy takes over the original's target
+
+	struct Rewire { Entity* e; std::string oldTarget, newTarget; };
+	std::vector<Rewire> rewires;
+	std::vector<std::string> newNames;
+	bool chain = false;
 
 	void Do_Impl();
 	void Undo_Impl();

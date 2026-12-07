@@ -38,6 +38,7 @@ void TexDef::SetRotation(float degrees)
 void TexDef::Set(Texture* stx)
 {
 	tex = stx; 
+	gen = Texture::generation;
 	name = tex->name;
 	tex->Use();
 }
@@ -61,11 +62,14 @@ void TexDef::SetTemp(const std::string_view txn)
 
 Texture* const TexDef::Tex()
 {
+	if (tex && gen != Texture::generation)
+		tex = nullptr;	// some texture was deleted (wad reload): the pointer may dangle
 	if (!tex)
 	{
 		if (name.empty())
 			name = "none";
 		tex = Textures::ForName(name);
+		gen = Texture::generation;
 	}
 	return tex;
 }
@@ -80,6 +84,7 @@ const std::string& TexDef::Name()
 void TexDef::Clamp()
 {
 	int i;
+	Texture* tex = Tex();
 
 	// lunaran: don't bound a value by repeatedly summing floats
 	for (i = 0; i * tex->width < shift[0]; i++);

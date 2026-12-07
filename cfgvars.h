@@ -42,6 +42,7 @@ struct qecfgUI_t
 	bool	ShowWorkzone;
 	bool	ShowAngles;
 	bool	ShowGroupNames;
+	bool	ShowMonsterHulls;
 
 	// toggles that live in g_qeglobals while running
 	bool	TextureLock;

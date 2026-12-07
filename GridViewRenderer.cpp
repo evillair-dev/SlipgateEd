@@ -831,6 +831,8 @@ void GridViewRenderer::Draw()
 
 	DrawPathLines();
 	DrawLifts(false);
+	DrawTrainPaths();
+	DrawMonsterHulls();
 	DrawPushArcs();
 	DrawArrayGhosts(false);
 	DrawBridgeGhosts(false);
