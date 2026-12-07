@@ -229,7 +229,7 @@ build brush data
 */
 void Map::Load(const std::string& filename)
 {
-	bool bSnapCheck;
+	bool bSnapCheck = false;
 
 	Log::Print(_S("Map::Load: %s\n") << filename);
 

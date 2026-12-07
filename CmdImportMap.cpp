@@ -88,7 +88,7 @@ void targetLink::incrementName()
 
 void CmdImportMap::Do_Impl()
 {
-	bool bSnapCheck;
+	bool bSnapCheck = false;
 	Brush *b, *next;
 	Entity *e, *enext;
 	qeBuffer buf;
