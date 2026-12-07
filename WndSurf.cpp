@@ -8,6 +8,8 @@
 #include "WndSurf.h"
 #include "TextureTool.h"
 #include "select.h"
+#include "map.h"
+#include "Log.h"
 #include "surface.h"
 #include "strlib.h"
 #include "Theme.h"
@@ -548,6 +550,13 @@ static struct
 	float	scaleRatio[2] = { 1, 1 };
 	glm::dvec2	vDir = glm::dvec2(0, 1);	// the texture's Y direction on screen
 
+	// left drag on an edge grip: skew the texture along that edge
+	bool	skewing = false;
+	int		skewEdge = 0;
+	dvec3	skewE, skewN, skewQ;		// edge direction, inward normal, a point on the fixed far line (world)
+	glm::dvec2	skewE2, skewGrab;		// edge direction and the cursor at the start, on the face
+	double	skewD = 1, skewK = 0;		// face depth across the edge, and the skew applied (shear per unit)
+
 	// left drag: shift the texture
 	bool	shifting = false;
 	POINT	start = {};
@@ -657,7 +666,7 @@ static double WndSurf_UVWrap(double a)
 	return a;
 }
 
-enum { UVHIT_NONE, UVHIT_FACE, UVHIT_PIVOT, UVHIT_RING, UVHIT_SCALEX, UVHIT_SCALEY, UVHIT_SCALEXY, UVHIT_FIT };
+enum { UVHIT_NONE, UVHIT_FACE, UVHIT_PIVOT, UVHIT_RING, UVHIT_SCALEX, UVHIT_SCALEY, UVHIT_SCALEXY, UVHIT_FIT, UVHIT_EDGE };	// UVHIT_EDGE + n: the skew grip on edge n
 #define SURF_UVHINT		18		// hint line height, in pixels
 
 // the fit button, top right, in pixels
@@ -693,6 +702,16 @@ static glm::dvec2 WndSurf_UVFromScreen(POINT p)
 	return glm::dvec2(g_uv.cx + (p.x - g_uv.w * 0.5) / g_uv.zoom, g_uv.cy + (p.y - g_uv.h * 0.5) / g_uv.zoom);
 }
 
+// the four skew squares sit on the ring: top, right, bottom, left. m points from the
+// pivot out to the square (screen = face axes); the texture shears along e, across m
+static glm::dvec2 WndSurf_UVCompass(int i, glm::dvec2 *m = nullptr, glm::dvec2 *e = nullptr)
+{
+	static const glm::dvec2 dirs[4] = { glm::dvec2(0, -1), glm::dvec2(1, 0), glm::dvec2(0, 1), glm::dvec2(-1, 0) };
+	if (m) *m = dirs[i];
+	if (e) *e = glm::dvec2(fabs(dirs[i].y), fabs(dirs[i].x));
+	return glm::floor(WndSurf_UVToScreen(g_uv.pivot) + dirs[i] * (double)SURF_UVRING) + 0.5;
+}
+
 static int WndSurf_UVHit(POINT p)
 {
 	if (!g_uv.face)
@@ -710,6 +729,13 @@ static int WndSurf_UVHit(POINT p)
 		if (fabs(p.x - k.x) <= 6 && fabs(p.y - k.y) <= 6)
 			return UVHIT_SCALEX + i;
 	}
+	if (g_uv.face->texdef.valve)
+		for (int i = 2; i < 4; i++)	// bottom and left only
+		{
+			glm::dvec2 k = WndSurf_UVCompass(i);
+			if (fabs(p.x - k.x) <= 6 && fabs(p.y - k.y) <= 6)
+				return UVHIT_EDGE + i;
+		}
 	double r = sqrt(dx * dx + dy * dy);
 	if (fabs(r - SURF_UVRING) <= 6)
 		return UVHIT_RING;
@@ -809,7 +835,9 @@ static void WndSurf_UVDrawFit()
 static void WndSurf_UVDrawHint(int w, int h)
 {
 	int hit = g_uv.pivoting ? UVHIT_PIVOT : g_uv.rotating ? UVHIT_RING : g_uv.shifting ? UVHIT_FACE
-		: g_uv.scaling ? UVHIT_SCALEX + g_uv.scaleAxis : g_uv.hover;
+		: g_uv.scaling ? UVHIT_SCALEX + g_uv.scaleAxis : g_uv.skewing ? UVHIT_EDGE : g_uv.hover;
+	if (hit > UVHIT_EDGE)
+		hit = UVHIT_EDGE;
 	const char *text;
 	switch (hit)
 	{
@@ -818,6 +846,7 @@ static void WndSurf_UVDrawHint(int w, int h)
 	case UVHIT_SCALEX:	text = "Drag: scale X   Ctrl: free   Shift: keep ratio"; break;
 	case UVHIT_SCALEY:	text = "Drag: scale Y   Ctrl: free   Shift: keep ratio"; break;
 	case UVHIT_SCALEXY:	text = "Drag: scale X and Y   Ctrl: free   Shift: keep ratio"; break;
+	case UVHIT_EDGE:	text = "Drag: skew the texture   Ctrl: free"; break;
 	case UVHIT_FIT:		text = "Click: fit the face in the view"; break;
 	default:			text = "Drag: shift   Ctrl: free   Wheel: zoom   Right drag: pan"; break;
 	}
@@ -858,7 +887,7 @@ static void WndSurf_UVDrawHandles(int w, int h)
 	WndSurf_UVColor(Theme::Field, 1, 0.5f);
 	WndSurf_UVCircle(s, SURF_UVRING, GL_LINE_STRIP);
 	glLineWidth(ringLit ? 2.0f : 1.0f);
-	WndSurf_UVColor(Theme::Accent, 1, ringLit ? 1.0f : 0.7f);
+	WndSurf_UVColor(RGB(255, 255, 255), 1, ringLit ? 1.0f : 0.8f);
 	WndSurf_UVCircle(s, SURF_UVRING, GL_LINE_STRIP);
 	glLineWidth(1);
 
@@ -896,6 +925,14 @@ static void WndSurf_UVDrawHandles(int w, int h)
 		COLORREF line = lit ? RGB(255, 255, 255) : Theme::Field;
 		WndSurf_UVSquare(knobs[i], lit ? 4.5 : 3.5, fill, line);
 	}
+
+	// skew squares on the ring, top/right/bottom/left; the arcs between them rotate
+	if (!g_uv.rotating && !g_uv.scaling && !g_uv.pivoting && !g_uv.shifting && g_uv.face && g_uv.face->texdef.valve)
+		for (int i = 2; i < 4; i++)
+		{
+			bool lit = (g_uv.skewing && g_uv.skewEdge == i) || (!g_uv.skewing && g_uv.hover == UVHIT_EDGE + i);
+			WndSurf_UVSquare(WndSurf_UVCompass(i), lit ? 5.0 : 4.0, lit ? Theme::Accent : RGB(255, 255, 255), Theme::Field);
+		}
 
 	// pivot square
 	const double p = pivotLit ? 6 : 5;
@@ -965,6 +1002,7 @@ static void WndSurf_UVRender(int w, int h)
 		{	// a new face: fit it, with some texture around it
 			g_uv.face = f;
 			g_uv.panX = g_uv.panY = 0;
+			Log::Print(f->texdef.valve ? "UV view: Valve220 face (skew grips on)\n" : g_map.valve220 ? "UV view: face without Valve220 axes in a Valve220 map\n" : "UV view: Standard face (no skew grips)\n");
 			// pivot on the lower left corner of the tile under the face's center
 			double uc = b.a[0][0] * center.x + b.a[0][1] * center.y + b.a[0][2];
 			double vc = b.a[1][0] * center.x + b.a[1][1] * center.y + b.a[1][2];
@@ -1184,6 +1222,112 @@ static void WndSurf_UVRotateMove(POINT p);
 static void WndSurf_UVDragEnd();
 static void WndSurf_UVScaleBegin(POINT p, int axis);
 static void WndSurf_UVScaleMove(POINT p);
+static void WndSurf_UVSkewBegin(POINT p, int edge);
+static void WndSurf_UVSkewMove(POINT p);
+
+// a curved double arrow, built once: the rotate cursor
+static HCURSOR WndSurf_UVRotateCursor()
+{
+	static HCURSOR cur;
+	if (cur)
+		return cur;
+	const int S = 32;
+	const double R = 9.5, PI = 3.14159265358979;
+	const double a0 = -55 * PI / 180, a1 = 235 * PI / 180;	// the arc; the gap is at the top
+	BITMAPV5HEADER bi = {};
+	bi.bV5Size = sizeof(bi);
+	bi.bV5Width = S;
+	bi.bV5Height = -S;
+	bi.bV5Planes = 1;
+	bi.bV5BitCount = 32;
+	bi.bV5Compression = BI_BITFIELDS;
+	bi.bV5RedMask = 0x00FF0000;
+	bi.bV5GreenMask = 0x0000FF00;
+	bi.bV5BlueMask = 0x000000FF;
+	bi.bV5AlphaMask = 0xFF000000;
+	DWORD *px = NULL;
+	HDC dc = GetDC(NULL);
+	HBITMAP color = CreateDIBSection(dc, (BITMAPINFO*)&bi, DIB_RGB_COLORS, (void**)&px, NULL, 0);
+	ReleaseDC(NULL, dc);
+	HBITMAP mask = CreateBitmap(S, S, 1, 1, NULL);
+	if (!color || !px || !mask)
+		return cur = LoadCursor(NULL, IDC_SIZEALL);
+
+	struct V { double x, y; };
+	const V c = { 16, 16 };
+	auto onArc = [&](double x, double y, double w) {
+		double dx = x - c.x, dy = y - c.y, r = sqrt(dx * dx + dy * dy);
+		if (fabs(r - R) > w) return false;
+		double a = atan2(dy, dx);
+		if (a < a0) a += 2 * PI;
+		return a >= a0 && a <= a1;
+	};
+	auto inTri = [](double px_, double py_, V a, V b, V d) {
+		auto sg = [](double x1, double y1, V p2, V p3) { return (x1 - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (y1 - p3.y); };
+		double d1 = sg(px_, py_, a, b), d2 = sg(px_, py_, b, d), d3 = sg(px_, py_, d, a);
+		bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+		return !(neg && pos);
+	};
+	// arrowheads at both ends, pointing along the arc, grown by 'g' for the outline
+	auto head = [&](double x, double y, double g) {
+		for (int e = 0; e < 2; e++)
+		{
+			double th = e ? a1 : a0, dir = e ? 1 : -1;
+			V E = { c.x + R * cos(th), c.y + R * sin(th) };
+			V t = { -sin(th) * dir, cos(th) * dir }, n = { cos(th), sin(th) };
+			V tip = { E.x + t.x * (6 + g), E.y + t.y * (6 + g) };
+			V b1 = { E.x + n.x * (4.5 + g) - t.x * g, E.y + n.y * (4.5 + g) - t.y * g };
+			V b2 = { E.x - n.x * (4.5 + g) - t.x * g, E.y - n.y * (4.5 + g) - t.y * g };
+			if (inTri(x, y, tip, b1, b2))
+				return true;
+		}
+		return false;
+	};
+	for (int y = 0; y < S; y++)
+		for (int x = 0; x < S; x++)
+		{
+			double fx = x + 0.5, fy = y + 0.5;
+			DWORD col = 0;
+			if (onArc(fx, fy, 1.0) || head(fx, fy, 0))
+				col = 0xFFFFFFFF;
+			else if (onArc(fx, fy, 2.4) || head(fx, fy, 1.6))
+				col = 0xFF000000;
+			px[y * S + x] = col;
+		}
+	ICONINFO ii = { FALSE, 16, 16, mask, color };
+	cur = CreateIconIndirect(&ii);
+	DeleteObject(color);
+	DeleteObject(mask);
+	if (!cur)
+		cur = LoadCursor(NULL, IDC_SIZEALL);
+	return cur;
+}
+
+// the pointer for what a drag on this part does; knob arrows follow the knob's direction on screen
+static HCURSOR WndSurf_UVCursorFor(int hit)
+{
+	auto along = [](glm::dvec2 d) {
+		double a = atan2(d.y, d.x) * 180.0 / 3.14159265358979;
+		a = fmod(a + 360.0, 180.0);	// a line, not a ray
+		if (a < 22.5 || a >= 157.5) return IDC_SIZEWE;
+		if (a < 67.5) return IDC_SIZENWSE;
+		if (a < 112.5) return IDC_SIZENS;
+		return IDC_SIZENESW;
+	};
+	switch (hit)
+	{
+	case UVHIT_PIVOT:	return LoadCursor(NULL, IDC_SIZEALL);
+	case UVHIT_FACE:	return LoadCursor(NULL, IDC_SIZEALL);
+	case UVHIT_RING:	return WndSurf_UVRotateCursor();
+	case UVHIT_SCALEX:	return LoadCursor(NULL, along(g_uv.uDir));
+	case UVHIT_SCALEY:	return LoadCursor(NULL, along(g_uv.vDir));
+	case UVHIT_SCALEXY:	return LoadCursor(NULL, along(g_uv.uDir + g_uv.vDir));
+	case UVHIT_FIT:		return LoadCursor(NULL, IDC_HAND);
+	case UVHIT_EDGE + 2:	return LoadCursor(NULL, IDC_SIZEWE);
+	case UVHIT_EDGE + 3:	return LoadCursor(NULL, IDC_SIZENS);
+	}
+	return LoadCursor(NULL, IDC_ARROW);
+}
 
 static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
@@ -1260,6 +1404,10 @@ static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 			case UVHIT_SCALEY:	WndSurf_UVScaleBegin(p, 1); break;
 			case UVHIT_SCALEXY:	WndSurf_UVScaleBegin(p, 2); break;
 			case UVHIT_FACE:	WndSurf_UVShiftBegin(p); break;
+			default:
+				if (WndSurf_UVHit(p) >= UVHIT_EDGE)
+					WndSurf_UVSkewBegin(p, WndSurf_UVHit(p) - UVHIT_EDGE);
+				break;
 			case UVHIT_FIT:
 				g_uv.face = nullptr;	// fit again
 				InvalidateRect(wnd, NULL, FALSE);
@@ -1269,7 +1417,7 @@ static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 		return 0;
 
 	case WM_LBUTTONUP:
-		if ((g_uv.shifting || g_uv.pivoting || g_uv.rotating || g_uv.scaling) && GetCapture() == wnd)
+		if ((g_uv.shifting || g_uv.pivoting || g_uv.rotating || g_uv.scaling || g_uv.skewing) && GetCapture() == wnd)
 			ReleaseCapture();
 		return 0;
 
@@ -1280,24 +1428,15 @@ static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 			GetCursorPos(&p);
 			ScreenToClient(wnd, &p);
 			int hit = g_uv.pivoting ? UVHIT_PIVOT : g_uv.rotating ? UVHIT_RING : g_uv.shifting ? UVHIT_FACE
-				: g_uv.scaling ? UVHIT_SCALEX + g_uv.scaleAxis : WndSurf_UVHit(p);
-			LPCTSTR cursor = IDC_ARROW;
-			if (hit == UVHIT_PIVOT)
-				cursor = IDC_SIZEALL;
-			else if (hit == UVHIT_RING)
-				cursor = IDC_HAND;
-			else if (hit >= UVHIT_SCALEX && hit <= UVHIT_SCALEXY)
-				cursor = IDC_CROSS;
-			else if (hit == UVHIT_FIT)
-				cursor = IDC_HAND;
-			SetCursor(LoadCursor(NULL, cursor));
+				: g_uv.scaling ? UVHIT_SCALEX + g_uv.scaleAxis : g_uv.skewing ? UVHIT_EDGE + g_uv.skewEdge : WndSurf_UVHit(p);
+			SetCursor(WndSurf_UVCursorFor(hit));
 			return TRUE;
 		}
 		break;
 
 	case WM_RBUTTONDOWN:
 	case WM_MBUTTONDOWN:
-		if (g_uv.shifting || g_uv.pivoting || g_uv.rotating || g_uv.scaling)
+		if (g_uv.shifting || g_uv.pivoting || g_uv.rotating || g_uv.scaling || g_uv.skewing)
 			return 0;
 		g_uv.panning = true;
 		g_uv.last = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
@@ -1322,6 +1461,8 @@ static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 			WndSurf_UVPivotMove({ (short)LOWORD(lParam), (short)HIWORD(lParam) });
 		else if (g_uv.rotating && GetCapture() == wnd)
 			WndSurf_UVRotateMove({ (short)LOWORD(lParam), (short)HIWORD(lParam) });
+		else if (g_uv.skewing && GetCapture() == wnd)
+			WndSurf_UVSkewMove({ (short)LOWORD(lParam), (short)HIWORD(lParam) });
 		else if (g_uv.scaling && GetCapture() == wnd)
 			WndSurf_UVScaleMove({ (short)LOWORD(lParam), (short)HIWORD(lParam) });
 		else if (g_uv.panning && GetCapture() == wnd)
@@ -1793,9 +1934,94 @@ static void WndSurf_UVScaleMove(POINT p)
 	UpdateWindow(g_uv.wnd);
 }
 
+static void WndSurf_UVSkewFace(Face *f, int)
+{
+	for (auto &o : g_uv.origTex)
+	{
+		if (o.first != f)
+			continue;
+		f->texdef = o.second;
+		if (f != g_uv.face || !f->texdef.valve)
+			return;
+		for (int i = 0; i < 2; i++)
+		{
+			double ea = glm::dot(g_uv.skewE, f->texdef.axis[i]);
+			double sc = o.second.scale[i] ? o.second.scale[i] : 1;
+			f->texdef.axis[i] = o.second.axis[i] + g_uv.skewK * ea * g_uv.skewN;
+			f->texdef.shift[i] = roundf((float)(o.second.shift[i] - g_uv.skewK * ea * glm::dot(g_uv.skewQ, g_uv.skewN) / sc) * 1000) / 1000;
+		}
+		return;
+	}
+}
+
+static void WndSurf_UVSkewBegin(POINT p, int edge)
+{
+	Face *f = WndSurf_UVFace();
+	if (!f || f != g_uv.face || !f->texdef.valve || !Selection::NumFaces())
+		return;
+	SurfUVBasis b = WndSurf_UVBasis(f);
+	glm::dvec2 m, e;
+	if (!b.ok || edge < 2 || edge > 3)
+		return;
+	WndSurf_UVCompass(edge, &m, &e);
+	g_uv.skewEdge = edge;
+	g_uv.skewE2 = e;
+	g_uv.skewE = b.ex * e.x + b.ey * e.y;
+	g_uv.skewN = -(b.ex * m.x + b.ey * m.y);
+	g_uv.skewQ = b.origin + b.ex * g_uv.pivot.x + b.ey * g_uv.pivot.y;
+	g_uv.skewD = SURF_UVRING / (double)g_uv.zoom;
+	g_uv.skewK = 0;
+	g_uv.skewGrab = WndSurf_UVFromScreen(p);
+	g_uv.origTex.clear();
+	for (Face *sf : Selection::faces)
+		g_uv.origTex.push_back(std::make_pair(sf, sf->texdef));
+	g_uv.cmd = nullptr;
+	g_uv.skewing = true;
+	SetCapture(g_uv.wnd);
+	InvalidateRect(g_uv.wnd, NULL, FALSE);
+}
+
+static void WndSurf_UVSkewMove(POINT p)
+{
+	if (g_uv.origTex.empty())
+		return;
+	double d = glm::dot(WndSurf_UVFromScreen(p) - g_uv.skewGrab, g_uv.skewE2);
+	if (GetKeyState(VK_CONTROL) >= 0)
+		d = floor(d + 0.5);	// whole units
+	double k = d / g_uv.skewD;
+	if (k == g_uv.skewK)
+		return;
+	if (!g_uv.cmd)
+	{
+		g_uv.cmd = new CmdTextureMod();
+		g_uv.cmd->UseFaces(Selection::faces);
+	}
+	g_uv.skewK = k;
+	g_uv.cmd->Modify(WndSurf_UVSkewFace, 0);
+
+	WndSurf_RefreshEditTexdef();
+	WndSurf_FromEditTexdef();
+	WndMain_UpdateWindows(W_CAMERA);
+	InvalidateRect(g_uv.wnd, NULL, FALSE);
+	UpdateWindow(g_uv.wnd);
+}
+
 static void WndSurf_UVDragEnd()
 {
 	WndSurf_UVShiftEnd();
+	if (g_uv.skewing)
+	{
+		g_uv.skewing = false;
+		g_uv.origTex.clear();
+		if (g_uv.cmd)
+		{
+			g_cmdQueue.Complete(g_uv.cmd);
+			g_uv.cmd = nullptr;
+			WndSurf_Redraw();
+		}
+		if (g_uv.wnd)
+			InvalidateRect(g_uv.wnd, NULL, FALSE);
+	}
 	if (g_uv.scaling)
 	{
 		g_uv.scaling = false;

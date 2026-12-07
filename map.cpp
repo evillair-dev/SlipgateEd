@@ -53,6 +53,11 @@ void Map::New()
 	Free();
 
 	world = CreateWorldspawn();
+	if (g_cfgEditor.NewMapValve)
+	{
+		valve220 = true;
+		world->SetKeyValue("mapversion", "220");
+	}
 	std::string wads = world->GetKeyValue("wad");
 	Textures::LoadWadsFromWadstring(wads);	// an empty key still brings the fallback wad
 
@@ -65,6 +70,52 @@ void Map::New()
 
 	WndMain_SetInspectorMode(W_TEXTURE);
 	WndMain_UpdateWindows(W_ALL);
+}
+
+/*
+================
+Map::SetFormat
+
+changes the texture projection format of the whole map. Standard to Valve220
+is exact; Valve220 to Standard loses skewed or free-angled axes
+================
+*/
+bool Map::SetFormat(bool valve)
+{
+	if (valve == valve220 || !world)
+		return true;
+
+	if (!valve)
+	{
+		int lost = 0;
+		for (Brush *b = brActive.Next(); b != &brActive; b = b->Next())
+			for (Face *f = b->faces; f; f = f->fnext)
+			{
+				if (!f->texdef.valve)
+					continue;
+				TexDef t = f->texdef;
+				f->plane.GetTextureAxis(t.axis[0], t.axis[1]);
+				t.RotateAxes(f->texdef.rotate);
+				if (glm::length(t.axis[0] - f->texdef.axis[0]) > 0.001 || glm::length(t.axis[1] - f->texdef.axis[1]) > 0.001)
+					lost++;
+			}
+		if (lost)
+		{
+			char msg[200];
+			sprintf(msg, "%d faces have skewed or free-angle textures that Standard can't keep. Convert anyway?", lost);
+			if (Theme::Message(GetActiveWindow(), msg, "Map format", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+				return false;
+		}
+	}
+
+	valve220 = valve;
+	if (valve)
+		world->SetKeyValue("mapversion", "220");
+	else
+		world->DeleteKeyValue("mapversion");
+	BuildBrushData();
+	WndMain_UpdateWindows(W_ALL);
+	return true;
 }
 
 /*

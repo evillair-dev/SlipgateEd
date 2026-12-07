@@ -681,7 +681,7 @@ BEGIN
     CONTROL         IDB_SPLASH,IDC_STATIC,"Static",SS_BITMAP | SS_CENTERIMAGE | SS_RIGHTJUST | SS_REALSIZEIMAGE,0,0,341,236
 END
 
-IDD_MAPINFO DIALOGEX 0, 0, 352, 167
+IDD_MAPINFO DIALOGEX 0, 0, 352, 188
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Map Info"
 FONT 8, "MS Sans Serif", 0, 0, 0x1
@@ -971,8 +971,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 2026,12,1,0
- PRODUCTVERSION 2026,12,1,0
+ FILEVERSION 3,3,0,2
+ PRODUCTVERSION 3,3,0,2
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -990,13 +990,13 @@ BEGIN
             VALUE "Comments", "Level Editing Software for id Software's Quake™"
             VALUE "CompanyName", "id Software"
             VALUE "FileDescription", "eQuakEd"
-            VALUE "FileVersion", "2026.12.1.0"
+            VALUE "FileVersion", "3.3 b2"
             VALUE "InternalName", "eQuakEd"
             VALUE "LegalCopyright", "Copyright © 1997-2020"
             VALUE "LegalTrademarks", "Quake™ 1996-2020"
             VALUE "OriginalFilename", "eQuakEd.exe"
             VALUE "ProductName", "eQuakEd"
-            VALUE "ProductVersion", "2026.12.1.0"
+            VALUE "ProductVersion", "3.3 b2"
         END
     END
     BLOCK "VarFileInfo"

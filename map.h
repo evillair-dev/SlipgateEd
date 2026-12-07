@@ -59,6 +59,7 @@ public:
 	Entity* CreateWorldspawn();
 	void	BuildBrushData(Brush &blist);
 	void	BuildBrushData();
+	bool	SetFormat(bool valve);	// Standard / Valve220; false if the user backed out
 
 	void	SanityCheck();
 	bool	LoadFromFile(const std::string& filename, Entity& elist, Brush& blist);

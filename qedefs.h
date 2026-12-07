@@ -5,9 +5,8 @@
 #ifndef __QEDEFS_H__
 #define __QEDEFS_H__
 
-#define QE_VERSION_MAJOR	2026	// year
-#define	QE_VERSION_MINOR	12		// month
-#define QE_VERSION_BUILD	3
+// the one place to change the version: next beta is "3.3 b3"
+#define QE_VERSION_STRING	"3.3 b2"
 
 #ifdef _DEBUG
 #define QE3_WIN_REGISTRY "Software\\id\\QuakeEd3X"

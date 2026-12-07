@@ -1755,6 +1755,22 @@ INT_PTR CALLBACK MapInfoDlgProc (
 	switch (uMsg)
     {
 	case WM_INITDIALOG:
+	{	// map format, under the Close button
+		RECT lr = { 10, 166, 65, 178 }, cr = { 70, 165, 130, 177 };
+		MapDialogRect(hwndDlg, &lr);
+		MapDialogRect(hwndDlg, &cr);
+		HFONT font = (HFONT)SendMessage(hwndDlg, WM_GETFONT, 0, 0);
+		HWND lab = CreateWindowExA(0, "STATIC", "Map format:", WS_CHILD | WS_VISIBLE | SS_NOPREFIX | SS_RIGHT | SS_CENTERIMAGE,
+			lr.left, lr.top, lr.right - lr.left, lr.bottom - lr.top, hwndDlg, (HMENU)(INT_PTR)4950, g_qeglobals.d_hInstance, NULL);
+		HWND cb = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
+			cr.left, cr.top, cr.right - cr.left, 120, hwndDlg, (HMENU)(INT_PTR)4951, g_qeglobals.d_hInstance, NULL);
+		SendMessage(lab, WM_SETFONT, (WPARAM)font, FALSE);
+		SendMessage(cb, WM_SETFONT, (WPARAM)font, FALSE);
+		SendMessage(cb, CB_ADDSTRING, 0, (LPARAM)"Standard");
+		SendMessage(cb, CB_ADDSTRING, 0, (LPARAM)"Valve220");
+		SendMessage(cb, CB_SETCURSEL, g_map.valve220 ? 1 : 0, 0);
+		Theme::DarkChild(cb, 0);
+	}
 		hList = GetDlgItem(hwndDlg, IDC_LIST_ENTITYBREAKDOWN);
 		SendMessage(hList, LB_SETTABSTOPS, (WPARAM)1, (LPARAM)(LPINT)nTabs);
 
@@ -1815,6 +1831,13 @@ INT_PTR CALLBACK MapInfoDlgProc (
 		{ 
 		case IDOK:
 			EndDialog(hwndDlg, 1);
+			return TRUE;
+		case 4951:
+			if (HIWORD(wParam) == CBN_SELCHANGE)
+			{
+				if (!g_map.SetFormat(SendDlgItemMessage(hwndDlg, 4951, CB_GETCURSEL, 0, 0) == 1))
+					SendDlgItemMessage(hwndDlg, 4951, CB_SETCURSEL, g_map.valve220 ? 1 : 0, 0);
+			}
 			return TRUE;
 		case IDCANCEL:
 			EndDialog(hwndDlg, 0);

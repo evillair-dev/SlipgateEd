@@ -1481,9 +1481,9 @@ void WndMain_Create()
 	WndMain_UpdateTitle();
 
 #ifdef _DEBUG
-	g_qeAppName = std::string(_S("eQuakEd %i.%i DEBUG (build %i)") << QE_VERSION_MAJOR << QE_VERSION_MINOR << QE_VERSION_BUILD);
+	g_qeAppName = "eQuakEd " QE_VERSION_STRING " DEBUG";
 #else
-	g_qeAppName = std::string(_S("eQuakEd %i.%i (build %i)") << QE_VERSION_MAJOR << QE_VERSION_MINOR << QE_VERSION_BUILD);
+	g_qeAppName = "eQuakEd " QE_VERSION_STRING;
 #endif
 
 	WndMain_LoadStateForWindow(g_hwndMain, "MainWindow");
