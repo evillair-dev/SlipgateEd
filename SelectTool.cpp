@@ -15,6 +15,7 @@
 #include "win_dlg.h"
 #include "CmdPlaneShift.h"
 #include "CmdAddRemove.h"
+#include "CmdBrushClip.h"
 
 // copies rather than pointers, so nothing dangles if the map changes
 static std::vector<vec3> s_hover;
@@ -295,8 +296,21 @@ void SelectTool::DragFace(const vec3 org, const vec3 ray)
 		newBrush = nullptr;
 		s_preview.clear();
 		float height = glm::dot(delta, grabNormal);
+		sliceDepth = 0;
 		if (height > 0.5f)
 			newBrush = Extrude(height);
+		else if (height < -0.5f && dragFace->owner)
+		{	// dragging inward: the brush is cut in two at that depth (shown as the face moved in)
+			float room = BrushDepthAlong(dragFace->owner, grabNormal, vec3(dragFace->plane.pts[0]));
+			if (-height < room - 0.5f)
+			{
+				sliceDepth = -height;
+				std::vector<vec3> cut = FacePoints(dragFace);
+				for (vec3 &p : cut)
+					p -= grabNormal * sliceDepth;
+				s_preview.push_back(cut);
+			}
+		}
 		if (newBrush)
 			for (Face *f = newBrush->faces; f; f = f->fnext)
 				s_preview.push_back(FacePoints(f));
@@ -356,6 +370,40 @@ Brush *SelectTool::Extrude(float height)
 	return b;
 }
 
+float SelectTool::BrushDepthAlong(Brush *b, const vec3 &n, const vec3 &p0)
+{
+	float lowest = 0;
+	for (Face *f = b->faces; f; f = f->fnext)
+	{
+		if (!f->HasWinding())
+			continue;
+		Winding &w = f->GetWinding();
+		for (int i = 0; i < w.Count(); i++)
+			lowest = min(lowest, glm::dot(n, vec3(w.Vertex(i)->point) - p0));
+	}
+	return -lowest;
+}
+
+// cut the dragged face's brush in two, parallel to the face and sliceDepth in from it. one undo step
+void SelectTool::SliceBrush()
+{
+	Brush *b = dragFace ? dragFace->owner : nullptr;
+	if (!b || sliceDepth <= 0)
+		return;
+	vec3 p0 = vec3(dragFace->plane.pts[0]) - grabNormal * sliceDepth;
+	vec3 p1 = vec3(dragFace->plane.pts[1]) - grabNormal * sliceDepth;
+	vec3 p2 = vec3(dragFace->plane.pts[2]) - grabNormal * sliceDepth;
+
+	Selection::DeselectAllFaces();
+	Selection::DeselectAll();
+	Selection::SelectBrushSorted(b);
+	CmdBrushClip *cmd = new CmdBrushClip();
+	cmd->SetSide(CmdBrushClip::clipside::CLIP_BOTH);
+	cmd->StartBrushes(&g_brSelectedBrushes);
+	cmd->SetPoints(p0, p1, p2);
+	g_cmdQueue.Complete(cmd);
+}
+
 void SelectTool::FinishFaceDrag()
 {
 	if (faceDrag == FD_PENDING)
@@ -364,6 +412,11 @@ void SelectTool::FinishFaceDrag()
 	{
 		g_cmdQueue.Complete(cmdShift);
 		cmdShift = nullptr;
+	}
+	else if (!newBrush && sliceDepth > 0)
+	{
+		SliceBrush();
+		sliceDepth = 0;
 	}
 	else if (newBrush)
 	{

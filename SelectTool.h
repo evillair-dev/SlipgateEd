@@ -35,6 +35,9 @@ private:
 	bool dragMakesBrush = false;
 	Face *dragFace = nullptr;
 	Brush *newBrush = nullptr;
+	float sliceDepth = 0;	// Ctrl+Shift+drag inward: how far in the cut goes, 0 = none
+	float BrushDepthAlong(Brush *b, const vec3 &n, const vec3 &p0);	// how far the brush reaches behind p0 against n
+	void SliceBrush();
 	CmdPlaneShift *cmdShift = nullptr;
 	vec3 grab, grabNormal, clickOrg, clickRay;
 
