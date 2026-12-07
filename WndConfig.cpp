@@ -678,7 +678,7 @@ void WndCfg_ColorComboChanged()
 */
 
 #define PREF_W			780
-#define PREF_H			620		// tall enough for the Editor page with the camera sliders
+#define PREF_H			620		// tall enough for the Editor and UI pages
 #define PREF_TABS_H		56
 #define PREF_FOOTER_H	56
 #define PREF_PAGES		4
@@ -1014,16 +1014,38 @@ struct prefLayout_t
 		Place(buttonId, ctrlX + 446, 32);
 		Next();
 	}
-	void Swatch(int id, const char *text, int x)
+	void Swatch(int id, const char *text, int x, int colW = 248)
 	{
 		HWND c = GetDlgItem(page, id);
 		SetWindowLong(c, GWL_EXSTYLE, GetWindowLong(c, GWL_EXSTYLE) & ~(WS_EX_STATICEDGE | WS_EX_CLIENTEDGE));
 		SetWindowPos(c, NULL, x + 8, y + 3, 40, 22, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-		Static(IDC_PREF_LABEL, text, x + 58, y, 240, 28, SS_LEFT | SS_CENTERIMAGE);
+		Static(IDC_PREF_LABEL, text, x + 58, y, colW - 58, 28, SS_LEFT | SS_CENTERIMAGE);
 		y += 28;
 	}
 	void Next(int h = -1) { y += h < 0 ? pitch : h; }
 };
+
+struct prefTip_t { int id; const char *text; };
+
+// hover tips on a page's controls (the small grey info lines live here now)
+static void Pref_Tips(HWND page, std::initializer_list<prefTip_t> tips)
+{
+	HWND tt = CreateWindowExA(WS_EX_TOPMOST, TOOLTIPS_CLASSA, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+		0, 0, 0, 0, page, NULL, g_qeglobals.d_hInstance, NULL);
+	SendMessageA(tt, TTM_SETMAXTIPWIDTH, 0, 320);
+	SendMessageA(tt, TTM_SETDELAYTIME, TTDT_AUTOPOP, 20000);
+	for (const prefTip_t &t : tips)
+	{
+		HWND c = GetDlgItem(page, t.id);
+		if (!c) continue;
+		TOOLINFOA ti = { sizeof(ti) };
+		ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+		ti.hwnd = page;
+		ti.uId = (UINT_PTR)c;
+		ti.lpszText = (LPSTR)t.text;
+		SendMessageA(tt, TTM_ADDTOOLA, 0, (LPARAM)&ti);
+	}
+}
 
 static void Pref_LayoutEditor(HWND p)
 {
@@ -1031,7 +1053,7 @@ static void Pref_LayoutEditor(HWND p)
 	const int x = L.ctrlX;
 	L.Heading("Game");
 	L.PathRow("Quake Path", IDC_EDIT_GAMEPATH, IDC_BUTTON_GAMEPATH);
-	L.Hint("The folder that holds quake.exe.");
+	Pref_Tips(p, { { IDC_EDIT_GAMEPATH, "The folder that holds quake.exe." } });
 
 	// second column: new map format and clone settings share rows with the first
 	auto combo = [&](int id, int w, const char *const *items, int n) {
@@ -1095,7 +1117,7 @@ static void Pref_LayoutEditor(HWND p)
 		Theme::Paint(L.Place(s.id, x, 380, 30), Pref_PaintSlider);
 		L.Static(s.val, "", x + 392, L.y, 60, L.rowH, SS_LEFT | SS_CENTERIMAGE);
 		L.Next();
-		L.Hint(s.hint);
+		Pref_Tips(p, { { s.id, s.hint } });
 	}
 }
 
@@ -1316,8 +1338,6 @@ static void Pref_RefreshLayoutCards()
 static void Pref_LayoutUI(HWND p)
 {
 	prefLayout_t L(p);
-	L.pitch = 25;	// this page is packed tighter, it has a lot of rows
-	const int x = L.ctrlX;
 	L.Heading("Layout");
 	const int cardW = 140, cardH = 102, cardGap = 10;
 	RECT pr;
@@ -1328,103 +1348,87 @@ static void Pref_LayoutUI(HWND p)
 		SetWindowSubclass(L.Static(IDC_PREF_LAYOUT0 + i, "", left + i * (cardW + cardGap), L.y, cardW, cardH, SS_NOTIFY),
 			Pref_LayoutCardProc, 0, 0);
 	L.Next(cardH + 4);
-	L.Static(IDC_PREF_HINT, "Click a layout, then Apply or OK. View > Presets switches right away.",
-		0, L.y - 4, pageW, 20, SS_CENTER);	// centered under the cards
-	L.y += 14;
+	L.y += 4;
 	L.Heading("Rendering");
-	L.Label("Texture Filtering");
-	L.Place(IDC_COMBO_RENDERMODE, x, 220);
-	L.Next(32);	// the dropdown is taller than a slider row: room for its whole border
-	L.Label("Anisotropic");
 	{
-		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
-			0, 0, 10, 10, p, (HMENU)(INT_PTR)IDC_PREF_ANISO, g_qeglobals.d_hInstance, NULL);
-		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(0, 4));
-		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
-		SendMessage(tb, TBM_SETPAGESIZE, 0, 1);
-		Theme::Paint(L.Place(IDC_PREF_ANISO, x, 220, 30), Pref_PaintSlider);
-		L.Static(IDC_PREF_ANISOVAL, "", x + 232, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+		// two aligned columns: label (right aligned) | slider or dropdown | value
+		const int lw = 120, cw = 190, vw = 46;
+		const int lx[2] = { 20, 400 };
+		const int cx[2] = { lx[0] + lw + 8, lx[1] + lw + 8 };
+		const int vx[2] = { cx[0] + cw + 6, cx[1] + cw + 6 };
+		const int rowPitch = 34;
+		auto label = [&](int col, const char *t) {
+			L.Static(IDC_PREF_LABEL, t, lx[col], L.y, lw, L.rowH, SS_RIGHT | SS_CENTERIMAGE);
+		};
+		auto value = [&](int col, int id) {
+			L.Static(id, "", vx[col], L.y, vw, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+		};
+		auto slider = [&](int col, const char *t, int id, int valId, int lo, int hi, int page, bool create) {
+			label(col, t);
+			if (create)
+			{
+				HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
+					0, 0, 10, 10, p, (HMENU)(INT_PTR)id, g_qeglobals.d_hInstance, NULL);
+				SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(lo, hi));
+				SendMessage(tb, TBM_SETLINESIZE, 0, 1);
+				SendMessage(tb, TBM_SETPAGESIZE, 0, page);
+			}
+			Theme::Paint(L.Place(id, cx[col], cw, 30), Pref_PaintSlider);
+			value(col, valId);
+		};
+		auto combo = [&](int col, const char *t, int id, const char *const *items, int n, bool create) {
+			label(col, t);
+			if (create)
+			{
+				HWND cb = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
+					0, 0, 10, 200, p, (HMENU)(INT_PTR)id, g_qeglobals.d_hInstance, NULL);
+				SendMessage(cb, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+				for (int i = 0; i < n; i++)
+					SendMessage(cb, CB_ADDSTRING, 0, (LPARAM)items[i]);
+				Theme::DarkChild(cb, 0);
+			}
+			L.Place(id, cx[col], cw);
+		};
+		static const char *const msaa[] = { "Off", "2x", "4x", "8x" };
+		static const char *const shadows[] = { "Off", "Low", "High" };
 
-		// antialiasing beside it: it picks how the GL windows are made, so it needs a restart
-		L.Static(IDC_PREF_LABEL, "Antialiasing", x + 286, L.y, 90, L.rowH, SS_RIGHT | SS_CENTERIMAGE);
-		HWND cb = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
-			0, 0, 10, 200, p, (HMENU)(INT_PTR)IDC_PREF_MSAA, g_qeglobals.d_hInstance, NULL);
-		SendMessage(cb, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
-		static const char *msaa[] = { "Off", "2x", "4x", "8x" };
-		for (auto m : msaa)
-			SendMessage(cb, CB_ADDSTRING, 0, (LPARAM)m);
-		Theme::DarkChild(cb, 0);
-		L.Place(IDC_PREF_MSAA, x + 384, 90);
+		label(0, "Texture Filtering");
+		L.Place(IDC_COMBO_RENDERMODE, cx[0], cw);
+		combo(1, "Antialiasing", IDC_PREF_MSAA, msaa, 4, true);
+		L.Next(rowPitch);
+		slider(0, "Anisotropic", IDC_PREF_ANISO, IDC_PREF_ANISOVAL, 0, 4, 1, true);
+		combo(1, "Shadows", IDC_PREF_SHADOWS, shadows, 3, true);
+		L.Next(rowPitch);
+		slider(0, "Field of View", IDC_PREF_FOV, IDC_PREF_FOVVAL, 12, 24, 2, true);
+		slider(1, "Fog Distance", IDC_PREF_FOG, IDC_PREF_FOGVAL, 1, 16, 2, true);
+		L.Next(rowPitch);
+		slider(0, "3D Shading", IDC_PREF_SHADE, IDC_PREF_SHADEVAL, 0, 10, 2, true);
+		slider(1, "Light Preview", IDC_PREF_LIGHT, IDC_PREF_LIGHTVAL, 0, 10, 2, true);
+		L.Next(rowPitch);
+		slider(0, "Gamma", IDC_SLIDER_GAMMA, IDC_PREF_GAMMAVAL, 0, 20, 2, false);
+		slider(1, "Brightness", IDC_SLIDER_BRIGHTNESS, IDC_PREF_BRIGHTVAL, 0, 20, 2, false);
+		L.Next(rowPitch);
 	}
-	L.Next(30);
-	L.Hint("Antialiasing applies after a restart.");
-	L.Label("Field of View");
-	{
-		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
-			0, 0, 10, 10, p, (HMENU)(INT_PTR)IDC_PREF_FOV, g_qeglobals.d_hInstance, NULL);
-		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(12, 24));
-		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
-		SendMessage(tb, TBM_SETPAGESIZE, 0, 2);
-		Theme::Paint(L.Place(IDC_PREF_FOV, x, 380, 30), Pref_PaintSlider);
-		L.Static(IDC_PREF_FOVVAL, "", x + 392, L.y, 60, L.rowH, SS_LEFT | SS_CENTERIMAGE);
-	}
-	L.Next();
-	L.Label("3D Shading");
-	{
-		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
-			0, 0, 10, 10, p, (HMENU)(INT_PTR)IDC_PREF_SHADE, g_qeglobals.d_hInstance, NULL);
-		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(0, 10));
-		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
-		SendMessage(tb, TBM_SETPAGESIZE, 0, 2);
-		Theme::Paint(L.Place(IDC_PREF_SHADE, x, 380, 30), Pref_PaintSlider);
-		L.Static(IDC_PREF_SHADEVAL, "", x + 392, L.y, 60, L.rowH, SS_LEFT | SS_CENTERIMAGE);
-	}
-	L.Next();
-	L.Label("Fog Distance");
-	{
-		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
-			0, 0, 10, 10, p, (HMENU)(INT_PTR)IDC_PREF_FOG, g_qeglobals.d_hInstance, NULL);
-		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(1, 16));
-		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
-		SendMessage(tb, TBM_SETPAGESIZE, 0, 2);
-		Theme::Paint(L.Place(IDC_PREF_FOG, x, 300, 30), Pref_PaintSlider);
-		L.Static(IDC_PREF_FOGVAL, "", x + 306, L.y, 60, L.rowH, SS_LEFT | SS_CENTERIMAGE);
-		L.Static(IDC_PREF_HINT, "View > Toggle > Fog", x + 362, L.y, 160, L.rowH, SS_LEFT | SS_CENTERIMAGE);
-	}
-	L.Next();
-	L.Label("Light Preview");
-	{
-		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
-			0, 0, 10, 10, p, (HMENU)(INT_PTR)IDC_PREF_LIGHT, g_qeglobals.d_hInstance, NULL);
-		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(0, 10));
-		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
-		SendMessage(tb, TBM_SETPAGESIZE, 0, 2);
-		Theme::Paint(L.Place(IDC_PREF_LIGHT, x, 300, 30), Pref_PaintSlider);
-		L.Static(IDC_PREF_LIGHTVAL, "", x + 306, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
-		L.Static(IDC_PREF_LABEL, "Shadows", x + 360, L.y, 66, L.rowH, SS_RIGHT | SS_CENTERIMAGE);
-		HWND cb = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
-			0, 0, 10, 200, p, (HMENU)(INT_PTR)IDC_PREF_SHADOWS, g_qeglobals.d_hInstance, NULL);
-		SendMessage(cb, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
-		static const char *shadows[] = { "Off", "Low", "High" };
-		for (auto m : shadows)
-			SendMessage(cb, CB_ADDSTRING, 0, (LPARAM)m);
-		Theme::DarkChild(cb, 0);
-		L.Place(IDC_PREF_SHADOWS, x + 434, 86);
-	}
-	L.Next(32);
-	L.Label("Gamma");
-	Theme::Paint(L.Place(IDC_SLIDER_GAMMA, x, 300, 30), Pref_PaintSlider);
-	L.Static(IDC_PREF_GAMMAVAL, "", x + 306, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
-	L.Static(IDC_PREF_HINT, "left: lighter", x + 362, L.y, 160, L.rowH, SS_LEFT | SS_CENTERIMAGE);
-	L.Next();
-	L.Label("Brightness");
-	Theme::Paint(L.Place(IDC_SLIDER_BRIGHTNESS, x, 380, 30), Pref_PaintSlider);
-	L.Static(IDC_PREF_BRIGHTVAL, "", x + 392, L.y, 50, L.rowH, SS_LEFT | SS_CENTERIMAGE);
-	L.Next();
 
 	L.Heading("Display");
 	L.Check(IDC_CHECK_NOSTIPPLE);
 	L.Check(IDC_CHECK_RADIANTLIGHTS);
+	Pref_Tips(p, {
+		{ IDC_PREF_LAYOUT0, "Click a layout, then Apply or OK. View > Presets switches right away." },
+		{ IDC_PREF_LAYOUT0 + 1, "Click a layout, then Apply or OK. View > Presets switches right away." },
+		{ IDC_PREF_LAYOUT0 + 2, "Click a layout, then Apply or OK. View > Presets switches right away." },
+		{ IDC_PREF_MSAA, "Antialiasing smooths edges in the 3D view. It applies after a restart." },
+		{ IDC_COMBO_RENDERMODE, "How textures are filtered in the 3D view." },
+		{ IDC_PREF_ANISO, "Sharper textures at a slant. Off is fastest." },
+		{ IDC_PREF_SHADOWS, "Shadows from light entities in the 3D view." },
+		{ IDC_PREF_FOG, "How far the 3D view fogs out. Fog is switched on in View > Toggle > Fog." },
+		{ IDC_PREF_LIGHT, "Preview lighting from light entities in the 3D view. Off turns it off." },
+		{ IDC_PREF_SHADE, "How strongly faces are shaded by direction in the 3D view." },
+		{ IDC_SLIDER_GAMMA, "Left is lighter. Applies to the textures right away." },
+		{ IDC_SLIDER_BRIGHTNESS, "Texture brightness. Applies to the textures right away." },
+		{ IDC_CHECK_NOSTIPPLE, "Draws selection outlines dotted." },
+		{ IDC_CHECK_RADIANTLIGHTS, "Draws light entities as Radiant-style diamonds." },
+	});
 }
 
 static void Pref_LayoutProject(HWND p)
@@ -1448,42 +1452,61 @@ static void Pref_LayoutProject(HWND p)
 	L.PathRow("Wad Directory", IDC_EDIT_TEXTUREDIRECTORY, IDC_BUTTON_TEXTUREDIRECTORY);
 	L.PathRow("Default Wads", IDC_EDIT_DEFAULTWADS, IDC_BUTTON_DEFAULTWADS);
 	L.PathRow("Color Palette", IDC_EDIT_PALETTEFILE, IDC_BUTTON_PALETTEFILE);
-	L.Next(8);
-	L.Hint("$QUAKE is the Quake Path from the Editor tab. $EQD is the folder eQuakEd runs from.");
-	L.Hint("Entity Definitions takes .fgd files; use wildcards (*.fgd) or ; between files for several, the first one winning.");
-	L.Hint("Leave Default Wads blank for none, and Color Palette blank for the Quake palette.");
+	Pref_Tips(p, {
+		{ IDC_EDIT_GAMEBASEPATH, "$QUAKE is the Quake Path from the Editor tab. $EQD is the folder eQuakEd runs from." },
+		{ IDC_EDIT_MAPSDIRECTORY, "$QUAKE is the Quake Path from the Editor tab. $EQD is the folder eQuakEd runs from." },
+		{ IDC_EDIT_ENTITYFILES, "Takes .fgd files. Use wildcards (*.fgd) or ; between files for several, the first one winning. $QUAKE is the Quake Path, $EQD the folder eQuakEd runs from." },
+		{ IDC_EDIT_DEFAULTWADS, "Leave blank for none." },
+		{ IDC_EDIT_PALETTEFILE, "Leave blank for the Quake palette." },
+	});
 }
 
 static void Pref_LayoutColors(HWND p)
 {
 	prefLayout_t L(p);
-	const int x = L.ctrlX;
-	L.Heading("Presets");
-	L.Label("Preset");
-	L.Place(IDC_COMBO_COLOR, x, 220);
-	L.Place(IDC_BUTTON_COLORDELETE, x + 228, 80, 26);
-	L.Place(IDC_BUTTON_COLORSAVE, x + 314, 130, 26);
-	L.Next();
+	RECT pr;
+	GetClientRect(p, &pr);
+	const int pageW = pr.right > 0 ? (int)pr.right : PREF_W;
 
-	const int top = L.y, col2 = 372;
-	L.Heading("Map Views");
-	L.Swatch(IDC_BUTTON_COLOR1, "Brushes", L.labelX);
-	L.Swatch(IDC_BUTTON_COLOR2, "Selection", L.labelX);
-	L.Swatch(IDC_BUTTON_COLOR3, "Tools", L.labelX);
-	L.Heading("Camera");
-	L.Swatch(IDC_BUTTON_COLOR4, "Background", L.labelX);
-	L.Swatch(IDC_BUTTON_COLOR5, "Grid", L.labelX);
-	L.Heading("Textures");
-	L.Swatch(IDC_BUTTON_COLOR11, "Background", L.labelX);
-	L.Swatch(IDC_BUTTON_COLOR12, "Text", L.labelX);
+	// presets row, centered: label | dropdown | Delete | Save as Preset
+	const int lblW = 60, comboW = 220, delW = 80, saveW = 130, g1 = 8, g2 = 6;
+	const int rowW = lblW + g1 + comboW + g2 + delW + g2 + saveW;
+	const int px = (pageW - rowW) / 2;
+	L.Heading("Presets", px);
+	L.Static(IDC_PREF_LABEL, "Preset", px, L.y, lblW, L.rowH, SS_RIGHT | SS_CENTERIMAGE);
+	int cx = px + lblW + g1;
+	L.Place(IDC_COMBO_COLOR, cx, comboW);
+	L.Place(IDC_BUTTON_COLORDELETE, cx + comboW + g2, delW, 26);
+	L.Place(IDC_BUTTON_COLORSAVE, cx + comboW + g2 + delW + g2, saveW, 26);
+	L.Next(40);
+
+	// three equal columns centered as a block, one swatch/label grid
+	const int colW = 190, colGap = 30, cols = 3;
+	const int x0 = (pageW - (cols * colW + (cols - 1) * colGap)) / 2;
+	auto cxOf = [&](int c) { return x0 + c * (colW + colGap); };
+	const int top = L.y;
 
 	L.y = top;
-	L.Heading("Grid", col2);
-	L.Swatch(IDC_BUTTON_COLOR6, "Background", col2);
-	L.Swatch(IDC_BUTTON_COLOR7, "Minor Lines", col2);
-	L.Swatch(IDC_BUTTON_COLOR8, "Major Lines", col2);
-	L.Swatch(IDC_BUTTON_COLOR9, "Block Lines", col2);
-	L.Swatch(IDC_BUTTON_COLOR10, "Text", col2);
+	L.Heading("Map Views", cxOf(0) + 8);
+	L.Swatch(IDC_BUTTON_COLOR1, "Brushes", cxOf(0), colW);
+	L.Swatch(IDC_BUTTON_COLOR2, "Selection", cxOf(0), colW);
+	L.Swatch(IDC_BUTTON_COLOR3, "Tools", cxOf(0), colW);
+
+	L.y = top;
+	L.Heading("Camera", cxOf(1) + 8);
+	L.Swatch(IDC_BUTTON_COLOR4, "Background", cxOf(1), colW);
+	L.Swatch(IDC_BUTTON_COLOR5, "Grid", cxOf(1), colW);
+	L.Heading("Textures", cxOf(1) + 8);
+	L.Swatch(IDC_BUTTON_COLOR11, "Background", cxOf(1), colW);
+	L.Swatch(IDC_BUTTON_COLOR12, "Text", cxOf(1), colW);
+
+	L.y = top;
+	L.Heading("Grid", cxOf(2) + 8);
+	L.Swatch(IDC_BUTTON_COLOR6, "Background", cxOf(2), colW);
+	L.Swatch(IDC_BUTTON_COLOR7, "Minor Lines", cxOf(2), colW);
+	L.Swatch(IDC_BUTTON_COLOR8, "Major Lines", cxOf(2), colW);
+	L.Swatch(IDC_BUTTON_COLOR9, "Block Lines", cxOf(2), colW);
+	L.Swatch(IDC_BUTTON_COLOR10, "Text", cxOf(2), colW);
 }
 
 // the dialog itself: size, tab strip and footer buttons
@@ -2051,8 +2074,7 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	// UI
 	if (cfgCtx.cfgUI.Gamma != g_cfgUI.Gamma || cfgCtx.cfgUI.Brightness != g_cfgUI.Brightness)
 	{
-		// TODO: gamma is still applied at texture load time :(
-		g_cfgNeedReload = true;
+		// gamma is baked into the palette, so the palette and the wads are read again below (no map reload)
 		reloadPalette = true;
 	}
 
@@ -2075,7 +2097,11 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	SendDlgItemMessage(hwndCfgColor, IDC_COMBO_COLOR, CB_SETCURSEL, 0, 0);
 
 	if (reloadPalette)
+	{
 		Textures::LoadPalette();
+		Textures::MenuReloadAll();
+		WndMain_UpdateWindows(W_SCENE | W_TEXTURE);
+	}
 
 	int i = (int)SendDlgItemMessage(hwndCfgProject, IDC_COMBO_PROJECT, CB_GETCURSEL, 0, 0);
 	if (i < 0 || i >= (int)g_qeconfig.projectPresets.size())
