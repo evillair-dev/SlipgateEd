@@ -16,6 +16,7 @@
 #include "TextureGroup.h"
 #include "WndConsole.h"
 #include "Log.h"
+#include "points.h"
 #include "Validate.h"
 
 #include <map>
@@ -188,6 +189,148 @@ namespace
 			m.first++;
 		}
 	}
+	struct Pending { bool error; std::string text; Entity *e; Brush *b; };
+
+	// prints a group header with the count, then its lines (each one keeps its double click target)
+	void Flush(const char *title, std::vector<Pending> &v, size_t cap = 100)
+	{
+		if (v.empty())
+			return;
+		std::string h = std::string(title) + " (" + std::to_string(v.size()) + "):\n";
+		Log::Print(h.c_str());
+		size_t n = 0;
+		for (Pending &p : v)
+		{
+			if (n++ >= cap)
+			{
+				std::string m = "  ... and " + std::to_string(v.size() - cap) + " more\n";
+				Log::Print(m.c_str());
+				numWarnings += (int)(v.size() - cap);
+				break;
+			}
+			Report(p.error, p.text, p.e, p.b);
+		}
+		v.clear();
+	}
+
+	// signed distance of p in front of the plane of f (positive = outside the brush)
+	double Dist(Face *f, const vec3 &p)
+	{
+		return (double)f->plane.normal[0] * p[0] + (double)f->plane.normal[1] * p[1] + (double)f->plane.normal[2] * p[2] - f->plane.dist;
+	}
+
+	// true when some face plane of a has all of b's corners on its outer side (touching counts as outside)
+	bool SeparatedBy(Brush *a, Brush *b)
+	{
+		for (Face *fa = a->faces; fa; fa = fa->fnext)
+		{
+			if (!fa->HasWinding())
+				continue;
+			bool allOut = true;
+			for (Face *fb = b->faces; fb && allOut; fb = fb->fnext)
+			{
+				if (!fb->HasWinding())
+					continue;
+				Winding &w = fb->GetWinding();
+				for (int i = 0; i < w.Count(); i++)
+					if (Dist(fa, w.Vertex(i)->point) < -0.1)
+					{
+						allOut = false;
+						break;
+					}
+			}
+			if (allOut)
+				return true;
+		}
+		return false;
+	}
+
+	bool Valid(Brush *b)
+	{
+		if (b->NumFaces() < 4)
+			return false;
+		for (Face *f = b->faces; f; f = f->fnext)
+			if (!f->HasWinding())
+				return false;
+		return true;
+	}
+
+	// textures of brushes that are not real world geometry (a point inside them is fine)
+	bool Special(Brush *b)
+	{
+		for (Face *f = b->faces; f; f = f->fnext)
+		{
+			Texture *t = f->texdef.Tex();
+			if (!t)
+				continue;
+			std::string n = t->name;
+			for (char &c : n) c = (char)tolower((unsigned char)c);
+			if (n.compare(0, 4, "clip") == 0 || n.compare(0, 4, "skip") == 0 || n.compare(0, 4, "hint") == 0 ||
+				n.compare(0, 7, "trigger") == 0 || n.compare(0, 6, "origin") == 0 || n.compare(0, 4, "null") == 0)
+				return true;
+		}
+		return false;
+	}
+
+	bool Inside(Brush *b, const vec3 &p)
+	{
+		for (Face *f = b->faces; f; f = f->fnext)
+			if (Dist(f, p) > -0.1)
+				return false;
+		return true;
+	}
+
+	bool OnGrid(float v) { return fabsf(v - floorf(v + 0.5f)) < 0.01f; }
+
+	void CheckGeometry(const std::vector<Entity*> &all)
+	{
+		std::vector<Pending> offgrid, embedded;
+
+		// world brushes only: brush entities (doors, plats) overlapping the world is normal
+		std::vector<Brush*> wb;
+		for (Brush *b = g_map.world->brushes.ENext(); b != &g_map.world->brushes; b = b->ENext())
+			if (Valid(b) && Convex(b))
+				wb.push_back(b);
+
+		for (Entity *e : all)
+		{
+			if (!e)
+				continue;
+			if (e->IsBrush() || e->IsWorld())
+				for (Brush *b = e->brushes.ENext(); b != &e->brushes; b = b->ENext())
+				{
+					if (!Valid(b))
+						continue;
+					int bad = 0;
+					for (Face *f = b->faces; f; f = f->fnext)
+					{
+						Winding &w = f->GetWinding();
+						for (int i = 0; i < w.Count(); i++)
+						{
+							const vec3 &p = w.Vertex(i)->point;
+							if (!OnGrid(p[0]) || !OnGrid(p[1]) || !OnGrid(p[2]))
+								bad++;
+						}
+					}
+					if (bad)
+						offgrid.push_back({ false, Name(e) + " brush at " + Where(b->Center()) + ": " + std::to_string(bad) + " corner(s) off the whole-unit grid", nullptr, b });
+				}
+			else if (e->IsPoint())
+			{
+				vec3 c = e->GetCenter();
+				for (Brush *b : wb)
+					if (c[0] > b->mins[0] && c[0] < b->maxs[0] && c[1] > b->mins[1] && c[1] < b->maxs[1] && c[2] > b->mins[2] && c[2] < b->maxs[2] &&
+						!Special(b) && Inside(b, c))
+					{
+						embedded.push_back({ true, Name(e) + " at " + Where(c) + " is inside a solid brush", e, nullptr });
+						break;
+					}
+			}
+		}
+
+		Flush("Brushes off the grid", offgrid);
+		Flush("Entities inside solid", embedded);
+	}
 }
 
 void Validate::CheckMap()
@@ -271,6 +414,15 @@ void Validate::CheckMap()
 		if (Name(e).compare(0, 5, "light") == 0)	// lights are switched by name from the game code
 			continue;
 		Report(false, Name(e) + " at " + Where(e->GetCenter()) + ": targetname '" + tn.first + "' is never targeted", e);
+	}
+
+	CheckGeometry(all);
+
+	if (Pointfile_Exists())
+	{
+		Log::PrintColor("  Leak: a .pts file from the last compile exists, so that compile found a leak (loading it now; it may be out of date if the map changed since).\n", Log::ErrorColor);
+		numErrors++;
+		Pointfile_Check();
 	}
 
 	if (!numErrors && !numWarnings)

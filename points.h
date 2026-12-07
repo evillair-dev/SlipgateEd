@@ -13,6 +13,7 @@ extern std::string g_buildMapsDir;	// the maps folder the last compile ran in: t
 void Pointfile_Delete ();
 void Pointfile_Next ();
 void Pointfile_Prev ();
+bool Pointfile_Exists ();	// quiet: is there a .pts for this map
 bool Pointfile_Check ();	// sikk - return value used for Test Map after BSP
 void Pointfile_Draw ();
 void Pointfile_Clear ();

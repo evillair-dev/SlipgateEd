@@ -93,7 +93,7 @@ last compile used), named after the map or after the "_compile" copy of it
 */
 std::string g_buildMapsDir;
 
-bool Pointfile_Check ()
+static FILE *OpenPointfile (std::string &found, std::string &tried)
 {
 	std::string path = g_map.name;
 	std::string stem = path.substr(0, path.find_last_of('.') == std::string::npos ? path.size() : path.find_last_of('.'));
@@ -108,8 +108,6 @@ bool Pointfile_Check ()
 		dirs.push_back(g_project.mapPath);
 
 	FILE *f = nullptr;
-	std::string found;
-	std::string tried;
 	for (const std::string &d : dirs)
 		for (const char *suffix : { ".pts", "_compile.pts" })
 		{
@@ -118,6 +116,22 @@ bool Pointfile_Check ()
 			if (!f && (f = fopen(name.c_str(), "r")))
 				found = name;
 		}
+	return f;
+}
+
+// true when the compiler left a .pts for this map (a leak was found by the last compile)
+bool Pointfile_Exists ()
+{
+	std::string found, tried;
+	FILE *f = OpenPointfile(found, tried);
+	if (f) fclose(f);
+	return f != nullptr;
+}
+
+bool Pointfile_Check ()
+{
+	std::string found, tried;
+	FILE *f = OpenPointfile(found, tried);
 	if (!f)
 	{
 		Log::Print(_S("No pointfile found. Looked for:\n%s") << tried);
