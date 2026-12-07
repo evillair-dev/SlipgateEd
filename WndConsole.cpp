@@ -94,7 +94,7 @@ void WndConsole::Initialize()
 	if (!w_hwndCons)
 		Error(_S("CreateWindowEx: Failed %i") << (int)GetLastError());
 
-	HFONT font = CreateFont(-14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+	HFONT font = CreateFont(-(Theme::uiFontSize - 1), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
 	SendMessage(w_hwndCons, WM_SETFONT, (WPARAM)font, (LPARAM)TRUE);
 	SetWindowTheme(w_hwndCons, L"DarkMode_Explorer", NULL);		// dark scrollbar

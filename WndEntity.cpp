@@ -742,7 +742,8 @@ static void EntPreview_Render(int w, int h)
 	if (g_ep.anim && !g_ep.anim->anims.empty())
 	{	// play the picked animation at Quake's 10 frames a second, blended between frames
 		const Models::anim_t &a = g_ep.anim->anims[min(g_ep.animIndex, (int)g_ep.anim->anims.size() - 1)];
-		float t = (GetTickCount() - g_ep.animStart) / 100.0f;
+		extern bool g_bAnimModels;
+		float t = g_bAnimModels ? (GetTickCount() - g_ep.animStart) / 100.0f : 0.0f;	// View > Toggle > Animate Models
 		int step = (int)t % a.count;
 		Models::DrawAnim(*g_ep.anim, a.first + step, a.first + (step + 1) % a.count, t - floorf(t), ec->color, true);
 		drawn = true;

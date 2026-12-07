@@ -1019,6 +1019,11 @@ void ManipTool::DragFinish()
 	default:
 		break;
 	}
+	if (cmdTr)
+	{
+		g_cmdQueue.Complete(cmdTr);
+		cmdTr = nullptr;
+	}
 	state = MT_OFF;
 	new3D = false;
 	newHeightMode = false;
@@ -1137,7 +1142,11 @@ void ManipTool::StartPlaneShift(std::vector<Face*> &fSides)
 
 void ManipTool::SetupTranslate()
 {
-	assert(!cmdTr);
+	if (cmdTr)
+	{	// an earlier translate never got its mouse-up (a screenshot or alt-tab took the capture): finish it now
+		g_cmdQueue.Complete(cmdTr);
+		cmdTr = nullptr;
+	}
 	state = MT_TRANSLATE;
 }
 

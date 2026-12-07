@@ -85,6 +85,7 @@ void Main_Init()
 		Log::Print(_S("Running in %s\n")<< g_qePath);
 
 		g_qeconfig.Load();
+		Theme::uiFontSize = min(max(11, g_cfgUI.UIFontSize), 18);
 
 		WndMain_Create();
 

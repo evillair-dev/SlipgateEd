@@ -35,6 +35,7 @@ public:
 	void Rotate2D(GridView& v);
 
 	bool Draw3D(CameraRenderer &rc);
+	bool IsTranslating() const { return cmdTr != nullptr; }	// a translate drag is under way: the selection is drawn moved, but not moved yet
 	bool Draw2D(GridViewRenderer &gv);
 	bool Draw1D(ZViewRenderer &zv);
 

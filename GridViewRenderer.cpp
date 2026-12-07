@@ -584,8 +584,8 @@ void GridViewRenderer::DrawLightRadius(Brush *pBrush, int nViewType)
 	float		fOrigX, fOrigY, fOrigZ;
 	double		fStep = (2.0f * Q_PI) / 200.0f;
 
-	if (!(pBrush->owner->eclass->showFlags & EFL_LIGHT))
-		return;
+	if (!(pBrush->owner->eclass->showFlags & EFL_LIGHT) || !pBrush->owner->GetKeyValue("_surface").empty())
+		return;	// (a _surface light has no reach of its own)
 
 	// get the value of the "light" key
 	fRadius = pBrush->owner->GetKeyValueFloat("light");

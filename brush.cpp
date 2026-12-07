@@ -786,7 +786,7 @@ void Brush::Draw ()
 			}
 		}
 
-		if (g_cfgUI.RadiantLights && (owner->eclass->showFlags & EFL_LIGHT))
+		if (g_cfgUI.RadiantLights && (owner->eclass->showFlags & EFL_LIGHT) && owner->GetKeyValue("_surface").empty())
 		{
 			DrawLight();
 			return;
@@ -892,7 +892,7 @@ void Brush::DrawXY (int nViewType)
 
 	if (owner->IsPoint())
 	{
-		if (g_cfgUI.RadiantLights && (owner->eclass->showFlags & EFL_LIGHT))
+		if (g_cfgUI.RadiantLights && (owner->eclass->showFlags & EFL_LIGHT) && owner->GetKeyValue("_surface").empty())
 		{
  			vec3	vCorners[4];
 			vec3	vTop, vBottom;

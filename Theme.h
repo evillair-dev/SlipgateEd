@@ -32,9 +32,11 @@ namespace Theme
 		}
 	}
 
+	inline int uiFontSize = 15;	// pixel height, set from the config at startup
+
 	inline HFONT UIFont()
 	{
-		static HFONT font = CreateFontA(-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+		static HFONT font = CreateFontA(-uiFontSize, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Source Sans Pro");
 		return font;
 	}

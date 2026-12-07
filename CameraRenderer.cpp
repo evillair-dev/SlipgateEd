@@ -11,6 +11,7 @@
 #include "select.h"
 #include "Tool.h"
 #include "SelectTool.h"
+#include "ManipTool.h"
 #include "winding.h"
 #include "Texture.h"
 #include "Layers.h"
@@ -274,9 +275,10 @@ at each face corner is kept on the face until the lights or the face change
 */
 void CameraRenderer::DrawLightPass(Brush *pList)
 {
-	struct light_t { vec3 org, color; float light, wait; };
+	struct light_t { vec3 org, color; float light, wait; vec3 dir; bool oneSided; float off; };
 	static std::vector<light_t> lights;
 	static std::vector<Brush *> occluders;	// solid world brushes that block light
+	static std::vector<std::pair<std::string, light_t>> surfaceLights;	// lights with a _surface key: texture name, the light
 	static int budget = 0;
 	const int shadowMode = g_cfgUI.LightShadows;
 	static unsigned stamp = 1, lastSig = 0;
@@ -286,6 +288,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 	if (pList == &g_map.brActive)
 	{
 		lights.clear();
+		surfaceLights.clear();
 		occluders.clear();
 		budget = 150;	// faces whose shadows may be worked out this frame
 		unsigned sig = 2166136261u;
@@ -313,13 +316,96 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 					float mag = max(lt.color.x, max(lt.color.y, lt.color.z));
 					lt.color = mag > 0 ? lt.color / mag : vec3(1);
 				}
+				lt.dir = vec3(0, 0, 1);
+				lt.oneSided = false;
+				lt.off = 0;
+				std::string surf = e->GetKeyValue("_surface");
+				if (!surf.empty())
+				{	// a surface light: not a point itself, every face with that texture emits it instead
+					surfaceLights.push_back({ surf, lt });
+					continue;
+				}
 				lights.push_back(lt);
 				mix(lt.org.x); mix(lt.org.y); mix(lt.org.z);
 				mix(lt.light); mix(lt.wait); mix(lt.color.x); mix(lt.color.y); mix(lt.color.z);
 			}
+		if (!surfaceLights.empty())
+		{	// sample points on the faces that carry the texture, each one a light pushing out of the face
+			size_t emitters = 0;
+			for (Brush *l : lists)
+				for (Brush *br = l->Next(); br != l && emitters < 400; br = br->Next())
+				{
+					if (!br->owner || br->owner->IsPoint() || (br->showFlags & BFL_HIDDEN))
+						continue;
+					for (Face *f = br->faces; f; f = f->fnext)
+					{
+						Texture *ft = f->texdef.Tex();
+						if (!ft || !f->HasWinding())
+							continue;
+						for (auto &sl : surfaceLights)
+						{
+							if (_stricmp(ft->name.c_str(), sl.first.c_str()))
+								continue;
+							Winding &w = f->GetWinding();
+							const int cnt = w.Count();
+							if (cnt < 3)
+								continue;
+							const vec3 n = f->plane.normal;
+							vec3 ua = glm::cross(n, fabsf(n.z) < 0.9f ? vec3(0, 0, 1) : vec3(1, 0, 0));
+							ua = glm::normalize(ua);
+							const vec3 va = glm::cross(n, ua);
+							float u0 = 1e9f, u1 = -1e9f, v0 = 1e9f, v1 = -1e9f;
+							vec3 centre(0);
+							for (int i = 0; i < cnt; i++)
+							{
+								const vec3 p = w[i]->point;
+								const float u = glm::dot(p, ua), v = glm::dot(p, va);
+								u0 = min(u0, u); u1 = max(u1, u); v0 = min(v0, v); v1 = max(v1, v);
+								centre += p;
+							}
+							centre /= (float)cnt;
+							const int nu = min(max(1, (int)ceilf((u1 - u0) / 64.0f)), 3), nv = min(max(1, (int)ceilf((v1 - v0) / 64.0f)), 3);
+							std::vector<vec3> pts;
+							for (int a = 0; a < nu; a++)
+								for (int b = 0; b < nv; b++)
+								{
+									const float u = u0 + (u1 - u0) * (a + 0.5f) / nu, v = v0 + (v1 - v0) * (b + 0.5f) / nv;
+									const vec3 p = centre + ua * (u - glm::dot(centre, ua)) + va * (v - glm::dot(centre, va));
+									bool inside = true;	// the face is convex: inside when on the inner side of every edge
+									for (int i = 0; i < cnt && inside; i++)
+									{
+										const vec3 e0 = w[i]->point, e1 = w[(i + 1) % cnt]->point;
+										if (glm::dot(glm::cross(e1 - e0, p - e0), n) < -0.01f)
+											inside = false;
+									}
+									if (inside)
+										pts.push_back(p);
+								}
+							if (pts.empty())
+								pts.push_back(centre);
+							const float share = 1.0f / powf((float)pts.size(), 0.3f);	// a big face isn't a hundred bulbs
+							for (const vec3 &p : pts)
+							{
+								light_t lt = sl.second;
+								lt.org = p + n * 20.0f;	// sits a little off the face like a real light would: the floor, ceiling and side walls get a broad pool instead of a grazing sliver
+								lt.dir = n;
+								lt.oneSided = true;
+								lt.off = 20.0f;
+								lt.light *= share;
+								lights.push_back(lt);
+								emitters++;
+								mix(lt.org.x); mix(lt.org.y); mix(lt.org.z);
+								mix(lt.light); mix(lt.wait); mix(lt.color.x); mix(lt.color.y); mix(lt.color.z);
+							}
+						}
+					}
+				}
+		}
 		if (shadowMode > 0 && !lights.empty())
 		{
-			for (Brush *l : lists)
+			// the selected brushes cast no shadow: while one is moved the shadows are baked in batches,
+			// and a stale one was left behind as a dark ghost. It casts its shadow again once deselected
+			for (Brush *l : { &g_map.brActive })
 				for (Brush *br = l->Next(); br != l; br = br->Next())
 				{
 					if (!br->owner || br->owner->IsPoint() || (br->showFlags & (BFL_TRANS | BFL_HIDDEN)))
@@ -370,6 +456,8 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 	};
 
 	const float strength = g_cfgUI.LightPreview * 0.01f;
+	const float contrast = g_cfgUI.Contrast * 0.01f;
+	const bool fogOn = glIsEnabled(GL_FOG) != 0;
 	const vec3 eye = cv.GetOrigin();
 	const bool textured = g_cfgUI.DrawMode == CD_TEXTURED;
 
@@ -455,6 +543,8 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 						const float c = glm::dot(n, d / dist);
 						if (c <= 0)
 							continue;
+						if (lt.oneSided && glm::dot(lt.dir, p - lt.org) + lt.off < -0.5f)	// nothing behind the emitting face (the point sits "off" units out from it)
+							continue;
 						if (shadowMode == 2 && !occluders.empty() && blocked(lt, p + n * 1.5f + (centre - p) * (1.5f / max(glm::length(centre - p), 1.5f))))
 							continue;
 						face->litCols[i] += lt.color * (val / 255.0f * (0.5f + 0.5f * c));
@@ -463,6 +553,28 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				for (const vec3 &c : face->litCols)
 					if (c.x + c.y + c.z > 0.004f)
 						face->lit = true;
+			}
+			if (contrast > 0 && (int)face->litCols.size() == count)
+			{	// darken what the light doesn't reach: the face is multiplied down, less where it is lit
+				glDisable(GL_TEXTURE_2D);
+				if (fogOn)
+					glDisable(GL_FOG);
+				glBlendFunc(GL_ZERO, GL_SRC_COLOR);
+				glBegin(GL_POLYGON);
+				for (int i = 0; i < count; i++)
+				{
+					const vec3 c = face->litCols[i] * strength;
+					const float lum = min(1.0f, max(c.x, max(c.y, c.z)));
+					const float f = 1.0f - contrast * (1.0f - lum);
+					glColor3f(f, f, f);
+					glVertex3fv(&w[i]->point[0]);
+				}
+				glEnd();
+				glBlendFunc(GL_ONE, GL_ONE);
+				if (fogOn)
+					glEnable(GL_FOG);
+				if (textured)
+					glEnable(GL_TEXTURE_2D);
 			}
 			if (!face->lit || (int)face->litCols.size() != count)
 				continue;
@@ -525,7 +637,7 @@ void CameraRenderer::DrawLightRadii()
 		for (Brush *br = lists[l]->Next(); br != lists[l]; br = br->Next())
 		{
 			Entity *e = br->owner;
-			if (!e || !e->IsPoint() || !(e->eclass->showFlags & EFL_LIGHT) || br->IsFiltered())
+			if (!e || !e->IsPoint() || !(e->eclass->showFlags & EFL_LIGHT) || br->IsFiltered() || !e->GetKeyValue("_surface").empty())
 				continue;
 			light_t lt;
 			lt.radius = e->GetKeyValueFloat("light");
@@ -1089,7 +1201,7 @@ void CameraRenderer::Draw()
 	// <---sikk
 
 	DrawActive();
-	if (g_cfgUI.LightPreview > 0 && g_cfgUI.DrawMode != CD_WIRE)
+	if (g_cfgUI.LightPreview > 0 && g_cfgUI.DrawMode == CD_TEXTURED)	// the light prefs only apply to the Textured mode
 	{
 		const float black[4] = { 0, 0, 0, 1 };	// the light is added on top: fog adds nothing
 		GLfloat fogCol[4];
@@ -1099,7 +1211,13 @@ void CameraRenderer::Draw()
 			glFogfv(GL_FOG_COLOR, black);
 		}
 		DrawLightPass(&g_map.brActive);
-		DrawLightPass(&g_brSelectedBrushes);
+		// (not while the selection is being dragged: it is drawn moved, and its light would be left at the old spot as a dark ghost)
+		bool moving = false;
+		for (Tool *t : Tool::stack)
+			if (ManipTool *mt = dynamic_cast<ManipTool*>(t))
+				moving = moving || mt->IsTranslating();
+		if (!moving)
+			DrawLightPass(&g_brSelectedBrushes);
 		if (fog)
 			glFogfv(GL_FOG_COLOR, fogCol);
 	}

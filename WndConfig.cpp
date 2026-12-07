@@ -709,6 +709,10 @@ void WndCfg_ColorComboChanged()
 #define IDC_PREF_LIGHTVAL	4932
 #define IDC_PREF_FOG		4934	// fog distance slider: 1-16 = 512-8192 units
 #define IDC_PREF_FOGVAL		4935
+#define IDC_PREF_CONTRAST	4943	// contrast slider (light preview only): 0-10 = 0-100%
+#define IDC_PREF_CONTRASTVAL	4944
+#define IDC_PREF_FONTSIZE	4945	// UI font size slider: 11-18 px, applies after a restart
+#define IDC_PREF_FONTSIZEVAL	4946
 #define IDC_PREF_SHADOWS	4933	// light preview shadows: Off, Low, High
 
 // texture filtering choices and the g_textureModes entry each one uses
@@ -735,7 +739,7 @@ static int prefPage = 0, prefTabHot = -1;
 
 static HFONT Pref_BoldFont()
 {
-	static HFONT font = CreateFontA(-15, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+	static HFONT font = CreateFontA(-Theme::uiFontSize, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Source Sans Pro");
 	return font;
 }
@@ -1217,17 +1221,19 @@ static void Pref_PaintLayoutCard(HWND wnd, HDC target)
 	HGDIOBJ oldBmp = SelectObject(dc, bmp);
 
 	Theme::Fill(dc, r, Theme::Panel);
-	RECT body = { r.left + 1, r.top + 1, r.right - 1, r.bottom - 26 };	// the radio sits under it
-	COLORREF cardFill = hot ? Theme::Hot : Pref_Mix(Theme::Panel, Theme::Button, 0.5f);
-	Pref_RoundRect(dc, body, 8, cardFill, on ? Theme::Accent : (hot ? Theme::Text : Theme::Hot), on ? 2 : 1);
+	if (hot)	// no border: the radio shows the pick, hovering just lifts the card
+	{
+		RECT body = { r.left + 1, r.top + 1, r.right - 1, r.bottom - 1 };
+		Pref_RoundRect(dc, body, 8, Theme::Hot, Theme::Hot, 1);
+	}
 
 	// the icon: a window outline with a title strip, the panes inside
-	const int iw = 64, ih = 44;
-	RECT win = { (r.right - iw) / 2, r.top + 9, (r.right + iw) / 2, r.top + 9 + ih };
+	const int iw = 48, ih = 33;
+	RECT win = { (r.right - iw) / 2, r.top + 5, (r.right + iw) / 2, r.top + 5 + ih };
 	Theme::Fill(dc, win, iconLine);
-	RECT title = { win.left + 1, win.top + 1, win.right - 1, win.top + 6 };
+	RECT title = { win.left + 1, win.top + 1, win.right - 1, win.top + 4 };
 	Theme::Fill(dc, title, iconDark);
-	RECT in = { win.left + 2, win.top + 7, win.right - 2, win.bottom - 2 };
+	RECT in = { win.left + 2, win.top + 5, win.right - 2, win.bottom - 2 };
 	Theme::Fill(dc, in, iconLine);	// the gaps between panes
 	int mx = (in.left + in.right) / 2, my = (in.top + in.bottom) / 2;
 	if (layout == LAYOUT_A)
@@ -1254,7 +1260,7 @@ static void Pref_PaintLayoutCard(HWND wnd, HDC target)
 	}
 
 	// a radio dot under the card, filled on the picked layout
-	int rx = (r.left + r.right) / 2, ry = r.bottom - 12, rr = 7;
+	int rx = (r.left + r.right) / 2, ry = r.bottom - 9, rr = 6;
 	HPEN ring = CreatePen(PS_SOLID, 1, on ? Theme::Accent : RGB(130, 133, 136));
 	HGDIOBJ oldPen = SelectObject(dc, ring);
 	HGDIOBJ oldBrush = SelectObject(dc, Theme::Brush(Theme::Field));
@@ -1263,13 +1269,13 @@ static void Pref_PaintLayoutCard(HWND wnd, HDC target)
 	{
 		SelectObject(dc, GetStockObject(NULL_PEN));
 		SelectObject(dc, Theme::Brush(Theme::Accent));
-		Ellipse(dc, rx - 3, ry - 3, rx + 5, ry + 5);
+		Ellipse(dc, rx - 2, ry - 2, rx + 4, ry + 4);
 	}
 	SelectObject(dc, oldBrush);
 	SelectObject(dc, oldPen);
 	DeleteObject(ring);
 
-	RECT t = { r.left + 4, win.bottom + 3, r.right - 4, win.bottom + 21 };	// under the icon, inside the card
+	RECT t = { r.left + 2, win.bottom + 2, r.right - 2, win.bottom + 18 };	// under the icon, inside the card
 	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
 	SetBkMode(dc, TRANSPARENT);
 	SetTextColor(dc, on ? Theme::Accent : Theme::Text);
@@ -1339,7 +1345,7 @@ static void Pref_LayoutUI(HWND p)
 {
 	prefLayout_t L(p);
 	L.Heading("Layout");
-	const int cardW = 140, cardH = 102, cardGap = 10;
+	const int cardW = 110, cardH = 74, cardGap = 16;
 	RECT pr;
 	GetClientRect(p, &pr);
 	int pageW = pr.right > 0 ? (int)pr.right : PREF_W;
@@ -1408,6 +1414,9 @@ static void Pref_LayoutUI(HWND p)
 		slider(0, "Gamma", IDC_SLIDER_GAMMA, IDC_PREF_GAMMAVAL, 0, 20, 2, false);
 		slider(1, "Brightness", IDC_SLIDER_BRIGHTNESS, IDC_PREF_BRIGHTVAL, 0, 20, 2, false);
 		L.Next(rowPitch);
+		slider(0, "UI Font Size", IDC_PREF_FONTSIZE, IDC_PREF_FONTSIZEVAL, 11, 18, 1, true);
+		slider(1, "Contrast", IDC_PREF_CONTRAST, IDC_PREF_CONTRASTVAL, 0, 10, 2, true);
+		L.Next(rowPitch);
 	}
 
 	L.Heading("Display");
@@ -1422,6 +1431,8 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_ANISO, "Sharper textures at a slant. Off is fastest." },
 		{ IDC_PREF_SHADOWS, "Shadows from light entities in the 3D view." },
 		{ IDC_PREF_FOG, "How far the 3D view fogs out. Fog is switched on in View > Toggle > Fog." },
+		{ IDC_PREF_FONTSIZE, "Size of the text in the editor's panels and dialogs, in pixels (the menu bar keeps the system size). Applies after a restart." },
+		{ IDC_PREF_CONTRAST, "Darkens the areas no light reaches. Only available while Light Preview is on." },
 		{ IDC_PREF_LIGHT, "Preview lighting from light entities in the 3D view. Off turns it off." },
 		{ IDC_PREF_SHADE, "How strongly faces are shaded by direction in the 3D view." },
 		{ IDC_SLIDER_GAMMA, "Left is lighter. Applies to the textures right away." },
@@ -1630,6 +1641,22 @@ static void Pref_UpdateSliderValues()
 		strcpy(sz, "Off");
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_LIGHTVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_LIGHT), NULL, FALSE);
+
+	sprintf(sz, "%d px", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_GETPOS, 0, 0));
+	SetDlgItemTextA(hwndCfgUI, IDC_PREF_FONTSIZEVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_FONTSIZE), NULL, FALSE);
+
+	{	// contrast belongs to the light preview: greyed while that is off
+		HWND cs = GetDlgItem(hwndCfgUI, IDC_PREF_CONTRAST);
+		EnableWindow(cs, light > 0);
+		int con = (int)SendMessage(cs, TBM_GETPOS, 0, 0) * 10;
+		if (light > 0 && con > 0)
+			sprintf(sz, "%d%%", con);
+		else
+			strcpy(sz, light > 0 ? "Off" : "");
+		SetDlgItemTextA(hwndCfgUI, IDC_PREF_CONTRASTVAL, sz);
+		InvalidateRect(cs, NULL, FALSE);
+	}
 }
 
 /*
@@ -1738,6 +1765,8 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOG, TBM_SETPOS, TRUE, min(max(1, (ui.FogDist + 256) / 512), 16));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_SETPOS, TRUE, min(max(0, (ui.LightPreview + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_SETCURSEL, min(max(0, ui.LightShadows), 2), 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_SETPOS, TRUE, min(max(11, ui.UIFontSize), 18));
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_CONTRAST, TBM_SETPOS, TRUE, min(max(0, (ui.Contrast + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_SETCURSEL, ui.Antialiasing >= 8 ? 3 : ui.Antialiasing >= 4 ? 2 : ui.Antialiasing >= 2 ? 1 : 0, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Gamma * 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Brightness * 10));
@@ -1863,6 +1892,8 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.LightPreview = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.FogDist = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOG, TBM_GETPOS, 0, 0) * 512;
 	cfgUI.LightShadows = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_GETCURSEL, 0, 0)), 2);
+	cfgUI.UIFontSize = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_GETPOS, 0, 0);
+	cfgUI.Contrast = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_CONTRAST, TBM_GETPOS, 0, 0) * 10;
 	{
 		int m = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_GETCURSEL, 0, 0);
 		cfgUI.Antialiasing = m <= 0 ? 0 : 1 << m;
@@ -2180,7 +2211,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			return TRUE;
 		}
 		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_ANISO) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOV) ||
-			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOG) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) ||
+			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOG) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CONTRAST) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FONTSIZE) ||
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_GAMMA) || 
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_BRIGHTNESS))
 		{
