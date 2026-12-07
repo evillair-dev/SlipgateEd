@@ -400,6 +400,48 @@ input[type="number"] { background-image: none; padding: 0 4px; text-align: right
 #editbtn[aria-pressed="true"]::before { background: var(--primary); box-shadow: 0 0 6px var(--primary); }
 .editbar { flex-wrap: wrap; max-width: calc(100% - 20px); }
 #editbtn[hidden] { display: none; }
+
+/* ---- eQuakEd skin: the editor's own dark palette (Theme.h), Segoe UI like the app, flat controls, orange accent. ---- */
+:root { --bg: #1b1b1b; --card: #393a3b; --card-2: #2f3031; --line: #28292a; --text: #d6d6d6; --muted: #9a9c9e; --primary: #ff8d0a; --primary-ink: #1a1000;
+  --field: #1f2021; --field-ink: #d6d6d6; --font-body: "Segoe UI", system-ui, sans-serif; --font-mono: Consolas, "Cascadia Mono", monospace;
+  --e-btn: #4a4c4e; --e-hot: #585a5c; --e-edge: #28292a; }
+body { background: #1b1b1b; font-family: var(--font-body); font-size: 12px; }
+.panel { background: #393a3b; border-left: 1px solid var(--e-edge); scrollbar-color: #585a5c transparent; }
+.panel > header, .topbar, .bar { background: #393a3b; border-color: var(--e-edge); }
+h2, details.card > summary, details.fold > summary { background: #2f3031; color: #d6d6d6; border-radius: 0; border-bottom: 1px solid var(--e-edge); }
+h2::before, details > summary::before { color: #9a9c9e; }
+.row label, .check, .guide dt { color: #d6d6d6; }
+.hint, .planned, .preset-list .empty, .bar .help { color: #9a9c9e; }
+input[type="number"], input[type="text"], textarea { background: #1f2021; color: #d6d6d6; border: 1px solid #585a5c; border-radius: 0; }
+input[type="number"]:hover, input[type="text"]:hover, textarea:hover { background-color: #242526; border-color: #6e7073; }
+input[type="number"]:focus, input[type="text"]:focus, textarea:focus, select:focus { border-color: var(--primary); outline: none; }
+input::placeholder { color: #6a6c6e; }
+select { background-color: #1f2021; color: #d6d6d6; border: 1px solid #585a5c; border-radius: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 3.5h7L5 8z' fill='%23d6d6d6'/%3E%3C/svg%3E"); }
+select:hover { border-color: #6e7073; }
+select option { background: #1f2021; color: #d6d6d6; }
+.check input { background: #1f2021; border: 1px solid #585a5c; border-radius: 0; box-shadow: none; }
+.check input:checked { background-color: #1f2021; border-color: #585a5c; }
+.switch i { background: #1f2021; border-color: #585a5c; box-shadow: none; }
+.switch input:checked + i { background: #4a2a00; border-color: var(--primary); }
+input[type="range"]::-webkit-slider-runnable-track { background: #1f2021; }
+input[type="range"]::-webkit-slider-thumb { background: #9a9c9e; border: 1px solid #28292a; border-radius: 0; }
+.tabs, .tools { background: none; border-radius: 0; }
+.tabs button, .tools button, .btn, .stepper button, .preset-list button, .pickbtn { background: #4a4c4e; color: #d6d6d6; border: 1px solid #28292a; border-radius: 0; }
+.tabs button:hover, .tools button:hover, .btn:hover, .stepper button:hover, .preset-list button:hover { background: #585a5c; color: #fff; }
+.tabs button[aria-selected="true"], .tools button[aria-pressed="true"] { background: #4a4c4e; color: #fff; box-shadow: inset 0 -2px 0 var(--primary); font-weight: 600; }
+.btn.primary { background: var(--primary); color: var(--primary-ink); border-color: #b86200; }
+.btn.primary:hover { background: #ffa033; }
+.stepper button:active { background: var(--primary); color: var(--primary-ink); }
+.preset-list .tag { background: #2f3031; color: #9a9c9e; }
+.view { background: #2b2c2d; }
+.stage { background: #1b1b1b; }
+.viewtools, .viewpanel, .wadtoast, .wadpicker { background: #393a3b; border-color: var(--e-edge); border-radius: 0; }
+.wadpicker .wpi { background: #1f2021; border-color: var(--e-edge); border-radius: 0; }
+.wadpicker .wpi:hover, .wadpicker .wpi:focus-visible, .wadpicker .wpi.on { border-color: var(--primary); }
+.wadpicker .wpi.on { background: #3a2a14; }
+.pill { color: #d6d6d6; }
+.pill.ok { color: #7bd88f; } .pill.warn { color: #ffb347; } .pill.bad { color: #f07178; }
 </style>
 </head>
 <body>
@@ -1191,7 +1233,7 @@ const GENERATORS = {
       { const m = exact ? p.len2 : Math.round(p.len2 / G / Math.hypot(tM[0], tM[1])); rings.push(ring(EM, tM[0] * m, tM[1] * m)); }
       if (rings.length < 2) return { brushes, wraps: [], warnings: ['Give the pipe a bend or some length'] };
       /* A round shape always closes its wrap; with no texture size given it assumes the usual 64. */
-      const scale = o.scale || 1, tile = (+o.fit || 64) * scale;
+      const scale = o.scale || 1, tile = (+o.fit || (typeof texWidthOf === 'function' ? texWidthOf(o.texture) : 64)) * scale;
       const per = [0]; for (let j = 0; j < M; j++) { const a = rings[0].pts[j], b = rings[0].pts[(j + 1) % M]; per.push(per[j] + V.len(V.sub(b, a))); }
       let rep = 0; for (let j = 0; j < M; j++) rep += tileCount(per[j + 1] - per[j], tile, +o.tileV || 0);
       const kv = tile > 0 && per[M] > 0 && rep > 0 ? per[M] / (rep * tile) : 1;
@@ -1605,11 +1647,13 @@ if (typeof module !== 'undefined') module.exports = { hmNoise, hmResample, terra
 
 <script>
 /* ---------- UI ---------- */
+/* Hoisted and guarded: the first draw runs before the wad code below has set up its tables. */
+function texWidthOf(name) { try { const t = wadFind(name); return t && t.w > 0 ? t.w : 64; } catch (e) { return 64; } }
 const OUTPUT = [
   { id: 'texture', tex: true, label: 'Texture', type: 'text', def: '__TB_empty' },
-  { id: 'scale', tex: true, label: 'Texture scale', min: 0.25, max: 4, step: 0.25, def: 1, float: true },
+  { id: 'scale', tex: true, label: 'Texture scale', min: 0.25, max: 4, step: 0.25, def: 1, float: true, when: (o) => o.format !== 'valve' || o.fit === '0', hint: 'Only used on Natural size. Fit sets its own scale from the repeat counts.' },
   { id: 'format', label: 'Map format', type: 'select', def: 'valve', options: [['valve', 'Valve 220'], ['standard', 'Standard']], hint: 'Match the format of the map you paste into.' },
-  { id: 'fit', tex: true, label: 'Texture tiling', type: 'select', def: '64', options: [['0', 'Natural size'], ['16', 'Fit, 16 px texture'], ['32', 'Fit, 32 px texture'], ['64', 'Fit, 64 px texture'], ['128', 'Fit, 128 px texture'], ['256', 'Fit, 256 px texture']], when: (o) => o.format === 'valve', hint: 'Fit stretches the texture so each face holds whole repeats and tile edges land on brush edges. Give the size of your texture. Cylinders and pipes always wrap in whole repeats so the seam closes, and assume 64 px on Natural size.' },
+  { id: 'fit', tex: true, label: 'Texture tiling', type: 'select', def: 'auto', options: [['auto', 'Fit, texture size from wad (else 64 px)'], ['0', 'Natural size (1 texel per unit)'], ['16', 'Fit, 16 px texture'], ['32', 'Fit, 32 px texture'], ['64', 'Fit, 64 px texture'], ['128', 'Fit, 128 px texture'], ['256', 'Fit, 256 px texture'], ['512', 'Fit, 512 px texture']], when: (o) => o.format === 'valve', hint: 'Fit stretches the texture so each face holds whole repeats; give the size of your texture, or leave it on the first choice to read it from the loaded wad. Natural size maps one texel to one map unit, which looks small on tight pipes. Pipes need a known texture width to close the seam: load the wad and it is read from the texture, otherwise 64 px is assumed.' },
   { id: 'tileU', tex: true, label: 'Tile U (along)', type: 'select', def: '1', options: TILES, when: (o) => o.format === 'valve' && o.fit !== '0', hint: 'Repeats along each piece: along a curve segment, pipe piece or step.' },
   { id: 'tileV', tex: true, label: 'Tile V (across)', type: 'select', def: '1', options: TILES, when: (o) => o.format === 'valve' && o.fit !== '0', hint: 'Repeats across each face, from one edge to the other.' },
   { id: 'skip', tex: true, label: 'Put skip on hidden faces', type: 'check', def: true, hint: 'Faces where two brushes of the prefab touch and neither can be seen. Needs a compiler that knows skip, such as ericw-tools.' },
@@ -1618,8 +1662,10 @@ const OUTPUT = [
   { id: 'name', label: 'Group name', type: 'text', def: 'prefab', when: (o) => o.container === 'group' },
 ];
 const STORE = 'prefab-forge-v1';
+/* Generators hidden for now: only pipes and stairs are offered inside eQuakEd. Their code stays so they can come back. */
+const HIDDEN_GENS = new Set(['arch', 'terrain']);
 const GRIDS = [1, 2, 4, 8, 16, 32, 64];
-const state = { ver: 4, gen: 'arch', grid: 4, params: {}, out: defaultsOf(OUTPUT), mainBy: {} };
+const state = { ver: 6, gen: 'elbow', grid: 4, params: {}, out: defaultsOf(OUTPUT), mainBy: {} };
 const MAINKEYS = ['texture', 'tileU', 'tileV'];
 const mainOf = (k) => Object.assign({}, GENERATORS[k].main || {});
 for (const k in GENERATORS) state.mainBy[k] = mainOf(k);
@@ -1630,7 +1676,7 @@ for (const k in GENERATORS) state.params[k] = defaultsOf(GENERATORS[k].params);
 try {
   const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
   if (saved) {
-    if (GENERATORS[saved.gen]) state.gen = saved.gen;
+    if (GENERATORS[saved.gen] && !HIDDEN_GENS.has(saved.gen)) state.gen = saved.gen;
     if (GRIDS.includes(saved.grid) && saved.ver >= 4) state.grid = saved.grid; /* the default became 4: older saves start from it once */
     /* Settings saved by an older version hold texture fields that were blank by default. Those are left out once, so the
        new per-tab texture defaults show up instead of empty fields. */
@@ -1643,6 +1689,7 @@ try {
       Object.assign(state.params[k], sp);
     }
     const so = Object.assign({}, saved.out || {});
+    if (!(saved.ver >= 6)) delete so.fit; /* eQuakEd tiling: Natural size is the new default */
     if (fresh) for (const q of MAINKEYS) delete so[q];
     Object.assign(state.out, so);
     if (!fresh && saved.mainBy) for (const k in GENERATORS) if (saved.mainBy[k]) Object.assign(state.mainBy[k], saved.mainBy[k]);
@@ -1773,7 +1820,7 @@ function visibility(container, schema, values) {
 }
 function tabs() {
   const nav = $('tabs'); nav.textContent = '';
-  const order = ['arch', 'pipe', 'elbow', 'stairs', 'terrain'].filter((k) => GENERATORS[k]).concat(Object.keys(GENERATORS).filter((k) => !['arch', 'pipe', 'elbow', 'stairs', 'terrain'].includes(k)));
+  const order = ['arch', 'pipe', 'elbow', 'stairs', 'terrain'].filter((k) => GENERATORS[k]).concat(Object.keys(GENERATORS).filter((k) => !['arch', 'pipe', 'elbow', 'stairs', 'terrain'].includes(k))).filter((k) => !HIDDEN_GENS.has(k));
   for (const k of order) {
     const b = document.createElement('button');
     b.type = 'button'; b.id = 'tab-' + k; b.setAttribute('role', 'tab'); b.textContent = GENERATORS[k].label;
@@ -1804,7 +1851,7 @@ function rebuild() {
   visibility($('params'), g.params, p);
   visibility($('output'), OUTPUT, o);
   const t0 = performance.now();
-  const to = Object.assign({}, o, { wrap: true, fitmode: 'seg' }, live ? { skip: false } : {});
+  const to = Object.assign({}, o, { wrap: true, fitmode: 'seg' }, o.fit === 'auto' ? { fit: String(texWidthOf(o.texture)) } : {}, live ? { skip: false } : {});
   current = finalize(g.build(p, o.format === 'valve' ? to : { scale: o.scale }), to);
   const LS = current.info && current.info.lockSel;
   if (LS && $('p-' + LS.id)) {
@@ -2734,11 +2781,11 @@ tabs();
   $('wad-file').addEventListener('change', () => { const f = $('wad-file').files[0]; $('wad-file').value = ''; if (f) loadWad(f); });
   $('wad-clear').addEventListener('click', () => { WADS.list = []; WADS.map = new Map(); WADS.buf = null; WADS.thumbs = new Map(); WADS.name = ''; $('wad-name').textContent = ''; $('wad-clear').hidden = true; wadBtn(); note(''); idb('readwrite', (st) => st.delete('last')); closePicker(); if (window.wadClearGl) window.wadClearGl(); syncKind(); draw(); });
   /* Fit wants the texture's real size. A pick or a typed name that the wad knows sets it. */
-  const FITS = ['16', '32', '64', '128', '256'];
+  const FITS = ['16', '32', '64', '128', '256', '512'];
   function fitFromTex(t, say) {
     const w = String(t.w), sel = $('output')._rows && $('output')._rows.fit && $('output')._rows.fit.querySelector('select');
     let msg = `${t.name} is ${t.w} × ${t.h}`;
-    if (FITS.includes(w) && state.out.format === 'valve') { if (state.out.fit !== w) { state.out.fit = w; if (sel) sel.value = w; changed(); } msg += `, Fit set to ${w} px`; }
+    if (FITS.includes(w) && state.out.format === 'valve' && state.out.fit !== '0' && state.out.fit !== 'auto') { if (state.out.fit !== w) { state.out.fit = w; if (sel) sel.value = w; changed(); } msg += `, Fit set to ${w} px`; }
     else if (!FITS.includes(w)) msg += `, which is not one of the Fit sizes`;
     if (t.w !== t.h) msg += ' (not square: Fit uses the width)';
     if (say !== false) note(msg);

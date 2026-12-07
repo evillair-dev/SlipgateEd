@@ -156,6 +156,8 @@ void EntClassInitializer::FinalizeEntClass(EntClass& ec)
 			ec.showFlags = EFL_POINTENTITY;
 			if (ec.name._Starts_with("light"))
 				ec.showFlags |= EFL_LIGHT;
+			else if (ec.name._Starts_with("info_player") || ec.name == "info_teleport_destination")
+				ec.showFlags |= EFL_PLAYERSTART;
 			else if (ec.name._Starts_with("monster"))
 			{
 				ec.showFlags |= EFL_MONSTER;

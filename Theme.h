@@ -215,6 +215,7 @@ namespace Theme
 	inline bool rebarGrippers = false;	// toolbars unlocked: show a grip on each band, drag it to reorder
 	inline int rebarDragFrom = -1, rebarDragTo = -1;
 	inline bool rebarDropAfter = false;	// drop after the target band rather than before it
+	inline void (*rebarLog)(const char *) = nullptr;	// drag diagnostics to the console
 	inline void (*rebarMoved)() = nullptr;	// called after a band was moved
 	inline void (*rebarContext)(POINT) = nullptr;	// right click on an empty part of the toolbars (screen point)
 
@@ -264,7 +265,7 @@ namespace Theme
 		if (rebarGrippers)
 		{
 			// our own drag: grab a band by its grip, drop it over another band to put it there
-			auto bandAt = [&](LPARAM lp) {
+			auto bandAt = [&](LPARAM lp, bool nearest = false) {
 				POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
 				int n = (int)SendMessage(wnd, RB_GETBANDCOUNT, 0, 0);
 				for (int i = 0; i < n; i++)
@@ -273,7 +274,24 @@ namespace Theme
 					if (SendMessage(wnd, RB_GETRECT, (WPARAM)i, (LPARAM)&r) && PtInRect(&r, pt))
 						return i;
 				}
-				return -1;
+				if (!nearest)
+					return -1;
+				// beside a band (the gap after a short row, empty space): the nearest band on that row, else the nearest row
+				int best = -1, bestDist = 1 << 30;
+				for (int i = 0; i < n; i++)
+				{
+					RECT r;
+					if (!SendMessage(wnd, RB_GETRECT, (WPARAM)i, (LPARAM)&r))
+						continue;
+					const int dy = pt.y < r.top ? r.top - pt.y : (pt.y > r.bottom ? pt.y - r.bottom : 0);
+					const int dx = pt.x < r.left ? r.left - pt.x : (pt.x > r.right ? pt.x - r.right : 0);
+					if (dy * 1000 + dx < bestDist)
+					{
+						bestDist = dy * 1000 + dx;
+						best = i;
+					}
+				}
+				return best;
 			};
 			if (msg == WM_SETCURSOR && LOWORD(lParam) == HTCLIENT)
 			{	// a hand over the bands, closed-up while one is being carried
@@ -283,6 +301,8 @@ namespace Theme
 			if (msg == WM_LBUTTONDOWN)
 			{
 				int at = bandAt(lParam);
+				if (rebarLog && at < 0)
+					rebarLog("Toolbar drag: the click found no band\n");
 				if (at >= 0)
 				{
 					rebarDragFrom = rebarDragTo = at;
@@ -295,7 +315,14 @@ namespace Theme
 			{
 				// nothing moves until the button is let go: the bar shows the drop spot, before or
 				// after the band under the mouse, whichever half it is over
-				int at = bandAt(lParam);
+				if (!(wParam & MK_LBUTTON))
+				{	// the button was let go where we didn't see it: never stay stuck mid-drag
+					rebarDragFrom = rebarDragTo = -1;
+					ReleaseCapture();
+					RedrawWindow(wnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);
+					return 0;
+				}
+				int at = bandAt(lParam, true);
 				if (at >= 0)
 				{
 					RECT theirs;
@@ -321,7 +348,15 @@ namespace Theme
 					// the index it ends up at once the band has been taken out of its old place
 					int dest = rebarDropAfter ? (to > from ? to : to + 1) : (to > from ? to - 1 : to);
 					if (dest != from)
-						SendMessage(wnd, RB_MOVEBAND, (WPARAM)from, (LPARAM)dest);
+					{
+						const LRESULT ok = SendMessage(wnd, RB_MOVEBAND, (WPARAM)from, (LPARAM)dest);
+						if (rebarLog)
+						{
+							char msg[96];
+							snprintf(msg, sizeof(msg), "Toolbar drag: band %d -> %d (target %d, %s): %s\n", from, dest, to, rebarDropAfter ? "after" : "before", ok ? "moved" : "refused");
+							rebarLog(msg);
+						}
+					}
 				}
 				if (rebarMoved)
 					rebarMoved();

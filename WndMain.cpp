@@ -1230,7 +1230,7 @@ LONG WINAPI WMain_WndProc(
 			RECT rb;
 			GetWindowRect(g_hwndRebar, &rb);
 			MoveWindow(g_hwndRebar, 0, 0, LOWORD(lParam), rb.bottom - rb.top, TRUE);
-			WndMain_PackRebar();
+			WndMain_PackRebar();	// lays the bands out again for the new width
 		}
 		WndMain_ApplyDock();
 		return 0;

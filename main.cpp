@@ -3,6 +3,7 @@
 //==============================
 
 #include "pre.h"
+#include "QuickLight.h"
 #include "qe3.h"
 #include "ArrayTool.h"
 #include "Bridge.h"
@@ -129,6 +130,7 @@ void Main_Loop()
 		try {
 #endif
 			Sys_DeltaTime();
+			QuickLight::Poll();
 			while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
 			{
 				Main_HandleMWheel(msg);

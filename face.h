@@ -46,6 +46,10 @@ public:
 	unsigned	litStamp = 0, litSig = 0;
 	bool		lit = false;
 
+	// Quick Light (compiler lightmaps): which compiled pieces belong to this face
+	unsigned	qlGen = 0, qlSig = 0, qlDrawn = 0;
+	int			qlFirst = -1, qlCount = 0;
+
 	Face	*Clone();
 	static void	ClearChain(Face **f);
 	void	BoundsOnAxis(const vec3 a, float* min, float* max);

@@ -55,6 +55,7 @@ namespace Groups
 	void	Draw(std::vector<Info> &out);	// the visible groups with their bounds
 
 	void	PreLoad(Map &map);		// before Layers::AfterLoad
+	int		PastedGroup(Entity *e, std::map<int, int> &made);	// a pasted TrenchBroom group entity: its new group id, 0 if it is not one
 	void	AfterLoad(Map &map);	// turn TrenchBroom group entities into tags
 	int		Parent(int id);			// the group around it (kept from TrenchBroom maps), or 0
 }

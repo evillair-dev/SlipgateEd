@@ -40,6 +40,7 @@ BEGIN
         MENUITEM "Build Setti&ngs...\tShift+F9",  40996
         MENUITEM "&Pointfile (load / clear)",      ID_FILE_POINTFILE
         MENUITEM "&Check Map",                  ID_FILE_CHECKMAP
+        MENUITEM "&Quick Light\tF6",             ID_FILE_QUICKLIGHT
         MENUITEM SEPARATOR
         MENUITEM "E&xit",                       ID_FILE_EXIT
     END
@@ -77,6 +78,7 @@ BEGIN
             MENUITEM "Show &Func Wall",             ID_VIEW_SHOWFUNCWALL, CHECKED
             MENUITEM "Show &Lights",                ID_VIEW_SHOWLIGHTS, CHECKED
             MENUITEM "Show &Monsters",              ID_VIEW_SHOWMONSTERS, CHECKED
+            MENUITEM "Show &Player Starts / Destinations", ID_VIEW_SHOWPLAYERSTARTS, CHECKED
             MENUITEM "Show &Triggers",              ID_VIEW_SHOWTRIGGERS, CHECKED
             MENUITEM SEPARATOR
             MENUITEM "Show Wo&rld",                 ID_VIEW_SHOWWORLD, CHECKED
@@ -314,6 +316,7 @@ BEGIN
         MENUITEM "&Level (Layers)",             ID_VIEW_LEVEL
         MENUITEM "Show &Models",                ID_VIEW_SHOWMODELS
         MENUITEM "Enhanced 3D &Lighting\tF5",    ID_VIEW_LIGHTPREVIEW
+        MENUITEM "Quick Light &Shading",        ID_VIEW_QUICKLIGHT
         MENUITEM "XY View (Top)\tAlt+1",        ID_VIEW_TOGGLE_XY
         MENUITEM "XZ View (Front)\tAlt+2",      ID_VIEW_TOGGLE_XZ
         MENUITEM "&YZ View (Side)\tAlt+3",      ID_VIEW_TOGGLE_YZ
@@ -321,19 +324,20 @@ BEGIN
         MENUITEM SEPARATOR
         POPUP "Tool B&ar"
         BEGIN
-            MENUITEM "&File Band",                  ID_VIEW_TOOLBAR_FILEBAND, CHECKED
-            MENUITEM "&Edit Band",                  ID_VIEW_TOOLBAR_EDITBAND, CHECKED
-            MENUITEM "&Window Band",                ID_VIEW_TOOLBAR_WINDOWBAND, CHECKED
-            MENUITEM "T&ransform Band",             ID_VIEW_TOOLBAR_EDIT2BAND, CHECKED
-            MENUITEM "&Select Band",                ID_VIEW_TOOLBAR_SELECTBAND, CHECKED
-            MENUITEM "&CSG Band",                   ID_VIEW_TOOLBAR_CSGBAND, CHECKED
-            MENUITEM "T&ool Band",                  ID_VIEW_TOOLBAR_MODEBAND, CHECKED
-            MENUITEM "&Entity Band",                ID_VIEW_TOOLBAR_ENTITYBAND, CHECKED
-            MENUITEM "&Brush Band",                 ID_VIEW_TOOLBAR_BRUSHBAND, CHECKED
-            MENUITEM "&Texture Band",               ID_VIEW_TOOLBAR_TEXTUREBAND, CHECKED
-            MENUITEM "&View Band",                  ID_VIEW_TOOLBAR_VIEWBAND, CHECKED
-            MENUITEM "&Misc Band",                  ID_VIEW_TOOLBAR_MISCBAND, CHECKED
-            MENUITEM "To&ggle Band",                ID_VIEW_TOOLBAR_TOGGLEBAND, CHECKED
+            MENUITEM "&File",                  ID_VIEW_TOOLBAR_FILEBAND, CHECKED
+            MENUITEM "&Edit",                  ID_VIEW_TOOLBAR_EDITBAND, CHECKED
+            MENUITEM "&Panels",                ID_VIEW_TOOLBAR_WINDOWBAND, CHECKED
+            MENUITEM "Flip / &Rotate",             ID_VIEW_TOOLBAR_EDIT2BAND, CHECKED
+            MENUITEM "&Select",                ID_VIEW_TOOLBAR_SELECTBAND, CHECKED
+            MENUITEM "&CSG",                   ID_VIEW_TOOLBAR_CSGBAND, CHECKED
+            MENUITEM "&Tools",                  ID_VIEW_TOOLBAR_MODEBAND, CHECKED
+            MENUITEM "En&tity",                ID_VIEW_TOOLBAR_ENTITYBAND, CHECKED
+            MENUITEM "Primiti&ves",                 ID_VIEW_TOOLBAR_BRUSHBAND, CHECKED
+            MENUITEM "Te&xtures",               ID_VIEW_TOOLBAR_TEXTUREBAND, CHECKED
+            MENUITEM "&View",                  ID_VIEW_TOOLBAR_VIEWBAND, CHECKED
+            MENUITEM "&Build",                  ID_VIEW_TOOLBAR_MISCBAND, CHECKED
+            MENUITEM "Sho&w / Hide",                ID_VIEW_TOOLBAR_TOGGLEBAND, CHECKED
+            MENUITEM "&Lighting",              ID_VIEW_TOOLBAR_LIGHTBAND, CHECKED
             MENUITEM SEPARATOR
             MENUITEM "&Unlock Toolbars (drag to reorder)", ID_VIEW_TOOLBAR_UNLOCK
             MENUITEM "&Reset Toolbar Order",        ID_VIEW_TOOLBAR_RESET
@@ -471,6 +475,7 @@ BEGIN
         MENUITEM "Show &Func Wall",             ID_VIEW_SHOWFUNCWALL, CHECKED
         MENUITEM "Show &Lights",                ID_VIEW_SHOWLIGHTS, CHECKED
         MENUITEM "Show &Monsters",              ID_VIEW_SHOWMONSTERS, CHECKED
+        MENUITEM "Show &Player Starts / Destinations", ID_VIEW_SHOWPLAYERSTARTS, CHECKED
         MENUITEM "Show &Triggers",              ID_VIEW_SHOWTRIGGERS, CHECKED
         MENUITEM SEPARATOR
         MENUITEM "Show Wo&rld",                 ID_VIEW_SHOWWORLD, CHECKED
@@ -1018,6 +1023,7 @@ END
 IDR_ACCELERATOR1 ACCELERATORS
 BEGIN
     VK_F5,          ID_VIEW_LIGHTPREVIEW,   VIRTKEY, NOINVERT
+    VK_F6,          ID_FILE_QUICKLIGHT,     VIRTKEY, NOINVERT
     VK_F9,          40997,                  VIRTKEY, NOINVERT
     VK_F9,          40996,                  VIRTKEY, SHIFT, NOINVERT
     "B",            ID_BRUSH_CONE,          VIRTKEY, CONTROL, NOINVERT
@@ -1594,7 +1600,10 @@ BEGIN
     ID_TOGGLE_HIDEHINT      "Show Hint Brushes (on/off)"
     ID_TOGGLE_HIDEDETAIL    "Hide func_detail Brushes (on/off)"
     ID_TOGGLE_SHOWSKIP      "Show Skip Faces, selectable in 3D (on/off)"
-    ID_VIEW_LIGHTPREVIEW    "Enhanced 3D Lighting: the light preview, shadows and contrast from Prefs (on/off) (F5)"
+    ID_VIEW_LIGHTPREVIEW    "Enhanced 3D Lighting (sphere): the light preview and contrast from Prefs (on/off) (F5)"
+    ID_FILE_QUICKLIGHT      "Quick Light: compile with qbsp + light (no vis) and show the lightmaps in the 3D view (F6)"
+    ID_VIEW_QUICKLIGHT      "Quick Light (cube): the compiled lighting in the 3D view. First press compiles (F6), then on/off"
+    ID_VIEW_TOOLBAR_LIGHTBAND "Show or hide the Lighting toolbar"
     ID_VIEW_GAMEVIEW        "Game View: hide everything the game does not show (on/off)"
 END
 

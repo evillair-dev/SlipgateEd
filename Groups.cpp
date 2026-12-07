@@ -426,6 +426,25 @@ void Groups::AfterLoad(Map &map)
 	dirty = false;
 }
 
+static bool IsGroupEntity(Entity *e);
+
+int Groups::PastedGroup(Entity *e, std::map<int, int> &made)
+{
+	if (!IsGroupEntity(e))
+		return 0;
+	int old = e->GetKeyValueInt("_tb_id");
+	auto it = made.find(old);
+	if (old > 0 && it != made.end())
+		return it->second;
+	int id = NewId();
+	std::string name = e->GetKeyValue("_tb_name");
+	names[id] = name.empty() ? NewName() : name;
+	dirty = true;
+	if (old > 0)
+		made[old] = id;
+	return id;
+}
+
 int Groups::Parent(int id)
 {
 	auto it = parents.find(id);

@@ -5,6 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 #include "Theme.h"
+#include "Log.h"
 #include "WndMain.h"
 
 /*
@@ -18,70 +19,177 @@
 HWND g_hwndToolbar[REBARBANDCOUNT];
 HWND g_hwndRebar;
 
-const char qe_rebarRegKey[] = "QERebarLayout";
 
-// one entry per band, in on-screen order
-struct rebarBand_t {
-	UINT id;
-	UINT width;
-	BOOL newRow;
-	BOOL hidden;
+const char qe_bandRegKey[] = "QEBandLayout";	// the order and hidden bands (the old rebar layout key is no longer read)
+
+// our own toolbar host: the bands are laid out here, left to right in order, wrapping when a row is full.
+// no rebar control, so nothing but this code decides where a band goes
+struct hostBand_t {
+	int id;			// 0..REBARBANDCOUNT-1, the same as the index in g_hwndToolbar
+	HWND tb;
+	int width, height;
+	bool hidden;
+	RECT rect;		// where it sits now (host client coordinates), including its grip when unlocked
 };
+static std::vector<hostBand_t> s_bands;	// in on-screen order
+static const int BAND_GRIP = 12;
+static const char *s_bandNames[REBARBANDCOUNT] = { "File", "Edit", "Panels", "Flip / Rotate", "Select", "CSG", "Tools", "Entity", "Primitives", "Textures", "View", "Build", "Show / Hide", "Lighting" };
+static HWND s_bandTips = NULL;	// a tooltip with the band's name over the grip and the gaps (the buttons keep their own)		// the grip strip at the left of each band while unlocked
 
-struct qeRebarLayout_t {
+struct qeBandSave_t {
 	long nSize;
 	long nCount;
-	int iconSize;	// band widths only apply to the icon size they were saved at
-	rebarBand_t bands[REBARBANDCOUNT];
+	struct { int id; int hidden; } bands[REBARBANDCOUNT];
 };
 
 static int s_iconPercent = 100;	// what the toolbars were actually built with
+bool g_bToolbarsUnlocked = false;
 
 // space left after each toolbar's buttons, so the groups read apart
 static int WndMain_ToolbarGap() { return 12 * s_iconPercent / 100; }
 
-/*
-==============
-WndMain_RestoreRebarLayout
-==============
-*/
-static void WndMain_RestoreRebarLayout()
+static void WndMain_NotifyHeight()
 {
-	qeRebarLayout_t layout;
-	long l = sizeof(layout);
-	// a layout saved before a band was added is shorter: it still says which of
-	// the bands it knew were hidden, and the new ones start out shown
-	const long head = (long)offsetof(qeRebarLayout_t, bands);
-	if (!Sys_RegistryLoadInfo(qe_rebarRegKey, &layout, &l) || l < head ||
-		layout.nSize != l || layout.nCount < 1 || layout.nCount > REBARBANDCOUNT ||
-		l != head + layout.nCount * (long)sizeof(rebarBand_t))
-		return;
-
-	// the saved order first (toolbars can be moved while unlocked), then which ones are hidden;
-	// widths and rows are worked out again by the packing
-	for (int i = 0, pos = 0; i < layout.nCount; i++)
-	{
-		int at = (int)SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)layout.bands[i].id, 0);
-		if (at < 0)
-			continue;
-		if (at != pos && pos < REBARBANDCOUNT)
-			SendMessage(g_hwndRebar, RB_MOVEBAND, (WPARAM)at, (LPARAM)pos);
-		at = pos++;
-
-		REBARBANDINFO band = {};
-		band.cbSize = REBARBANDINFO_V3_SIZE;
-		band.fMask = RBBIM_STYLE;
-		if (!SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)at, (LPARAM)&band))
-			continue;
-
-		band.fStyle &= ~(RBBS_BREAK | RBBS_HIDDEN);
-		if (layout.bands[i].hidden)
-			band.fStyle |= RBBS_HIDDEN;
-		SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)at, (LPARAM)&band);
-	}
+	NMHDR nm = { g_hwndRebar, ID_REBAR, RBN_HEIGHTCHANGE };	// the main window re-docks its panels
+	SendMessage(g_hwndMain, WM_NOTIFY, ID_REBAR, (LPARAM)&nm);
 }
 
-bool g_bToolbarsUnlocked = false;
+/*
+==============
+WndMain_PackRebar
+
+lays every visible band out in its order and sizes the host to the rows
+==============
+*/
+void WndMain_PackRebar()
+{
+	if (!g_hwndRebar)
+		return;
+	RECT rc;
+	GetClientRect(g_hwndRebar, &rc);
+	const int width = rc.right - rc.left;
+	if (width <= 0)
+		return;
+	const int grip = g_bToolbarsUnlocked ? BAND_GRIP : 0;
+	int x = 0, y = 0, rowH = 0;
+	for (hostBand_t &b : s_bands)
+	{
+		if (b.hidden)
+		{
+			ShowWindow(b.tb, SW_HIDE);
+			SetRectEmpty(&b.rect);
+			if (s_bandTips)
+			{
+				TOOLINFOA ti = { sizeof(ti) };
+				ti.hwnd = g_hwndRebar;
+				ti.uId = (UINT_PTR)b.id;
+				SetRectEmpty(&ti.rect);
+				SendMessageA(s_bandTips, TTM_NEWTOOLRECT, 0, (LPARAM)&ti);
+			}
+			continue;
+		}
+		const int w = grip + b.width, need = w + WndMain_ToolbarGap();
+		if (x > 0 && x + need > width)
+		{
+			y += rowH;
+			x = 0;
+			rowH = 0;
+		}
+		b.rect = { x, y, x + w, y + b.height };
+		if (s_bandTips)
+		{
+			TOOLINFOA ti = { sizeof(ti) };
+			ti.hwnd = g_hwndRebar;
+			ti.uId = (UINT_PTR)b.id;
+			ti.rect = { x, y, x + need, y + b.height };
+			SendMessageA(s_bandTips, TTM_NEWTOOLRECT, 0, (LPARAM)&ti);
+		}
+		SetWindowPos(b.tb, NULL, x + grip, y, b.width, b.height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+		x += need;
+		rowH = (std::max)(rowH, b.height);
+	}
+	const int total = y + rowH + 2;
+	RECT wr;
+	GetWindowRect(g_hwndRebar, &wr);
+	if (wr.bottom - wr.top != total)
+	{
+		SetWindowPos(g_hwndRebar, NULL, 0, 0, width, total, SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE);
+		WndMain_NotifyHeight();
+	}
+	WndMain_RedrawRebar();
+}
+
+void WndMain_RedrawRebar()
+{
+	if (g_hwndRebar)
+		RedrawWindow(g_hwndRebar, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+}
+
+static void WndMain_RestoreBandLayout()
+{
+	qeBandSave_t save;
+	long l = sizeof(save);
+	if (!Sys_RegistryLoadInfo(qe_bandRegKey, &save, &l) || save.nSize != l || save.nCount < 1 || save.nCount > REBARBANDCOUNT)
+		return;
+	std::vector<hostBand_t> ordered;
+	std::vector<bool> used(REBARBANDCOUNT, false);
+	for (int i = 0; i < save.nCount; i++)
+	{
+		const int id = save.bands[i].id;
+		if (id < 0 || id >= REBARBANDCOUNT || used[id])
+			continue;
+		for (const hostBand_t &b : s_bands)
+			if (b.id == id)
+			{
+				ordered.push_back(b);
+				ordered.back().hidden = save.bands[i].hidden != 0;
+				used[id] = true;
+			}
+	}
+	for (const hostBand_t &b : s_bands)	// bands added since it was saved go at the end
+		if (!used[b.id])
+			ordered.push_back(b);
+	s_bands = ordered;
+}
+
+void WndMain_SaveRebarPositions()
+{
+	qeBandSave_t save = {};
+	save.nSize = sizeof(save);
+	save.nCount = (long)s_bands.size();
+	for (size_t i = 0; i < s_bands.size() && i < REBARBANDCOUNT; i++)
+	{
+		save.bands[i].id = s_bands[i].id;
+		save.bands[i].hidden = s_bands[i].hidden ? 1 : 0;
+	}
+	Sys_RegistrySaveInfo(qe_bandRegKey, &save, sizeof(save));
+}
+
+// show or hide one band (View > Tool Bar)
+void WndMain_ToggleToolbarBand(int id)
+{
+	for (hostBand_t &b : s_bands)
+		if (b.id == id)
+			b.hidden = !b.hidden;
+	WndMain_PackRebar();
+}
+
+// back to the order they came in, all shown
+void WndMain_ResetToolbarOrder()
+{
+	std::stable_sort(s_bands.begin(), s_bands.end(), [](const hostBand_t &a, const hostBand_t &b) { return a.id < b.id; });
+	for (hostBand_t &b : s_bands)
+		b.hidden = false;
+	WndMain_PackRebar();
+}
+
+// unlocked: each band gets a grip and can be dragged into another place; the order is saved when the editor closes
+void WndMain_LockToolbars(bool lock)
+{
+	g_bToolbarsUnlocked = !lock;
+	Theme::rebarGrippers = !lock;	// (the toolbars let the mouse through to the host while unlocked)
+	WndMain_PackRebar();
+}
 
 // right click on the empty part of the toolbars: a small menu of its own
 static void WndMain_ToolbarContextMenu(POINT pt)
@@ -97,191 +205,158 @@ static void WndMain_ToolbarContextMenu(POINT pt)
 		WndMain_ResetToolbarOrder();
 }
 
-/*
-==============
-WndMain_RelayoutRebar
+// ---- the drag: grab a band, a bar shows where it lands, nothing moves until the button is let go ----
+static int s_dragBand = -1;		// index in s_bands of the band being carried
+static int s_dropTarget = -1;	// index in s_bands of the band it would land beside
+static bool s_dropAfter = false;
 
-after a band moved: touch every band's style (that is what makes the rebar lay itself out
-again, the same thing locking the toolbars does), then pack the rows and repaint
-==============
-*/
-static void WndMain_RelayoutRebar()
+static void WndMain_DropSpot(POINT pt)
 {
-	if (!g_hwndRebar)
-		return;
-	int count = (int)SendMessage(g_hwndRebar, RB_GETBANDCOUNT, 0, 0);
-	for (int i = 0; i < count; i++)
+	int best = -1, bestDist = 1 << 30;
+	for (int i = 0; i < (int)s_bands.size(); i++)
 	{
-		REBARBANDINFO band = {};
-		band.cbSize = REBARBANDINFO_V3_SIZE;
-		band.fMask = RBBIM_STYLE;
-		if (!SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)i, (LPARAM)&band))
+		const hostBand_t &b = s_bands[i];
+		if (b.hidden || i == s_dragBand)
 			continue;
-		// setting the same style again changes nothing, so the rebar keeps its old rows. flip the
-		// grip flag and back (what locking and unlocking does), which does make it lay out again
-		const DWORD style = band.fStyle;
-		band.fStyle = style ^ RBBS_NOGRIPPER;
-		SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)i, (LPARAM)&band);
-		band.fStyle = style;
-		SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)i, (LPARAM)&band);
-	}
-	WndMain_PackRebar();
-	RECT rc;
-	GetClientRect(g_hwndRebar, &rc);
-	SendMessage(g_hwndRebar, RB_SIZETORECT, 0, (LPARAM)&rc);
-	WndMain_RedrawRebar();
-	UpdateWindow(g_hwndRebar);
-}
-
-/*
-==============
-WndMain_LockToolbars
-
-unlocked: the bands get grippers and can be dragged into another order. the order is
-saved when the editor closes, and the packing lays the rows out again after a drop
-==============
-*/
-void WndMain_LockToolbars(bool lock)
-{
-	g_bToolbarsUnlocked = !lock;
-	Theme::rebarGrippers = !lock;
-	Theme::rebarMoved = WndMain_RelayoutRebar;
-	if (!g_hwndRebar)
-		return;
-	LONG_PTR style = GetWindowLongPtr(g_hwndRebar, GWL_STYLE);
-	style = lock ? (style | RBS_FIXEDORDER) : (style & ~(LONG_PTR)RBS_FIXEDORDER);
-	SetWindowLongPtr(g_hwndRebar, GWL_STYLE, style);
-	int count = (int)SendMessage(g_hwndRebar, RB_GETBANDCOUNT, 0, 0);
-	for (int i = 0; i < count; i++)
-	{
-		REBARBANDINFO band = {};
-		band.cbSize = REBARBANDINFO_V3_SIZE;
-		band.fMask = RBBIM_STYLE;
-		if (!SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)i, (LPARAM)&band))
-			continue;
-		band.fStyle = lock ? (band.fStyle | RBBS_NOGRIPPER) : (band.fStyle & ~(RBBS_NOGRIPPER | RBBS_FIXEDSIZE));
-		SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)i, (LPARAM)&band);
-	}
-	WndMain_PackRebar();
-	WndMain_RedrawRebar();
-}
-
-// back to the order they came in
-void WndMain_ResetToolbarOrder()
-{
-	if (!g_hwndRebar)
-		return;
-	for (int p = 0; p < REBARBANDCOUNT; p++)
-	{
-		int at = (int)SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)(ID_TOOLBAR + p), 0);
-		if (at >= 0 && at != p)
-			SendMessage(g_hwndRebar, RB_MOVEBAND, (WPARAM)at, (LPARAM)p);
-	}
-	WndMain_PackRebar();
-	WndMain_RedrawRebar();
-}
-
-/*
-==============
-WndMain_RedrawRebar
-
-transparent toolbars leave trails when bands move unless the whole strip repaints
-==============
-*/
-void WndMain_RedrawRebar()
-{
-	if (g_hwndRebar)
-		RedrawWindow(g_hwndRebar, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
-}
-
-/*
-	The rebar hands any spare width in a row to whichever band it likes, which
-	left the last toolbars stuck at the right edge. So lay the rows out here:
-	bands go left to right at their own width plus the gap, a band that doesn't
-	fit starts a new row, and the last band of each row is given exactly the
-	rest of the row, leaving the rebar nothing to hand out.
-*/
-void WndMain_PackRebar()
-{
-	static bool packing;
-	if (!g_hwndRebar || packing)
-		return;
-	RECT rc;
-	GetClientRect(g_hwndRebar, &rc);
-	int width = rc.right - rc.left;
-	if (width <= 0)
-		return;
-	packing = true;
-
-	struct slot_t { int index; int want; bool brk; };
-	std::vector<slot_t> slots;
-	int count = (int)SendMessage(g_hwndRebar, RB_GETBANDCOUNT, 0, 0);
-	int x = 0;
-	for (int i = 0; i < count; i++)
-	{
-		REBARBANDINFO band = {};
-		band.cbSize = REBARBANDINFO_V3_SIZE;
-		band.fMask = RBBIM_STYLE | RBBIM_IDEALSIZE | RBBIM_CHILDSIZE;
-		if (!SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)i, (LPARAM)&band) || (band.fStyle & RBBS_HIDDEN))
-			continue;
-		RECT edge = {};
-		SendMessage(g_hwndRebar, RB_GETBANDBORDERS, (WPARAM)i, (LPARAM)&edge);
-		int want = edge.left + edge.right + (int)(band.cxIdeal ? band.cxIdeal : band.cxMinChild) + WndMain_ToolbarGap();
-		bool brk = x > 0 && x + want > width;
-		if (brk)
-			x = 0;
-		x += want;
-		slots.push_back({ i, want, brk });
-	}
-
-	SendMessage(g_hwndRebar, WM_SETREDRAW, FALSE, 0);
-	for (auto &s : slots)
-	{
-		REBARBANDINFO band = {};
-		band.cbSize = REBARBANDINFO_V3_SIZE;
-		band.fMask = RBBIM_STYLE;
-		SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)s.index, (LPARAM)&band);
-		DWORD style = s.brk ? (band.fStyle | RBBS_BREAK) : (band.fStyle & ~RBBS_BREAK);
-		if (style != band.fStyle)
+		const RECT &r = b.rect;
+		const int dy = pt.y < r.top ? r.top - pt.y : (pt.y >= r.bottom ? pt.y - r.bottom + 1 : 0);
+		const int dx = pt.x < r.left ? r.left - pt.x : (pt.x >= r.right ? pt.x - r.right + 1 : 0);
+		if (dy * 1000 + dx < bestDist)
 		{
-			band.fStyle = style;
-			SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)s.index, (LPARAM)&band);
+			bestDist = dy * 1000 + dx;
+			best = i;
+			s_dropAfter = pt.x > (r.left + r.right) / 2;
 		}
 	}
-	for (int pass = 0; pass < 2; pass++)	// the second settles anything the first nudged
+	s_dropTarget = best;
+}
+
+static void WndMain_DrawBandOverlay(HWND wnd, HDC dc)
+{
+	if (!g_bToolbarsUnlocked)
+		return;
+	for (int i = 0; i < (int)s_bands.size(); i++)
 	{
-		size_t rowStart = 0;
-		for (size_t i = 0; i < slots.size(); i++)
-		{
-			bool last = i + 1 == slots.size() || slots[i + 1].brk;
-			int cx = slots[i].want;
-			if (last)
+		const hostBand_t &b = s_bands[i];
+		if (b.hidden)
+			continue;
+		const RECT &r = b.rect;
+		Theme::Frame(dc, r, i == s_dragBand ? Theme::Accent : RGB(100, 102, 104));
+		for (int y = r.top + 4; y + 2 <= r.bottom - 4; y += 4)
+			for (int c = 0; c < 2; c++)
 			{
-				int used = 0;
-				for (size_t j = rowStart; j < i; j++)
-					used += slots[j].want;
-				cx = (std::max)(cx, width - used);
-				rowStart = i + 1;
+				RECT dot = { r.left + 3 + c * 3, y, r.left + 5 + c * 3, y + 2 };
+				Theme::Fill(dc, dot, RGB(160, 160, 160));
 			}
-			REBARBANDINFO band = {};
-			band.cbSize = REBARBANDINFO_V3_SIZE;
-			band.fMask = RBBIM_SIZE;
-			band.cx = cx;
-			SendMessage(g_hwndRebar, RB_SETBANDINFO, (WPARAM)slots[i].index, (LPARAM)&band);
-		}
 	}
-	SendMessage(g_hwndRebar, WM_SETREDRAW, TRUE, 0);
-	WndMain_RedrawRebar();
-	packing = false;
+	if (s_dragBand >= 0 && s_dropTarget >= 0 && s_dropTarget < (int)s_bands.size())
+	{
+		const RECT &r = s_bands[s_dropTarget].rect;
+		RECT bar = s_dropAfter ? RECT{ r.right - 3, r.top, r.right + 1, r.bottom } : RECT{ r.left - 1, r.top, r.left + 3, r.bottom };
+		Theme::Fill(dc, bar, Theme::Accent);
+	}
 }
 
-void WndMain_ShowRebarBand(int index)
+static LRESULT CALLBACK WndMain_HostProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
 {
-	if (!g_hwndRebar || index < 0)
-		return;
-	SendMessage(g_hwndRebar, RB_SHOWBAND, (WPARAM)index, (LPARAM)TRUE);
-	WndMain_PackRebar();
+	if (s_bandTips && (msg == WM_MOUSEMOVE || msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP))
+	{
+		MSG relay = { wnd, msg, wParam, lParam };
+		SendMessageA(s_bandTips, TTM_RELAYEVENT, 0, (LPARAM)&relay);
+	}
+	switch (msg)
+	{
+	case WM_COMMAND:	// the toolbars' buttons: the main window handles them
+		return SendMessage(g_hwndMain, msg, wParam, lParam);
+	case WM_NOTIFY:
+		if (((NMHDR*)lParam)->code == NM_CUSTOMDRAW)
+			break;	// drawn by the theme
+		return SendMessage(g_hwndMain, msg, wParam, lParam);	// tooltips, hot items
+	case WM_PAINT:
+	{
+		LRESULT r = DefSubclassProc(wnd, msg, wParam, lParam);
+		HDC dc = GetDC(wnd);
+		WndMain_DrawBandOverlay(wnd, dc);
+		ReleaseDC(wnd, dc);
+		return r;
+	}
+	case WM_LBUTTONDOWN:
+		if (g_bToolbarsUnlocked)
+		{
+			const POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			for (int i = 0; i < (int)s_bands.size(); i++)
+				if (!s_bands[i].hidden && PtInRect(&s_bands[i].rect, pt))
+				{
+					s_dragBand = i;
+					s_dropTarget = -1;
+					SetCapture(wnd);
+					WndMain_RedrawRebar();
+					return 0;
+				}
+		}
+		break;
+	case WM_MOUSEMOVE:
+		if (s_dragBand >= 0)
+		{
+			if (!(wParam & MK_LBUTTON))
+			{	// let go somewhere unseen: drop the drag
+				s_dragBand = s_dropTarget = -1;
+				ReleaseCapture();
+				WndMain_RedrawRebar();
+				return 0;
+			}
+			const int old = s_dropTarget;
+			const bool oldAfter = s_dropAfter;
+			WndMain_DropSpot({ (short)LOWORD(lParam), (short)HIWORD(lParam) });
+			if (old != s_dropTarget || oldAfter != s_dropAfter)
+				WndMain_RedrawRebar();
+			SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+			return 0;
+		}
+		break;
+	case WM_LBUTTONUP:
+		if (s_dragBand >= 0)
+		{
+			const int from = s_dragBand, to = s_dropTarget;
+			const bool after = s_dropAfter;
+			s_dragBand = s_dropTarget = -1;
+			ReleaseCapture();
+			if (to >= 0 && to < (int)s_bands.size() && to != from)
+			{
+				hostBand_t moving = s_bands[from];
+				const int targetId = s_bands[to].id;
+				s_bands.erase(s_bands.begin() + from);
+				int at = 0;
+				for (int i = 0; i < (int)s_bands.size(); i++)
+					if (s_bands[i].id == targetId)
+						at = after ? i + 1 : i;
+				s_bands.insert(s_bands.begin() + at, moving);
+				WndMain_SaveRebarPositions();
+			}
+			WndMain_PackRebar();
+			return 0;
+		}
+		break;
+	case WM_CAPTURECHANGED:
+		if (s_dragBand >= 0)
+		{
+			s_dragBand = s_dropTarget = -1;
+			WndMain_RedrawRebar();
+		}
+		break;
+	case WM_KEYDOWN:
+		if (wParam == VK_ESCAPE && s_dragBand >= 0)
+		{
+			s_dragBand = s_dropTarget = -1;
+			ReleaseCapture();
+			WndMain_RedrawRebar();
+			return 0;
+		}
+		break;
+	}
+	return DefSubclassProc(wnd, msg, wParam, lParam);
 }
+
 
 /*
 ==============
@@ -338,34 +413,6 @@ static LRESULT CALLBACK WndMain_ToolbarProc(HWND wnd, UINT msg, WPARAM wParam, L
 	return result;
 }
 
-/*
-==============
-WndMain_SaveRebarPositions
-==============
-*/
-void WndMain_SaveRebarPositions()
-{
-	qeRebarLayout_t layout = {};
-	layout.nSize = sizeof(layout);
-	layout.nCount = REBARBANDCOUNT;
-	layout.iconSize = s_iconPercent;
-
-	for (int i = 0; i < REBARBANDCOUNT; i++)
-	{
-		REBARBANDINFO band = {};
-		band.cbSize = REBARBANDINFO_V3_SIZE;
-		band.fMask = RBBIM_STYLE | RBBIM_ID | RBBIM_SIZE;
-		if (!SendMessage(g_hwndRebar, RB_GETBANDINFO, (WPARAM)i, (LPARAM)&band))
-			return;		// keep the last good layout
-
-		layout.bands[i].id = band.wID;
-		layout.bands[i].width = band.cx;
-		layout.bands[i].newRow = !!(band.fStyle & RBBS_BREAK);
-		layout.bands[i].hidden = !!(band.fStyle & RBBS_HIDDEN);
-	}
-
-	Sys_RegistrySaveInfo(qe_rebarRegKey, &layout, sizeof(layout));
-}
 
 /*
 ==============
@@ -375,7 +422,6 @@ WndMain_CreateToolBar
 HWND WndMain_CreateToolBar(HWND hWnd, HINSTANCE hInst, int nIndex, TBBUTTON* tbbuttons, int nButtons)
 {
 	HWND			hwndTB;
-	REBARBANDINFO	rbBand;
 	DWORD			dwBtnSize;
 	int				barSize;
 
@@ -421,30 +467,12 @@ HWND WndMain_CreateToolBar(HWND hWnd, HINSTANCE hInst, int nIndex, TBBUTTON* tbb
 			barSize += LOWORD(dwBtnSize);
 	}
 
-	// Initialize REBARBANDINFO for all coolbar bands.
-	rbBand.cbSize = REBARBANDINFO_V3_SIZE;// sizeof(REBARBANDINFO);
-	rbBand.fMask = RBBIM_STYLE |		// fStyle is valid
-		RBBIM_CHILD |		// hwndChild is valid
-		RBBIM_CHILDSIZE |	// cxMinChild and cyMinChild are valid
-		RBBIM_SIZE |		// cx is valid
-		RBBIM_IDEALSIZE |	// cxIdeal is valid
-		RBBIM_ID |			// wID is valid
-		RBBIM_COLORS;		// clrFore/clrBack are valid
-	rbBand.clrFore = Theme::Text;
-	rbBand.clrBack = Theme::Panel;
-	rbBand.fStyle = RBBS_CHILDEDGE | RBBS_NOGRIPPER;
-	rbBand.hwndChild = hwndTB;
-	rbBand.cxMinChild = barSize;
-	rbBand.cyMinChild = HIWORD(dwBtnSize);
-	rbBand.cx = barSize + WndMain_ToolbarGap();
-	rbBand.cxIdeal = barSize;
-	rbBand.wID = ID_TOOLBAR + nIndex;
-
-	// Insert band into rebar.
-	if (!SendMessage(hWnd, RB_INSERTBAND, (WPARAM)nIndex, (LPARAM)(LPREBARBANDINFO)&rbBand))
-	{
-		return NULL;
-	}
+	hostBand_t band = {};
+	band.id = nIndex;
+	band.tb = hwndTB;
+	band.width = barSize;
+	band.height = HIWORD(dwBtnSize);
+	s_bands.push_back(band);
 	return hwndTB;
 }
 
@@ -452,51 +480,53 @@ HWND WndMain_CreateToolBar(HWND hWnd, HINSTANCE hInst, int nIndex, TBBUTTON* tbb
 /*
 ==============
 WndMain_CreateReBar
+
+(the name is old: this builds the toolbar host and its bands)
 ==============
 */
 void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 {
-	HWND		hwndRB;
-	REBARINFO	rbi;
-	INITCOMMONCONTROLSEX icex;
-
-	// Ensure that the common control DLL is loaded. 
-	InitCommonControls();
-	icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
-	icex.dwICC = ICC_COOL_CLASSES | ICC_BAR_CLASSES;
-	InitCommonControlsEx(&icex);
-
-	hwndRB = CreateWindowEx(
-		WS_EX_TOOLWINDOW,	// extended window style
-		REBARCLASSNAME,		// registered class name
-		NULL,				// window name
-		QE3_REBAR_STYLE,	// window style
-		0, 0, 0, 0,			// window position and size
-		hWnd,				// parent or owner window
-		(HMENU)ID_REBAR,	// menu or child-window identifier
-		hInst,				// application instance
-		NULL);				// window-creation data
-
+	static bool registered = false;
+	if (!registered)
+	{
+		WNDCLASSA wc = {};
+		wc.lpfnWndProc = DefWindowProcA;
+		wc.hInstance = hInst;
+		wc.lpszClassName = "eqdToolbarHost";
+		wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+		RegisterClassA(&wc);
+		registered = true;
+	}
+	HWND hwndRB = CreateWindowExA(0, "eqdToolbarHost", NULL, WS_CHILD | WS_CLIPCHILDREN | WS_VISIBLE,
+		0, 0, 0, 0, hWnd, (HMENU)ID_REBAR, hInst, NULL);
 	if (!hwndRB)
 		return;
-
-	SetWindowTheme(hwndRB, L"", L"");
-	SetWindowSubclass(hwndRB, Theme::RebarProc, 1, 0);
+	g_hwndRebar = hwndRB;
+	{
+		RECT main;
+		GetClientRect(hWnd, &main);
+		SetWindowPos(hwndRB, NULL, 0, 0, main.right > 0 ? main.right : 800, 40, SWP_NOZORDER | SWP_NOACTIVATE);
+	}
+	SetWindowSubclass(hwndRB, Theme::RebarProc, 1, 0);	// background, context menu, button drawing
+	SetWindowSubclass(hwndRB, WndMain_HostProc, 2, 0);	// ours, runs first
 	Theme::rebarContext = WndMain_ToolbarContextMenu;
-	SendMessage(hwndRB, RB_SETBKCOLOR, 0, (LPARAM)Theme::Panel);
-	COLORSCHEME scheme = { sizeof(COLORSCHEME), Theme::Hot, Theme::Edge };
-	SendMessage(hwndRB, RB_SETCOLORSCHEME, 0, (LPARAM)&scheme);
 
-	// Initialize and send the REBARINFO structure.
-	rbi.cbSize = sizeof(REBARINFO);	// Required when using this struct.
-	rbi.fMask = 0;
-	rbi.himl = (HIMAGELIST)NULL;
-	if (!SendMessage(hwndRB, RB_SETBARINFO, 0, (LPARAM)&rbi))
-		return;
+	s_bandTips = CreateWindowExA(WS_EX_TOPMOST, TOOLTIPS_CLASSA, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+		CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, hwndRB, NULL, hInst, NULL);
+	if (s_bandTips)
+		for (int i = 0; i < REBARBANDCOUNT; i++)
+		{
+			TOOLINFOA ti = { sizeof(ti) };
+			ti.hwnd = hwndRB;
+			ti.uId = (UINT_PTR)i;
+			ti.lpszText = (LPSTR)s_bandNames[i];
+			SetRectEmpty(&ti.rect);
+			SendMessageA(s_bandTips, TTM_ADDTOOLA, 0, (LPARAM)&ti);
+		}
 
 	int tb = 0;
 
-#define QEMAKETOOLBARBAND(x)	g_hwndToolbar[tb++] = WndMain_CreateToolBar(hwndRB, hInst, tb, (x), (sizeof(x)/sizeof(TBBUTTON)))
+#define QEMAKETOOLBARBAND(x)	{ const int bandIndex = tb++; g_hwndToolbar[bandIndex] = WndMain_CreateToolBar(hwndRB, hInst, bandIndex, (x), (sizeof(x)/sizeof(TBBUTTON))); }
 
 	TBBUTTON tb_file[] = {	// 0
 		// bitmap, command, state, style, data, string
@@ -609,19 +639,19 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 		{ 69, ID_TOGGLE_HIDEHINT, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
 		{ 74, ID_TOGGLE_SHOWSKIP, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },	// pressed = shown
 		{ 75, ID_TOGGLE_HIDEDETAIL, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
-		{ 50, ID_VIEW_LIGHTPREVIEW, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },	// pressed = enhanced lighting on
-		{ 76, ID_VIEW_GAMEVIEW, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },	// pressed = game view on
+		{ 68, ID_VIEW_GAMEVIEW, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },	// pressed = game view on (cell 68, the unused water icon, until a real one is drawn)
 	};
 	QEMAKETOOLBARBAND(tb_toggle);
 
+	TBBUTTON tb_light[] = {	// 13: the two lightings (only one at a time)
+		{ 50, ID_VIEW_LIGHTPREVIEW, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },	// sphere = Enhanced 3D Lighting
+		{ 76, ID_VIEW_QUICKLIGHT, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },	// Quake cube = Quick Light (compiled)
+	};
+	QEMAKETOOLBARBAND(tb_light);
+
 	assert(tb == REBARBANDCOUNT);
 
-	g_hwndRebar = hwndRB;
-
-	for (int i = 0; i < REBARBANDCOUNT; i++)
-		SendMessage(g_hwndRebar, RB_SHOWBAND, (WPARAM)i, (LPARAM)TRUE);
-	WndMain_RestoreRebarLayout();
+	WndMain_RestoreBandLayout();
 	WndMain_PackRebar();
 	WndMain_UpdateToggleBand();
 }
-

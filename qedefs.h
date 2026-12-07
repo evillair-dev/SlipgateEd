@@ -177,7 +177,7 @@ enum entitymask_t
 	EFL_CUSTOM1		= 1 << 20,
 	EFL_CUSTOM2		= 1 << 21,
 	EFL_CUSTOM3		= 1 << 22,
-	EFL_CUSTOM4		= 1 << 23,
+	EFL_PLAYERSTART	= 1 << 23,	// info_player_*, info_teleport_destination
 
 	BFL_ISOLATED	= 1 << 24,	// hidden by the isolate key, only while it's on
 };

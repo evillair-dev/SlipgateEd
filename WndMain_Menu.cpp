@@ -26,6 +26,7 @@ extern bool g_bShowFaceGrid;
 #include "WndTexture.h"
 #include "WndConsole.h"
 #include "Validate.h"
+#include "QuickLight.h"
 #include "Quarry.h"
 #include "ArrayTool.h"
 #include "Bridge.h"
@@ -204,14 +205,9 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_TOOLBAR_VIEWBAND:
 	case ID_VIEW_TOOLBAR_MISCBAND:
 	case ID_VIEW_TOOLBAR_TOGGLEBAND:
+	case ID_VIEW_TOOLBAR_LIGHTBAND:
 	{
-		int bandID = LOWORD(wParam) - ID_VIEW_TOOLBAR_FILEBAND;
-		int nBandIndex = SendMessage(g_hwndRebar, RB_IDTOINDEX, (WPARAM)ID_TOOLBAR + bandID, (LPARAM)0);
-		if (IsWindowVisible(g_hwndToolbar[bandID]))
-			SendMessage(g_hwndRebar, RB_SHOWBAND, (WPARAM)nBandIndex, (LPARAM)FALSE);
-		else
-			WndMain_ShowRebarBand(nBandIndex);
-		WndMain_PackRebar();
+		WndMain_ToggleToolbarBand(LOWORD(wParam) - ID_VIEW_TOOLBAR_FILEBAND);
 		break;
 	}
 	case ID_VIEW_STATUSBAR:
@@ -349,6 +345,9 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_SHOWMONSTERS:
 		WndMain_ToggleViewFilter(EFL_MONSTER);
 		break;
+	case ID_VIEW_SHOWPLAYERSTARTS:
+		WndMain_ToggleViewFilter(EFL_PLAYERSTART);
+		break;
 	case ID_VIEW_SHOWTRIGGERS:
 		WndMain_ToggleViewFilter(EFL_TRIGGER);
 		break;
@@ -471,7 +470,8 @@ LONG WINAPI WndMain_Command(
 		g_cfgUI.EnhancedLighting = !g_cfgUI.EnhancedLighting;
 		if (g_cfgUI.EnhancedLighting && g_cfgUI.LightPreview <= 0)
 			g_cfgUI.LightPreview = 100;	// the preview slider was Off: switching it on should show something
-		g_bGameView = g_cfgUI.EnhancedLighting != 0;	// Enhanced lighting brings Game View with it (Game View alone stays independent)
+		if (g_cfgUI.EnhancedLighting)
+			QuickLight::enabled = false;	// the two lightings exclude each other
 		g_qeconfig.Save();
 		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 		WndMain_UpdateToggleBand();
@@ -913,6 +913,14 @@ LONG WINAPI WndMain_Command(
 	case ID_TOOLS_QUARRY:
 		Quarry::Show();
 		break;
+	case ID_FILE_QUICKLIGHT:
+		QuickLight::Run();
+		break;
+	case ID_VIEW_QUICKLIGHT:
+		QuickLight::Toggle();
+		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		WndMain_UpdateToggleBand();
+		break;
 	case ID_FILE_CHECKMAP:
 		Validate::CheckMap();
 		break;
@@ -1046,6 +1054,7 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWHINT, !(g_cfgUI.ViewFilter & BFL_HINT));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWDETAIL, !(g_cfgUI.ViewFilter & EFL_DETAIL));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMONSTERS, !(g_cfgUI.ViewFilter & EFL_MONSTER));
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWPLAYERSTARTS, !(g_cfgUI.ViewFilter & EFL_PLAYERSTART));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWTRIGGERS, !(g_cfgUI.ViewFilter & EFL_TRIGGER));
 	WndMain_UpdateToggleBand();
 
@@ -1107,6 +1116,7 @@ void WndMain_UpdateMenu ()
 	ModifyMenuA(hMenu, ID_VIEW_TOOLBAR_UNLOCK, MF_BYCOMMAND | MF_STRING, ID_VIEW_TOOLBAR_UNLOCK,
 		g_bToolbarsUnlocked ? "&Lock Toolbars" : "&Unlock Toolbars (drag to reorder)");
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_TOGGLEBAND,	IsWindowVisible(g_hwndToolbar[12]));
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_LIGHTBAND,	IsWindowVisible(g_hwndToolbar[13]));
 
 	// Status Bar
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_STATUSBAR,	IsWindowVisible(g_hwndStatus));
@@ -1125,6 +1135,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWLIGHTMARKERS,	g_bShowLights);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWLIGHTMODELS,	g_bShowLightModels);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_LIGHTPREVIEW,	g_cfgUI.EnhancedLighting != 0);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_QUICKLIGHT,	QuickLight::enabled && QuickLight::Loaded());
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWFACEGRID,	g_bShowFaceGrid);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XY,	IsWindowVisible(g_hwndGrid[0]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XZ,	IsWindowVisible(g_hwndGrid[2]));
@@ -1252,8 +1263,12 @@ void WndMain_UpdateToggleBand()
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDEHINT, (g_cfgUI.ViewFilter & BFL_HINT) ? FALSE : TRUE);
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_HIDEDETAIL, (g_cfgUI.ViewFilter & EFL_DETAIL) ? TRUE : FALSE);
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_TOGGLE_SHOWSKIP, (g_cfgUI.ViewFilter & BFL_SKIP) ? FALSE : TRUE);
-	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_VIEW_LIGHTPREVIEW, g_cfgUI.EnhancedLighting ? TRUE : FALSE);
 	SendMessage(tb, TB_CHECKBUTTON, (WPARAM)ID_VIEW_GAMEVIEW, g_bGameView ? TRUE : FALSE);
+	if (HWND lb = g_hwndToolbar[13])
+	{
+		SendMessage(lb, TB_CHECKBUTTON, (WPARAM)ID_VIEW_LIGHTPREVIEW, g_cfgUI.EnhancedLighting ? TRUE : FALSE);
+		SendMessage(lb, TB_CHECKBUTTON, (WPARAM)ID_VIEW_QUICKLIGHT, (QuickLight::enabled && QuickLight::Loaded()) ? TRUE : FALSE);
+	}
 }
 
 /*

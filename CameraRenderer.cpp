@@ -19,6 +19,7 @@
 #include "Groups.h"
 #include "WndEntity.h"
 #include "WndMain.h"
+#include "QuickLight.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -544,6 +545,8 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 			const int count = w.Count();
 			if (count < 3 || FACE_FILTERED(face->texdef.Tex()) || (face->texdef.Tex() && !_strnicmp(face->texdef.Tex()->name.c_str(), "sky", 3)))
 				continue;
+			if (face->qlDrawn == QuickLight::frame)
+				continue;	// the compiled lightmap covers it
 			const vec3 n = face->plane.normal;
 			if (glm::dot(n, eye - w[0]->point) <= 0)
 				continue;	// facing away
@@ -1302,6 +1305,12 @@ void CameraRenderer::Draw()
 	// <---sikk
 
 	DrawActive();
+	QuickLight::BeginFrame();
+	if (g_cfgUI.DrawMode == CD_TEXTURED)
+	{	// the compiler's lightmaps (File > Quick Light) cover the faces that haven't been edited since
+		QuickLight::DrawPass(&g_map.brActive, cv.GetOrigin());
+		QuickLight::DrawPass(&g_brSelectedBrushes, cv.GetOrigin());
+	}
 	if (g_cfgUI.EnhancedLighting && g_cfgUI.LightPreview > 0 && g_cfgUI.DrawMode == CD_TEXTURED)	// the light prefs only apply to the Textured mode
 	{
 		const float black[4] = { 0, 0, 0, 1 };	// the light is added on top: fog adds nothing

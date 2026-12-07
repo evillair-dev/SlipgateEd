@@ -8,6 +8,7 @@
 #include "CmdPaste.h"
 #include "map.h"
 #include "select.h"
+#include "Groups.h"
 
 CmdPaste::CmdPaste() : Command("Paste")
 {
@@ -59,6 +60,7 @@ void CmdPaste::Do_Impl()
 	Entity *e, *enext;
 	Brush blist;
 	Entity elist;
+	std::map<int, int> madeGroups;
 
 	// sikk---> make sure Grid Snap is off to insure complex brushes remain intact
 	if (g_qeglobals.bGridSnap)
@@ -95,6 +97,22 @@ void CmdPaste::Do_Impl()
 		if (ent->eclass->IsPointClass())
 		{	// create a custom brush
 			ent->MakeBrush()->AddToList(blist);
+		}
+
+		// TrenchBroom group entities (Quarry pastes, copies from TB) become eQuakEd groups on world brushes
+		int grp = Groups::PastedGroup(ent, madeGroups);
+		if (grp)
+		{
+			ent->RemoveFromList();
+			for (b = ent->brushes.ENext(); b != &ent->brushes; b = next)
+			{
+				next = b->ENext();
+				b->owner->UnlinkBrush(b);
+				b->owner = g_map.world;
+				b->group = grp;
+			}
+			delete ent;
+			continue;
 		}
 
 		// world brushes need to be merged into the existing worldspawn

@@ -5,7 +5,7 @@
 #ifndef __WND_MAIN_H__
 #define __WND_MAIN_H__
 
-#define REBARBANDCOUNT 13
+#define REBARBANDCOUNT 14
 
 extern HWND g_hwndMain;
 extern HWND g_hwndStatus;
@@ -79,7 +79,7 @@ void	WndMain_CreateStatusBar(HWND hWnd);
 void	WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst);
 void	WndMain_SaveRebarPositions();
 void	WndMain_RedrawRebar();
-void	WndMain_ShowRebarBand(int index);	// packed to the left in its row
+void	WndMain_ToggleToolbarBand(int id);	// show or hide one toolbar
 void	WndMain_PackRebar();
 void	WndMain_LockToolbars(bool lock);
 void	WndMain_ResetToolbarOrder();
