@@ -865,6 +865,20 @@ void CameraRenderer::DrawFaceGrid(Brush *pList)
 			if (glm::dot(normal, eye - w[0]->point) <= 0)
 				continue;	// facing away
 
+			// lines closer together than ~4 pixels are invisible (alpha 0): when even the nearest point
+			// of the face is that far away, skip the face, or just its fine lines, instead of building them
+			vec3 centre(0);
+			for (int i = 0; i < count; i++)
+				centre += vec3(w[i]->point);
+			centre /= (float)count;
+			float radius = 0;
+			for (int i = 0; i < count; i++)
+				radius = std::max(radius, glm::length(vec3(w[i]->point) - centre));
+			const float nearest = std::max(0.0f, glm::length(centre - eye) - radius);
+			if (nearest >= focal * step * 8 * 0.25f)
+				continue;
+			const bool finesOff = nearest >= focal * step * 0.25f;
+
 			// how bright is the face as drawn?
 			vec3 col = face->d_color;
 			if (g_cfgUI.DrawMode == CD_TEXTURED)
@@ -888,7 +902,8 @@ void CameraRenderer::DrawFaceGrid(Brush *pList)
 					hi = std::max(hi, (float)w[i]->point[u]);
 				}
 
-				for (int c = (int)ceil(lo / step) * step; c <= hi; c += step)
+				const int stride = finesOff ? step * 8 : step;
+				for (int c = (int)ceil(lo / stride) * stride; c <= hi; c += stride)
 				{
 					const bool major = (c % (step * 8)) == 0;
 
