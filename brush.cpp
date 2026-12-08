@@ -845,6 +845,11 @@ void Brush::Draw ()
 
 //		glColor3fv(face->d_color);
 		glColor4f(face->d_color[0] * dim, face->d_color[1] * dim, face->d_color[2] * dim, 0.6f);	// lunaran TODO: pref for alpha
+		if (g_cfgUI.DrawMode == CD_TEXTURED && g_cfgUI.EnhancedLighting && face->texdef.Tex() && !_strnicmp(face->texdef.Tex()->name.c_str(), "*lava", 5))
+		{	// lava glows: a stronger, redder, self-lit look (the game's lava is saturated red-orange)
+			const float d = std::max(dim, 0.85f) * 0.5f * (face->d_color[0] + face->d_color[1] + face->d_color[2]) / 1.5f;
+			glColor4f(std::min(1.0f, d * 1.5f), d * 0.68f, d * 0.5f, 0.6f);
+		}
 
 		// draw the polygon
 		glBegin(GL_POLYGON);
