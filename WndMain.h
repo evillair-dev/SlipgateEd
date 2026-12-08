@@ -34,6 +34,8 @@ void	WndMain_CyclePane();
 void	WndMain_SetInspectorMode(int nType);
 HWND	WndMain_WindowForPoint(POINT point);
 void WndMain_ToggleConsole();
+void WndMain_ToggleTexFloat();	// the floating Textures panel (4-view layouts)
+void WndMain_TexFloatSave();
 bool WndMain_ConsoleShown();
 enum { LAYOUT_A, LAYOUT_B, LAYOUT_C, NUM_LAYOUTS };	// viewport layouts
 enum { SIDE_ENTITIES, SIDE_SURFACES, SIDE_TEXTURES, NUM_SIDETABS };	// layout C panel, under the layers	// layout C panel

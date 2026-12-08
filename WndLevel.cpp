@@ -8,6 +8,7 @@
 #include "Layers.h"
 #include "WndLevel.h"
 #include "Theme.h"
+#include "Window.h"
 
 HWND g_hwndLevel;
 static HWND g_hwndLevelFloat;
@@ -801,6 +802,11 @@ void WndLevel_ShowFloating()
 {
 	if (g_hwndLevelFloat)
 	{
+		if (IsWindowVisible(g_hwndLevelFloat) && !IsIconic(g_hwndLevelFloat))
+		{
+			SendMessage(g_hwndLevelFloat, WM_CLOSE, 0, 0);	// L again closes it, like the other panels
+			return;
+		}
 		ShowWindow(g_hwndLevelFloat, SW_SHOWNORMAL);
 		SetForegroundWindow(g_hwndLevelFloat);
 		return;
@@ -808,9 +814,11 @@ void WndLevel_ShowFloating()
 	Level_Register();
 	RECT m;
 	GetWindowRect(g_hwndMain, &m);
-	g_hwndLevelFloat = CreateWindowExA(WS_EX_TOOLWINDOW, LEVEL_CLASS, "Level",
-		WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_CLIPCHILDREN,
+	// same frame as the other floating panels (a tool window gets the small red-filled close box)
+	g_hwndLevelFloat = CreateWindowExA(0, LEVEL_CLASS, "Level",
+		QE3_FLOAT_STYLE,
 		m.right - 340, m.top + 120, 300, 420, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
+	Window::DarkTitleBar(g_hwndLevelFloat);	// dark caption like the other panels
 	ShowWindow(g_hwndLevelFloat, SW_SHOWNORMAL);
 }
 

@@ -219,6 +219,46 @@ namespace Theme
 		return list;
 	}
 
+	// one more 48px icon from its own bitmap, added at the end of a toolbar image list
+	// (so new buttons don't need the shared strips widened). the background must be Panel
+	inline int AddToolbarIcon(HIMAGELIST list, HINSTANCE inst, int resource, int size, bool dimmed = false)
+	{
+		HBITMAP art = (HBITMAP)LoadImage(inst, MAKEINTRESOURCE(resource), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+		if (!art)
+			return -1;
+		BITMAP info;
+		GetObject(art, sizeof(info), &info);
+		HDC screen = GetDC(NULL);
+		HDC from = CreateCompatibleDC(screen), to = CreateCompatibleDC(screen);
+		HBITMAP bmp = CreateCompatibleBitmap(screen, size, size);
+		HGDIOBJ oldFrom = SelectObject(from, art), oldTo = SelectObject(to, bmp);
+		SetStretchBltMode(to, size == info.bmWidth ? COLORONCOLOR : HALFTONE);
+		SetBrushOrgEx(to, 0, 0, NULL);
+		StretchBlt(to, 0, 0, size, size, from, 0, 0, info.bmWidth, info.bmHeight, SRCCOPY);
+		if (dimmed)	// same fade as ToolbarIcons
+			for (int y = 0; y < size; y++)
+				for (int x = 0; x < size; x++)
+				{
+					COLORREF c = GetPixel(to, x, y);
+					if (c == Panel)
+						continue;
+					int grey = (GetRValue(c) * 30 + GetGValue(c) * 59 + GetBValue(c) * 11) / 100;
+					SetPixel(to, x, y, RGB(
+						(grey * 40 + GetRValue(Panel) * 60) / 100,
+						(grey * 40 + GetGValue(Panel) * 60) / 100,
+						(grey * 40 + GetBValue(Panel) * 60) / 100));
+				}
+		SelectObject(from, oldFrom);
+		SelectObject(to, oldTo);
+		DeleteDC(from);
+		DeleteDC(to);
+		ReleaseDC(NULL, screen);
+		DeleteObject(art);
+		int index = ImageList_AddMasked(list, bmp, Panel);
+		DeleteObject(bmp);
+		return index;
+	}
+
 	inline bool rebarGrippers = false;	// toolbars unlocked: show a grip on each band, drag it to reorder
 	inline int rebarDragFrom = -1, rebarDragTo = -1;
 	inline bool rebarDropAfter = false;	// drop after the target band rather than before it

@@ -80,6 +80,28 @@ void Window::DarkTitleBar(HWND hwnd)
 {
 	BOOL dark = TRUE;
 	DwmSetWindowAttribute(hwnd, 20, &dark, sizeof(dark));	// DWMWA_USE_IMMERSIVE_DARK_MODE
+	AppIcon(hwnd);	// every themed title bar shows the eQuakEd icon, not the blank window one
+}
+
+/*
+==================
+Window::AppIcon
+==================
+*/
+void Window::AppIcon(HWND hwnd)
+{
+	static HICON iconBig, iconSmall;
+	if (!iconBig)
+	{
+		iconBig = (HICON)LoadImage(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDI_ICON1), IMAGE_ICON,
+			GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_SHARED);
+		iconSmall = (HICON)LoadImage(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDI_ICON1), IMAGE_ICON,
+			GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED);
+	}
+	if (iconBig)
+		SendMessage(hwnd, WM_SETICON, ICON_BIG, (LPARAM)iconBig);
+	if (iconSmall)
+		SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)iconSmall);
 }
 
 /*
@@ -237,16 +259,25 @@ Window::Park
 turn a floating window into a child of the main window
 ==================
 */
-void Window::Park()
+void Window::Park(HWND parent)
 {
+	if (!parent)
+		parent = g_hwndMain;
 	if (parked)
+	{
+		if (GetParent(wHwnd) != parent)	// moving between hosts
+		{
+			ShowWindow(wHwnd, SW_HIDE);
+			SetParent(wHwnd, parent);
+		}
 		return;
+	}
 	SavePosition();
 	ShowWindow(wHwnd, SW_HIDE);
 	floating = false;
 	parked = true;
 	SetWindowLong(wHwnd, GWL_STYLE, WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN);
-	SetParent(wHwnd, g_hwndMain);
+	SetParent(wHwnd, parent);
 	SetWindowPos(wHwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 

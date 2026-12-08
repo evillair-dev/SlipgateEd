@@ -415,8 +415,8 @@ bool QE_KeyDown(int key, int parms)
 	case 'K':
 		PostMessage(g_hwndMain, WM_COMMAND, ID_MISC_SELECTENTITYCOLOR, 0);
 		break;
-	case 'L':
-		PostMessage(g_hwndMain, WM_COMMAND, ID_TEXTURES_LOCK, 0);
+	case 'L':	// Layers; Shift+L texture lock
+		PostMessage(g_hwndMain, WM_COMMAND, shift ? ID_TEXTURES_LOCK : ID_VIEW_LEVEL, 0);
 		break;
 	case 'M':
 		PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_CSGMERGE, 0);

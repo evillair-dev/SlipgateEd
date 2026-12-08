@@ -424,6 +424,19 @@ static LRESULT CALLBACK WndMain_ToolbarProc(HWND wnd, UINT msg, WPARAM wParam, L
 }
 
 
+// icons past the end of the shared strips (toolbar2.bmp / toolbar48.bmp have 77 cells, 0-76),
+// each from its own 48px bitmap so it can be redrawn on its own
+enum { TBICON_STRIP = 77, TBICON_SURFACE = TBICON_STRIP };	// Surface Inspector panel (toolbar_surface48.bmp)
+
+static HIMAGELIST WndMain_ToolbarImages(HINSTANCE hInst, int iconSize, bool dimmed)
+{
+	HIMAGELIST list = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2, iconSize, IDB_TOOLBAR48, dimmed);
+	// if the strips are ever widened past cell 76, their own cell 77 is used instead
+	if (ImageList_GetImageCount(list) == TBICON_SURFACE)
+		Theme::AddToolbarIcon(list, hInst, IDB_TB_SURFACE, iconSize, dimmed);
+	return list;
+}
+
 /*
 ==============
 WndMain_CreateToolBar
@@ -454,9 +467,9 @@ HWND WndMain_CreateToolBar(HWND hWnd, HINSTANCE hInst, int nIndex, TBBUTTON* tbb
 	int percent = 150;	// toolbar icons are fixed at 150% (24px); the 48px art is scaled down for sharpness
 	int iconSize = 16 * percent / 100;
 	s_iconPercent = percent;
-	static HIMAGELIST icons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2, iconSize, IDB_TOOLBAR48);
+	static HIMAGELIST icons = WndMain_ToolbarImages(hInst, iconSize, false);
 	SendMessage(hwndTB, TB_SETIMAGELIST, 0, (LPARAM)icons);
-	static HIMAGELIST dimIcons = Theme::ToolbarIcons(hInst, IDR_TOOLBAR2, iconSize, IDB_TOOLBAR48, true);
+	static HIMAGELIST dimIcons = WndMain_ToolbarImages(hInst, iconSize, true);
 	SendMessage(hwndTB, TB_SETDISABLEDIMAGELIST, 0, (LPARAM)dimIcons);
 	if (percent != 100)
 	{
@@ -566,6 +579,7 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 		{ 45, ID_VIEW_CONSOLE, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
 		{ 46, ID_VIEW_ENTITY, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
 		{ 47, ID_VIEW_TEXTURE, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
+		{ TBICON_SURFACE, ID_TEXTURES_INSPECTOR, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
 		{ 0, 0, TBSTATE_ENABLED, TBSTYLE_SEP, 0, 0 },
 		{ 16, ID_EDIT_MAPINFO, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
 		{ 17, ID_EDIT_ENTITYINFO, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },

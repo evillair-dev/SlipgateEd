@@ -1,12 +1,15 @@
-# Gray Box selection wireframe v2 (eQuakEd 3.3 b2)
+# App icon on panels + floating Textures = docked layout (eQuakEd 3.3 b3)
 
-Files: CameraRenderer.cpp, CameraRenderer.h, cfgvars.h, ColorTable.h (drop in, Rebuild Solution).
-Replaces eQuakEd_b2_graybox_selection_wireframe.zip.
+Files: Window.h, Window.cpp, WndMain.cpp, WndMain.h, WndMain_Menu.cpp. Drop in, Rebuild Solution.
+Goes on top of eQuakEd_b3_layers_surface_toggles.zip (WndMain_Menu.cpp includes the earlier menu changes).
 
-- Gray Box selection wireframe is now 1 px (was 2 px).
-- Two colours, both in Prefs > Colors > Gray Box:
-  - Brush selection (key graySelBrush), default orange like Selection.
-  - Face selection (key graySelFace), default white.
-- Edges in sight are solid. Edges behind geometry are faint (25%).
-- Old cfg files and colour presets without these keys get the defaults.
-- Checked: MinGW syntax pass on CameraRenderer.cpp. Not built with MSVC or run here.
+Panel icons
+- Every window with the dark title bar now shows the eQuakEd icon (IDI_ICON1): floating Entities, Textures, Layers, Surface Inspector, grid/camera views and the themed dialogs. Done once in Window::DarkTitleBar (new Window::AppIcon).
+
+Floating Textures (4-view layouts)
+- Now a "Textures" frame holding the very same parts as the docked Textures tab: control strip (view menu, find, reload, Usage/Group/Used/Size), wad list on the left with the draggable gap, browser, search bar at the bottom. One layout function (WndMain_LayoutTexPanel) is used by both.
+- The old bottom bar (orange Usage/Group buttons) is no longer used there.
+- T / Panels button / Window > Texture View toggle it. Size and visibility are remembered (TexFloatPos); first time it takes the old floating browser's place.
+- Wad list width is shared with the docked tab.
+- Switching between layout C and A/B moves the parts between the side panel and the frame.
+- Checked: MinGW syntax pass (also without -fpermissive for WndMain.cpp / Window.cpp). Not built with MSVC or run here, so layout switching and the first open are the things to try.

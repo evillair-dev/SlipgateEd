@@ -426,8 +426,10 @@ LONG WINAPI WndMain_Command(
 			g_wndEntity->Toggle();
 		break;
 	case ID_VIEW_LEVEL:
-		if (WndMain_Layout() != LAYOUT_C)	// in the side panel layout it's always showing
+		if (WndMain_Layout() != LAYOUT_C)
 			WndLevel_ShowFloating();
+		else	// in the side panel layout it's always there: L folds it away and back
+			WndMain_FoldLayers(!WndMain_LayersFolded());
 		break;
 	case ID_VIEW_FOG:
 		g_cfgUI.FogOn = !g_cfgUI.FogOn;
@@ -498,7 +500,7 @@ LONG WINAPI WndMain_Command(
 			g_wndTexture->Focus();
 		}
 		else
-			g_wndTexture->Toggle();
+			WndMain_ToggleTexFloat();
 		break;
 
 	case ID_VIEW_TOGGLE_XY:

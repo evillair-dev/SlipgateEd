@@ -220,7 +220,7 @@ static void WndMain_DockPanel(Window *w, int l, int t, int r, int b)
 {
 	RECT now;
 	GetWindowRect(w->wHwnd, &now);
-	MapWindowPoints(NULL, g_hwndMain, (POINT*)&now, 2);
+	MapWindowPoints(NULL, GetParent(w->wHwnd), (POINT*)&now, 2);	// the main window, or the floating Textures frame
 	if (IsWindowVisible(w->wHwnd) && now.left == l && now.top == t && now.right == r && now.bottom == b)
 		return;
 
@@ -354,6 +354,9 @@ static void WndMain_PaintSideTabs(HDC dc)
 	SelectObject(dc, oldFont);
 }
 
+static void WndMain_TexFloatAdopt();
+static void WndMain_TexFloatRelease();
+
 // put the inspectors into the side panel, or give them their own windows back
 static void WndMain_ParkInspectors(bool park)
 {
@@ -363,6 +366,7 @@ static void WndMain_ParkInspectors(bool park)
 	if (park)
 	{
 		g_wndEntity->Park();
+		WndMain_TexFloatRelease();	// from the floating Textures frame, if it was there
 		g_wndTexture->Park();
 		WndSurf_Dock();
 		WndLevel_Create();
@@ -373,17 +377,10 @@ static void WndMain_ParkInspectors(bool park)
 	else
 	{
 		g_wndEntity->Unpark();
-		g_wndTexture->Unpark();
 		WndSurf_Undock();
 		if (g_hwndLevel)
 			ShowWindow(g_hwndLevel, SW_HIDE);
-		if (g_hwndTexList)
-			ShowWindow(g_hwndTexList, SW_HIDE);
-		if (g_hwndTexStrip)
-			ShowWindow(g_hwndTexStrip, SW_HIDE);
-		if (g_hwndTexSearchBar)
-			ShowWindow(g_hwndTexSearchBar, SW_HIDE);
-		g_wndTexture->ShowBar(true);
+		WndMain_TexFloatAdopt();	// Textures gets its floating frame, laid out like the tab
 	}
 }
 
@@ -397,6 +394,264 @@ static int WndMain_SurfSplit()
 static bool WndMain_OverTexFold(POINT p)
 {
 	return false;	// the fold went away with the Textures tab
+}
+
+// the Textures panel's insides: control strip on top, search bar at the bottom, the wad list
+// on the left and the browser beside it. a is in the client coordinates of whatever holds
+// them: the main window's Textures tab, or the floating Textures frame
+static void WndMain_LayoutTexPanel(RECT a)
+{
+	if (g_hwndTexStrip)	// the controls, across the whole tab
+		SetWindowPos(g_hwndTexStrip, HWND_TOP, a.left, a.top, a.right - a.left, TEXSTRIP_H, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+	a.top += TEXSTRIP_H;
+	if (g_hwndTexSearchBar)	// search under it all
+	{
+		a.bottom -= TEXSEARCH_H;
+		SetWindowPos(g_hwndTexSearchBar, HWND_TOP, a.left, a.bottom, a.right - a.left, TEXSEARCH_H, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+	}
+	int listW = WndTexList_Width(a.right - a.left, g_nTexListW);
+	if (g_hwndTexList)
+	{
+		SetWindowPos(g_hwndTexList, HWND_TOP, a.left, a.top, listW, a.bottom - a.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+		WndTexList_Refresh();
+	}
+	{	// docked, the browser gets the thin frame the Entities boxes have
+		LONG style = GetWindowLong(g_wndTexture->wHwnd, GWL_STYLE);
+		if (!(style & WS_BORDER))
+		{
+			SetWindowLong(g_wndTexture->wHwnd, GWL_STYLE, style | WS_BORDER);
+			SetWindowPos(g_wndTexture->wHwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+			RECT c;	// its client shrank: lay out again
+			GetClientRect(g_wndTexture->wHwnd, &c);
+			SendMessage(g_wndTexture->wHwnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM(c.right, c.bottom));
+		}
+	}
+	WndMain_DockPanel(g_wndTexture, a.left + listW + DOCK_GAP, a.top, a.right, a.bottom);
+}
+
+/*
+==================
+floating Textures frame
+
+in the 4-view layouts the Textures panel is its own window, laid out exactly like the
+docked Textures tab (same strip, wad list, browser and search bar, by the same code)
+==================
+*/
+static HWND	g_hwndTexFloat;
+static bool	g_bTexFloatDrag;		// dragging the gap between the wad list and the browser
+#define TEXFLOAT_PAD 4
+struct texFloatPos_t { RECT rc; BOOL vis; };
+
+static RECT WndMain_TexFloatArea()
+{
+	RECT a;
+	GetClientRect(g_hwndTexFloat, &a);
+	InflateRect(&a, -TEXFLOAT_PAD, -TEXFLOAT_PAD);
+	return a;
+}
+
+// x of the gap between the wad list and the browser
+static int WndMain_TexFloatGap(const RECT &a)
+{
+	return a.left + WndTexList_Width(a.right - a.left, g_nTexListW);
+}
+
+static void WndMain_TexFloatLayout()
+{
+	if (!g_hwndTexFloat || !g_wndTexture->parked || GetParent(g_wndTexture->wHwnd) != g_hwndTexFloat)
+		return;
+	WndMain_LayoutTexPanel(WndMain_TexFloatArea());
+	InvalidateRect(g_hwndTexFloat, NULL, TRUE);
+}
+
+static LRESULT CALLBACK WndMain_TexFloatProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	switch (msg)
+	{
+	case WM_SIZE:
+		WndMain_TexFloatLayout();
+		return 0;
+	case WM_GETMINMAXINFO:
+		((MINMAXINFO*)lParam)->ptMinTrackSize.x = 320;
+		((MINMAXINFO*)lParam)->ptMinTrackSize.y = 240;
+		return 0;
+	case WM_ERASEBKGND:
+		return 1;
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		HDC dc = BeginPaint(wnd, &ps);
+		RECT c;
+		GetClientRect(wnd, &c);
+		Theme::Fill(dc, c, Theme::Panel);
+		RECT a = WndMain_TexFloatArea();
+		int gap = WndMain_TexFloatGap(a);
+		RECT strip = { gap, a.top + TEXSTRIP_H, gap + DOCK_GAP, a.bottom - TEXSEARCH_H };
+		Theme::Fill(dc, strip, Theme::Edge);	// the same draggable gap as the docked tab
+		Theme::Grip(dc, gap + DOCK_GAP / 2, (strip.top + strip.bottom) / 2, true);
+		EndPaint(wnd, &ps);
+		return 0;
+	}
+	case WM_SETCURSOR:
+	{
+		POINT p;
+		GetCursorPos(&p);
+		ScreenToClient(wnd, &p);
+		RECT a = WndMain_TexFloatArea();
+		int gap = WndMain_TexFloatGap(a);
+		if (LOWORD(lParam) == HTCLIENT && (g_bTexFloatDrag || (p.x >= gap - 1 && p.x <= gap + DOCK_GAP && p.y > a.top + TEXSTRIP_H && p.y < a.bottom - TEXSEARCH_H)))
+		{
+			SetCursor(LoadCursor(NULL, IDC_SIZEWE));
+			return TRUE;
+		}
+		break;
+	}
+	case WM_LBUTTONDOWN:
+	{
+		RECT a = WndMain_TexFloatArea();
+		int gap = WndMain_TexFloatGap(a);
+		int x = (short)LOWORD(lParam), y = (short)HIWORD(lParam);
+		if (x >= gap - 1 && x <= gap + DOCK_GAP && y > a.top + TEXSTRIP_H && y < a.bottom - TEXSEARCH_H)
+		{
+			g_bTexFloatDrag = true;
+			SetCapture(wnd);
+		}
+		return 0;
+	}
+	case WM_MOUSEMOVE:
+		if (g_bTexFloatDrag)
+		{
+			RECT a = WndMain_TexFloatArea();
+			int x = (short)LOWORD(lParam);
+			g_nTexListW = WndTexList_Width(a.right - a.left, max(1, (int)(x - a.left - DOCK_GAP / 2)));
+			WndMain_TexFloatLayout();
+			UpdateWindow(wnd);
+		}
+		return 0;
+	case WM_LBUTTONUP:
+	case WM_CAPTURECHANGED:
+		if (g_bTexFloatDrag)
+		{
+			g_bTexFloatDrag = false;
+			if (msg == WM_LBUTTONUP)
+				ReleaseCapture();
+		}
+		return 0;
+	case WM_SETFOCUS:
+		if (g_wndTexture && GetParent(g_wndTexture->wHwnd) == wnd)
+			SetFocus(g_wndTexture->wHwnd);
+		return 0;
+	case WM_CLOSE:
+		ShowWindow(wnd, SW_HIDE);	// kept, like the other floating panels
+		return 0;
+	}
+	return DefWindowProc(wnd, msg, wParam, lParam);
+}
+
+static void WndMain_TexFloatCreate()
+{
+	if (g_hwndTexFloat)
+		return;
+	WNDCLASSA wc = {};
+	wc.lpfnWndProc = WndMain_TexFloatProc;
+	wc.hInstance = g_qeglobals.d_hInstance;
+	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+	wc.hIcon = LoadIcon(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDI_ICON1));
+	wc.lpszClassName = "eqdTexFloat";
+	RegisterClassA(&wc);
+
+	// where it was last time, else where the old floating browser was
+	texFloatPos_t pos;
+	long size = sizeof(pos);
+	if (!Sys_RegistryLoadInfo("TexFloatPos", &pos, &size) || !MonitorFromRect(&pos.rc, MONITOR_DEFAULTTONULL))
+	{
+		GetWindowRect(g_wndTexture->wHwnd, &pos.rc);
+		if (pos.rc.right - pos.rc.left < 400)
+			pos.rc.right = pos.rc.left + 560;
+		if (pos.rc.bottom - pos.rc.top < 300)
+			pos.rc.bottom = pos.rc.top + 640;
+	}
+	g_hwndTexFloat = CreateWindowExA(0, "eqdTexFloat", "Textures", QE3_FLOAT_STYLE,
+		pos.rc.left, pos.rc.top, pos.rc.right - pos.rc.left, pos.rc.bottom - pos.rc.top,
+		g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
+	Window::DarkTitleBar(g_hwndTexFloat);
+}
+
+// put the Textures panel into its floating frame (4-view layouts). safe to call again
+static void WndMain_TexFloatAdopt()
+{
+	if (!g_wndTexture || !g_wndTexture->wHwnd)
+		return;
+	if (g_hwndTexFloat && g_wndTexture->parked && GetParent(g_wndTexture->wHwnd) == g_hwndTexFloat)
+		return;
+	bool wasFloating = !g_wndTexture->parked;	// first time: the old top-level browser
+	bool show = wasFloating && IsWindowVisible(g_wndTexture->wHwnd);
+	WndMain_TexFloatCreate();
+	if (!g_hwndTexFloat)
+		return;
+	texFloatPos_t pos;
+	long size = sizeof(pos);
+	if (Sys_RegistryLoadInfo("TexFloatPos", &pos, &size))
+		show = pos.vis != 0;
+
+	WndTexList_Create();
+	WndTexStrip_Create();
+	g_wndTexture->Park(g_hwndTexFloat);
+	g_wndTexture->ShowBar(false);	// the strip and search bar have the controls
+	HWND parts[3] = { g_hwndTexList, g_hwndTexStrip, g_hwndTexSearchBar };
+	for (HWND h : parts)
+		if (h && GetParent(h) != g_hwndTexFloat)
+			SetParent(h, g_hwndTexFloat);
+	WndMain_TexFloatLayout();
+	if (show && !IsWindowVisible(g_hwndTexFloat))
+		ShowWindow(g_hwndTexFloat, SW_SHOWNA);
+}
+
+// back into the main window for the Textures tab
+static void WndMain_TexFloatRelease()
+{
+	if (!g_hwndTexFloat)
+		return;
+	WndMain_TexFloatSave();
+	ShowWindow(g_hwndTexFloat, SW_HIDE);
+	HWND parts[3] = { g_hwndTexList, g_hwndTexStrip, g_hwndTexSearchBar };
+	for (HWND h : parts)
+		if (h && GetParent(h) != g_hwndMain)
+		{
+			ShowWindow(h, SW_HIDE);
+			SetParent(h, g_hwndMain);
+		}
+	if (g_wndTexture->parked && GetParent(g_wndTexture->wHwnd) != g_hwndMain)
+		g_wndTexture->Park(g_hwndMain);
+}
+
+void WndMain_TexFloatSave()
+{
+	if (!g_hwndTexFloat)
+		return;
+	texFloatPos_t pos;
+	WINDOWPLACEMENT wp = { sizeof(wp) };
+	GetWindowPlacement(g_hwndTexFloat, &wp);
+	pos.rc = wp.rcNormalPosition;
+	pos.vis = IsWindowVisible(g_hwndTexFloat);
+	Sys_RegistrySaveInfo("TexFloatPos", &pos, sizeof(pos));
+}
+
+// T, the Panels button and Window > Texture View in the 4-view layouts
+void WndMain_ToggleTexFloat()
+{
+	WndMain_TexFloatAdopt();
+	if (!g_hwndTexFloat)
+		return;
+	if (IsWindowVisible(g_hwndTexFloat) && !IsIconic(g_hwndTexFloat))
+		ShowWindow(g_hwndTexFloat, SW_HIDE);
+	else
+	{
+		ShowWindow(g_hwndTexFloat, SW_SHOWNORMAL);
+		WndMain_TexFloatLayout();
+		SetForegroundWindow(g_hwndTexFloat);
+		g_wndTexture->texv->Refresh();	// it may have missed updates while hidden
+	}
 }
 
 static void WndMain_PlaceSidePanel()
@@ -437,32 +692,7 @@ static void WndMain_PlaceSidePanel()
 		g_wndEntity->Hide();
 		if (g_hwndSurfaceDlg)
 			ShowWindow(g_hwndSurfaceDlg, SW_HIDE);
-		if (g_hwndTexStrip)	// the controls, across the whole tab
-			SetWindowPos(g_hwndTexStrip, HWND_TOP, a.left, a.top, a.right - a.left, TEXSTRIP_H, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-		a.top += TEXSTRIP_H;
-		if (g_hwndTexSearchBar)	// search under it all
-		{
-			a.bottom -= TEXSEARCH_H;
-			SetWindowPos(g_hwndTexSearchBar, HWND_TOP, a.left, a.bottom, a.right - a.left, TEXSEARCH_H, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-		}
-		int listW = WndTexList_Width(a.right - a.left, g_nTexListW);
-		if (g_hwndTexList)
-		{
-			SetWindowPos(g_hwndTexList, HWND_TOP, a.left, a.top, listW, a.bottom - a.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-			WndTexList_Refresh();
-		}
-		{	// docked, the browser gets the thin frame the Entities boxes have
-			LONG style = GetWindowLong(g_wndTexture->wHwnd, GWL_STYLE);
-			if (!(style & WS_BORDER))
-			{
-				SetWindowLong(g_wndTexture->wHwnd, GWL_STYLE, style | WS_BORDER);
-				SetWindowPos(g_wndTexture->wHwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-				RECT c;	// its client shrank: lay out again
-				GetClientRect(g_wndTexture->wHwnd, &c);
-				SendMessage(g_wndTexture->wHwnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM(c.right, c.bottom));
-			}
-		}
-		WndMain_DockPanel(g_wndTexture, a.left + listW + DOCK_GAP, a.top, a.right, a.bottom);
+		WndMain_LayoutTexPanel(a);
 		return;
 	}
 	if (g_hwndTexList)
@@ -520,6 +750,8 @@ static void WndMain_ApplyDock()
 	RECT a = WndMain_DockArea();
 
 	WndMain_ParkInspectors(g_nLayout == LAYOUT_C);
+	if (g_nLayout != LAYOUT_C)
+		WndMain_TexFloatAdopt();	// at startup ParkInspectors(false) does nothing
 
 	if (g_nLayout == LAYOUT_C)
 	{
@@ -921,6 +1153,7 @@ bool WndMain_SaveWindowStates()
 	Sys_RegistrySaveInfo("DockSurfHeight", &g_nSurfHeight, sizeof(g_nSurfHeight));
 	Sys_RegistrySaveInfo("DockTexFolded", &g_bTexFolded, sizeof(g_bTexFolded));
 	Sys_RegistrySaveInfo("DockConsole", &g_bDockConsole, sizeof(g_bDockConsole));
+	WndMain_TexFloatSave();
 	for (auto wvIt = Window::windex.begin(); wvIt != Window::windex.end(); ++wvIt)
 		(*wvIt)->SavePosition();
 	WndMain_SaveRebarPositions();

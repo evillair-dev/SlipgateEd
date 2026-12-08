@@ -25,9 +25,10 @@ public:
 	bool	mouseWithin;
 	bool	floating = false;	// own top-level window instead of a docked panel
 	bool	parked = false;		// a floating window currently living in the side panel
-	void	Park();
+	void	Park(HWND parent = NULL);	// child of parent (the main window by default)
 	void	Unpark();
-	static void DarkTitleBar(HWND hwnd);
+	static void DarkTitleBar(HWND hwnd);	// also gives it the app icon
+	static void AppIcon(HWND hwnd);
 
 	inline void BringToTop()	{ BringWindowToTop(wHwnd); }
 	inline void Focus()			{ SetFocus(wHwnd); BringToTop(); OnFocus(); }

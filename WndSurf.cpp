@@ -2362,16 +2362,44 @@ int WndSurf_MinHeight()
 WndSurf_Create
 ============
 */
+static void WndSurf_Make()
+{
+	if (!g_hwndSurfaceDlg)	// lunaran: modeless surface editor
+		CreateDialog(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_SURFACE), g_hwndMain, SurfaceDlgProc);
+}
+
 void WndSurf_Create()
 {
-	if (g_hwndSurfaceDlg)
+	if (g_bSurfDocked)
 	{
-		SetFocus(g_hwndSurfaceDlg);
+		WndSurf_Make();
+		if (g_hwndSurfaceDlg)
+			SetFocus(g_hwndSurfaceDlg);
 		return;
 	}
 
-	// lunaran: modeless surface editor
-	CreateDialog(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_SURFACE), g_hwndMain, SurfaceDlgProc);
+	// floating (4-view layouts): S toggles it
+	if (g_hwndSurfaceDlg && IsWindowVisible(g_hwndSurfaceDlg))
+	{
+		WndSurf_Close();
+		return;
+	}
+
+	// open it without taking the keyboard: the Texture field would grab and select
+	// its text, and S / Esc could no longer close a window opened by mistake
+	HWND focus = GetFocus();
+	WndSurf_Make();
+	if (!g_hwndSurfaceDlg)
+		return;
+	// IDD_SURFACE has no WS_VISIBLE (docking needs it hidden), so show it here
+	ShowWindow(g_hwndSurfaceDlg, SW_SHOWNA);
+	WndSurf_UpdateUI();
+	HWND now = GetFocus();
+	if (now && (now == g_hwndSurfaceDlg || IsChild(g_hwndSurfaceDlg, now)))
+	{
+		SendMessage(now, EM_SETSEL, 0, 0);	// no selected text if it did get there
+		SetFocus(focus && IsWindow(focus) && focus != g_hwndSurfaceDlg && !IsChild(g_hwndSurfaceDlg, focus) ? focus : g_hwndMain);
+	}
 }
 
 /*
@@ -2384,7 +2412,7 @@ void WndSurf_Dock()
 	if (g_bSurfDocked)
 		return;
 	WndSurf_Close();
-	WndSurf_Create();
+	WndSurf_Make();		// hidden until the Surfaces tab places it
 	if (!g_hwndSurfaceDlg)
 		return;
 

@@ -282,7 +282,7 @@ BEGIN
     POPUP "Te&xtures"
     BEGIN
         MENUITEM "&Surface Inspector...\tS",    ID_TEXTURES_INSPECTOR
-        MENUITEM "Texture &Lock\tL",            ID_TEXTURES_LOCK
+        MENUITEM "Texture &Lock\tShift+L",      ID_TEXTURES_LOCK
         MENUITEM "&Find / Replace...\tCtrl+R",  ID_TEXTURES_REPLACEALL
         MENUITEM SEPARATOR
         MENUITEM "&Default Texture Scale...",   ID_TEXTURES_DEFAULTSCALE
@@ -311,7 +311,8 @@ BEGIN
         MENUITEM "C&onsole View\tO",            ID_VIEW_CONSOLE
         MENUITEM "E&ntity View\tN",             ID_VIEW_ENTITY
         MENUITEM "&Texture View\tT",            ID_VIEW_TEXTURE
-        MENUITEM "&Level (Layers)",             ID_VIEW_LEVEL
+        MENUITEM "S&urface Inspector\tS",       ID_TEXTURES_INSPECTOR
+        MENUITEM "&Level (Layers)\tL",           ID_VIEW_LEVEL
         MENUITEM "Show &Models",                ID_VIEW_SHOWMODELS
         MENUITEM "Enhanced 3D &Lighting\tF5",    ID_VIEW_LIGHTPREVIEW
         MENUITEM "Quick Light &Shading",        ID_VIEW_QUICKLIGHT
@@ -1112,6 +1113,7 @@ IDB_SPLASH              BITMAP                  "splash.bmp"
 IDR_TOOLBAR2            BITMAP                  "toolbar2.bmp"
 
 IDB_TOOLBAR48           BITMAP                  "toolbar48.bmp"
+IDB_TB_SURFACE          BITMAP                  "toolbar_surface48.bmp"
 
 IDB_SAMPLE              BITMAP                  "sample.bmp"
 
