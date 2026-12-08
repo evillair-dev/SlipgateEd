@@ -38,6 +38,8 @@ inline const std::vector<colorDef_t> &ColorDefs()
 		{ 2, "Gray Box",	"Base",				"grayBase",			&qecfgColors_t::grayBase,		vec3(73 / 255.0f, 79 / 255.0f, 81 / 255.0f), true },
 		{ 2, "Gray Box",	"Face edges",		"grayEdge",			&qecfgColors_t::grayEdge,		vec3(23 / 255.0f), false },
 		{ 2, "Gray Box",	"Wireframe",		"grayWire",			&qecfgColors_t::grayWire,		vec3(31 / 255.0f, 34 / 255.0f, 36 / 255.0f), false },
+		{ 2, "Gray Box",	"Brush selection",	"graySelBrush",		&qecfgColors_t::graySelBrush,	vec3(1.0f, 0.55f, 0.04f), false },
+		{ 2, "Gray Box",	"Face selection",	"graySelFace",		&qecfgColors_t::graySelFace,	vec3(1.0f), false },
 		{ 2, "Helpers",		"Door / button travel",	"doorTravel",	&qecfgColors_t::doorTravel,		vec3(0.2f, 0.8f, 1.0f), false },
 		{ 2, "Helpers",		"Platform travel",	"platTravel",		&qecfgColors_t::platTravel,		vec3(1.0f, 0.55f, 0.1f), false },
 		{ 2, "Helpers",		"Train path",		"trainPath",		&qecfgColors_t::trainPath,		vec3(0.7f, 1.0f, 0.3f), false },

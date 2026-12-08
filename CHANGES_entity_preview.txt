@@ -1,0 +1,10 @@
+eQuakEd 3.3 b2 - Entity window preview follows the selection
+
+Changed: WndEntity.cpp only.
+
+- Selecting an entity in the map now shows its model/item in the Entity window 3D preview (before, only the class list row was highlighted; the preview kept the last clicked class).
+- Works even when the class list filter/category hides that class row.
+- The preview uses the selected entity spawnflags, so variants show: small/mega health, big ammo boxes, sigil pieces, crucified zombie. Variants are drawn still (the animation list is for the plain model).
+- Toggling a flag on the same class keeps the zoom/pan and the picked animation unless the model changes.
+
+Checked: MinGW syntax check, no new errors. Not built with MSVC, not run.

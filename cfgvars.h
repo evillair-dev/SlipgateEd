@@ -98,6 +98,8 @@ struct qecfgColors_t
 	vec3 grayBase = vec3(73 / 255.0f, 79 / 255.0f, 81 / 255.0f),	// Gray Box: the colour of the faces
 		grayWire = vec3(31 / 255.0f, 34 / 255.0f, 36 / 255.0f);	// and of the grid lines on them
 	vec3 grayEdge = vec3(23 / 255.0f),	// Gray Box: the outline of each face
+		graySelBrush = vec3(1.0f, 0.55f, 0.04f),	// Gray Box: the wireframe of a selected brush
+		graySelFace = vec3(1.0f),				// and of a selected face
 		groupWire = vec3(0.72f, 0.42f, 1.0f),		// group outlines and names
 		groupSelected = vec3(0.86f, 0.22f, 0.22f),
 		doorTravel = vec3(0.2f, 0.8f, 1.0f),		// helpers drawn over the map

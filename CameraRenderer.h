@@ -18,6 +18,7 @@ public:
 	glm::mat4 matProj;
 	void Draw();
 	void DrawSelected(Brush	*pList, vec3 selColor);
+	void DrawGrayBoxSelection(Brush *pList);
 
 	DisplayView* GetDisplayView() { return (DisplayView*)&cv; }
 

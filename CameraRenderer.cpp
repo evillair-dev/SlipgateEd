@@ -1008,6 +1008,12 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	DrawFaceGrid(pList);
 
+	if (g_cfgUI.DrawMode == CD_GRAYBOX)
+	{	// graybox: no tint, so a thin selection wireframe carries it (a colour for brushes, one for loose faces)
+		DrawGrayBoxSelection(pList);
+		return;
+	}
+
 	// non-zbuffered outline
 	glDisable(GL_DEPTH_TEST);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
@@ -1019,6 +1025,54 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 
 	glEnable(GL_DEPTH_TEST);
 
+}
+
+/*
+==============
+CameraRenderer::DrawGrayBoxSelection
+
+Gray Box selection wireframe: thin lines over the selected brushes' edges (Gray Box >
+Brush selection colour) and the loose selected faces' edges (Gray Box > Face selection).
+the edges in sight are solid, the ones behind other geometry faint, so the shape reads
+through walls
+==============
+*/
+void CameraRenderer::DrawGrayBoxSelection(Brush *pList)
+{
+	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_LINE_BIT | GL_POLYGON_BIT);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_FOG);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_FALSE);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glLineWidth(1.0f);
+	glDepthFunc(GL_LEQUAL);
+
+	const vec3 &cb = g_colors.graySelBrush, &cf = g_colors.graySelFace;
+	auto edges = [&](float alpha)
+	{
+		glColor4f(cb.r, cb.g, cb.b, alpha);
+		for (Brush *b = pList->Next(); b != pList; b = b->Next())
+			for (Face *f = b->faces; f; f = f->fnext)
+				if (!FACE_FILTERED(f->texdef.Tex()))
+					f->DrawWire();
+		glColor4f(cf.r, cf.g, cf.b, alpha);
+		for (Face *f : Selection::faces)
+			f->DrawWire();
+	};
+
+	// hidden part: through everything, faint
+	glDisable(GL_DEPTH_TEST);
+	edges(0.25f);
+
+	// visible part: depth tested (the graybox faces sit a little back, so the edges on them pass), solid
+	glEnable(GL_DEPTH_TEST);
+	edges(1.0f);
+
+	glPopAttrib();
 }
 
 // group colours: purple lines for a group that isn't selected, red for one that is

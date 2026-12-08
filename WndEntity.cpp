@@ -479,6 +479,7 @@ static struct {
 	HDC dc;
 	HGLRC rc;
 	const EntClass *ec;
+	int spawnflags;			// the selected entity's, so its variant shows (big ammo box, small health...)
 	float yaw = 30, pitch = 18, zoom = 1;
 	float panX, panY;		// world units along the view's right and up
 	int dragging;			// 0, 1 turning, 2 panning
@@ -535,15 +536,33 @@ static void EntPreview_FillAnims()
 	}
 }
 
-static void EntPreview_Set(const EntClass *ec)
+// spawnflags: the selected entity's when it's of this class, so the preview shows its variant
+static void EntPreview_Set(const EntClass *ec, int spawnflags = 0)
 {
-	if (g_ep.ec == ec)
+	if (g_ep.ec == ec && g_ep.spawnflags == spawnflags)
 		return;
+	const bool sameClass = g_ep.ec == ec;
 	g_ep.ec = ec;
-	g_ep.zoom = 1;
-	g_ep.panX = g_ep.panY = 0;
+	g_ep.spawnflags = spawnflags;
+	if (!sameClass)
+	{	// a new class is framed afresh; a flag change on the same one keeps the view
+		g_ep.zoom = 1;
+		g_ep.panX = g_ep.panY = 0;
+	}
+	const Models::animModel_t *prevAnim = g_ep.anim;
 	g_ep.anim = nullptr;
-	if (ec && ec->IsPointClass() && WindowGL::wBaseHGLRC)
+	// the animated model is the class's plain one: a variant picked by spawnflags is drawn still
+	bool variant = false;
+	if (ec && spawnflags)
+	{
+		const int wt = g_map.world ? g_map.world->GetKeyValueInt("worldtype") : 0;
+		std::string n0, n1;
+		int f0 = 0, s0 = 0, f1 = 0, s1 = 0;
+		bool r0 = Models::Resolve(ec->name, 0, wt, n0, f0, s0);
+		bool r1 = Models::Resolve(ec->name, spawnflags, wt, n1, f1, s1);
+		variant = r0 != r1 || n0 != n1 || f0 != f1 || s0 != s1;
+	}
+	if (ec && ec->IsPointClass() && !variant && WindowGL::wBaseHGLRC)
 	{	// its skin is made now, so a context of ours has to be current
 		HDC prevDC = wglGetCurrentDC();
 		HGLRC prevRC = wglGetCurrentContext();
@@ -553,9 +572,19 @@ static void EntPreview_Set(const EntClass *ec)
 		if (!prevRC)
 			wglMakeCurrent(prevDC, prevRC);
 	}
-	EntPreview_FillAnims();
+	if (!sameClass || g_ep.anim != prevAnim)	// a flag that changes nothing keeps the picked animation
+		EntPreview_FillAnims();
 	if (g_ep.wnd)
 		InvalidateRect(g_ep.wnd, NULL, FALSE);
+}
+
+// the first selected entity's spawnflags when it's of this class, else 0
+static int EntPreview_SelectedFlags(const EntClass *ec)
+{
+	if (!ec || !Selection::HasBrushes())
+		return 0;
+	const Entity *e = g_brSelectedBrushes.Next()->owner;
+	return e && e->eclass == ec ? e->GetKeyValueInt("spawnflags") : 0;
 }
 
 // tex: drawn with it, projected per axis like the map's faces; else flat color
@@ -749,7 +778,7 @@ static void EntPreview_Render(int w, int h)
 		drawn = true;
 	}
 	else if (ec->IsPointClass())
-		drawn = Models::Draw(g_project.basePath, ec->name, 0,
+		drawn = Models::Draw(g_project.basePath, ec->name, g_ep.spawnflags,
 			g_map.world ? g_map.world->GetKeyValueInt("worldtype") : 0, vec3(0), 0, ec->color, true);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glDisable(GL_TEXTURE_2D);
@@ -1773,7 +1802,7 @@ void WndEntity::SelectCurrentClass()
 	int nIndex = (int)SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)pec->name.data());
 	if (nIndex != LB_ERR)
 		SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_SETCURSEL, nIndex, 0);
-	EntPreview_Set(pec);
+	EntPreview_Set(pec, EntPreview_SelectedFlags(pec));
 }
 
 /*
@@ -1877,7 +1906,7 @@ void WndEntity::UpdateListSel()
 
 	if (pec)
 		SendMessage(w_hwndCtrls[ENT_COMMENT], WM_SETTEXT, 0, (LPARAM)pec->comments.data());
-	EntPreview_Set(pec);
+	EntPreview_Set(pec, EntPreview_SelectedFlags(pec));
 	if (g_choiceBtn)
 		ShowWindow(g_choiceBtn, SW_HIDE);
 }
@@ -1923,6 +1952,9 @@ void WndEntity::UpdateUI()
 		// Set up the description
 		SendMessage(w_hwndCtrls[ENT_COMMENT], WM_SETTEXT, 0, (LPARAM)pec->comments.data());
 		UpdateKeyHelp();
+		// the 3D preview shows the selected entity's model or item too, even when the
+		// class list's filter hides its row, in the variant its spawnflags pick
+		EntPreview_Set(pec, EntPreview_SelectedFlags(pec));
 
 		// if a spawnflag has no name it doesn't exist
 		for (i = 0; i < EntClass::MAX_FLAGS; i++)
