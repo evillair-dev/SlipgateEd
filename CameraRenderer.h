@@ -33,6 +33,7 @@ private:
 	void DrawFaceGrid(Brush *pList);
 	void DrawLightRadii();
 	void DrawGroups();
+	void DrawQuickToast();
 	void DrawGroupLabels();
 	void DrawLightPass(Brush *pList);
 

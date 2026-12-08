@@ -14,6 +14,25 @@
 HWND g_hwndConsole;
 std::vector<std::pair<std::string, COLORREF>> WndConsole::chunks;
 bool (*WndConsole::lineClick)(const std::string&) = nullptr;
+const char *(*WndConsole::lineFixLabel)(const std::string&) = nullptr;
+bool (*WndConsole::lineFixRun)(const std::string&) = nullptr;
+
+static bool ConsoleLineAt(HWND wnd, POINT screen, std::string &out)
+{
+	POINT c = screen;
+	ScreenToClient(wnd, &c);
+	POINTL pt = { c.x, c.y };
+	LRESULT ch = SendMessage(wnd, EM_CHARFROMPOS, 0, (LPARAM)&pt);
+	int line = (int)SendMessage(wnd, EM_LINEFROMCHAR, (WPARAM)ch, 0);
+	char buf[512];
+	*(WORD*)buf = (WORD)(sizeof(buf) - 1);
+	int n = (int)SendMessage(wnd, EM_GETLINE, (WPARAM)line, (LPARAM)buf);
+	if (n <= 0 || n >= (int)sizeof(buf))
+		return false;
+	buf[n] = 0;
+	out = buf;
+	return true;
+}
 
 // double click on a line runs the hook (the map checker selects what the line names)
 static LRESULT CALLBACK ConsoleLineProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
@@ -41,6 +60,15 @@ static LRESULT CALLBACK ConsoleLineProc(HWND wnd, UINT msg, WPARAM wParam, LPARA
 		CHARRANGE sel = {};
 		SendMessage(wnd, EM_EXGETSEL, 0, (LPARAM)&sel);
 		HMENU menu = CreatePopupMenu();
+		std::string fixLine;
+		const char *fixLabel = nullptr;
+		if (WndConsole::lineFixLabel && ConsoleLineAt(wnd, pt, fixLine))
+			fixLabel = WndConsole::lineFixLabel(fixLine);
+		if (fixLabel)
+		{
+			AppendMenuA(menu, MF_STRING, 4, fixLabel);
+			AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+		}
 		AppendMenuA(menu, MF_STRING | (sel.cpMax > sel.cpMin ? 0 : MF_GRAYED), 1, "&Copy");
 		AppendMenuA(menu, MF_STRING, 2, "Select &All");
 		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
@@ -51,6 +79,8 @@ static LRESULT CALLBACK ConsoleLineProc(HWND wnd, UINT msg, WPARAM wParam, LPARA
 			SendMessage(wnd, WM_COPY, 0, 0);
 		else if (cmd == 2)
 			SendMessage(wnd, EM_SETSEL, 0, -1);
+		else if (cmd == 4 && WndConsole::lineFixRun)
+			WndConsole::lineFixRun(fixLine);
 		else if (cmd == 3)
 		{
 			WndConsole::Clear();

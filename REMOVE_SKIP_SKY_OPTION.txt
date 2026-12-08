@@ -1,0 +1,25 @@
+Remove the "Skip Sky Brushes" option (added by check_tools2). Validate.cpp in this zip no longer uses it.
+
+resource.h
+  delete:  #define ID_FILE_CHECKSKIPSKY            40593
+  change:  #define _APS_NEXT_COMMAND_VALUE         40594   ->   40593
+
+win_qe3.rc
+  delete the menu line:   MENUITEM "Check Map: Skip Sky &Brushes", ID_FILE_CHECKSKIPSKY
+  delete the string:      ID_FILE_CHECKSKIPSKY    "Check Map: leave sky-textured faces out of the z-fighting check (on/off)"
+
+cfgvars.h
+  delete:  int		CheckSkipSky;	// Check Map leaves sky faces out of the z-fight check
+
+config.cpp
+  delete:  ConfigVarInt	cfgv_CheckSkipSky(g_cfgUI.CheckSkipSky, "CheckSkipSky", 1);
+  delete:  	&cfgv_CheckSkipSky,
+
+WndMain_Menu.cpp
+  delete the whole case:
+	case ID_FILE_CHECKSKIPSKY:
+		g_cfgUI.CheckSkipSky = !g_cfgUI.CheckSkipSky;
+		g_qeconfig.Save();
+		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		break;
+  delete:  WndMain_CheckMenuItem(hMenu, ID_FILE_CHECKSKIPSKY,	g_cfgUI.CheckSkipSky != 0);

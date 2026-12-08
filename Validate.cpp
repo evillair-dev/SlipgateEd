@@ -2,6 +2,7 @@
 //	Validate.cpp
 //==============================
 
+#include <algorithm>
 #include "pre.h"
 #include "qe3.h"
 #include "map.h"
@@ -17,6 +18,9 @@
 #include "WndConsole.h"
 #include "Log.h"
 #include "points.h"
+#include "modify.h"
+#include "Command.h"
+#include "CmdBrushMod.h"
 #include "Validate.h"
 
 #include <map>
@@ -26,7 +30,7 @@
 
 namespace
 {
-	struct Issue { Entity *e; Brush *b; };
+	struct Issue { Entity *e; Brush *b; Brush *b2; };	// b2: the second brush of a z-fighting pair (what the fix deletes)
 	std::vector<Issue> issues;	// what the numbered console lines point at
 	int numErrors = 0, numWarnings = 0;
 
@@ -43,12 +47,12 @@ namespace
 	}
 
 	// target = the entity or brush a double click should go to (either may be null)
-	void Report(bool error, const std::string &text, Entity *e = nullptr, Brush *b = nullptr)
+	void Report(bool error, const std::string &text, Entity *e = nullptr, Brush *b = nullptr, Brush *b2 = nullptr)
 	{
 		std::string line = "  ";
 		if (e || b)
 		{
-			issues.push_back({ e, b });
+			issues.push_back({ e, b, b2 });
 			line += "[" + std::to_string(issues.size()) + "] ";
 		}
 		line += text + "\n";
@@ -126,6 +130,69 @@ namespace
 		return true;
 	}
 
+	// right click on a z-fight line: offer to delete the second brush of the pair
+	bool SnapBrush(Brush *b);
+
+	int IssueOf(const std::string &line)
+	{
+		size_t open = line.find('['), close = line.find(']');
+		if (open == std::string::npos || close == std::string::npos || close < open + 2 || open > 4)
+			return -1;
+		int n = atoi(line.c_str() + open + 1);
+		return (n >= 1 && n <= (int)issues.size()) ? n - 1 : -1;
+	}
+
+	const char *FixLabel(const std::string &line)
+	{
+		int i = IssueOf(line);
+		static std::string label;
+		if (i >= 0 && issues[i].b2 && line.find("z-fight") != std::string::npos)
+		{
+			label = "Fix: delete the smaller brush at " + Where(issues[i].b2->Center()) + " (Ctrl+Z undoes)";
+			return label.c_str();
+		}
+		if (i >= 0 && issues[i].b && line.find("off the whole-unit grid") != std::string::npos)
+			return "Fix: snap the brush's corners to the grid (Ctrl+Z undoes)";
+		return nullptr;
+	}
+
+	bool FixRun(const std::string &line)
+	{
+		int i = IssueOf(line);
+		if (i >= 0 && !issues[i].b2 && issues[i].b && line.find("off the whole-unit grid") != std::string::npos)
+		{
+			if (!AliveBrush(issues[i].b))
+			{
+				Log::Print("  that one has changed since the check, check the map again\n");
+				return true;
+			}
+			if (SnapBrush(issues[i].b))
+			{
+				Log::Print("  snapped the brush's corners to the grid\n");
+				WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+				Validate::CheckMap();	// check again so the fixed line goes away
+			}
+			else
+				Log::Print("  can't snap that brush without breaking its shape, left as it is\n");
+			return true;
+		}
+		if (i < 0 || !issues[i].b2)
+			return false;
+		Brush *b2 = issues[i].b2;
+		if (!AliveBrush(b2))
+		{
+			Log::Print("  that one has changed since the check, check the map again\n");
+			return true;
+		}
+		Selection::DeselectAll();
+		Selection::SelectBrushSorted(b2);
+		Modify::Delete();
+		issues[i].b2 = nullptr;
+		Log::Print("  deleted the smaller brush of that pair\n");
+		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+		return true;
+	}
+
 	// convex when no corner of any face sticks out past another face's plane (planes point outward).
 	// Brush::IsConvex is for vertex editing and has the sign the other way round
 	bool Convex(Brush *b)
@@ -189,7 +256,7 @@ namespace
 			m.first++;
 		}
 	}
-	struct Pending { bool error; std::string text; Entity *e; Brush *b; };
+	struct Pending { bool error; std::string text; Entity *e; Brush *b; Brush *b2 = nullptr; };
 
 	// prints a group header with the count, then its lines (each one keeps its double click target)
 	void Flush(const char *title, std::vector<Pending> &v, size_t cap = 100)
@@ -208,7 +275,7 @@ namespace
 				numWarnings += (int)(v.size() - cap);
 				break;
 			}
-			Report(p.error, p.text, p.e, p.b);
+			Report(p.error, p.text, p.e, p.b, p.b2);
 		}
 		v.clear();
 	}
@@ -280,11 +347,167 @@ namespace
 		return true;
 	}
 
+	// area of the overlap of two coplanar convex faces (A clipped by the side planes of B)
+	double OverlapArea(Face *fa, Face *fb)
+	{
+		const vec3 n = fa->plane.normal;
+		Winding &wa = fa->GetWinding(), &wb = fb->GetWinding();
+		std::vector<dvec3> poly;
+		for (int i = 0; i < wa.Count(); i++)
+			poly.push_back(dvec3(wa.Vertex(i)->point));
+		const int nb = wb.Count();
+		for (int i = 0; i < nb && poly.size() >= 3; i++)
+		{
+			const dvec3 e0 = dvec3(wb.Vertex(i)->point), e1 = dvec3(wb.Vertex((i + 1) % nb)->point);
+			const dvec3 side = glm::cross(dvec3(n), e1 - e0);	// points out of B's face
+			std::vector<dvec3> out;
+			for (size_t k = 0; k < poly.size(); k++)
+			{
+				const dvec3 &a = poly[k], &b = poly[(k + 1) % poly.size()];
+				const double da = glm::dot(side, a - e0), db = glm::dot(side, b - e0);
+				if (da <= 0)
+					out.push_back(a);
+				if ((da < 0 && db > 0) || (da > 0 && db < 0))
+					out.push_back(a + (b - a) * (da / (da - db)));
+			}
+			poly.swap(out);
+		}
+		if (poly.size() < 3)
+			return 0;
+		dvec3 sum(0);
+		for (size_t k = 0; k < poly.size(); k++)
+			sum += glm::cross(poly[k], poly[(k + 1) % poly.size()]);
+		return fabs(glm::dot(sum, dvec3(n))) * 0.5;
+	}
+
+	// brushes whose faces lie in the same plane facing the same way and overlap: they z-fight
+	void CheckZFight(std::vector<Brush*> &wb, std::vector<Pending> &out)
+	{
+		std::vector<Brush*> v;
+		for (Brush *b : wb)
+		{
+			bool sky = false;	// sky brushes are left out of the check
+			for (Face *f = b->faces; f; f = f->fnext)
+				if (f->texdef.Tex() && !_strnicmp(f->texdef.Tex()->name.c_str(), "sky", 3))
+					sky = true;
+			if (!sky && !Special(b))
+				v.push_back(b);
+		}
+		std::sort(v.begin(), v.end(), [](Brush *a, Brush *b) { return a->mins[0] < b->mins[0]; });
+		for (size_t i = 0; i < v.size(); i++)
+			for (size_t j = i + 1; j < v.size() && v[j]->mins[0] < v[i]->maxs[0]; j++)
+			{
+				Brush *a = v[i], *b = v[j];
+				if (a->mins[1] >= b->maxs[1] || b->mins[1] >= a->maxs[1] || a->mins[2] >= b->maxs[2] || b->mins[2] >= a->maxs[2])
+					continue;
+				bool done = false;
+				for (Face *fa = a->faces; fa && !done; fa = fa->fnext)
+					for (Face *fb = b->faces; fb && !done; fb = fb->fnext)
+					{
+						if (glm::dot(vec3(fa->plane.normal), vec3(fb->plane.normal)) < 0.9999f || fabs((double)fa->plane.dist - fb->plane.dist) > 0.05)
+							continue;
+						const double area = OverlapArea(fa, fb);
+						if (area < 1.0)
+							continue;
+						// the smaller brush is the one the fix removes (a brush inside the other has the smaller box)
+						auto vol = [](Brush *x) { return (double)(x->maxs[0] - x->mins[0]) * (x->maxs[1] - x->mins[1]) * (x->maxs[2] - x->mins[2]); };
+						Brush *keep = vol(a) >= vol(b) ? a : b, *gone = keep == a ? b : a;
+						out.push_back({ false, "Brush at " + Where(a->Center()) + " and brush at " + Where(b->Center()) + ": faces share a plane and overlap (" + std::to_string((int)area) + " sq units), they z-fight. The fix deletes the smaller one, at " + Where(gone->Center()), nullptr, gone, gone });
+						done = true;
+					}
+			}
+	}
+
 	bool OnGrid(float v) { return fabsf(v - floorf(v + 0.5f)) < 0.01f; }
+
+	// one undo step for the snap fix: the brush's faces are swapped for the snapped ones
+	class CmdSnapFix : public Command
+	{
+	public:
+		CmdSnapFix() : Command("Snap Brush To Grid") {}
+		CmdBrushMod bm;
+		Brush *br = nullptr;
+		void MarkLive() { state = LIVE; }	// else the queue throws it away as a no-op
+	private:
+		void Do_Impl() { bm.Do(); }
+		void Undo_Impl() { bm.Undo(); }
+		void Redo_Impl() { bm.Redo(); }
+		void Sel_Impl() { Selection::HandleBrush(br, false); }
+	};
+
+	// snap the brush's corners to whole units: each face's plane is rebuilt from three of its snapped
+	// corners. only kept when the result is still a closed convex brush with every corner on the grid
+	bool SnapBrush(Brush *b)
+	{
+		struct P3 { vec3 p[3]; };
+		std::vector<P3> np;
+		for (Face *f = b->faces; f; f = f->fnext)
+		{
+			if (!f->HasWinding())
+				return false;
+			Winding &w = f->GetWinding();
+			std::vector<vec3> v;
+			for (int i = 0; i < w.Count(); i++)
+				v.push_back(glm::floor(vec3(w.Vertex(i)->point) + vec3(0.5f)));
+			P3 q;
+			bool found = false;
+			for (size_t i = 0; i + 2 < v.size() + 0 && !found; i++)
+				for (size_t j = i + 1; j < v.size() && !found; j++)
+					for (size_t k = j + 1; k < v.size() && !found; k++)
+						if (glm::length(glm::cross(v[i] - v[j], v[k] - v[j])) > 0.5f)
+						{
+							q.p[0] = v[i]; q.p[1] = v[j]; q.p[2] = v[k];
+							found = true;
+						}
+			if (!found)
+				return false;
+			// same facing as before (Make() takes the normal from the point order)
+			const vec3 n = glm::cross(q.p[0] - q.p[1], q.p[2] - q.p[1]);
+			if (glm::dot(n, vec3(f->plane.normal)) < 0)
+				std::swap(q.p[0], q.p[2]);
+			np.push_back(q);
+		}
+
+		CmdSnapFix *cmd = new CmdSnapFix();
+		cmd->br = b;
+		cmd->bm.ModifyBrush(b);
+		size_t k = 0;
+		bool ok = true;
+		for (Face *f = b->faces; f && k < np.size(); f = f->fnext, k++)
+		{
+			for (int i = 0; i < 3; i++)
+				f->plane.pts[i] = np[k].p[i];
+			if (!f->plane.Make())
+				ok = false;
+		}
+		if (ok)
+			ok = b->Build() && Valid(b) && Convex(b);
+		if (ok)
+			for (Face *f = b->faces; f && ok; f = f->fnext)
+			{
+				Winding &w = f->GetWinding();
+				for (int i = 0; i < w.Count(); i++)
+				{
+					const vec3 &p = w.Vertex(i)->point;
+					if (!OnGrid(p[0]) || !OnGrid(p[1]) || !OnGrid(p[2]))
+						ok = false;
+				}
+			}
+		if (!ok)
+		{
+			cmd->bm.RevertBrush(b);
+			b->Build();
+			delete cmd;
+			return false;
+		}
+		cmd->MarkLive();
+		g_cmdQueue.Complete(cmd);
+		return true;
+	}
 
 	void CheckGeometry(const std::vector<Entity*> &all)
 	{
-		std::vector<Pending> offgrid, embedded;
+		std::vector<Pending> offgrid, embedded, zfight;
 
 		// world brushes only: brush entities (doors, plats) overlapping the world is normal
 		std::vector<Brush*> wb;
@@ -328,6 +551,8 @@ namespace
 			}
 		}
 
+		CheckZFight(wb, zfight);
+		Flush("Z-fighting overlaps", zfight);
 		Flush("Brushes off the grid", offgrid);
 		Flush("Entities inside solid", embedded);
 	}
@@ -338,6 +563,8 @@ void Validate::CheckMap()
 	issues.clear();
 	numErrors = numWarnings = 0;
 	WndConsole::lineClick = LineClick;
+	WndConsole::lineFixLabel = FixLabel;
+	WndConsole::lineFixRun = FixRun;
 
 	std::vector<Entity*> all;
 	all.push_back(g_map.world);

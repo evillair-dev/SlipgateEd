@@ -20,6 +20,8 @@
 #include "Theme.h"
 #include "FilePick.h"
 
+extern std::string g_buildCfg;	// config.cpp: the settings kept in the settings file
+
 namespace Build
 {
 	const int STEPS = 3;
@@ -90,6 +92,50 @@ namespace Build
 		WritePrivateProfileStringA(section.c_str(), key.c_str(), ("=" + value).c_str(), IniPath().c_str());
 	}
 
+	// the ini's text lives in the settings file too (one line, with quotes and line breaks escaped), so a
+	// rebuild that wipes the folder next to the exe loses nothing
+	inline std::string Escape(const std::string &s)
+	{
+		std::string o;
+		for (char c : s)
+		{
+			if (c == '%') o += "%25";
+			else if (c == '"') o += "%22";
+			else if (c == '\n') o += "%0A";
+			else if (c == '\r') o += "%0D";
+			else o += c;
+		}
+		return o;
+	}
+	inline std::string Unescape(const std::string &s)
+	{
+		std::string o;
+		for (size_t i = 0; i < s.size(); i++)
+			if (s[i] == '%' && i + 2 < s.size() + 0 && isxdigit((unsigned char)s[i + 1]) && isxdigit((unsigned char)s[i + 2]))
+			{
+				o += (char)strtol(s.substr(i + 1, 2).c_str(), NULL, 16);
+				i += 2;
+			}
+			else
+				o += s[i];
+		return o;
+	}
+	inline std::string IniText()
+	{
+		std::ifstream in(IniPath(), std::ios::binary);
+		return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+	}
+	inline void StoreInCfg()
+	{
+		WritePrivateProfileStringA(NULL, NULL, NULL, IniPath().c_str());	// flush
+		const std::string text = Escape(IniText());
+		if (text != g_buildCfg)
+		{
+			g_buildCfg = text;
+			g_qeconfig.Save();
+		}
+	}
+
 	inline void Save()
 	{
 		WritePrivateProfileStringA(NULL, NULL, NULL, IniPath().c_str());
@@ -119,10 +165,22 @@ namespace Build
 				WriteIni(s, "args" + n, p.steps[k].args);
 			}
 		}
+		StoreInCfg();
 	}
 
 	inline void Load()
 	{
+		if (!g_buildCfg.empty())
+		{	// the settings file has them: rebuild the ini from it (a fresh build folder has none)
+			const std::string text = Unescape(g_buildCfg);
+			if (text != IniText())
+			{
+				std::ofstream out(IniPath(), std::ios::binary | std::ios::trunc);
+				out << text;
+			}
+		}
+		else if (!IniText().empty())
+			StoreInCfg();	// an older install: the ini moves into the settings file
 		std::string maps = g_project.mapPath;
 		for (char &c : maps)
 			if (c == '/') c = '\\';
@@ -161,6 +219,16 @@ namespace Build
 			profile_t fast = DefaultProfile("Fast");
 			fast.steps[1].args = "-fast \"{bsp}\"";
 			settings.profiles.push_back(fast);
+
+			profile_t fin = DefaultProfile("Final");	// full quality: vis level 4, extra4 light with bounce
+			fin.steps[1].args = "-level 4 \"{bsp}\"";
+			fin.steps[2].args = "-extra4 -bounce 2 -lit \"{bsp}\"";
+			settings.profiles.push_back(fin);
+
+			profile_t enh = DefaultProfile("Enhanced Lighting");	// qbsp + vis, light left to the Quick Light preview
+			enh.steps[2].run = false;
+			enh.steps[2].stop = false;
+			settings.profiles.push_back(enh);
 		}
 		if (settings.current < 0 || settings.current >= (int)settings.profiles.size())
 			settings.current = 0;

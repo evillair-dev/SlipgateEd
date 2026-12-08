@@ -41,6 +41,7 @@ BEGIN
         MENUITEM "&Pointfile (load / clear)",      ID_FILE_POINTFILE
         MENUITEM "&Check Map",                  ID_FILE_CHECKMAP
         MENUITEM "&Quick Light\tF6",             ID_FILE_QUICKLIGHT
+        MENUITEM "&Compile Only\tF10",           ID_MISC_COMPILEONLY
         MENUITEM SEPARATOR
         MENUITEM "E&xit",                       ID_FILE_EXIT
     END
@@ -1018,6 +1019,7 @@ IDR_ACCELERATOR1 ACCELERATORS
 BEGIN
     VK_F5,          ID_VIEW_LIGHTPREVIEW,   VIRTKEY, NOINVERT
     VK_F6,          ID_FILE_QUICKLIGHT,     VIRTKEY, NOINVERT
+    VK_F10,         ID_MISC_COMPILEONLY,    VIRTKEY, NOINVERT
     VK_F9,          40997,                  VIRTKEY, NOINVERT
     VK_F9,          40996,                  VIRTKEY, SHIFT, NOINVERT
     "B",            ID_BRUSH_CONE,          VIRTKEY, CONTROL, NOINVERT
@@ -1595,6 +1597,7 @@ BEGIN
     ID_TOGGLE_HIDEDETAIL    "Hide func_detail Brushes (on/off)"
     ID_TOGGLE_SHOWSKIP      "Show Skip Faces, selectable in 3D (on/off)"
     ID_VIEW_LIGHTPREVIEW    "Enhanced 3D Lighting (sphere): the light preview and contrast from Prefs (on/off) (F5)"
+    ID_MISC_COMPILEONLY     "Compile Only: build the lightmaps (qbsp + light), no game launch"
     ID_FILE_QUICKLIGHT      "Quick Light: compile with qbsp + light (no vis) and show the lightmaps in the 3D view (F6)"
     ID_VIEW_QUICKLIGHT      "Quick Light (cube): the compiled lighting in the 3D view. First press compiles (F6), then on/off"
     ID_VIEW_TOOLBAR_LIGHTBAND "Show or hide the Lighting toolbar"

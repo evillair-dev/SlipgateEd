@@ -917,6 +917,7 @@ LONG WINAPI WndMain_Command(
 	case ID_TOOLS_QUARRY:
 		Quarry::Show();
 		break;
+	case ID_MISC_COMPILEONLY:
 	case ID_FILE_QUICKLIGHT:
 		QuickLight::Run();
 		break;

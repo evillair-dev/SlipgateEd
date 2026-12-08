@@ -242,7 +242,6 @@ int WindowGL::OnCreate()
 		else if (g_cfgUI.Antialiasing > 0)
 			Log::Print("Antialiasing: not available, using plain windows\n");
 #ifdef _DEBUG
-		Log::Print(_S("GL_EXTENSIONS: %s\n") << (const char*)glGetString(GL_EXTENSIONS));
 #endif
 
 		//glPolygonStipple((GLubyte *)s_stipple);

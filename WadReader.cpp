@@ -86,8 +86,7 @@ TextureGroup* WadReader::Read(const std::string& filename)
 	{
 		if (lumps[i].type != TYP_MIPTEX)
 		{
-			Log::Warning(_S("%s is not a miptex, ignoring") << lumps[i].name);
-			continue;
+			continue;	// palettes, pics and fonts in a wad are not textures: skipped without a warning
 		}
 
 		miptex_t* qmip = (miptex_t*)(&buf[lumps[i].filepos]);

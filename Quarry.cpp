@@ -9,8 +9,11 @@
 #include "Theme.h"
 #include "WndMain.h"
 #include "Quarry.h"
+#include "map.h"
 
 #include <string>
+#include <vector>
+#include <algorithm>
 
 #ifdef EQ_HAS_WEBVIEW2
 #include <wrl.h>
@@ -56,6 +59,33 @@ namespace
 		s_ctrl->put_Bounds(r);
 	}
 
+	std::string JsonStr(const std::string &s)
+	{
+		std::string o = "\"";
+		for (unsigned char c : s)
+		{
+			if (c == '"' || c == '\\') { o += '\\'; o += (char)c; }
+			else if (c < 32) o += ' ';
+			else o += (char)c;
+		}
+		return o + "\"";
+	}
+
+	std::string BaseName(std::string s)
+	{
+		size_t p = s.find_last_of("/\\");
+		return p == std::string::npos ? s : s.substr(p + 1);
+	}
+
+	std::string WadDir()
+	{
+		std::string dir = g_project.wadPath;
+		std::replace(dir.begin(), dir.end(), '/', '\\');
+		if (!dir.empty() && dir.back() != '\\')
+			dir.push_back('\\');
+		return dir;
+	}
+
 	std::wstring Wide(const std::string &s)
 	{
 		if (s.empty())
@@ -65,6 +95,80 @@ namespace
 		MultiByteToWideChar(CP_ACP, 0, s.c_str(), -1, &w[0], n);
 		w.resize(n - 1);
 		return w;
+	}
+
+	// tells the page which wads eQuakEd knows: the Wad Directory of the project, and the ones the open map uses
+	void SendWadList()
+	{
+		if (!s_web)
+			return;
+		std::string dir = WadDir(), json = "{\"type\":\"wads\",\"files\":[";
+		bool first = true;
+		WIN32_FIND_DATAA fd;
+		HANDLE h = dir.empty() ? INVALID_HANDLE_VALUE : FindFirstFileA((dir + "*.wad").c_str(), &fd);
+		if (h != INVALID_HANDLE_VALUE)
+		{
+			do
+			{
+				if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+					continue;
+				json += (first ? "" : ",") + JsonStr(fd.cFileName);
+				first = false;
+			} while (FindNextFileA(h, &fd));
+			FindClose(h);
+		}
+		json += "],\"map\":[";
+		first = true;
+		if (g_map.world)
+		{
+			std::string key = g_map.world->GetKeyValue("wad"), item;
+			for (size_t i = 0; i <= key.size(); i++)
+			{
+				if (i == key.size() || key[i] == ';')
+				{
+					if (!item.empty())
+					{
+						json += (first ? "" : ",") + JsonStr(BaseName(item));
+						first = false;
+					}
+					item.clear();
+				}
+				else
+					item.push_back(key[i]);
+			}
+		}
+		json += "]}";
+		s_web->PostWebMessageAsJson(Wide(json).c_str());
+	}
+
+	void SendWad(const std::string &name)
+	{
+		if (!s_web || name.empty() || name.find_first_of("/\\:") != std::string::npos)
+			return;
+		std::string path = WadDir() + name, data;
+		FILE *f = fopen(path.c_str(), "rb");
+		if (!f)
+			return;
+		char buf[65536];
+		size_t n;
+		while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+			data.append(buf, n);
+		fclose(f);
+		static const char *tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		std::string b64;
+		b64.reserve(data.size() * 4 / 3 + 4);
+		for (size_t i = 0; i < data.size(); i += 3)
+		{
+			unsigned v = (unsigned char)data[i] << 16;
+			if (i + 1 < data.size()) v |= (unsigned char)data[i + 1] << 8;
+			if (i + 2 < data.size()) v |= (unsigned char)data[i + 2];
+			b64 += tbl[(v >> 18) & 63];
+			b64 += tbl[(v >> 12) & 63];
+			b64 += i + 1 < data.size() ? tbl[(v >> 6) & 63] : '=';
+			b64 += i + 2 < data.size() ? tbl[v & 63] : '=';
+		}
+		std::string json = "{\"type\":\"wad\",\"name\":" + JsonStr(name) + ",\"b64\":\"" + b64 + "\"}";
+		s_web->PostWebMessageAsJson(Wide(json).c_str());
 	}
 
 	void StartWebView(HWND wnd)
@@ -92,6 +196,27 @@ namespace
 								if (SUCCEEDED(s_ctrl.As(&c2)))
 									c2->put_DefaultBackgroundColor({ 255, 10, 10, 10 });	// no white flash while it loads
 								FitWebView();
+								EventRegistrationToken tok;
+								s_web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+									[](ICoreWebView2 *, ICoreWebView2WebMessageReceivedEventArgs *args) -> HRESULT
+									{
+										LPWSTR w = nullptr;
+										if (SUCCEEDED(args->TryGetWebMessageAsString(&w)) && w)
+										{
+											std::wstring msg(w);
+											CoTaskMemFree(w);
+											if (msg == L"listwads")
+												SendWadList();
+											else if (msg.compare(0, 7, L"getwad:") == 0)
+											{
+												std::string name;
+												for (wchar_t c : msg.substr(7))
+													name.push_back(c < 128 ? (char)c : '_');
+												SendWad(name);
+											}
+										}
+										return S_OK;
+									}).Get(), &tok);
 
 								std::string dir = ExeDir() + "quarry";
 								// a virtual https host makes the page a secure context (clipboard, downloads)
@@ -169,6 +294,7 @@ void Quarry::Show()
 	if (s_wnd)
 	{
 		ShowWindow(s_wnd, IsIconic(s_wnd) ? SW_RESTORE : SW_SHOW);
+		SendWadList();
 		SetForegroundWindow(s_wnd);
 		return;
 	}

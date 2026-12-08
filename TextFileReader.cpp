@@ -27,13 +27,10 @@ const std::string& TextFileReader::ReadCurrentLine()
 
 const std::string& TextFileReader::ReadNextLine()
 {
-	char buf[256];
 	curLine.clear();
-
-	do {
-		file.getline(buf, 256);
-		curLine.append(buf);
-	} while (file.gcount() == 256);
+	std::getline(file, curLine);
+	if (!curLine.empty() && curLine.back() == '\r')
+		curLine.pop_back();
 	++line;
 	return curLine;
 }

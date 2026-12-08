@@ -116,6 +116,8 @@ ConfigVar* const cfgUIVars[] = {
 const int cfgUIVarCount = sizeof(cfgUIVars) / sizeof(ConfigVar*);
 
 // editor/env vars:
+std::string g_buildCfg;	// File > Build Settings (tools, game, profiles, Quick Light), the equaked_build.ini text kept in the settings file so it survives a rebuild
+ConfigVarString	cfgv_BuildSettings(g_buildCfg, "BuildSettings", "");
 ConfigVarString	cfgv_QuakePath(g_cfgEditor.QuakePath, "QuakePath", "c:/quake/");
 ConfigVarBool	cfgv_LogConsole(g_cfgEditor.LogConsole, "LogConsole", 0);
 ConfigVarBool	cfgv_LoadLastMap(g_cfgEditor.LoadLastMap, "LoadLastMap", 1);
@@ -138,6 +140,7 @@ ConfigVarInt	cfgv_CloneDist(g_cfgEditor.CloneDist, "CloneDist", 32);
 
 ConfigVar* const cfgEditorVars[] = {
 	&cfgv_QuakePath,
+	&cfgv_BuildSettings,
 	&cfgv_LogConsole,
 	&cfgv_LoadLastMap,
 	&cfgv_AutosaveTime,

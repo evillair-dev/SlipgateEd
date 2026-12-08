@@ -255,6 +255,8 @@ namespace QuickLight
 				if (!match)
 				{
 					unmatched++;
+					if (unmatched <= 20)
+						Log::Print((std::string("  unmatched: ") + tn + " at " + std::to_string((int)c.x) + " " + std::to_string((int)c.y) + " " + std::to_string((int)c.z) + " normal " + std::to_string(nrm.x) + " " + std::to_string(nrm.y) + " " + std::to_string(nrm.z) + "\n").c_str());
 					continue;
 				}
 
@@ -493,6 +495,9 @@ namespace QuickLight
 		frame++;
 	}
 
+	int staleFaces = 0;
+	unsigned staleSince = 0;
+
 	void DrawPass(Brush *list, const glm::vec3 &eye)
 	{
 		if (!loaded || !enabled || !glActiveTexture)
@@ -544,6 +549,7 @@ namespace QuickLight
 		glTexEnvf(GL_TEXTURE_ENV, GL_RGB_SCALE, 2.0f);	// overbright: 128 is the texture as it is
 
 		int stale = 0;
+		staleFaces = 0;
 		for (Brush *brush = list->Next(); brush != list; brush = brush->Next())
 		{
 			if (brush->IsFiltered() || brush->owner->IsPoint() || (brush->showFlags & BFL_TRANS))
@@ -596,13 +602,18 @@ namespace QuickLight
 		glActiveTexture(GL_TEXTURE0);
 		glPopAttrib();
 
+		staleFaces = stale;
+		if (stale > 0 && !staleSince)
+			staleSince = GetTickCount();
+		else if (stale == 0)
+			staleSince = 0;
 		static int shown = -1;
 		if (stale != lastStale)
 		{
 			lastStale = stale;
 			if (stale > 0 || shown > 0)
 			{
-				WndMain_Status(stale > 0 ? (std::string("Quick Light: stale, ") + std::to_string(stale) + " edited faces use the normal lighting (F6 to rebuild)").c_str() : "Quick Light: up to date", 0);
+				WndMain_Status(stale > 0 ? (std::string("Quick Light: stale, ") + std::to_string(stale) + " edited faces use the normal lighting (F10 to recompile)").c_str() : "Quick Light: up to date", 0);
 				shown = stale;
 			}
 		}

@@ -24,7 +24,7 @@ bool ConfigReader::ReadSection()
 				break;
 			Tokenizer tokr(curLine);
 			StringViewList tokens;
-			tokr.All(tokens);
+			try { tokr.All(tokens); } catch (...) { continue; }	// a bad line must not stop startup
 			if (tokens.size() != 2)
 				continue;
 			cfgDict[std::string(tokens[0])] = std::string(tokens[1]);

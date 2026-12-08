@@ -545,7 +545,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 			const int count = w.Count();
 			if (count < 3 || FACE_FILTERED(face->texdef.Tex()) || (face->texdef.Tex() && !_strnicmp(face->texdef.Tex()->name.c_str(), "sky", 3)))
 				continue;
-			const float qk = face->qlDrawn == QuickLight::frame ? g_cfgUI.QuickBlend * 0.01f : 1.0f;	// the compiled lightmap covers it: the Enhanced lighting only adds its share
+			const float qk = (face->qlDrawn == QuickLight::frame || (QuickLight::enabled && QuickLight::Loaded())) ? g_cfgUI.QuickBlend * 0.01f : 1.0f;	// the compiled lightmap covers it: the Enhanced lighting only adds its share
 			if (qk <= 0.001f)
 				continue;
 			const vec3 n = face->plane.normal;
@@ -1352,6 +1352,7 @@ void CameraRenderer::Draw()
 		DrawBridgeGhosts(true);
 	}
 	DrawLightRadii();	// (hides itself in game view)
+	DrawQuickToast();
 	if (!g_bGameViewNow)
 		DrawGroups();
 	EntGhost_Draw3D();
@@ -1370,4 +1371,52 @@ void CameraRenderer::Draw()
 		end = Sys_DoubleTime();
 		Log::Print(_S("Camera: %d ms\n") << (int)(1000 * (end - start)));
 	}
+}
+// "Lightmaps don't match" note at the bottom of the view, shown for a few seconds once edits make faces stale
+void CameraRenderer::DrawQuickToast()
+{
+	if (g_bGameViewNow || !QuickLight::enabled || !QuickLight::Loaded() || QuickLight::staleFaces <= 0 || !QuickLight::staleSince)
+		return;
+	if (GetTickCount() - QuickLight::staleSince > 8000)
+		return;
+	const std::string msg = "Lightmaps don't match the map: press F10 to recompile";
+	const int W = cv.GetWidth();
+	const float boxH = 22, padX = 10;
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_TRANSFORM_BIT | GL_POLYGON_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_BLEND);
+	glDisable(GL_FOG);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0, W, 0, cv.GetHeight(), -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glDisable(GL_CULL_FACE);
+	GLfloat end[4];
+	glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+	glRasterPos2i(0, 10);
+	glCallLists((GLsizei)msg.size(), GL_UNSIGNED_BYTE, msg.c_str());
+	glGetFloatv(GL_CURRENT_RASTER_POSITION, end);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	const float w = end[0] + 2 * padX, x0 = floorf((W - w) * 0.5f), y0 = 28;
+	glColor3f(0.12f, 0.33f, 0.68f);
+	glBegin(GL_QUADS);
+	glVertex2f(x0, y0);
+	glVertex2f(x0 + w, y0);
+	glVertex2f(x0 + w, y0 + boxH);
+	glVertex2f(x0, y0 + boxH);
+	glEnd();
+	glColor3f(1, 1, 1);
+	glRasterPos2f(x0 + padX, y0 + 7);
+	glCallLists((GLsizei)msg.size(), GL_UNSIGNED_BYTE, msg.c_str());
+	glPopMatrix();
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glPopAttrib();
 }

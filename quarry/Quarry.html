@@ -442,6 +442,7 @@ input[type="range"]::-webkit-slider-thumb { background: #9a9c9e; border: 1px sol
 .wadpicker .wpi.on { background: #3a2a14; }
 .pill { color: #d6d6d6; }
 .pill.ok { color: #7bd88f; } .pill.warn { color: #ffb347; } .pill.bad { color: #f07178; }
+#wad-eqd { max-width: 170px; min-width: 0; height: 22px; }
 </style>
 </head>
 <body>
@@ -549,6 +550,7 @@ input[type="range"]::-webkit-slider-thumb { background: #9a9c9e; border: 1px sol
       <div class="wadbar" id="wadbar">
           <button class="btn small" id="wad-load" type="button" title="Open a Quake .wad to pick real textures. It stays in this browser tab; nothing is uploaded.">Load .wad&hellip;</button>
           <span class="wadname" id="wad-name"></span>
+          <select id="wad-eqd" hidden title="Wads from eQuakEd: the project's Wad Directory, with the open map's wads first"></select>
           <button class="btn small" id="wad-clear" type="button" hidden title="Forget the loaded wad">&times;</button>
           <input type="file" id="wad-file" accept=".wad" hidden>
         </div>
@@ -2777,7 +2779,29 @@ tabs();
       if (pending) { const p = pending; pending = null; wadPick(p.inp, p.btn); }
     } catch (e) { note(String(e.message || e)); pending = null; }
   };
-  $('wad-load').addEventListener('click', () => $('wad-file').click());
+  $('wad-load').addEventListener('click', () => { try { $('wad-file').value = ''; $('wad-file').click(); } catch (e) { note(String(e.message || e)); } });
+  /* Inside eQuakEd the editor lists its Wad Directory and the open map's wads, and sends the chosen file over. */
+  if (window.chrome && window.chrome.webview) {
+    const sel = $('wad-eqd'), wv = window.chrome.webview;
+    const fill = (files, mapWads) => {
+      const low = (a) => a.toLowerCase(), inMap = new Set(mapWads.map(low)), have = new Set(files.map(low));
+      const order = files.filter((f) => inMap.has(low(f))).concat(files.filter((f) => !inMap.has(low(f))));
+      sel.textContent = '';
+      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = order.length ? 'Choose a wad from eQuakEd…' : 'No wads in the Wad Directory'; sel.append(o0);
+      for (const f of order) { const o = document.createElement('option'); o.value = f; o.textContent = (inMap.has(low(f)) ? '\u2022 ' : '') + f; if (f === WADS.name) o.selected = true; sel.append(o); }
+      sel.hidden = false;
+    };
+    wv.addEventListener('message', (e) => {
+      const m = e.data || {};
+      if (m.type === 'wads') fill(m.files || [], m.map || []);
+      else if (m.type === 'wad') {
+        try { const bin = atob(m.b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); loadWad(new File([u], m.name)); }
+        catch (err) { note('Could not read ' + m.name + ': ' + (err.message || err)); }
+      }
+    });
+    sel.addEventListener('change', () => { if (sel.value) { note('Loading ' + sel.value + '…'); wv.postMessage('getwad:' + sel.value); } });
+    wv.postMessage('listwads');
+  }
   $('wad-file').addEventListener('change', () => { const f = $('wad-file').files[0]; $('wad-file').value = ''; if (f) loadWad(f); });
   $('wad-clear').addEventListener('click', () => { WADS.list = []; WADS.map = new Map(); WADS.buf = null; WADS.thumbs = new Map(); WADS.name = ''; $('wad-name').textContent = ''; $('wad-clear').hidden = true; wadBtn(); note(''); idb('readwrite', (st) => st.delete('last')); closePicker(); if (window.wadClearGl) window.wadClearGl(); syncKind(); draw(); });
   /* Fit wants the texture's real size. A pick or a typed name that the wad knows sets it. */
