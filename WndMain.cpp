@@ -228,7 +228,7 @@ static void WndMain_DockPanel(Window *w, int l, int t, int r, int b)
 	RedrawWindow(w->wHwnd, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
 
-static float g_fLayersSplit = 0.33f;	// layers list height, as a fraction of the side panel
+static float g_fLayersSplit = 0.16f;	// layers list height, as a fraction of the side panel
 static bool	g_bLayersFolded;			// folded up to just the "Layers" heading
 static int	g_nTexListW;				// Textures tab: wad list width as dragged, 0 for the default
 #define LAYERS_FOLDED_H 24				// the heading, as WndLevel draws it
@@ -1354,7 +1354,12 @@ LONG WINAPI WMain_WndProc(
 				lpToolTipText->hdr.idFrom,	// string ID == cmd ID
 				szToolTip,
 				sizeof(szToolTip));
-			lpToolTipText->lpszText = szToolTip;
+			{	// the tooltip reads the text after this function returns: a local buffer is gone by then (cut-off tips in Release)
+				static char s_tip[128];
+				strncpy(s_tip, szToolTip, sizeof(s_tip) - 1);
+				s_tip[sizeof(s_tip) - 1] = 0;
+				lpToolTipText->lpszText = s_tip;
+			}
 			break;
 			// <---sikk
 

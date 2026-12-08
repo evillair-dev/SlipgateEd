@@ -1677,6 +1677,10 @@ void WndEntity::FillClassList()
 		GetWindowTextA(w_hwndFilter, filter, sizeof(filter));
 	for (char *c = filter; *c; c++)
 		*c = (char)tolower((unsigned char)*c);
+	// first run: start on the monsters with one previewed, so the panel isn't empty
+	static bool firstRun = LoadPct("EntFirstRun", 0) == 0;
+	if (firstRun && w_hwndCategory && !filter[0])
+		SendMessage(w_hwndCategory, CB_SETCURSEL, 7, 0);	// "monster"
 	int cat = w_hwndCategory ? (int)SendMessage(w_hwndCategory, CB_GETCURSEL, 0, 0) : 0;
 
 	SendMessage(w_hwndCtrls[ENT_CLASSLIST], WM_SETREDRAW, FALSE, 0);
@@ -1699,6 +1703,17 @@ void WndEntity::FillClassList()
 	}
 	SendMessage(w_hwndCtrls[ENT_CLASSLIST], WM_SETREDRAW, TRUE, 0);
 	InvalidateRect(w_hwndCtrls[ENT_CLASSLIST], NULL, TRUE);
+	if (firstRun && !filter[0] && cat == 7)
+	{
+		const int row = (int)SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)"monster_ogre");
+		if (row != LB_ERR)
+		{
+			SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_SETCURSEL, row, 0);
+			EntPreview_Set((const EntClass*)SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_GETITEMDATA, row, 0));
+			firstRun = false;
+			SavePct("EntFirstRun", 1);
+		}
+	}
 }
 
 void WndEntity::GetMapState(std::map<std::string, std::string> &kv)

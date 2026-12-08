@@ -863,8 +863,10 @@ LONG WINAPI WndMain_Command(
 	case ID_GRID_TOGGLE:	// sikk - Gridd Toggle
 		g_qeglobals.d_bShowGrid ^= true;
 		g_cfgUI.ShowGrid = g_qeglobals.d_bShowGrid;
+		g_bShowFaceGrid = g_qeglobals.d_bShowGrid;	// 0 also shows/hides the grid on the 3D faces
+		Sys_RegistrySaveInfo("ShowFaceGrid", &g_bShowFaceGrid, sizeof(g_bShowFaceGrid));
 		//PostMessage(g_hwndGrid[0], WM_PAINT, 0, 0);
-		WndMain_UpdateWindows(W_Z | W_XY);
+		WndMain_UpdateWindows(W_Z | W_XY | W_CAMERA);
 		break;
 
 	case ID_GRID_SNAPTOGRID:

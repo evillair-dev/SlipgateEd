@@ -160,7 +160,7 @@ void QE_Init ()
 	QE_InitProject();
 
 	// initialize variables
-	g_qeglobals.d_nGridSize = 8;
+	g_qeglobals.d_nGridSize = 32;
 	{	// the grid from last time, if it's one of the steps on the Grid menu
 		static const int steps[] = { 1, 2, 4, 8, 16, 32, 64, 128, 256 };
 		static const int ids[] = { ID_GRID_1, ID_GRID_2, ID_GRID_4, ID_GRID_8, ID_GRID_16, ID_GRID_32, ID_GRID_64, ID_GRID_128, ID_GRID_256 };

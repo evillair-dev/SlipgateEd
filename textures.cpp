@@ -31,7 +31,7 @@ std::vector<TextureGroup*>	Textures::groups;
 static std::string Wad_FullPath(const std::string& wadfile);
 static std::vector<TextureGroup*> detachedGroups;	// unloaded wads: faces and undo steps may still point at their textures until the map closes
 std::map<std::string, Texture*>	Textures::texMap;
-bool Textures::animate = true;
+bool Textures::animate = false;
 bool Textures::animDrawn = false;
 
 // animated texture sets: +0name..+9name cycle, +aname..+jname is the alternate set
@@ -829,8 +829,9 @@ static std::string Wad_FullPath(const std::string& wadfile)
 		return wadfile;
 	// the wad manager can write names relative to the map file or to the
 	// Quake folder; older maps have names relative to the project's wad folder
-	std::string candidates[3];
+	std::string candidates[4];
 	candidates[0] = g_project.wadPath + wadfile;
+	candidates[3] = g_project.wadPath + IO::FileName(wadfile);	// "gfx/start.wad" when the wad folder already is gfx
 	if (!g_map.name.empty())
 	{
 		std::string mapDir = g_map.name;

@@ -68,7 +68,7 @@ private:
 	HWND w_hwndDefaults = nullptr;
 
 	// draggable gaps under the class list and the description
-	int listPct = 3500, commentPct = 2500;	// in 1/10000ths of the height
+	int listPct = 6400, commentPct = 1300;	// in 1/10000ths of the height
 	int availH = 0;
 	int dragBar = -1, dragY = 0, dragList = 0, dragComment = 0;
 	int classPct = 5500, availW = 0, dragX = 0, dragClass = 0;	// class list's share of the width, 1/10000ths

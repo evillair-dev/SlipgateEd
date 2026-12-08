@@ -174,10 +174,20 @@ void WndMain_ToggleToolbarBand(int id)
 	WndMain_PackRebar();
 }
 
-// back to the order they came in, all shown
+// the order the bands start in (and Reset Toolbar Order goes back to): File, Edit, Flip/Rotate, Panels, Lighting, Build, Show/Hide, View, Select, CSG, Tools, Entity, Primitives, Textures
+static int WndMain_DefaultRank(int id)
+{
+	static const int order[REBARBANDCOUNT] = { 0, 1, 3, 2, 13, 11, 12, 10, 4, 5, 6, 7, 8, 9 };
+	for (int i = 0; i < REBARBANDCOUNT; i++)
+		if (order[i] == id)
+			return i;
+	return id;
+}
+
+// back to the starting order, all shown
 void WndMain_ResetToolbarOrder()
 {
-	std::stable_sort(s_bands.begin(), s_bands.end(), [](const hostBand_t &a, const hostBand_t &b) { return a.id < b.id; });
+	std::stable_sort(s_bands.begin(), s_bands.end(), [](const hostBand_t &a, const hostBand_t &b) { return WndMain_DefaultRank(a.id) < WndMain_DefaultRank(b.id); });
 	for (hostBand_t &b : s_bands)
 		b.hidden = false;
 	WndMain_PackRebar();
@@ -652,6 +662,7 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 
 	assert(tb == REBARBANDCOUNT);
 
+	std::stable_sort(s_bands.begin(), s_bands.end(), [](const hostBand_t &x, const hostBand_t &y) { return WndMain_DefaultRank(x.id) < WndMain_DefaultRank(y.id); });
 	WndMain_RestoreBandLayout();
 	WndMain_PackRebar();
 	WndMain_UpdateToggleBand();

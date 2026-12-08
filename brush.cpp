@@ -11,7 +11,7 @@
 #include "Layers.h"
 
 bool g_bBoxEntities = false;	// View > Toggle > Show Entities as Boxes (GrayBox always does)
-bool g_bAnimModels = true;	// View > Toggle > Animate Models
+bool g_bAnimModels = false;	// View > Toggle > Animate Models
 bool g_bAnimModelsDrawn = false;	// an animated model was drawn last frame: keep redrawing
 bool g_bGameView = false;
 bool g_bGameViewNow = false;

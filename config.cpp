@@ -26,20 +26,20 @@ Config	g_qeconfig;
 // here we are, a big dumbass flat global list of cvars, just like every id engine
 
 // ui/drawing vars:
-ConfigVarInt	cfgv_RenderMode(g_cfgUI.TextureMode, "TextureMode", 2);	// pixelated
+ConfigVarInt	cfgv_RenderMode(g_cfgUI.TextureMode, "TextureMode", 1);	// pixelated
 ConfigVarInt	cfgv_Anisotropy(g_cfgUI.Anisotropy, "Anisotropy", 1);
 ConfigVarInt	cfgv_FieldOfView(g_cfgUI.FieldOfView, "FieldOfView", 90);
 ConfigVarInt	cfgv_ShadeStrength(g_cfgUI.ShadeStrength, "ShadeStrength", 50);
-ConfigVarInt	cfgv_GridSize(g_cfgUI.GridSize, "GridSize", 8);
+ConfigVarInt	cfgv_GridSize(g_cfgUI.GridSize, "GridSize", 32);
 ConfigVarInt	cfgv_FogOn(g_cfgUI.FogOn, "FogOn", 0);
 ConfigVarInt	cfgv_FogDist(g_cfgUI.FogDist, "FogDist", 2048);
-ConfigVarInt	cfgv_EnhancedLighting(g_cfgUI.EnhancedLighting, "EnhancedLighting", 0);
-ConfigVarInt	cfgv_UIFontSize(g_cfgUI.UIFontSize, "UIFontSize", 15);
-ConfigVarInt	cfgv_Contrast(g_cfgUI.Contrast, "Contrast", 0);
-ConfigVarInt	cfgv_SkyAmbient(g_cfgUI.SkyAmbient, "SkyAmbient", 30);
-ConfigVarInt	cfgv_QuickBlend(g_cfgUI.QuickBlend, "QuickBlend", 0);
+ConfigVarInt	cfgv_EnhancedLighting(g_cfgUI.EnhancedLighting, "EnhancedLighting", 1);
+ConfigVarInt	cfgv_UIFontSize(g_cfgUI.UIFontSize, "UIFontSize", 13);
+ConfigVarInt	cfgv_Contrast(g_cfgUI.Contrast, "Contrast", 50);
+ConfigVarInt	cfgv_SkyAmbient(g_cfgUI.SkyAmbient, "SkyAmbient", 20);
+ConfigVarInt	cfgv_QuickBlend(g_cfgUI.QuickBlend, "QuickBlend", 20);
 ConfigVarInt	cfgv_LightShadows(g_cfgUI.LightShadows, "LightShadows", 0);
-ConfigVarInt	cfgv_LightPreview(g_cfgUI.LightPreview, "LightPreview", 0);
+ConfigVarInt	cfgv_LightPreview(g_cfgUI.LightPreview, "LightPreview", 50);
 ConfigVarInt	cfgv_Antialiasing(g_cfgUI.Antialiasing, "Antialiasing", 0);
 ConfigVarInt	cfgv_DrawMode(g_cfgUI.DrawMode, "DrawMode", 2);
 ConfigVarInt	cfgv_ViewFilter(g_cfgUI.ViewFilter, "ViewFilter", BFL_HIDDEN);
@@ -48,8 +48,8 @@ ConfigVarString	cfgv_HiddenEntCats(g_hiddenEntCats, "HiddenEntCats", "");
 ConfigVarInt	cfgv_Stipple(g_cfgUI.Stipple, "Stipple", 1);
 ConfigVarInt	cfgv_RadiantLights(g_cfgUI.RadiantLights, "RadiantLights", 1);
 ConfigVarInt	cfgv_ToolbarSize(g_cfgUI.ToolbarSize, "ToolbarSize", 150);
-ConfigVarFloat	cfgv_Gamma(g_cfgUI.Gamma, "Gamma", 1.0f);
-ConfigVarFloat	cfgv_Brightness(g_cfgUI.Brightness, "Brightness", 1.0f);
+ConfigVarFloat	cfgv_Gamma(g_cfgUI.Gamma, "Gamma", 0.8f);
+ConfigVarFloat	cfgv_Brightness(g_cfgUI.Brightness, "Brightness", 1.1f);
 ConfigVarInt	cfgv_PathlineMode(g_cfgUI.PathlineMode, "PathMode", 1);
 ConfigVarBool	cfgv_HideUnusedTextures(g_cfgUI.HideUnusedTextures, "HideUnusedTextures", 1);
 
