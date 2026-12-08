@@ -32,6 +32,8 @@ struct texListRow_t {
 	bool inMap;			// in the map's wad key
 };
 static std::vector<texListRow_t> g_texRows;
+static bool g_texAllTex = false;	// every wad in the folder loaded, so all their textures show at once
+static void TexList_Scan();
 static bool g_texShowAll = true;	// every wad in the folder, or just the map's
 
 static std::string TexList_Base(const std::string &path)
@@ -54,6 +56,7 @@ matched by file name, since the map's key may hold relative or full paths
 static void TexList_Scan()
 {
 	g_texRows.clear();
+	g_texRows.push_back({ TLROW_ALL, "All Textures", "", "", 0, false });	// every wad together
 
 	std::vector<std::string> inMap;
 	if (g_texTool)
@@ -131,6 +134,35 @@ static RECT TexList_ListRect(HWND wnd)
 
 static void TexList_ClampScroll(HWND wnd);
 
+// load every wad of the wad folder so the browser shows all their textures together; off: back to the map's wads
+static void TexList_SetAllTextures(bool on)
+{
+	if (on == g_texAllTex)
+		return;
+	g_texAllTex = on;
+	Sys_BeginWait();
+	if (on)
+	{
+		std::vector<std::string> todo;
+		for (const texListRow_t &r : TexList_Rows())
+			if (r.kind == TLROW_GROUP && r.group.empty() && !r.path.empty())
+				todo.push_back(r.path);
+		int n = 0;
+		for (const std::string &path : todo)
+		{
+			WndMain_Status((std::string("Loading wads ") + std::to_string(++n) + " / " + std::to_string(todo.size())).c_str(), 0);
+			Textures::MenuLoadWad(path);
+		}
+		g_vTexture.SetOnlyGroup("");	// every wad together
+	}
+	else
+		Textures::MenuReloadAll();	// wads opened for browsing go, except ones the map uses
+	Sys_EndWait();
+	g_vTexture.Refresh();
+	TexList_Scan();
+	WndMain_UpdateWindows(W_TEXTURE);
+}
+
 // the eye's menu, opened under 'anchor' (client coordinates of 'owner')
 static void TexList_ViewMenu(HWND owner, RECT anchor)
 {
@@ -192,7 +224,7 @@ static void TexList_Paint(HWND wnd, HDC dc)
 		if (row.bottom < list.top || row.top > list.bottom)
 			continue;
 		const texListRow_t &r = rows[i];
-		bool picked = !r.group.empty() && r.group == only;
+		bool picked = r.kind == TLROW_ALL ? g_texAllTex : (!r.group.empty() && r.group == only && !g_texAllTex);
 		if (picked)
 		{
 			Theme::Fill(dc, row, Theme::Button);
@@ -344,6 +376,14 @@ static LRESULT CALLBACK TexList_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM l
 		if (i >= 0 && i < (int)rows.size() && rows[i].kind != TLROW_HEADER)
 		{
 			texListRow_t r = rows[i];	// a load rescans the rows
+			if (r.kind == TLROW_ALL)
+			{
+				TexList_SetAllTextures(!g_texAllTex);
+				InvalidateRect(wnd, NULL, FALSE);
+				SetFocus(g_hwndMain);
+				return 0;
+			}
+			g_texAllTex = false;	// a wad picked: only its textures (the others stay loaded until Reset Wads)
 			if (r.kind == TLROW_GROUP && r.group.empty())
 			{
 				// load it to browse; it only joins the map's wad list once a texture from it is used
@@ -412,6 +452,7 @@ void WndTexList_GetMapState(std::map<std::string, std::string> &kv)
 	kv["tex.grouped"] = g_vTexture.Grouped() ? "1" : "0";
 	kv["tex.used"] = g_cfgUI.HideUnusedTextures ? "1" : "0";
 	kv["tex.allwads"] = g_texShowAll ? "1" : "0";
+	kv["tex.alltex"] = g_texAllTex ? "1" : "0";
 	kv["tex.wad"] = g_vTexture.OnlyGroup();
 }
 
@@ -434,6 +475,8 @@ void WndTexList_SetMapState(const std::map<std::string, std::string> &kv)
 		g_cfgUI.HideUnusedTextures = *v == "1";
 	if ((v = get("tex.allwads")))
 		g_texShowAll = *v == "1";
+	if ((v = get("tex.alltex")) && (*v == "1") != g_texAllTex)
+		TexList_SetAllTextures(*v == "1");
 	std::string wad;
 	if ((v = get("tex.wad")))
 		wad = *v;
