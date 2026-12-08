@@ -43,13 +43,20 @@ namespace Theme
 
 	// one cached brush per color
 	inline HBRUSH Brush(COLORREF c)
-	{
-		static COLORREF colors[16];
-		static HBRUSH brushes[16];
+	{	// the first 16 colours stay for good; colours beyond them (a colour picker dragging) go through a ring of 64
+		static COLORREF colors[80];
+		static HBRUSH brushes[80];
+		static int ring = 0;
 		int i = 0;
-		for (; i < 15 && brushes[i]; i++)
+		for (; i < 80 && brushes[i]; i++)
 			if (colors[i] == c)
 				return brushes[i];
+		if (i >= 80)
+		{
+			i = 16 + ring;
+			ring = (ring + 1) % 64;
+			DeleteObject(brushes[i]);
+		}
 		colors[i] = c;
 		return brushes[i] = CreateSolidBrush(c);
 	}

@@ -11,6 +11,8 @@ bool ConfigReader::ReadSection()
 	{
 		ReadNextLine();
 	}
+	if (!onSectionTitle())
+		return false;	// end of the file: no more sections
 	int cbracket = curLine.find(']');
 	if (curLine[0] == '[' && cbracket != std::string::npos)
 	{
@@ -33,7 +35,9 @@ bool ConfigReader::ReadSection()
 	else
 		Error(_S("Malformed configuration file on line %d") << line);
 
-	return onSectionTitle();
+	if (AtEnd())
+		curLine.clear();	// nothing follows: the next call reports the end
+	return true;	// a section was read (the last one in the file ends at the end, not at a title)
 }
 
 const std::string& ConfigReader::currentSection()

@@ -28,6 +28,7 @@ struct qecfgUI_t
 	int		ViewFilter;
 	int		Stipple;
 	int		RadiantLights;
+	int		GrayEdges;	// Gray Box: outline every face
 	int		KeepLightModels;	// Lights filtered: their 3D models stay
 	int		ToolbarSize;	// icon size in percent, read at startup
 
@@ -94,6 +95,16 @@ struct qecfgColors_t
 		gridText,
 		texBackground,
 		texText;
+	vec3 grayBase = vec3(73 / 255.0f, 79 / 255.0f, 81 / 255.0f),	// Gray Box: the colour of the faces
+		grayWire = vec3(31 / 255.0f, 34 / 255.0f, 36 / 255.0f);	// and of the grid lines on them
+	vec3 grayEdge = vec3(23 / 255.0f),	// Gray Box: the outline of each face
+		groupWire = vec3(0.72f, 0.42f, 1.0f),		// group outlines and names
+		groupSelected = vec3(0.86f, 0.22f, 0.22f),
+		doorTravel = vec3(0.2f, 0.8f, 1.0f),		// helpers drawn over the map
+		platTravel = vec3(1.0f, 0.55f, 0.1f),
+		trainPath = vec3(0.7f, 1.0f, 0.3f),
+		monsterHull = vec3(1.0f, 0.55f, 0.85f),
+		jumpArc = vec3(0.2f, 0.85f, 1.0f);
 };
 
 struct qecfgProject_t

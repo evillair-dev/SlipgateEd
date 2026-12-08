@@ -96,6 +96,8 @@ void Main_Init()
 
 		QE_Init();
 		Sys_DeltaTime();
+		WndMain_UpdateWindows(W_SCENE | W_TEXTURE);	// everything draws once with the loaded colours, as after Apply
+		WndMain_ForceUpdateWindows(W_SCENE | W_TEXTURE);
 #ifndef _DEBUG
 	}
 	catch (std::exception &ex)

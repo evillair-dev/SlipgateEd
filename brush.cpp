@@ -9,6 +9,7 @@
 #include "map.h"
 #include "Models.h"
 #include "Layers.h"
+#include "select.h"
 
 bool g_bBoxEntities = false;	// View > Toggle > Show Entities as Boxes (GrayBox always does)
 bool g_bAnimModels = false;	// View > Toggle > Animate Models
@@ -695,6 +696,28 @@ void Brush::FreeList(Brush *pList)
 
 
 
+// graybox faces: the texture's alpha picks between the face colour (alpha 1) and the grid line colour as it is (alpha 0)
+static void Brush_GrayEnv(bool on)
+{
+	if (!wglGetCurrentContext())
+		return;
+	if (!on)
+	{
+		glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+		return;
+	}
+	glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
+	glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, GL_INTERPOLATE);
+	glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE0_RGB, GL_PRIMARY_COLOR);
+	glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND0_RGB, GL_SRC_COLOR);
+	glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE1_RGB, GL_TEXTURE);
+	glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND1_RGB, GL_SRC_COLOR);
+	glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE2_RGB, GL_TEXTURE);
+	glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND2_RGB, GL_SRC_ALPHA);
+	glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_ALPHA, GL_REPLACE);
+	glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE0_ALPHA, GL_PRIMARY_COLOR);
+}
+
 /*
 ==================
 Brush::Draw
@@ -822,6 +845,9 @@ void Brush::Draw ()
 		extern unsigned g_grayGridTex;
 		glEnable(GL_TEXTURE_2D);
 		glBindTexture(GL_TEXTURE_2D, g_grayGridTex);
+		Brush_GrayEnv(true);
+		glEnable(GL_POLYGON_OFFSET_FILL);	// the faces sit a little back, so their edges can be drawn over them
+		glPolygonOffset(1.0f, 1.0f);
 	}
 
 	// frozen point entities: darker boxes (frozen brushes get a film over them instead)
@@ -839,12 +865,24 @@ void Brush::Draw ()
 		if (FACE_FILTERED(face->texdef.Tex()))
 			continue;
 
+		// graybox: a selected brush or face shows its own texture, lit as in the textured mode
+		const bool grayReal = gray && (Selection::IsBrushSelected(this) || Selection::IsFaceSelected(face));
+		const bool grayFace = gray && !grayReal;
+		if (gray && grayFace && tprev)
+		{	// back to the grid after a textured face
+			extern unsigned g_grayGridTex;
+			glBindTexture(GL_TEXTURE_2D, g_grayGridTex);
+			Brush_GrayEnv(true);
+			tprev = NULL;
+		}
 		//assert(face->texdef.tex);
-		if (face->texdef.Tex() != tprev && g_cfgUI.DrawMode == CD_TEXTURED)
+		if (face->texdef.Tex() != tprev && (g_cfgUI.DrawMode == CD_TEXTURED || grayReal))
 		{
 			// set the texture for this face
 			tprev = face->texdef.Tex();
 			Textures::Frame(tprev)->glTex.Bind();
+			if (grayReal)
+				Brush_GrayEnv(false);	// a real texture: modulated as usual
 		}
 
 		if (g_cfgUI.DrawMode == CD_TEXTURED && face->texdef.Tex()->sky2 && Textures::animate)
@@ -858,7 +896,13 @@ void Brush::Draw ()
 		}
 
 //		glColor3fv(face->d_color);
-		glColor4f(face->d_color[0] * dim, face->d_color[1] * dim, face->d_color[2] * dim, 0.6f);	// lunaran TODO: pref for alpha
+		if (grayReal)
+		{
+			const float sh = FakeShade(vec3(face->plane.normal)) * dim;
+			glColor4f(sh, sh, sh, 0.6f);
+		}
+		else
+			glColor4f(face->d_color[0] * dim, face->d_color[1] * dim, face->d_color[2] * dim, 0.6f);	// lunaran TODO: pref for alpha
 		if (g_cfgUI.DrawMode == CD_TEXTURED && g_cfgUI.EnhancedLighting && face->texdef.Tex() && !_strnicmp(face->texdef.Tex()->name.c_str(), "*lava", 5))
 		{	// lava glows: a stronger, redder, self-lit look (the game's lava is saturated red-orange)
 			const float d = std::max(dim, 0.85f) * 0.5f * (face->d_color[0] + face->d_color[1] + face->d_color[2]) / 1.5f;
@@ -870,7 +914,7 @@ void Brush::Draw ()
 
 	    for (i = 0; i < w.Count(); i++)
 		{
-			if (gray)
+			if (grayFace)
 			{	// world-aligned from the face's dominant axis, a line every grid step
 				const vec3 p(w[i]->point);
 				const double ax = fabs(face->plane.normal.x), ay = fabs(face->plane.normal.y), az = fabs(face->plane.normal.z);
@@ -881,7 +925,7 @@ void Brush::Draw ()
 				else
 					glTexCoord2f(p.x * gridInv, p.z * gridInv);
 			}
-			else if (g_cfgUI.DrawMode == CD_TEXTURED)
+			else if (g_cfgUI.DrawMode == CD_TEXTURED || grayReal)
 			{
 				float st[2];
 				Textures::WarpST(face->texdef.Tex(), vec3(w[i]->point), &w[i]->s, st);
@@ -895,6 +939,27 @@ void Brush::Draw ()
 	if (owner->IsPoint() && (g_cfgUI.DrawMode == CD_TEXTURED || g_cfgUI.DrawMode == CD_GRAYBOX))
 		glEnable(GL_TEXTURE_2D);
 
+	if (gray)
+	{
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		if (g_cfgUI.GrayEdges)
+		{	// graybox: every face's edge in the Face edges colour
+			glDisable(GL_TEXTURE_2D);
+			glColor3f(g_colors.grayEdge.r, g_colors.grayEdge.g, g_colors.grayEdge.b);
+			for (face = faces; face; face = face->fnext)
+			{
+				Winding &w = face->GetWinding();
+				if (!w.Count() || FACE_FILTERED(face->texdef.Tex()))
+					continue;
+				glBegin(GL_LINE_LOOP);
+				for (i = 0; i < w.Count(); i++)
+					glVertex3fv(&w[i]->point[0]);
+				glEnd();
+			}
+			glEnable(GL_TEXTURE_2D);
+		}
+		Brush_GrayEnv(false);
+	}
 	glBindTexture(GL_TEXTURE_2D, 0);
 }
 

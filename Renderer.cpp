@@ -139,7 +139,7 @@ void Renderer::DrawLifts(bool fill)
 				if (fill)
 				{
 					glDepthMask(GL_FALSE);
-					glColor4f(0.2f, 0.8f, 1.0f, 0.18f * al);
+					glColor4f(g_colors.doorTravel.r, g_colors.doorTravel.g, g_colors.doorTravel.b, 0.18f * al);
 					glBegin(GL_QUADS);
 					for (int i = 0; i < 4; i++)
 					{
@@ -153,7 +153,7 @@ void Renderer::DrawLifts(bool fill)
 				}
 								if (l == 0)
 					glDisable(GL_DEPTH_TEST);	// only the selected one shows through walls
-				glColor4f(0.2f, 0.8f, 1.0f, al);
+				glColor4f(g_colors.doorTravel.r, g_colors.doorTravel.g, g_colors.doorTravel.b, al);
 				glBegin(GL_LINES);
 				for (int i = 0; i < 4; i++)
 				{
@@ -204,7 +204,7 @@ void Renderer::DrawLifts(bool fill)
 			{
 				// see-through sides, behind everything solid but hiding nothing
 				glDepthMask(GL_FALSE);
-				glColor4f(1.0f, 0.55f, 0.1f, 0.18f * alpha);
+				glColor4f(g_colors.platTravel.r, g_colors.platTravel.g, g_colors.platTravel.b, 0.18f * alpha);
 				glBegin(GL_QUADS);
 				for (int i = 0; i < 4; i++)
 				{
@@ -220,7 +220,7 @@ void Renderer::DrawLifts(bool fill)
 				glDepthMask(GL_TRUE);
 			}
 
-			glColor4f(1.0f, 0.55f, 0.1f, alpha);
+			glColor4f(g_colors.platTravel.r, g_colors.platTravel.g, g_colors.platTravel.b, alpha);
 			glBegin(GL_LINES);
 			for (int i = 0; i < 4; i++)
 			{
@@ -326,7 +326,7 @@ void Renderer::DrawTrainPaths()
 			// wait tick
 			if (e->GetKeyValueFloat("wait") != 0)
 			{
-				glColor4f(0.7f, 1.0f, 0.3f, al);
+				glColor4f(g_colors.trainPath.r, g_colors.trainPath.g, g_colors.trainPath.b, al);
 				const vec3 t1 = a + vec3(0, 0, 4), t2 = a + vec3(0, 0, 20);
 				glVertex3fv(&t1.x); glVertex3fv(&t2.x);
 				const vec3 s1 = a + vec3(-4, 0, 20), s2 = a + vec3(4, 0, 20);
@@ -349,7 +349,7 @@ void Renderer::DrawTrainPaths()
 				continue;
 			}
 			const vec3 b = pos(n);
-			glColor4f(0.7f, 1.0f, 0.3f, al);
+			glColor4f(g_colors.trainPath.r, g_colors.trainPath.g, g_colors.trainPath.b, al);
 			glVertex3fv(&a.x); glVertex3fv(&b.x);
 
 			vec3 dir = b - a;
@@ -388,7 +388,7 @@ void Renderer::DrawTrainPaths()
 				if ((hot.count(c) != 0) != (pass == 1))
 					continue;
 				const vec3 lo = pos(c), hi = lo + size;
-				glColor4f(0.7f, 1.0f, 0.3f, al);
+				glColor4f(g_colors.trainPath.r, g_colors.trainPath.g, g_colors.trainPath.b, al);
 				for (int i = 0; i < 4; i++)
 				{
 					const int j = (i + 1) % 4;
@@ -498,7 +498,7 @@ void Renderer::DrawMonsterHulls()
 		const vec3 org = e->GetOrigin();
 		const bool blocked = HullBlocked(solids, org, hmins, hmaxs);
 		const float al = selected ? 1.0f : 0.4f;
-		const vec3 col = blocked ? vec3(1.0f, 0.2f, 0.2f) : vec3(1.0f, 0.55f, 0.85f);
+		const vec3 col = blocked ? vec3(1.0f, 0.2f, 0.2f) : g_colors.monsterHull;
 
 		if (selected)
 			glDisable(GL_DEPTH_TEST);
@@ -862,7 +862,7 @@ void Renderer::DrawPushArcs()
 		const float alpha = std::find(selected.begin(), selected.end(), e) != selected.end() ? 1.0f : 0.45f;
 
 		glLineWidth(2);
-		glColor4f(0.2f, 0.85f, 1.0f, alpha);
+		glColor4f(g_colors.jumpArc.r, g_colors.jumpArc.g, g_colors.jumpArc.b, alpha);
 		glBegin(GL_LINE_STRIP);
 		for (const vec3 &p : path)
 			glVertex3fv(&p.x);

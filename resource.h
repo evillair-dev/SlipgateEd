@@ -175,6 +175,8 @@
 #define IDC_BUTTON_COLORDELETE          1311
 #define IDC_EDIT_KEYLIST                1312
 #define IDC_EDIT_MOUSELIST              1313
+#define IDC_BUTTON_COLOR13              1314
+#define IDC_BUTTON_COLOR14              1315
 #define IDC_COMBO_TEXFIND               1316
 #define IDC_COMBO_TEXREPLACE            1317
 #define IDC_TEXFIND_SAMPLE              1318
@@ -351,6 +353,7 @@
 #define ID_FILE_QUICKLIGHT              40535
 #define ID_MISC_COMPILEONLY             40539
 #define IDC_CHECK_KEEPLIGHTMODELS       4970
+#define IDC_CHECK_GRAYEDGES             5250
 #define ID_VIEW_QUICKLIGHT              40536
 #define ID_FILTER_CATEGORIES            40538
 #define ID_SELECTION_GROUP              40525

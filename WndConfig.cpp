@@ -13,6 +13,7 @@
 #include "Command.h"
 #include "CameraView.h"
 #include "BuildDlg.h"
+#include "ColorTable.h"
 #include <algorithm>
 #include <Shlobj.h>
 
@@ -489,7 +490,9 @@ struct cfgColorTab_s {
 	HBRUSH br = NULL;	// 0-255 int
 };
 
-#define CFG_COLORS 12
+#define CFG_COLORS 40	// room for the table (ColorTable.h)
+#define IDC_COLORSW0 5200	// the swatches are made from the table: this id + its row
+static int cfgColorCount = 0;
 static cfgColorTab_s cfgColorTabs[CFG_COLORS];
 
 /*
@@ -499,18 +502,9 @@ WndCfg_WndToColors
 */
 void WndCfg_WndToColors(qecfgColors_t &colors = g_colors)
 {
-	colors.brush = cfgColorTabs[0].color;
-	colors.selection = cfgColorTabs[1].color;
-	colors.tool = cfgColorTabs[2].color;
-	colors.camBackground = cfgColorTabs[3].color;
-	colors.camGrid = cfgColorTabs[4].color;
-	colors.gridBackground = cfgColorTabs[5].color;
-	colors.gridMinor = cfgColorTabs[6].color;
-	colors.gridMajor = cfgColorTabs[7].color;
-	colors.gridBlock = cfgColorTabs[8].color;
-	colors.gridText = cfgColorTabs[9].color;
-	colors.texBackground = cfgColorTabs[10].color;
-	colors.texText = cfgColorTabs[11].color;
+	const std::vector<colorDef_t> &defs = ColorDefs();
+	for (int i = 0; i < (int)defs.size() && i < cfgColorCount; i++)
+		colors.*defs[i].member = cfgColorTabs[i].color;
 }
 
 /*
@@ -549,18 +543,26 @@ WndCfg_SetColorTabs
 */
 void WndCfg_ColorsToWnd(qecfgColors_t &colors = g_colors)
 {
-	WndCfg_SetupColorTab(0, IDC_BUTTON_COLOR1, colors.brush);
-	WndCfg_SetupColorTab(1, IDC_BUTTON_COLOR2, colors.selection);
-	WndCfg_SetupColorTab(2, IDC_BUTTON_COLOR3, colors.tool);
-	WndCfg_SetupColorTab(3, IDC_BUTTON_COLOR4, colors.camBackground);
-	WndCfg_SetupColorTab(4, IDC_BUTTON_COLOR5, colors.camGrid);
-	WndCfg_SetupColorTab(5, IDC_BUTTON_COLOR6, colors.gridBackground);
-	WndCfg_SetupColorTab(6, IDC_BUTTON_COLOR7, colors.gridMinor);
-	WndCfg_SetupColorTab(7, IDC_BUTTON_COLOR8, colors.gridMajor);
-	WndCfg_SetupColorTab(8, IDC_BUTTON_COLOR9, colors.gridBlock);
-	WndCfg_SetupColorTab(9, IDC_BUTTON_COLOR10, colors.gridText);
-	WndCfg_SetupColorTab(10, IDC_BUTTON_COLOR11, colors.texBackground);
-	WndCfg_SetupColorTab(11, IDC_BUTTON_COLOR12, colors.texText);
+	const std::vector<colorDef_t> &defs = ColorDefs();
+	for (int i = 0; i < (int)defs.size() && i < cfgColorCount; i++)
+	{
+		WndCfg_SetupColorTab(i, IDC_COLORSW0 + i, colors.*defs[i].member);
+		if (cfgColorTabs[i].hwndBtn)
+			InvalidateRect(cfgColorTabs[i].hwndBtn, NULL, FALSE);
+	}
+}
+
+// the swatches: one owner-draw button for each row of the table (the old fixed ones in the .rc go)
+static void WndCfg_CreateColorSwatches()
+{
+	for (int id = IDC_BUTTON_COLOR1; id <= IDC_BUTTON_COLOR14; id++)
+		if (id != IDC_COMBO_COLOR && id != IDC_BUTTON_COLORSAVE && id != IDC_BUTTON_COLORDELETE && id != IDC_EDIT_KEYLIST && id != IDC_EDIT_MOUSELIST)
+			if (HWND old = GetDlgItem(hwndCfgColor, id))
+				DestroyWindow(old);
+	cfgColorCount = (int)std::min<size_t>(ColorDefs().size(), CFG_COLORS);
+	for (int i = 0; i < cfgColorCount; i++)
+		CreateWindowExA(0, "BUTTON", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_FLAT,
+			0, 0, 40, 22, hwndCfgColor, (HMENU)(INT_PTR)(IDC_COLORSW0 + i), g_qeglobals.d_hInstance, NULL);
 }
 
 void WndCfg_FillColorCombo()
@@ -587,6 +589,7 @@ void WndCfg_SelectColor(int btnIDD)
 		{
 			DoColorSelect(cfgColorTabs[i].color, cfgColorTabs[i].color);
 			WndCfg_ColorMakeHBrush(i);
+			InvalidateRect(cfgColorTabs[i].hwndBtn, NULL, FALSE);
 			return;
 		}
 	}
@@ -965,11 +968,11 @@ struct prefLayout_t
 		SendMessage(s, WM_SETFONT, (WPARAM)(id == IDC_PREF_HEADING ? Pref_BoldFont() : Theme::UIFont()), FALSE);
 		return s;
 	}
-	void Heading(const char *text, int x = labelX)
+	void Heading(const char *text, int x = labelX, int w = 300)
 	{
 		if (y > 20)
 			y += 12;
-		Static(IDC_PREF_HEADING, text, x, y, 300, 22, SS_LEFT | SS_CENTERIMAGE);
+		Static(IDC_PREF_HEADING, text, x, y, w, 22, SS_LEFT | SS_CENTERIMAGE);
 		y += 28;
 	}
 	void Label(const char *text)
@@ -1552,33 +1555,36 @@ static void Pref_LayoutColors(HWND p)
 	L.Place(IDC_BUTTON_COLORSAVE, cx + comboW + g2 + delW + g2, saveW, 26);
 	L.Next(40);
 
-	// three equal columns centered as a block, one swatch/label grid
+	// three equal columns centered as a block, filled from the table (ColorTable.h)
 	const int colW = 190, colGap = 30, cols = 3;
 	const int x0 = (pageW - (cols * colW + (cols - 1) * colGap)) / 2;
 	auto cxOf = [&](int c) { return x0 + c * (colW + colGap); };
 	const int top = L.y;
 
-	L.y = top;
-	L.Heading("Map Views", cxOf(0) + 8);
-	L.Swatch(IDC_BUTTON_COLOR1, "Brushes", cxOf(0), colW);
-	L.Swatch(IDC_BUTTON_COLOR2, "Selection", cxOf(0), colW);
-	L.Swatch(IDC_BUTTON_COLOR3, "Tools", cxOf(0), colW);
-
-	L.y = top;
-	L.Heading("Camera", cxOf(1) + 8);
-	L.Swatch(IDC_BUTTON_COLOR4, "Background", cxOf(1), colW);
-	L.Swatch(IDC_BUTTON_COLOR5, "Grid", cxOf(1), colW);
-	L.Heading("Textures", cxOf(1) + 8);
-	L.Swatch(IDC_BUTTON_COLOR11, "Background", cxOf(1), colW);
-	L.Swatch(IDC_BUTTON_COLOR12, "Text", cxOf(1), colW);
-
-	L.y = top;
-	L.Heading("Grid", cxOf(2) + 8);
-	L.Swatch(IDC_BUTTON_COLOR6, "Background", cxOf(2), colW);
-	L.Swatch(IDC_BUTTON_COLOR7, "Minor Lines", cxOf(2), colW);
-	L.Swatch(IDC_BUTTON_COLOR8, "Major Lines", cxOf(2), colW);
-	L.Swatch(IDC_BUTTON_COLOR9, "Block Lines", cxOf(2), colW);
-	L.Swatch(IDC_BUTTON_COLOR10, "Text", cxOf(2), colW);
+	const std::vector<colorDef_t> &defs = ColorDefs();
+	for (int col = 0; col < cols; col++)
+	{
+		L.y = top;
+		const char *section = "";
+		for (int i = 0; i < (int)defs.size() && i < cfgColorCount; i++)
+		{
+			if (defs[i].col != col)
+				continue;
+			if (strcmp(section, defs[i].section))
+			{
+				section = defs[i].section;
+				L.Heading(section, cxOf(col) + 8, colW - 8);
+			}
+			L.Swatch(IDC_COLORSW0 + i, defs[i].label, cxOf(col), colW);
+			if (!strcmp(defs[i].key, "grayEdge"))
+			{	// the on/off for the outline, at the end of its row
+				HWND chk = CreateWindowExA(0, "BUTTON", "On", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+					cxOf(col) + colW - 48, L.y - 28 + 3, 48, 22, p, (HMENU)(INT_PTR)IDC_CHECK_GRAYEDGES, g_qeglobals.d_hInstance, NULL);
+				SendMessage(chk, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+				SendMessage(chk, BM_SETCHECK, g_cfgUI.GrayEdges ? BST_CHECKED : BST_UNCHECKED, 0);
+			}
+		}
+	}
 }
 
 // the dialog itself: size, tab strip and footer buttons
@@ -1831,6 +1837,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_NOSTIPPLE, BM_SETCHECK, (ui.Stipple ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_SETCHECK, (ui.RadiantLights ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_SETCHECK, (ui.KeepLightModels ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgColor, IDC_CHECK_GRAYEDGES, BM_SETCHECK, (ui.GrayEdges ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_SETCURSEL, Pref_FilterChoice(ui.TextureMode), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_SETPOS, TRUE, Pref_AnisoPos(ui.Anisotropy));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_SETPOS, TRUE, min(max(12, (ui.FieldOfView + 2) / 5), 24));
@@ -1956,6 +1963,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.Stipple = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_NOSTIPPLE, BM_GETCHECK, 0, 0);
 	cfgUI.RadiantLights = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_GETCHECK, 0, 0);
 	cfgUI.KeepLightModels = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_GETCHECK, 0, 0);
+	cfgUI.GrayEdges = SendDlgItemMessage(hwndCfgColor, IDC_CHECK_GRAYEDGES, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.Gamma = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_GETPOS, 0, 0) * 0.1f;
 	cfgUI.Brightness = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_GETPOS, 0, 0) * 0.1f;
 	{	// keep an old saved mode unless a different choice was picked
@@ -2216,7 +2224,14 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	g_cfgUI = cfgCtx.cfgUI;
 	if (enhChanged)
 		g_bGameView = g_cfgUI.EnhancedLighting != 0;	// same pairing as the toolbar button
-	g_colors = cfgCtx.cfgColor;
+	{	// colours that are worked into the faces (Gray Box base): the brushes are built again
+		bool facesChanged = false;
+		for (const colorDef_t &d : ColorDefs())
+			facesChanged = facesChanged || (d.faces && g_colors.*d.member != cfgCtx.cfgColor.*d.member);
+		g_colors = cfgCtx.cfgColor;
+		if (facesChanged)
+			g_map.BuildBrushData();
+	}
 	if (refilter)	// after the copy, so the new mode and anisotropy are used
 		Textures::SetTextureMode(g_cfgUI.TextureMode);
 	if (reshade)	// face colors are worked out when brushes are built
@@ -2264,7 +2279,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			if (cfgColorTabs[i].hwndBtn != dis->hwndItem)
 				continue;
 			FillRect(dis->hDC, &dis->rcItem, cfgColorTabs[i].br);
-			Theme::Frame(dis->hDC, dis->rcItem, (dis->itemState & ODS_FOCUS) ? Theme::Accent : Theme::Hot);
+			Theme::Frame(dis->hDC, dis->rcItem, (dis->itemState & ODS_FOCUS) ? Theme::Accent : RGB(104, 106, 108));	// a light edge, so dark swatches show on the dark panel
 			return TRUE;
 		}
 	}
@@ -2283,6 +2298,40 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		for (int i = 0; i < CFG_COLORS; i++)
 			if (cfgColorTabs[i].hwndBtn == (HWND)lParam)
 				return (INT_PTR)cfgColorTabs[i].br;
+	}
+	// right click on a swatch: put its colour (or all of them) back to the default
+	if (uMsg == WM_CONTEXTMENU)
+	{
+		for (int i = 0; i < cfgColorCount && i < CFG_COLORS; i++)
+			if (cfgColorTabs[i].hwndBtn == (HWND)wParam)
+			{
+				POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+				if (lParam == -1)
+				{
+					RECT r;
+					GetWindowRect(cfgColorTabs[i].hwndBtn, &r);
+					pt = { r.left, r.bottom };
+				}
+				HMENU m = CreatePopupMenu();
+				AppendMenuA(m, MF_STRING, 1, "Reset to default");
+				AppendMenuA(m, MF_STRING, 2, "Reset all colors on this page");
+				const int pick = (int)TrackPopupMenu(m, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwndDlg, NULL);
+				DestroyMenu(m);
+				if (pick)
+				{
+					const std::vector<colorDef_t> &defs = ColorDefs();
+					for (int k = 0; k < cfgColorCount && k < (int)defs.size(); k++)
+						if (pick == 2 || k == i)
+						{
+							cfgColorTabs[k].color = defs[k].def;
+							WndCfg_ColorMakeHBrush(k);
+							InvalidateRect(cfgColorTabs[k].hwndBtn, NULL, FALSE);
+						}
+					WndCfg_ListSel(hwndCfg);
+					g_needApply = true;
+				}
+				return TRUE;
+			}
 	}
 	INT_PTR themed;
 	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
@@ -2321,6 +2370,13 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		return TRUE;
 
 	case WM_COMMAND:
+		if (LOWORD(wParam) >= IDC_COLORSW0 && LOWORD(wParam) < IDC_COLORSW0 + CFG_COLORS && HIWORD(wParam) == BN_CLICKED)
+		{	// a colour swatch (made from the table)
+			WndCfg_SelectColor(LOWORD(wParam));
+			WndCfg_ListSel(hwndCfg);
+			g_needApply = true;
+			return TRUE;
+		}
 		if (HIWORD(wParam) == EN_CHANGE)
 		{
 			switch (LOWORD(wParam))
@@ -2417,24 +2473,6 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_BUTTON_DELPROJ:
 			WndCfg_DoDeleteProject();
 			break;
-		case IDC_BUTTON_COLOR1:
-		case IDC_BUTTON_COLOR2:
-		case IDC_BUTTON_COLOR3:
-		case IDC_BUTTON_COLOR4:
-		case IDC_BUTTON_COLOR5:
-		case IDC_BUTTON_COLOR6:
-		case IDC_BUTTON_COLOR7:
-		case IDC_BUTTON_COLOR8:
-		case IDC_BUTTON_COLOR9:
-		case IDC_BUTTON_COLOR10:
-		case IDC_BUTTON_COLOR11:
-		case IDC_BUTTON_COLOR12:
-			WndCfg_SelectColor(LOWORD(wParam));
-			//InvalidateRect(hwndCfg, NULL, TRUE);
-			//UpdateWindow(hwndCfg);
-			WndCfg_ListSel(hwndCfg);
-			g_needApply = true;
-			break;
 		case IDC_BUTTON_COLORSAVE:
 			WndCfg_DoSaveColors();
 			break;
@@ -2445,6 +2483,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_CHECK_NOSTIPPLE:
 		case IDC_CHECK_RADIANTLIGHTS:
 		case IDC_CHECK_KEEPLIGHTMODELS:
+		case IDC_CHECK_GRAYEDGES:
 		case IDC_CHECK_AUTOSAVE:
 		case IDC_CHECK_LOGCONSOLE:
 		case IDC_CHECK_VFEEXCLUSIVE:
@@ -2613,6 +2652,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 
 	hwndCfgColor = CreateDialog(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_CONFIG_COLOR), hwndCfg, (DLGPROC)ConfigSubDlgProc);
 	Pref_PlacePage(hwndCfgColor);
+	WndCfg_CreateColorSwatches();
 	WndCfg_ColorsToWnd();
 	WndCfg_FillColorCombo();
 	Pref_LayoutColors(hwndCfgColor);

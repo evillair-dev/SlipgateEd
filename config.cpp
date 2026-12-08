@@ -3,6 +3,7 @@
 //==============================
 
 #include "pre.h"
+#include "ColorTable.h"
 #include "qedefs.h"
 #include "strlib.h"
 #include "cmdlib.h"
@@ -47,6 +48,7 @@ std::string g_hiddenEntCats;	// View > Filter: entity categories hidden (EntFilt
 ConfigVarString	cfgv_HiddenEntCats(g_hiddenEntCats, "HiddenEntCats", "");
 ConfigVarInt	cfgv_Stipple(g_cfgUI.Stipple, "Stipple", 1);
 ConfigVarInt	cfgv_RadiantLights(g_cfgUI.RadiantLights, "RadiantLights", 1);
+ConfigVarInt	cfgv_GrayEdges(g_cfgUI.GrayEdges, "GrayEdges", 1);
 ConfigVarInt	cfgv_KeepLightModels(g_cfgUI.KeepLightModels, "KeepLightModels", 0);
 ConfigVarInt	cfgv_ToolbarSize(g_cfgUI.ToolbarSize, "ToolbarSize", 150);
 ConfigVarFloat	cfgv_Gamma(g_cfgUI.Gamma, "Gamma", 0.8f);
@@ -92,6 +94,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_Stipple,
 	&cfgv_RadiantLights,
 	&cfgv_KeepLightModels,
+	&cfgv_GrayEdges,
 	&cfgv_ToolbarSize,
 	&cfgv_Gamma,
 	&cfgv_Brightness,
@@ -359,18 +362,11 @@ bool Config::ParseColors(ConfigReader& cfgFile, qecfgColors_t &colors)
 {
 	cfgFile.ReadString("name", colors.name);
 
-	cfgFile.ReadVec3("brush", colors.brush);
-	cfgFile.ReadVec3("selection", colors.selection);
-	cfgFile.ReadVec3("tool", colors.tool);
-	cfgFile.ReadVec3("camBackground", colors.camBackground);
-	cfgFile.ReadVec3("camGrid", colors.camGrid);
-	cfgFile.ReadVec3("gridBackground", colors.gridBackground);
-	cfgFile.ReadVec3("gridMinor", colors.gridMinor);
-	cfgFile.ReadVec3("gridMajor", colors.gridMajor);
-	cfgFile.ReadVec3("gridBlock", colors.gridBlock);
-	cfgFile.ReadVec3("gridText", colors.gridText);
-	cfgFile.ReadVec3("texBackground", colors.texBackground);
-	cfgFile.ReadVec3("texText", colors.texText);
+	int found = 0;
+	for (const colorDef_t &d : ColorDefs())
+		found += cfgFile.ReadVec3(d.key, colors.*d.member) ? 1 : 0;
+	if (cfgFile.currentSection() == "colors")
+		Log::Print(_S("Colors: %d of %d read from the settings file\n") << found << (int)ColorDefs().size());
 
 	return false;
 }
@@ -380,18 +376,8 @@ void Config::WriteColor(std::ofstream &f, qecfgColors_t &col)
 	std::string vec;
 
 	f << "\"name\" \"" << col.name << "\"\n";
-	f << "\"brush\" \"" <<			strlib::VecToString(col.brush) << "\"\n";
-	f << "\"selection\" \"" <<		strlib::VecToString(col.selection) << "\"\n";
-	f << "\"tool\" \"" <<			strlib::VecToString(col.tool) << "\"\n";
-	f << "\"camBackground\" \"" <<	strlib::VecToString(col.camBackground) << "\"\n";
-	f << "\"camGrid\" \"" <<		strlib::VecToString(col.camGrid) << "\"\n";
-	f << "\"gridBackground\" \"" <<	strlib::VecToString(col.gridBackground) << "\"\n";
-	f << "\"gridMinor\" \"" <<		strlib::VecToString(col.gridMinor) << "\"\n";
-	f << "\"gridMajor\" \"" <<		strlib::VecToString(col.gridMajor) << "\"\n";
-	f << "\"gridBlock\" \"" <<		strlib::VecToString(col.gridBlock) << "\"\n";
-	f << "\"gridText\" \"" <<		strlib::VecToString(col.gridText) << "\"\n";
-	f << "\"texBackground\" \"" <<	strlib::VecToString(col.texBackground) << "\"\n";
-	f << "\"texText\" \"" <<		strlib::VecToString(col.texText) << "\"\n";
+	for (const colorDef_t &d : ColorDefs())
+		f << "\"" << d.key << "\" \"" << strlib::VecToString(col.*d.member) << "\"\n";
 }
 
 void Config::StandardColorPresets()
@@ -595,6 +581,7 @@ bool Config::Load()
 		return false;
 	}
 
+	Log::Print(_S("Reading settings from %s\n") << cfgPath);
 	projectPresets.clear();
 	colorPresets.clear();
 
@@ -658,6 +645,7 @@ bool Config::Load()
 		}
 	}
 
+	Log::Print(_S("Loaded colours: 3D background %.3f %.3f %.3f, textures background %.3f %.3f %.3f\n") << g_colors.camBackground[0] << g_colors.camBackground[1] << g_colors.camBackground[2] << g_colors.texBackground[0] << g_colors.texBackground[1] << g_colors.texBackground[2]);
 	ExpandProjectPaths();
 	return true;
 }
@@ -670,6 +658,10 @@ void Config::Save()
 	cfgpath += Config_FileName(false);
 
 	std::ofstream fs(cfgpath);
+	if (!fs)
+		Log::Print(_S("Could not write settings to %s\n") << cfgpath);
+	else
+		Log::Print(_S("Writing settings to %s (3D background %.3f %.3f %.3f)\n") << cfgpath << g_colors.camBackground[0] << g_colors.camBackground[1] << g_colors.camBackground[2]);
 
 	fs << "[editor]\n";
 	for (int i = 0; i < cfgEditorVarCount; i++)

@@ -993,12 +993,16 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 	glDisable(GL_TEXTURE_2D);
 
 	// fully selected brushes, then loose faces
-	for (brush = pList->Next(); brush != pList; brush = brush->Next())
-		for (face = brush->faces; face; face = face->fnext)
-			face->Draw();
+	// (the graybox shows a selection as its plain texture: no tint)
+	if (g_cfgUI.DrawMode != CD_GRAYBOX)
+	{
+		for (brush = pList->Next(); brush != pList; brush = brush->Next())
+			for (face = brush->faces; face; face = face->fnext)
+				face->Draw();
 
-	for (auto fIt = Selection::faces.begin(); fIt != Selection::faces.end(); ++fIt)
-		(*fIt)->Draw();
+		for (auto fIt = Selection::faces.begin(); fIt != Selection::faces.end(); ++fIt)
+			(*fIt)->Draw();
+	}
 
 	glDisable(GL_BLEND);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
@@ -1018,8 +1022,6 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 }
 
 // group colours: purple lines for a group that isn't selected, red for one that is
-static const vec3 GROUP_COLOR(0.72f, 0.42f, 1.0f);
-static const vec3 GROUP_SELECTED_COLOR(0.86f, 0.22f, 0.22f);
 
 /*
 ==============
@@ -1046,7 +1048,7 @@ void CameraRenderer::DrawGroups()
 	glPolygonOffset(-1.0f, -1.0f);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 	glLineWidth(1.0f);
-	glColor4f(0.55f, 0.38f, 0.75f, 0.3f);	// just a hint of membership
+	glColor4f(g_colors.groupWire.r * 0.76f, g_colors.groupWire.g * 0.9f, g_colors.groupWire.b * 0.75f, 0.3f);	// just a hint of membership
 	for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
 	{
 		if (!b->group || b->IsFiltered())
@@ -1118,7 +1120,7 @@ void CameraRenderer::DrawGroupLabels()
 		const float w = end[0] + 2 * padX;
 
 		const float x0 = floorf(sx - w * 0.5f), y0 = floorf(sy);
-		const vec3 &col = g.selected ? GROUP_SELECTED_COLOR : GROUP_COLOR;
+		const vec3 &col = g.selected ? g_colors.groupSelected : g_colors.groupWire;
 		glColor3f(col.r * (g.selected ? 1.0f : 0.7f), col.g * (g.selected ? 1.0f : 0.7f), col.b * (g.selected ? 1.0f : 0.7f));
 		glBegin(GL_QUADS);
 		glVertex2f(x0, y0);
@@ -1157,8 +1159,22 @@ bool CameraRenderer::DrawTools()
 unsigned g_grayGridTex = 0;
 static void MakeGrayGridTexture()
 {
+	if (!wglGetCurrentContext())
+		return;
+	// the lines carry the Wireframe colour (the faces are modulated by the Base colour), made again when the colours change
+	static vec3 madeBase(-1), madeWire(-1);
+	if (g_grayGridTex && (madeBase != g_colors.grayBase || madeWire != g_colors.grayWire))
+	{
+		glDeleteTextures(1, &g_grayGridTex);
+		g_grayGridTex = 0;
+	}
 	if (g_grayGridTex)
 		return;
+	madeBase = g_colors.grayBase;
+	madeWire = g_colors.grayWire;
+	unsigned char line[3];
+	for (int k = 0; k < 3; k++)
+		line[k] = (unsigned char)(255.0f * glm::clamp(g_colors.grayWire[k], 0.0f, 1.0f));	// the colour as picked: the lines are not shaded (alpha 0 = "use this, not the face colour")
 	// the first frames can be drawn before glewInit(): the entry points are still null then
 	if (!glGenerateMipmap)
 		return;
@@ -1166,11 +1182,12 @@ static void MakeGrayGridTexture()
 	std::vector<unsigned char> px((size_t)N * N * 4, 255);
 	for (int y = 0; y < N; y++)
 		for (int x = 0; x < N; x++)
-			if (x < 2 || y < 2)
-			{
-				unsigned char *p = &px[((size_t)y * N + x) * 4];
-				p[0] = p[1] = p[2] = 120;
-			}
+		{	// every texel carries the line colour, only the alpha tells line (0) from face (255): the mip levels then average
+			// the mask alone and never mix the line colour with white
+			unsigned char *p = &px[((size_t)y * N + x) * 4];
+			p[0] = line[0]; p[1] = line[1]; p[2] = line[2];
+			p[3] = (x < 2 || y < 2) ? 0 : 255;
+		}
 	glGenTextures(1, &g_grayGridTex);
 	glBindTexture(GL_TEXTURE_2D, g_grayGridTex);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, N, N, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
