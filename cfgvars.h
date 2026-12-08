@@ -28,6 +28,7 @@ struct qecfgUI_t
 	int		ViewFilter;
 	int		Stipple;
 	int		RadiantLights;
+	int		KeepLightModels;	// Lights filtered: their 3D models stay
 	int		ToolbarSize;	// icon size in percent, read at startup
 
 	float	Gamma;

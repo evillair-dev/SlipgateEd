@@ -861,6 +861,8 @@ BEGIN
     CONTROL         "Dotted Selection Lines",IDC_CHECK_NOSTIPPLE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,108,114,12
     CONTROL         "Radiant-Style (Diamond) Lights",IDC_CHECK_RADIANTLIGHTS,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,120,114,12
+    CONTROL         "Keep light models when Lights are filtered",IDC_CHECK_KEEPLIGHTMODELS,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,120,114,12
     CONTROL         "Enabled",IDC_PREF_ENHANCED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,132,114,12
     CONTROL         "",IDC_SLIDER_GAMMA,"msctls_trackbar32",TBS_TOP | TBS_NOTICKS | WS_TABSTOP,6,48,102,15
     GROUPBOX        "Gamma",IDC_STATIC,0,30,114,36

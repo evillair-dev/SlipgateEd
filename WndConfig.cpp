@@ -1442,6 +1442,7 @@ static void Pref_LayoutUI(HWND p)
 	L.Heading("Display");
 	L.Check(IDC_CHECK_NOSTIPPLE);
 	L.Check(IDC_CHECK_RADIANTLIGHTS);
+	L.Check(IDC_CHECK_KEEPLIGHTMODELS);
 	Pref_Tips(p, {
 		{ IDC_PREF_LAYOUT0, "Click a layout, then Apply or OK. View > Presets switches right away." },
 		{ IDC_PREF_LAYOUT0 + 1, "Click a layout, then Apply or OK. View > Presets switches right away." },
@@ -1462,6 +1463,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_SLIDER_BRIGHTNESS, "Texture brightness. Applies to the textures right away." },
 		{ IDC_CHECK_NOSTIPPLE, "Draws selection outlines dotted." },
 		{ IDC_CHECK_RADIANTLIGHTS, "Draws light entities as Radiant-style diamonds." },
+		{ IDC_CHECK_KEEPLIGHTMODELS, "When Lights are hidden by the View filter, the lights that have a 3D model keep showing it (no diamonds or boxes)." },
 	});
 }
 
@@ -1828,6 +1830,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 {
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_NOSTIPPLE, BM_SETCHECK, (ui.Stipple ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_SETCHECK, (ui.RadiantLights ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_SETCHECK, (ui.KeepLightModels ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_SETCURSEL, Pref_FilterChoice(ui.TextureMode), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_SETPOS, TRUE, Pref_AnisoPos(ui.Anisotropy));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOV, TBM_SETPOS, TRUE, min(max(12, (ui.FieldOfView + 2) / 5), 24));
@@ -1952,6 +1955,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 {
 	cfgUI.Stipple = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_NOSTIPPLE, BM_GETCHECK, 0, 0);
 	cfgUI.RadiantLights = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_GETCHECK, 0, 0);
+	cfgUI.KeepLightModels = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_GETCHECK, 0, 0);
 	cfgUI.Gamma = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_GETPOS, 0, 0) * 0.1f;
 	cfgUI.Brightness = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_GETPOS, 0, 0) * 0.1f;
 	{	// keep an old saved mode unless a different choice was picked
@@ -2440,6 +2444,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 
 		case IDC_CHECK_NOSTIPPLE:
 		case IDC_CHECK_RADIANTLIGHTS:
+		case IDC_CHECK_KEEPLIGHTMODELS:
 		case IDC_CHECK_AUTOSAVE:
 		case IDC_CHECK_LOGCONSOLE:
 		case IDC_CHECK_VFEEXCLUSIVE:

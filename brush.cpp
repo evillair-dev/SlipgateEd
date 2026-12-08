@@ -111,6 +111,12 @@ bool Brush::IsFiltered() const
 	if (Layers::IsHidden(layer))
 		return true;
 
+	{	// Lights filtered, but their 3D models stay (Prefs > Display)
+		const unsigned f = owner->showflags | owner->eclass->showFlags;
+		if (g_cfgUI.KeepLightModels && owner->IsPoint() && (f & EFL_LIGHT) && (VIEWFILTER_NOW & f) == (VIEWFILTER_NOW & EFL_LIGHT)
+			&& (VIEWFILTER_NOW & EFL_LIGHT))
+			return false;
+	}
 	return owner->IsFiltered();
 }
 
@@ -726,9 +732,14 @@ void Brush::Draw ()
 			}
 			else if (!g_bShowLights || g_bGameViewNow)
 				return;
+			if ((VIEWFILTER_NOW & EFL_LIGHT) && !(hasModel && g_bShowLightModels))
+				return;	// filtered: only a model is kept
+			if (VIEWFILTER_NOW & EFL_LIGHT)
+				useModels = true;
 		}
 
-		if (g_cfgUI.ShowAngles && !g_bGameViewNow && (owner->eclass->form & EntClass::ECF_ANGLE))
+		const bool lightsFiltered = (owner->eclass->showFlags & EFL_LIGHT) && (VIEWFILTER_NOW & EFL_LIGHT);
+		if (g_cfgUI.ShowAngles && !g_bGameViewNow && !lightsFiltered && (owner->eclass->form & EntClass::ECF_ANGLE))
 			DrawFacingAngle();
 
 		if (useModels)
@@ -785,6 +796,9 @@ void Brush::Draw ()
 				return;
 			}
 		}
+
+		if (lightsFiltered)
+			return;
 
 		if (g_cfgUI.RadiantLights && (owner->eclass->showFlags & EFL_LIGHT) && owner->GetKeyValue("_surface").empty())
 		{

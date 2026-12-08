@@ -47,6 +47,7 @@ std::string g_hiddenEntCats;	// View > Filter: entity categories hidden (EntFilt
 ConfigVarString	cfgv_HiddenEntCats(g_hiddenEntCats, "HiddenEntCats", "");
 ConfigVarInt	cfgv_Stipple(g_cfgUI.Stipple, "Stipple", 1);
 ConfigVarInt	cfgv_RadiantLights(g_cfgUI.RadiantLights, "RadiantLights", 1);
+ConfigVarInt	cfgv_KeepLightModels(g_cfgUI.KeepLightModels, "KeepLightModels", 0);
 ConfigVarInt	cfgv_ToolbarSize(g_cfgUI.ToolbarSize, "ToolbarSize", 150);
 ConfigVarFloat	cfgv_Gamma(g_cfgUI.Gamma, "Gamma", 0.8f);
 ConfigVarFloat	cfgv_Brightness(g_cfgUI.Brightness, "Brightness", 1.1f);
@@ -90,6 +91,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_HiddenEntCats,
 	&cfgv_Stipple,
 	&cfgv_RadiantLights,
+	&cfgv_KeepLightModels,
 	&cfgv_ToolbarSize,
 	&cfgv_Gamma,
 	&cfgv_Brightness,
