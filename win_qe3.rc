@@ -1114,7 +1114,6 @@ IDB_SPLASH              BITMAP                  "splash.bmp"
 IDR_TOOLBAR2            BITMAP                  "toolbar2.bmp"
 
 IDB_TOOLBAR48           BITMAP                  "toolbar48.bmp"
-IDB_TB_SURFACE          BITMAP                  "toolbar_surface48.bmp"
 
 IDB_SAMPLE              BITMAP                  "sample.bmp"
 

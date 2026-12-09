@@ -1,15 +1,7 @@
-# App icon on panels + floating Textures = docked layout (eQuakEd 3.3 b3)
+# eQuakEd b3 - Surface Inspector button moved
 
-Files: Window.h, Window.cpp, WndMain.cpp, WndMain.h, WndMain_Menu.cpp. Drop in, Rebuild Solution.
-Goes on top of eQuakEd_b3_layers_surface_toggles.zip (WndMain_Menu.cpp includes the earlier menu changes).
-
-Panel icons
-- Every window with the dark title bar now shows the eQuakEd icon (IDI_ICON1): floating Entities, Textures, Layers, Surface Inspector, grid/camera views and the themed dialogs. Done once in Window::DarkTitleBar (new Window::AppIcon).
-
-Floating Textures (4-view layouts)
-- Now a "Textures" frame holding the very same parts as the docked Textures tab: control strip (view menu, find, reload, Usage/Group/Used/Size), wad list on the left with the draggable gap, browser, search bar at the bottom. One layout function (WndMain_LayoutTexPanel) is used by both.
-- The old bottom bar (orange Usage/Group buttons) is no longer used there.
-- T / Panels button / Window > Texture View toggle it. Size and visibility are remembered (TexFloatPos); first time it takes the old floating browser's place.
-- Wad list width is shared with the docked tab.
-- Switching between layout C and A/B moves the parts between the side panel and the frame.
-- Checked: MinGW syntax pass (also without -fpermissive for WndMain.cpp / Window.cpp). Not built with MSVC or run here, so layout switching and the first open are the things to try.
+- One Surface Inspector button, at the end of the Panels band (console, entity, textures, surface), using cell 44 of toolbar48.bmp (Yves's redrawn blue grid).
+- Removed the old cell-44 button from the Textures band (Replace All stays).
+- Removed toolbar_surface48.bmp: its loading code (WndMain_Toolbar.cpp), its rc line (win_qe3.rc) and IDB_TB_SURFACE (resource.h). Delete toolbar_surface48.bmp from the repo.
+- Theme::AddToolbarIcon is now unused but kept for future icons.
+- Not shipped: toolbar48.bmp (use your own). toolbar2.bmp cell 44 still has the old small art, used only if the 48px strip fails to load.

@@ -8,7 +8,6 @@
 #define IDR_TOOLBAR1                    109
 #define IDR_TOOLBAR2                    110
 #define IDB_TOOLBAR48                   220
-#define IDB_TB_SURFACE                  221
 #define IDD_FINDREPLACE                 111
 #define IDD_ENTITY                      115
 #define IDD_FINDBRUSH                   119
