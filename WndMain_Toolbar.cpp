@@ -33,7 +33,7 @@ struct hostBand_t {
 };
 static std::vector<hostBand_t> s_bands;	// in on-screen order
 static const int BAND_GRIP = 12;
-static const char *s_bandNames[REBARBANDCOUNT] = { "File", "Edit", "Panels", "Flip / Rotate", "Select", "CSG", "Tools", "Entity", "Primitives", "Textures", "View", "Build", "Show / Hide", "Lighting" };
+static const char *s_bandNames[REBARBANDCOUNT] = { "File", "Edit", "Panels", "Transform", "Select", "CSG", "Tools", "Entity", "Primitives", "Textures", "View", "Build", "Show / Hide", "Lighting" };
 static HWND s_bandTips = NULL;	// a tooltip with the band's name over the grip and the gaps (the buttons keep their own)		// the grip strip at the left of each band while unlocked
 
 struct qeBandSave_t {
@@ -54,11 +54,20 @@ static void WndMain_NotifyHeight()
 	SendMessage(g_hwndMain, WM_NOTIFY, ID_REBAR, (LPARAM)&nm);
 }
 
+// shifts the visible bands in [from, to) right so their row sits centered; rowEnd is where the row's last gap ends
+static void WndMain_CenterRow(size_t from, size_t to, int rowEnd, int width)
+{
+	const int shift = (std::max)(0, (width - (rowEnd - WndMain_ToolbarGap())) / 2);
+	for (size_t i = from; i < to; i++)
+		if (!s_bands[i].hidden)
+			OffsetRect(&s_bands[i].rect, shift, 0);
+}
+
 /*
 ==============
 WndMain_PackRebar
 
-lays every visible band out in its order and sizes the host to the rows
+lays every visible band out in its order and sizes the host to the rows, each row centered
 ==============
 */
 void WndMain_PackRebar()
@@ -72,6 +81,7 @@ void WndMain_PackRebar()
 		return;
 	const int grip = g_bToolbarsUnlocked ? BAND_GRIP : 0;
 	int x = 0, y = 0, rowH = 0;
+	size_t rowStart = 0;
 	for (hostBand_t &b : s_bands)
 	{
 		if (b.hidden)
@@ -91,22 +101,31 @@ void WndMain_PackRebar()
 		const int w = grip + b.width, need = w + WndMain_ToolbarGap();
 		if (x > 0 && x + need > width)
 		{
+			WndMain_CenterRow(rowStart, &b - s_bands.data(), x, width);
+			rowStart = &b - s_bands.data();
 			y += rowH;
 			x = 0;
 			rowH = 0;
 		}
 		b.rect = { x, y, x + w, y + b.height };
+		x += need;
+		rowH = (std::max)(rowH, b.height);
+	}
+	WndMain_CenterRow(rowStart, s_bands.size(), x, width);
+	for (hostBand_t &b : s_bands)
+	{
+		if (b.hidden)
+			continue;
 		if (s_bandTips)
 		{
 			TOOLINFOA ti = { sizeof(ti) };
 			ti.hwnd = g_hwndRebar;
 			ti.uId = (UINT_PTR)b.id;
-			ti.rect = { x, y, x + need, y + b.height };
+			ti.rect = b.rect;
+			ti.rect.right += WndMain_ToolbarGap();
 			SendMessageA(s_bandTips, TTM_NEWTOOLRECT, 0, (LPARAM)&ti);
 		}
-		SetWindowPos(b.tb, NULL, x + grip, y, b.width, b.height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-		x += need;
-		rowH = (std::max)(rowH, b.height);
+		SetWindowPos(b.tb, NULL, b.rect.left + grip, b.rect.top, b.width, b.height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 	}
 	const int total = y + rowH + 2;
 	RECT wr;
@@ -174,10 +193,11 @@ void WndMain_ToggleToolbarBand(int id)
 	WndMain_PackRebar();
 }
 
-// the order the bands start in (and Reset Toolbar Order goes back to): File, Edit, Flip/Rotate, Panels, Lighting, Build, Show/Hide, View, Select, CSG, Tools, Entity, Primitives, Textures
+// the order the bands start in (and Reset Toolbar Order goes back to): Flip/Rotate, Select, then the daily group in the middle
+// (Textures, Panels, Show/Hide, Build, Lighting, View), then Tools, Primitives. File, Edit, CSG and Entity are no longer built
 static int WndMain_DefaultRank(int id)
 {
-	static const int order[REBARBANDCOUNT] = { 0, 1, 3, 2, 13, 11, 12, 10, 4, 5, 6, 7, 8, 9 };
+	static const int order[REBARBANDCOUNT] = { 3, 4, 9, 2, 12, 11, 13, 10, 6, 8, 0, 1, 5, 7 };
 	for (int i = 0; i < REBARBANDCOUNT; i++)
 		if (order[i] == id)
 			return i;
@@ -542,30 +562,12 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 	int tb = 0;
 
 #define QEMAKETOOLBARBAND(x)	{ const int bandIndex = tb++; g_hwndToolbar[bandIndex] = WndMain_CreateToolBar(hwndRB, hInst, bandIndex, (x), (sizeof(x)/sizeof(TBBUTTON))); }
+// a band that is no longer built keeps its index, so saved layouts, menu ids and g_hwndToolbar[n] stay put (its slot is NULL)
+#define QESKIPTOOLBARBAND()	{ g_hwndToolbar[tb++] = NULL; }
 
-	TBBUTTON tb_file[] = {	// 0
-		// bitmap, command, state, style, data, string
-		{ 0, ID_FILE_NEW, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 1, ID_FILE_OPEN, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 2, ID_FILE_SAVE, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 3, ID_FILE_SAVEAS, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-	};
-	QEMAKETOOLBARBAND(tb_file);
+	QESKIPTOOLBARBAND();	// 0: File (removed from the toolbar; the commands stay in the menus and shortcuts)
 
-	TBBUTTON tb_edit[] = {	// 1
-		{ 6, ID_EDIT_CUT, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 7, ID_EDIT_COPY, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 8, ID_EDIT_PASTE, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 14, ID_EDIT_FINDBRUSH, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 0, 0, TBSTATE_ENABLED, TBSTYLE_SEP, 0, 0 },
-		{ 9, ID_SELECTION_CLONE, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 10, ID_SELECTION_INVERT, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 11, ID_SELECTION_DELETE, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 0, 0, TBSTATE_ENABLED, TBSTYLE_SEP, 0, 0 },
-		{ 12, ID_EDIT_UNDO, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 13, ID_EDIT_REDO, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-	};
-	QEMAKETOOLBARBAND(tb_edit);
+	QESKIPTOOLBARBAND();	// 1: Edit (removed from the toolbar; the commands stay in the menus and shortcuts)
 
 	TBBUTTON tb_window[] = {	// 2
 		{ 45, ID_VIEW_CONSOLE, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
@@ -573,8 +575,6 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 		{ 47, ID_VIEW_TEXTURE, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
 		{ 44, ID_TEXTURES_INSPECTOR, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
 		{ 0, 0, TBSTATE_ENABLED, TBSTYLE_SEP, 0, 0 },
-		{ 16, ID_EDIT_MAPINFO, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 17, ID_EDIT_ENTITYINFO, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
 		{ 15, ID_EDIT_PREFERENCES, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
 	};
 	QEMAKETOOLBARBAND(tb_window);
@@ -597,27 +597,15 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 	};
 	QEMAKETOOLBARBAND(tb_sel);
 
-	TBBUTTON tb_csg[] = {	// 5
-		{ 28, ID_SELECTION_CSGHOLLOW, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 29, ID_SELECTION_CSGSUBTRACT, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 30, ID_SELECTION_CSGMERGE, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-	};
-	QEMAKETOOLBARBAND(tb_csg);
+	QESKIPTOOLBARBAND();	// 5: CSG (removed from the toolbar; the commands stay in the menus and shortcuts)
 
 	TBBUTTON tb_tools[] = {	// 6
-		{ 58, ID_TOOLS_DRAWBRUSHESTOOL, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
-		{ 31, ID_SELECTION_CLIPPER, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
-		{ 32, ID_SELECTION_DRAGEDGES, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
-		{ 33, ID_SELECTION_DRAGVERTICES, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
 		{ 57, ID_SELECTION_DRAGFACES, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
+		{ 38, ID_SELECTION_CONNECT, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },	// (was the Entity band)
 	};
 	QEMAKETOOLBARBAND(tb_tools);
 
-	TBBUTTON tb_ent[] = {	// 7
-		{ 37, ID_SELECTION_UNGROUPENTITY, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 38, ID_SELECTION_CONNECT, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-	};
-	QEMAKETOOLBARBAND(tb_ent);
+	QESKIPTOOLBARBAND();	// 7: Entity (Connect moved to Tools; Ungroup stays in the menus)
 
 	TBBUTTON tb_czg[] = {	// 8
 		{ 40, ID_PRIMITIVES_CZGCYLINDER1, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
@@ -635,7 +623,6 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 		{ 48, ID_VIEW_NEXTVIEW, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
 		{ 49, ID_VIEW_CENTERONSELECTION, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
 		{ 0, 0, TBSTATE_ENABLED, TBSTYLE_SEP, 0, 0 },
-		{ 51, ID_VIEW_CAMSPEED, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
 		{ 52, ID_VIEW_CUBICCLIP, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
 		{ 53, ID_VIEW_CUBICCLIPNEARER, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
 		{ 54, ID_VIEW_CUBICCLIPFARTHER, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
