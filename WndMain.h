@@ -83,9 +83,7 @@ void	WndMain_SaveRebarPositions();
 void	WndMain_RedrawRebar();
 void	WndMain_ToggleToolbarBand(int id);	// show or hide one toolbar
 void	WndMain_PackRebar();
-void	WndMain_LockToolbars(bool lock);
 void	WndMain_ResetToolbarOrder();
-extern bool g_bToolbarsUnlocked;
 
 class WndMain {	// sooon
 	WndMain();

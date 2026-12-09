@@ -31,6 +31,7 @@ struct qecfgUI_t
 	int		GrayEdges;	// Gray Box: outline every face
 	int		KeepLightModels;	// Lights filtered: their 3D models stay
 	int		ToolbarSize;	// icon size in percent, read at startup
+	int		ToolbarAlign;	// toolbar rows: 0 left, 1 center, 2 right
 
 	float	Gamma;
 	float	Brightness;

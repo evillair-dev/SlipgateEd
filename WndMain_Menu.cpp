@@ -191,9 +191,6 @@ LONG WINAPI WndMain_Command(
 	//===================================
 	// View menu
 	//===================================
-	case ID_VIEW_TOOLBAR_UNLOCK:
-		WndMain_LockToolbars(g_bToolbarsUnlocked);	// unlocked -> lock, locked -> unlock
-		break;
 	case ID_VIEW_TOOLBAR_RESET:
 		WndMain_ResetToolbarOrder();
 		break;
@@ -1129,9 +1126,6 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_TEXTUREBAND,	IsWindowVisible(g_hwndToolbar[9]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_VIEWBAND,		IsWindowVisible(g_hwndToolbar[10]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_MISCBAND,		IsWindowVisible(g_hwndToolbar[11]));
-	// one item that says what it will do
-	ModifyMenuA(hMenu, ID_VIEW_TOOLBAR_UNLOCK, MF_BYCOMMAND | MF_STRING, ID_VIEW_TOOLBAR_UNLOCK,
-		g_bToolbarsUnlocked ? "&Lock Toolbars" : "&Unlock Toolbars (drag to reorder)");
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_TOGGLEBAND,	IsWindowVisible(g_hwndToolbar[12]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_LIGHTBAND,	IsWindowVisible(g_hwndToolbar[13]));
 

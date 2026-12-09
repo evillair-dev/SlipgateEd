@@ -726,6 +726,7 @@ void WndCfg_ColorComboChanged()
 #define IDC_PB_QBSP	4964
 #define IDC_PB_LIGHT	4965
 #define IDC_PB_SETTINGS	4966
+#define IDC_PREF_TBALIGN	4951	// toolbar alignment: Left, Center, Right
 #define IDC_PREF_QBLEND	4955	// quick light blend slider: 0-10 = 0-100%
 #define IDC_PREF_QBLENDVAL	4956
 #define IDC_PREF_SHADOWS	4933	// light preview shadows: Off, Low, High
@@ -1443,9 +1444,28 @@ static void Pref_LayoutUI(HWND p)
 	}
 
 	L.Heading("Display");
-	L.Check(IDC_CHECK_NOSTIPPLE);
-	L.Check(IDC_CHECK_RADIANTLIGHTS);
-	L.Check(IDC_CHECK_KEEPLIGHTMODELS);
+	{	// two columns, two items each, so the page keeps its height
+		const int colX[2] = { 40, 400 }, colW = 340;
+		auto check = [&](int id, int col) {
+			SetWindowPos(GetDlgItem(p, id), NULL, colX[col], L.y + (L.checkH - 22) / 2, colW, 22, SWP_NOZORDER | SWP_NOACTIVATE);
+		};
+		check(IDC_CHECK_NOSTIPPLE, 0);
+		check(IDC_CHECK_RADIANTLIGHTS, 1);
+		L.y += L.checkH + 4;
+		check(IDC_CHECK_KEEPLIGHTMODELS, 0);
+		L.Static(IDC_PREF_LABEL, "Toolbar Align", colX[1], L.y, 100, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+		if (!GetDlgItem(p, IDC_PREF_TBALIGN))
+		{
+			HWND cb = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
+				0, 0, 10, 200, p, (HMENU)(INT_PTR)IDC_PREF_TBALIGN, g_qeglobals.d_hInstance, NULL);
+			SendMessage(cb, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+			for (const char *s : { "Left", "Center", "Right" })
+				SendMessage(cb, CB_ADDSTRING, 0, (LPARAM)s);
+			Theme::DarkChild(cb, 0);
+		}
+		L.Place(IDC_PREF_TBALIGN, colX[1] + 108, 120);
+		L.y += L.rowH;
+	}
 	Pref_Tips(p, {
 		{ IDC_PREF_LAYOUT0, "Click a layout, then Apply or OK. View > Presets switches right away." },
 		{ IDC_PREF_LAYOUT0 + 1, "Click a layout, then Apply or OK. View > Presets switches right away." },
@@ -1466,6 +1486,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_SLIDER_BRIGHTNESS, "Texture brightness. Applies to the textures right away." },
 		{ IDC_CHECK_NOSTIPPLE, "Draws selection outlines dotted." },
 		{ IDC_CHECK_RADIANTLIGHTS, "Draws light entities as Radiant-style diamonds." },
+		{ IDC_PREF_TBALIGN, "Where the toolbar buttons sit in their rows." },
 		{ IDC_CHECK_KEEPLIGHTMODELS, "When Lights are hidden by the View filter, the lights that have a 3D model keep showing it (no diamonds or boxes)." },
 	});
 }
@@ -1837,6 +1858,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_NOSTIPPLE, BM_SETCHECK, (ui.Stipple ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_SETCHECK, (ui.RadiantLights ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_SETCHECK, (ui.KeepLightModels ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_SETCURSEL, min(max(0, ui.ToolbarAlign), 2), 0);
 	SendDlgItemMessage(hwndCfgColor, IDC_CHECK_GRAYEDGES, BM_SETCHECK, (ui.GrayEdges ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_SETCURSEL, Pref_FilterChoice(ui.TextureMode), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_SETPOS, TRUE, Pref_AnisoPos(ui.Anisotropy));
@@ -1963,6 +1985,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.Stipple = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_NOSTIPPLE, BM_GETCHECK, 0, 0);
 	cfgUI.RadiantLights = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_GETCHECK, 0, 0);
 	cfgUI.KeepLightModels = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_GETCHECK, 0, 0);
+	cfgUI.ToolbarAlign = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_GETCURSEL, 0, 0)), 2);
 	cfgUI.GrayEdges = SendDlgItemMessage(hwndCfgColor, IDC_CHECK_GRAYEDGES, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.Gamma = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_GETPOS, 0, 0) * 0.1f;
 	cfgUI.Brightness = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_GETPOS, 0, 0) * 0.1f;
@@ -2221,7 +2244,10 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	// copy values to the real config
 	g_cfgEditor = cfgCtx.cfgEd;
 	const bool enhChanged = cfgCtx.cfgUI.EnhancedLighting != g_cfgUI.EnhancedLighting;
+	const bool realign = cfgCtx.cfgUI.ToolbarAlign != g_cfgUI.ToolbarAlign;
 	g_cfgUI = cfgCtx.cfgUI;
+	if (realign)
+		WndMain_PackRebar();
 	if (enhChanged)
 		g_bGameView = g_cfgUI.EnhancedLighting != 0;	// same pairing as the toolbar button
 	{	// colours that are worked into the faces (Gray Box base): the brushes are built again
@@ -2409,6 +2435,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 				Pref_UpdateSliderValues();	// anisotropic only means something for some filters
 				// fall through
 			case IDC_PREF_MSAA:
+			case IDC_PREF_TBALIGN:
 			case IDC_PREF_NEWFORMAT:
 			case IDC_PREF_CLONEDIST:
 			case IDC_PREF_SHADOWS:

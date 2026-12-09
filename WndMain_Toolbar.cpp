@@ -33,7 +33,7 @@ struct hostBand_t {
 };
 static std::vector<hostBand_t> s_bands;	// in on-screen order
 static const int BAND_GRIP = 12;
-static const char *s_bandNames[REBARBANDCOUNT] = { "File", "Edit", "Panels", "Transform", "Select", "CSG", "Edit Modes", "Entity", "Primitives", "Textures", "View", "Build", "Show / Hide", "Lighting" };
+static const char *s_bandNames[REBARBANDCOUNT] = { "File", "Edit", "Panels", "Transform", "Select", "CSG", "Edit Modes", "Entity", "Primitives", "Find/Replace Texture", "View", "Build", "Show / Hide", "Lighting" };
 static HWND s_bandTips = NULL;	// a tooltip with the band's name over the grip and the gaps (the buttons keep their own)		// the grip strip at the left of each band while unlocked
 
 struct qeBandSave_t {
@@ -43,7 +43,6 @@ struct qeBandSave_t {
 };
 
 static int s_iconPercent = 100;	// what the toolbars were actually built with
-bool g_bToolbarsUnlocked = true;	// always: each band is dragged by its grip, the buttons stay clickable
 
 // space left after each toolbar's buttons, so the groups read apart
 static int WndMain_ToolbarGap() { return 0; }	// none now: the grips set the groups apart
@@ -54,10 +53,11 @@ static void WndMain_NotifyHeight()
 	SendMessage(g_hwndMain, WM_NOTIFY, ID_REBAR, (LPARAM)&nm);
 }
 
-// shifts the visible bands in [from, to) right so their row sits centered; rowEnd is where the row's last gap ends
+// shifts the visible bands in [from, to) right so their row sits left, centered or right (Toolbar Align); rowEnd is where the row's last gap ends
 static void WndMain_CenterRow(size_t from, size_t to, int rowEnd, int width)
 {
-	const int shift = (std::max)(0, (width - (rowEnd - WndMain_ToolbarGap())) / 2);
+	const int room = (std::max)(0, width - (rowEnd - WndMain_ToolbarGap()));
+	const int shift = g_cfgUI.ToolbarAlign == 0 ? 0 : g_cfgUI.ToolbarAlign == 2 ? room : room / 2;	// Preferences > Display: left, center, right
 	for (size_t i = from; i < to; i++)
 		if (!s_bands[i].hidden)
 			OffsetRect(&s_bands[i].rect, shift, 0);
@@ -79,7 +79,7 @@ void WndMain_PackRebar()
 	const int width = rc.right - rc.left;
 	if (width <= 0)
 		return;
-	const int grip = g_bToolbarsUnlocked ? BAND_GRIP : 0;
+	const int grip = BAND_GRIP;	// every band has its grip: drag it there to reorder
 	int x = 0, y = 0, rowH = 0;
 	size_t rowStart = 0;
 	for (hostBand_t &b : s_bands)
@@ -194,7 +194,7 @@ void WndMain_ToggleToolbarBand(int id)
 }
 
 // the order the bands start in (and Reset Toolbar Order goes back to): Flip/Rotate, Select, then the daily group in the middle
-// (Textures, Panels, Show/Hide, Build, Lighting, View), then Edit Modes, Primitives. File, Edit, CSG and Entity are no longer built
+// (Find/Replace Texture, Panels, Show/Hide, Build, Lighting, View), then Edit Modes, Primitives. File, Edit, CSG and Entity are no longer built
 static int WndMain_DefaultRank(int id)
 {
 	static const int order[REBARBANDCOUNT] = { 3, 4, 9, 2, 12, 11, 13, 10, 6, 8, 0, 1, 5, 7 };
@@ -213,24 +213,14 @@ void WndMain_ResetToolbarOrder()
 	WndMain_PackRebar();
 }
 
-// unlocked: each band gets a grip and can be dragged into another place; the order is saved when the editor closes
-void WndMain_LockToolbars(bool lock)
-{
-	g_bToolbarsUnlocked = !lock;	// (Theme::rebarGrippers stays off: only the grip strip drags, so the buttons keep the mouse)
-	WndMain_PackRebar();
-}
-
 // right click on the empty part of the toolbars: a small menu of its own
 static void WndMain_ToolbarContextMenu(POINT pt)
 {
 	HMENU menu = CreatePopupMenu();
-	AppendMenuA(menu, MF_STRING, 1, g_bToolbarsUnlocked ? "Lock Toolbars" : "Unlock Toolbars");
 	AppendMenuA(menu, MF_STRING, 2, "Reset Toolbar Order");
 	int pick = (int)TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, g_hwndMain, NULL);
 	DestroyMenu(menu);
-	if (pick == 1)
-		WndMain_LockToolbars(g_bToolbarsUnlocked);	// unlocked -> lock, locked -> unlock
-	else if (pick == 2)
+	if (pick == 2)
 		WndMain_ResetToolbarOrder();
 }
 
@@ -262,8 +252,6 @@ static void WndMain_DropSpot(POINT pt)
 
 static void WndMain_DrawBandOverlay(HWND wnd, HDC dc)
 {
-	if (!g_bToolbarsUnlocked)
-		return;
 	for (int i = 0; i < (int)s_bands.size(); i++)
 	{
 		const hostBand_t &b = s_bands[i];
@@ -309,7 +297,6 @@ static LRESULT CALLBACK WndMain_HostProc(HWND wnd, UINT msg, WPARAM wParam, LPAR
 		return r;
 	}
 	case WM_LBUTTONDOWN:
-		if (g_bToolbarsUnlocked)
 		{
 			const POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
 			for (int i = 0; i < (int)s_bands.size(); i++)
@@ -324,7 +311,7 @@ static LRESULT CALLBACK WndMain_HostProc(HWND wnd, UINT msg, WPARAM wParam, LPAR
 		}
 		break;
 	case WM_SETCURSOR:	// a move cursor over the grips
-		if (g_bToolbarsUnlocked && LOWORD(lParam) == HTCLIENT && s_dragBand < 0)
+		if (LOWORD(lParam) == HTCLIENT && s_dragBand < 0)
 		{
 			POINT pt;
 			GetCursorPos(&pt);

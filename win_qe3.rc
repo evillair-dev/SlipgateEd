@@ -329,13 +329,12 @@ BEGIN
             MENUITEM "&Select",                ID_VIEW_TOOLBAR_SELECTBAND, CHECKED
             MENUITEM "Edit &Modes",             ID_VIEW_TOOLBAR_MODEBAND, CHECKED
             MENUITEM "Primiti&ves",                 ID_VIEW_TOOLBAR_BRUSHBAND, CHECKED
-            MENUITEM "Te&xtures",               ID_VIEW_TOOLBAR_TEXTUREBAND, CHECKED
+            MENUITEM "Find/Replace Te&xture",    ID_VIEW_TOOLBAR_TEXTUREBAND, CHECKED
             MENUITEM "&View",                  ID_VIEW_TOOLBAR_VIEWBAND, CHECKED
             MENUITEM "&Build",                  ID_VIEW_TOOLBAR_MISCBAND, CHECKED
             MENUITEM "Sho&w / Hide",                ID_VIEW_TOOLBAR_TOGGLEBAND, CHECKED
             MENUITEM "&Lighting",              ID_VIEW_TOOLBAR_LIGHTBAND, CHECKED
             MENUITEM SEPARATOR
-            MENUITEM "&Unlock Toolbars (drag to reorder)", ID_VIEW_TOOLBAR_UNLOCK
             MENUITEM "&Reset Toolbar Order",        ID_VIEW_TOOLBAR_RESET
         END
         MENUITEM "Status Ba&r",                 ID_VIEW_STATUSBAR, CHECKED
