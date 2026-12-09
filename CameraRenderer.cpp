@@ -1208,8 +1208,10 @@ bool CameraRenderer::DrawTools()
 	return false;
 }
 
-// the graybox grid: white with a darker line along two edges, repeating every 64 units.
-// mipmapped, so it fades at a distance instead of shimmering
+// the graybox grid: white with a darker line along two edges, one cell per grid step.
+// the mip levels are built by hand with the line the same 2 texels wide on each, so the
+// line keeps about the same width on screen whatever the grid size or distance; the
+// smallest levels are averaged, so a far, dense grid fades instead of shimmering
 unsigned g_grayGridTex = 0;
 static void MakeGrayGridTexture()
 {
@@ -1232,20 +1234,33 @@ static void MakeGrayGridTexture()
 	// the first frames can be drawn before glewInit(): the entry points are still null then
 	if (!glGenerateMipmap)
 		return;
-	const int N = 128;
-	std::vector<unsigned char> px((size_t)N * N * 4, 255);
-	for (int y = 0; y < N; y++)
-		for (int x = 0; x < N; x++)
-		{	// every texel carries the line colour, only the alpha tells line (0) from face (255): the mip levels then average
-			// the mask alone and never mix the line colour with white
-			unsigned char *p = &px[((size_t)y * N + x) * 4];
-			p[0] = line[0]; p[1] = line[1]; p[2] = line[2];
-			p[3] = (x < 2 || y < 2) ? 0 : 255;
-		}
+	const int N = 1024;		// big, so a large cell close up is still minified and its line stays thin
+	const int sharpMin = 32;	// levels down to this size get the 2-texel line; smaller ones are averaged
 	glGenTextures(1, &g_grayGridTex);
 	glBindTexture(GL_TEXTURE_2D, g_grayGridTex);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, N, N, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
-	glGenerateMipmap(GL_TEXTURE_2D);
+	std::vector<unsigned char> px((size_t)N * N * 4, 255), prev;
+	for (int level = 0, n = N; n >= 1; level++, n /= 2)
+	{
+		px.assign((size_t)n * n * 4, 255);
+		for (int y = 0; y < n; y++)
+			for (int x = 0; x < n; x++)
+			{	// every texel carries the line colour, only the alpha tells line (0) from face (255), so the
+				// averaged levels mix the mask alone and never the line colour with white
+				unsigned char *p = &px[((size_t)y * n + x) * 4];
+				p[0] = line[0]; p[1] = line[1]; p[2] = line[2];
+				if (n >= sharpMin)
+					p[3] = (x < 2 || y < 2) ? 0 : 255;
+				else
+				{
+					const int m = n * 2;
+					const int a = prev[((size_t)(2 * y) * m + 2 * x) * 4 + 3] + prev[((size_t)(2 * y) * m + 2 * x + 1) * 4 + 3]
+						+ prev[((size_t)(2 * y + 1) * m + 2 * x) * 4 + 3] + prev[((size_t)(2 * y + 1) * m + 2 * x + 1) * 4 + 3];
+					p[3] = (unsigned char)((a + 2) / 4);
+				}
+			}
+		glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, n, n, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+		prev.swap(px);
+	}
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
@@ -1325,6 +1340,62 @@ void CameraRenderer::DrawMode(int mode)
 		break;*/
 	}
 }
+
+#ifdef _DEBUG
+// Debug builds only: frames per second and frame time at the top left of the 3D view.
+// the camera redraws only when something changes, so it reads the redraw rate (fly to see the real figure)
+static void CameraRenderer_DrawFps(int W, int H)
+{
+	static double windowStart = 0, lastFrame = 0;
+	static int frames = 0;
+	static char text[48] = "-- fps";
+	const double now = Sys_DoubleTime();
+	const double ms = lastFrame > 0 ? (now - lastFrame) * 1000.0 : 0.0;
+	lastFrame = now;
+	frames++;
+	if (windowStart <= 0)
+		windowStart = now;
+	else if (now - windowStart >= 0.5)
+	{
+		snprintf(text, sizeof(text), "%.0f fps  %.1f ms", frames / (now - windowStart), ms);
+		windowStart = now;
+		frames = 0;
+	}
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_TRANSFORM_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_BLEND);
+	glDisable(GL_FOG);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0, W, 0, H, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+	// right-aligned at the top right: draw it once unseen to measure its width
+	const GLsizei len = (GLsizei)strlen(text);
+	GLfloat end[4];
+	glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+	glRasterPos2i(0, 10);
+	glCallLists(len, GL_UNSIGNED_BYTE, text);
+	glGetFloatv(GL_CURRENT_RASTER_POSITION, end);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	const int x = std::max(4, W - (int)end[0] - 12), y = H - 20;
+	glColor3f(0, 0, 0);	// a shadow, so it reads on light and dark faces
+	glRasterPos2i(x + 1, y - 1);
+	glCallLists(len, GL_UNSIGNED_BYTE, text);
+	glColor3f(1.0f, 1.0f, 0.4f);
+	glRasterPos2i(x, y);
+	glCallLists(len, GL_UNSIGNED_BYTE, text);
+	glPopMatrix();
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glPopAttrib();
+}
+#endif
 
 /*
 ==============
@@ -1449,6 +1520,9 @@ void CameraRenderer::Draw()
 		DrawAxis();
 		DrawGroupLabels();
 	}
+#ifdef _DEBUG
+	CameraRenderer_DrawFps(cv.GetWidth(), cv.GetHeight());
+#endif
 
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glFinish();

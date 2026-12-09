@@ -10,6 +10,7 @@
 // GTK Radiant style. picking one shows only it in the browser on the right
 
 extern HWND g_hwndTexList;
+extern bool g_texListHidden;	// eye menu > Show Wad List off: the browser takes the whole width
 
 void	WndTexList_Create();
 void	WndTexList_Refresh();

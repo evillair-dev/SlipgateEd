@@ -547,13 +547,21 @@ each wall direction its own shade. the Shading preference blends the two.
 */
 float FakeShade(const vec3 &normal)
 {
+	if (g_cfgUI.DrawMode == CD_GRAYBOX)
+	{	// Gray Box: floors and ceilings stand apart from walls by brightness alone (the Base colour
+		// stays the colour): both darker than the two wall directions. slopes blend by how much
+		// they face up or down
+		// (0.74 for floors/ceilings; the walls moved up to 0.86/0.96 to stay apart from them)
+		return normal[0] * normal[0] * 0.86f + normal[1] * normal[1] * 0.96f + normal[2] * normal[2] * 0.74f;
+	}
+
 	const float axis[3] = { 0.8f, 0.9f, 1.0f };	// lunaran: lightened a bit
 	float mild = 0;
 	for (int i = 0; i < 3; i++)
 		mild += normal[i] * normal[i] * axis[i];
 
-	// only the Textured mode follows the 3D Shading pref; Graybox keeps a fixed medium look so its shapes read
-	float s = g_cfgUI.DrawMode == CD_TEXTURED ? (g_cfgUI.EnhancedLighting ? g_cfgUI.ShadeStrength : 50) * 0.01f : (g_cfgUI.DrawMode == CD_GRAYBOX ? 0.5f : 0.0f);
+	// only the Textured mode follows the 3D Shading pref (Gray Box has its own fixed look above)
+	float s = g_cfgUI.DrawMode == CD_TEXTURED ? (g_cfgUI.EnhancedLighting ? g_cfgUI.ShadeStrength : 50) * 0.01f : 0.0f;
 	if (s <= 0)
 		return mild;
 	if (s > 1)

@@ -342,7 +342,7 @@ static void WndMain_PaintSideTabs(HDC dc)
 		SetTextColor(dc, active ? Theme::Text : RGB(160, 162, 164));
 		DrawText(dc, names[i], -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 	}
-	if (g_nSideTab == SIDE_TEXTURES)
+	if (g_nSideTab == SIDE_TEXTURES && !g_texListHidden)
 	{
 		// draggable gap between the wad list and the previews
 		RECT a = WndMain_SideArea();
@@ -410,7 +410,13 @@ static void WndMain_LayoutTexPanel(RECT a)
 		SetWindowPos(g_hwndTexSearchBar, HWND_TOP, a.left, a.bottom, a.right - a.left, TEXSEARCH_H, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 	}
 	int listW = WndTexList_Width(a.right - a.left, g_nTexListW);
-	if (g_hwndTexList)
+	if (g_texListHidden)
+	{	// no wad list, no gap: the browser takes the whole width
+		if (g_hwndTexList)
+			ShowWindow(g_hwndTexList, SW_HIDE);
+		listW = -DOCK_GAP;
+	}
+	else if (g_hwndTexList)
 	{
 		SetWindowPos(g_hwndTexList, HWND_TOP, a.left, a.top, listW, a.bottom - a.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 		WndTexList_Refresh();
@@ -487,8 +493,11 @@ static LRESULT CALLBACK WndMain_TexFloatProc(HWND wnd, UINT msg, WPARAM wParam, 
 		RECT a = WndMain_TexFloatArea();
 		int gap = WndMain_TexFloatGap(a);
 		RECT strip = { gap, a.top + TEXSTRIP_H, gap + DOCK_GAP, a.bottom - TEXSEARCH_H };
-		Theme::Fill(dc, strip, Theme::Edge);	// the same draggable gap as the docked tab
-		Theme::Grip(dc, gap + DOCK_GAP / 2, (strip.top + strip.bottom) / 2, true);
+		if (!g_texListHidden)
+		{
+			Theme::Fill(dc, strip, Theme::Edge);	// the same draggable gap as the docked tab
+			Theme::Grip(dc, gap + DOCK_GAP / 2, (strip.top + strip.bottom) / 2, true);
+		}
 		EndPaint(wnd, &ps);
 		return 0;
 	}
@@ -499,7 +508,7 @@ static LRESULT CALLBACK WndMain_TexFloatProc(HWND wnd, UINT msg, WPARAM wParam, 
 		ScreenToClient(wnd, &p);
 		RECT a = WndMain_TexFloatArea();
 		int gap = WndMain_TexFloatGap(a);
-		if (LOWORD(lParam) == HTCLIENT && (g_bTexFloatDrag || (p.x >= gap - 1 && p.x <= gap + DOCK_GAP && p.y > a.top + TEXSTRIP_H && p.y < a.bottom - TEXSEARCH_H)))
+		if (LOWORD(lParam) == HTCLIENT && !g_texListHidden && (g_bTexFloatDrag || (p.x >= gap - 1 && p.x <= gap + DOCK_GAP && p.y > a.top + TEXSTRIP_H && p.y < a.bottom - TEXSEARCH_H)))
 		{
 			SetCursor(LoadCursor(NULL, IDC_SIZEWE));
 			return TRUE;
@@ -511,7 +520,7 @@ static LRESULT CALLBACK WndMain_TexFloatProc(HWND wnd, UINT msg, WPARAM wParam, 
 		RECT a = WndMain_TexFloatArea();
 		int gap = WndMain_TexFloatGap(a);
 		int x = (short)LOWORD(lParam), y = (short)HIWORD(lParam);
-		if (x >= gap - 1 && x <= gap + DOCK_GAP && y > a.top + TEXSTRIP_H && y < a.bottom - TEXSEARCH_H)
+		if (!g_texListHidden && x >= gap - 1 && x <= gap + DOCK_GAP && y > a.top + TEXSTRIP_H && y < a.bottom - TEXSEARCH_H)
 		{
 			g_bTexFloatDrag = true;
 			SetCapture(wnd);
@@ -975,7 +984,7 @@ static int WndMain_DividerAt(POINT p)
 		int lb = WndMain_LayersBottom();
 		if (p.x > x && p.y >= lb && p.y < lb + DOCK_GAP)
 			return DIV_LAYERS;
-		if (p.x > x && g_nSideTab == SIDE_TEXTURES)
+		if (p.x > x && g_nSideTab == SIDE_TEXTURES && !g_texListHidden)
 		{
 			RECT side = WndMain_SideArea();
 			int gap = side.left + WndTexList_Width(side.right - side.left, g_nTexListW);

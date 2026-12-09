@@ -15,6 +15,7 @@
 #include "IO.h"
 
 HWND g_hwndTexList;
+bool g_texListHidden;
 static int	g_texListScroll;
 
 #define TL_TOP		0		// the controls moved to the strip across the tab (below)
@@ -167,10 +168,11 @@ static void TexList_SetAllTextures(bool on)
 static void TexList_ViewMenu(HWND owner, RECT anchor)
 {
 	HWND wnd = g_hwndTexList;
-	enum { VM_SHOWALL = 1, VM_FIXED };
+	enum { VM_SHOWALL = 1, VM_FIXED, VM_LIST };
 	HMENU m = CreatePopupMenu();
 	AppendMenuA(m, MF_STRING | (g_texShowAll ? MF_CHECKED : 0), VM_SHOWALL, "Show all .wads");
 	AppendMenuA(m, MF_STRING | (g_vTexture.FixedSize() ? MF_CHECKED : 0), VM_FIXED, "Fixed Size");
+	AppendMenuA(m, MF_STRING | (!g_texListHidden ? MF_CHECKED : 0), VM_LIST, "Show Wad List");
 	POINT p = { anchor.left, anchor.bottom };
 	ClientToScreen(owner, &p);
 	int cmd = TrackPopupMenu(m, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, owner, NULL);
@@ -186,6 +188,16 @@ static void TexList_ViewMenu(HWND owner, RECT anchor)
 	{
 		g_vTexture.SetFixedSize(!g_vTexture.FixedSize());
 		WndMain_UpdateWindows(W_TEXTURE);
+	}
+	else if (cmd == VM_LIST)
+	{
+		g_texListHidden = !g_texListHidden;
+		Sys_RegistrySaveInfo("TexListHidden", &g_texListHidden, sizeof(g_texListHidden));
+		HWND holder = GetParent(wnd);	// the main window or the floating Textures frame: lay it out again
+		RECT c;
+		GetClientRect(holder, &c);
+		SendMessage(holder, WM_SIZE, SIZE_RESTORED, MAKELPARAM(c.right, c.bottom));
+		InvalidateRect(holder, NULL, TRUE);
 	}
 	InvalidateRect(wnd, NULL, FALSE);
 	InvalidateRect(owner, NULL, FALSE);
@@ -441,6 +453,8 @@ void WndTexList_Create()
 		0, 0, 100, 100, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
 	long size = sizeof(g_texShowAll);
 	Sys_RegistryLoadInfo("TexListAllWads", &g_texShowAll, &size);
+	size = sizeof(g_texListHidden);
+	Sys_RegistryLoadInfo("TexListHidden", &g_texListHidden, &size);
 	TexList_Scan();
 }
 
