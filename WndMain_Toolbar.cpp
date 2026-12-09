@@ -194,10 +194,10 @@ void WndMain_ToggleToolbarBand(int id)
 }
 
 // the order the bands start in (and Reset Toolbar Order goes back to): Flip/Rotate, Select, then the daily group in the middle
-// (Find/Replace Texture, Panels, Show/Hide, Build, Lighting, View), then Edit Modes, Primitives. File, Edit, CSG and Entity are no longer built
+// (Find/Replace Texture, Panels, Show/Hide, Build, Lighting, View), then Edit Modes. File, Edit, CSG, Entity and Primitives are no longer built
 static int WndMain_DefaultRank(int id)
 {
-	static const int order[REBARBANDCOUNT] = { 3, 4, 9, 2, 12, 11, 13, 10, 6, 8, 0, 1, 5, 7 };
+	static const int order[REBARBANDCOUNT] = { 3, 4, 9, 2, 12, 11, 13, 10, 6, 0, 1, 5, 7, 8 };
 	for (int i = 0; i < REBARBANDCOUNT; i++)
 		if (order[i] == id)
 			return i;
@@ -607,11 +607,7 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 
 	QESKIPTOOLBARBAND();	// 7: Entity (Connect and Ungroup stay in the menus)
 
-	TBBUTTON tb_czg[] = {	// 8
-		{ 40, ID_PRIMITIVES_CZGCYLINDER1, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-		{ 41, ID_PRIMITIVES_CZGCYLINDER2, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
-	};
-	QEMAKETOOLBARBAND(tb_czg);
+	QESKIPTOOLBARBAND();	// 8: Primitives (the 12/24-sided cylinders stay in the Primitive menu)
 
 	TBBUTTON tb_tex[] = {	// 9
 		{ 43, ID_TEXTURES_REPLACEALL, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },
