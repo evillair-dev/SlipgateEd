@@ -43,10 +43,10 @@ struct qeBandSave_t {
 };
 
 static int s_iconPercent = 100;	// what the toolbars were actually built with
-bool g_bToolbarsUnlocked = false;
+bool g_bToolbarsUnlocked = true;	// always: each band is dragged by its grip, the buttons stay clickable
 
 // space left after each toolbar's buttons, so the groups read apart
-static int WndMain_ToolbarGap() { return 12 * s_iconPercent / 100; }
+static int WndMain_ToolbarGap() { return 0; }	// none now: the grips set the groups apart
 
 static void WndMain_NotifyHeight()
 {
@@ -216,8 +216,7 @@ void WndMain_ResetToolbarOrder()
 // unlocked: each band gets a grip and can be dragged into another place; the order is saved when the editor closes
 void WndMain_LockToolbars(bool lock)
 {
-	g_bToolbarsUnlocked = !lock;
-	Theme::rebarGrippers = !lock;	// (the toolbars let the mouse through to the host while unlocked)
+	g_bToolbarsUnlocked = !lock;	// (Theme::rebarGrippers stays off: only the grip strip drags, so the buttons keep the mouse)
 	WndMain_PackRebar();
 }
 
@@ -271,12 +270,11 @@ static void WndMain_DrawBandOverlay(HWND wnd, HDC dc)
 		if (b.hidden)
 			continue;
 		const RECT &r = b.rect;
-		Theme::Frame(dc, r, i == s_dragBand ? Theme::Accent : RGB(100, 102, 104));
 		for (int y = r.top + 4; y + 2 <= r.bottom - 4; y += 4)
 			for (int c = 0; c < 2; c++)
 			{
 				RECT dot = { r.left + 3 + c * 3, y, r.left + 5 + c * 3, y + 2 };
-				Theme::Fill(dc, dot, RGB(160, 160, 160));
+				Theme::Fill(dc, dot, i == s_dragBand ? Theme::Accent : RGB(160, 160, 160));
 			}
 	}
 	if (s_dragBand >= 0 && s_dropTarget >= 0 && s_dropTarget < (int)s_bands.size())
@@ -315,13 +313,27 @@ static LRESULT CALLBACK WndMain_HostProc(HWND wnd, UINT msg, WPARAM wParam, LPAR
 		{
 			const POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
 			for (int i = 0; i < (int)s_bands.size(); i++)
-				if (!s_bands[i].hidden && PtInRect(&s_bands[i].rect, pt))
+				if (!s_bands[i].hidden && PtInRect(&s_bands[i].rect, pt) && pt.x < s_bands[i].rect.left + BAND_GRIP)	// the grip only
 				{
 					s_dragBand = i;
 					s_dropTarget = -1;
 					SetCapture(wnd);
 					WndMain_RedrawRebar();
 					return 0;
+				}
+		}
+		break;
+	case WM_SETCURSOR:	// a move cursor over the grips
+		if (g_bToolbarsUnlocked && LOWORD(lParam) == HTCLIENT && s_dragBand < 0)
+		{
+			POINT pt;
+			GetCursorPos(&pt);
+			ScreenToClient(wnd, &pt);
+			for (const hostBand_t &b : s_bands)
+				if (!b.hidden && PtInRect(&b.rect, pt) && pt.x < b.rect.left + BAND_GRIP)
+				{
+					SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+					return TRUE;
 				}
 		}
 		break;
