@@ -33,7 +33,7 @@ struct hostBand_t {
 };
 static std::vector<hostBand_t> s_bands;	// in on-screen order
 static const int BAND_GRIP = 12;
-static const char *s_bandNames[REBARBANDCOUNT] = { "File", "Edit", "Panels", "Transform", "Select", "CSG", "Tools", "Entity", "Primitives", "Textures", "View", "Build", "Show / Hide", "Lighting" };
+static const char *s_bandNames[REBARBANDCOUNT] = { "File", "Edit", "Panels", "Transform", "Select", "CSG", "Edit Modes", "Entity", "Primitives", "Textures", "View", "Build", "Show / Hide", "Lighting" };
 static HWND s_bandTips = NULL;	// a tooltip with the band's name over the grip and the gaps (the buttons keep their own)		// the grip strip at the left of each band while unlocked
 
 struct qeBandSave_t {
@@ -194,7 +194,7 @@ void WndMain_ToggleToolbarBand(int id)
 }
 
 // the order the bands start in (and Reset Toolbar Order goes back to): Flip/Rotate, Select, then the daily group in the middle
-// (Textures, Panels, Show/Hide, Build, Lighting, View), then Tools, Primitives. File, Edit, CSG and Entity are no longer built
+// (Textures, Panels, Show/Hide, Build, Lighting, View), then Edit Modes, Primitives. File, Edit, CSG and Entity are no longer built
 static int WndMain_DefaultRank(int id)
 {
 	static const int order[REBARBANDCOUNT] = { 3, 4, 9, 2, 12, 11, 13, 10, 6, 8, 0, 1, 5, 7 };
@@ -599,13 +599,14 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 
 	QESKIPTOOLBARBAND();	// 5: CSG (removed from the toolbar; the commands stay in the menus and shortcuts)
 
-	TBBUTTON tb_tools[] = {	// 6
+	TBBUTTON tb_tools[] = {	// 6: Edit Modes
+		{ 55, ID_SELECTION_DRAGVERTICES, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
+		{ 56, ID_SELECTION_DRAGEDGES, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
 		{ 57, ID_SELECTION_DRAGFACES, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },
-		{ 38, ID_SELECTION_CONNECT, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },	// (was the Entity band)
 	};
 	QEMAKETOOLBARBAND(tb_tools);
 
-	QESKIPTOOLBARBAND();	// 7: Entity (Connect moved to Tools; Ungroup stays in the menus)
+	QESKIPTOOLBARBAND();	// 7: Entity (Connect and Ungroup stay in the menus)
 
 	TBBUTTON tb_czg[] = {	// 8
 		{ 40, ID_PRIMITIVES_CZGCYLINDER1, TBSTATE_ENABLED, TBSTYLE_BUTTON, 0, 0 },

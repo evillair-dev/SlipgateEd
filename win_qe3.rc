@@ -327,7 +327,7 @@ BEGIN
             MENUITEM "&Panels",                ID_VIEW_TOOLBAR_WINDOWBAND, CHECKED
             MENUITEM "T&ransform",                  ID_VIEW_TOOLBAR_EDIT2BAND, CHECKED
             MENUITEM "&Select",                ID_VIEW_TOOLBAR_SELECTBAND, CHECKED
-            MENUITEM "&Tools",                  ID_VIEW_TOOLBAR_MODEBAND, CHECKED
+            MENUITEM "Edit &Modes",             ID_VIEW_TOOLBAR_MODEBAND, CHECKED
             MENUITEM "Primiti&ves",                 ID_VIEW_TOOLBAR_BRUSHBAND, CHECKED
             MENUITEM "Te&xtures",               ID_VIEW_TOOLBAR_TEXTUREBAND, CHECKED
             MENUITEM "&View",                  ID_VIEW_TOOLBAR_VIEWBAND, CHECKED
