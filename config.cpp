@@ -135,7 +135,7 @@ ConfigVarBool	cfgv_BrushPrecision(g_cfgEditor.BrushPrecision, "BrushPrecision", 
 ConfigVarBool	cfgv_VFEModesExclusive(g_cfgEditor.VFEModesExclusive, "VFEModesExclusive", 1);
 ConfigVarInt	cfgv_TexProjectionMode(g_cfgEditor.TexProjectionMode, "TexProjectionMode", TEX_PROJECT_AXIAL);
 
-ConfigVarBool	cfgv_CubicClip(g_cfgEditor.CubicClip, "CubicClip", 0);
+ConfigVarBool	cfgv_CubicClip(g_cfgEditor.CubicClip, "CubicClip", 1);
 ConfigVarInt	cfgv_CubicScale(g_cfgEditor.CubicScale, "CubicScale", 32);
 ConfigVarInt	cfgv_CameraSpeed(g_cfgEditor.CameraSpeed, "CameraSpeed", 1024);
 ConfigVarInt	cfgv_MouseSpeed(g_cfgEditor.MouseSpeed, "MouseSpeed", 100);

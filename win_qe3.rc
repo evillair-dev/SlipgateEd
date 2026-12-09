@@ -59,7 +59,7 @@ BEGIN
         MENUITEM "Drop Lift to Floor\tCtrl+Shift+D", ID_SELECTION_DROPLIFT
         MENUITEM "&Delete\tDel",                ID_SELECTION_DELETE
         MENUITEM SEPARATOR
-        MENUITEM "&Find...\tCtrl+F",            ID_EDIT_FINDBRUSH
+        MENUITEM "&Find...\tCtrl+Shift+F",      ID_EDIT_FINDBRUSH
         MENUITEM "&Map Info...\tF2",            ID_EDIT_MAPINFO
         MENUITEM "&Entity Info...\tF3",         ID_EDIT_ENTITYINFO
         MENUITEM SEPARATOR
@@ -146,7 +146,7 @@ BEGIN
         END
         MENUITEM SEPARATOR
         MENUITEM "Center On &Selection\t\\",    ID_VIEW_CENTERONSELECTION
-        MENUITEM "Fra&me in 2D Views\tF",       ID_VIEW_FRAME
+        MENUITEM "Fra&me in 2D Views\tCtrl+F",  ID_VIEW_FRAME
         MENUITEM "&Next Leak Spot\tCtrl+>",     ID_MISC_NEXTLEAKSPOT
         MENUITEM "&Previous Leak Spot\tCtrl+<", ID_MISC_PREVIOUSLEAKSPOT
         MENUITEM SEPARATOR
@@ -209,7 +209,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "Drag &Edges\tE",              ID_SELECTION_DRAGEDGES
         MENUITEM "Drag &Vertices\tV",           ID_SELECTION_DRAGVERTICES
-        MENUITEM "Drag &Faces",              ID_SELECTION_DRAGFACES
+        MENUITEM "Drag &Faces\tF",              ID_SELECTION_DRAGFACES
         MENUITEM SEPARATOR
         MENUITEM "&Select Entity Color...\tK",  ID_MISC_SELECTENTITYCOLOR
         MENUITEM "Se&t Entity Key/Values...",   ID_TOOLS_SETENTITYKEYS
@@ -1028,7 +1028,8 @@ BEGIN
     "B",            ID_BRUSH_SPHERE,        VIRTKEY, SHIFT, CONTROL, NOINVERT
     "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL, NOINVERT
     "X",            ID_EDIT_CUT,            VIRTKEY, CONTROL, NOINVERT
-    "F",            ID_EDIT_FINDBRUSH,      VIRTKEY, CONTROL, NOINVERT
+    "F",            ID_VIEW_FRAME,          VIRTKEY, CONTROL, NOINVERT
+    "F",            ID_EDIT_FINDBRUSH,      VIRTKEY, SHIFT, CONTROL, NOINVERT
     "D",            ID_SELECTION_DROPLIFT,  VIRTKEY, SHIFT, CONTROL, NOINVERT
     "V",            ID_EDIT_PASTE,          VIRTKEY, CONTROL, NOINVERT
     "Y",            ID_EDIT_REDO,           VIRTKEY, CONTROL, NOINVERT
@@ -1522,7 +1523,7 @@ STRINGTABLE
 BEGIN
     ID_VIEW_CUBICCLIPFARTHER "Cubic Clip Farther (Ctrl+])"
     ID_EDIT_MAPINFO         "Open Map Info Dialog (F2)"
-    ID_EDIT_FINDBRUSH       "Find Brush or Entity (Ctrl+F)"
+    ID_EDIT_FINDBRUSH       "Find Brush or Entity (Ctrl+Shift+F)"
     ID_SELECTION_CSGHOLLOW  "CSG Hollow Selection  (Alt+H)"
     ID_SELECTION_FLIPX      "Flip Selection Along X-axis"
     ID_SELECTION_FLIPY      "Flip Selection Along Y-axis"
@@ -1578,7 +1579,7 @@ END
 
 STRINGTABLE
 BEGIN
-    ID_SELECTION_DRAGFACES  "Set Drag Faces Mode"
+    ID_SELECTION_DRAGFACES  "Set Drag Faces Mode (F)"
 END
 
 STRINGTABLE
