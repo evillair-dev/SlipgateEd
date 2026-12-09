@@ -121,6 +121,37 @@ TextureGroup* WadReader::Read(const std::string& filename)
 		}
 		color = color / (float)count;
 
+		// '{' fence textures: palette index 255 is see-through. those texels get alpha 0 and the
+		// colour of their solid neighbours, so filtering and mips don't bleed pink or black into the edges
+		if (qmip->name[0] == '{')
+		{
+			const int w = qmip->width, h = qmip->height;
+			int solid = 0;
+			color = vec3(0);
+			for (j = 0; j < count; ++j)
+			{
+				if (src[j] != 255)
+				{
+					color += g_palette.ColorAsVec3(src[j]);
+					solid++;
+					continue;
+				}
+				const int x = j % w, y = j / w;
+				unsigned r = 0, g = 0, b = 0, n = 0;
+				for (int dy = -1; dy <= 1; dy++)
+					for (int dx = -1; dx <= 1; dx++)
+					{
+						const byte c = src[((y + dy + h) % h) * w + (x + dx + w) % w];
+						if (c == 255)
+							continue;
+						const unsigned v = g_palette.ColorAsInt(c);
+						r += v & 255; g += (v >> 8) & 255; b += (v >> 16) & 255; n++;
+					}
+				texbuf[j] = n ? (r / n) | ((g / n) << 8) | ((b / n) << 16) : 0;	// alpha 0
+			}
+			color = solid ? color / (float)solid : vec3(0.5f);
+		}
+
 		// instantiate a Texture and give it *miptex to draw parms and bitmap data from
 		wad->Add(new Texture(qmip->width, qmip->height, qmip->name, color, (char*)texbuf.data()));
 	}

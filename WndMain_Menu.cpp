@@ -7,6 +7,7 @@
 extern bool g_bShowModels;
 extern bool g_bBoxEntities, g_bAnimModels, g_bShowLights, g_bShowLightModels;
 extern bool g_bShowFaceGrid;
+extern bool g_bFenceAlpha;
 #include "WndMain.h"
 #include "WndFiles.h"
 #include "win_dlg.h"
@@ -484,6 +485,12 @@ LONG WINAPI WndMain_Command(
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
 	}
+	case ID_VIEW_FENCEALPHA:
+		g_bFenceAlpha = !g_bFenceAlpha;
+		Sys_RegistrySaveInfo("FenceAlpha", &g_bFenceAlpha, sizeof(g_bFenceAlpha));
+		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		WndMain_UpdateWindows(W_CAMERA);
+		break;
 	case ID_VIEW_SHOWFACEGRID:
 		g_bShowFaceGrid = !g_bShowFaceGrid;
 		Sys_RegistrySaveInfo("ShowFaceGrid", &g_bShowFaceGrid, sizeof(g_bShowFaceGrid));
@@ -1147,6 +1154,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_LIGHTPREVIEW,	g_cfgUI.EnhancedLighting != 0);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_QUICKLIGHT,	QuickLight::enabled && QuickLight::Loaded());
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWFACEGRID,	g_bShowFaceGrid);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_FENCEALPHA,	g_bFenceAlpha);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XY,	IsWindowVisible(g_hwndGrid[0]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XZ,	IsWindowVisible(g_hwndGrid[2]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_YZ,	IsWindowVisible(g_hwndGrid[1]));

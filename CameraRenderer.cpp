@@ -820,6 +820,7 @@ void CameraRenderer::DrawLightRadii()
 }
 
 bool g_bShowFaceGrid = true;	// Window > Show Grid on Faces
+bool g_bFenceAlpha = true;		// View > See-through Fence Textures: '{' textures cut out index 255
 
 /*
 ==============

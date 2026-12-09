@@ -112,6 +112,7 @@ BEGIN
             MENUITEM "Show &Blocks",                ID_VIEW_SHOWBLOCKS
             MENUITEM "Show Camera &Grid",           ID_VIEW_SHOWCAMERAGRID, CHECKED
             MENUITEM "Show Grid on &Faces",         ID_VIEW_SHOWFACEGRID, CHECKED
+            MENUITEM "Show Trans&parent Textures",  ID_VIEW_FENCEALPHA, CHECKED
             MENUITEM "Show C&oordinates",           ID_VIEW_SHOWCOORDINATES, CHECKED
             MENUITEM "Show L&ight Radius",          ID_VIEW_SHOWLIGHTRADIUS
             MENUITEM "Show &Map Boundary",          ID_VIEW_SHOWMAPBOUNDARY, CHECKED

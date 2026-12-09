@@ -44,7 +44,7 @@ void GLTexture::Upload(int w, int h, const char* texData)
 
 	SetMode(g_cfgUI.TextureMode);
 
-	glTexImage2D(GL_TEXTURE_2D, 0, 3, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, texData);
+	glTexImage2D(GL_TEXTURE_2D, 0, alpha ? GL_RGBA : 3, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, texData);
 	glGenerateMipmap(GL_TEXTURE_2D);
 
 	Unbind();

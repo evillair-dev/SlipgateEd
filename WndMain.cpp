@@ -1766,6 +1766,10 @@ void WndMain_Create()
 		size = sizeof(shown);
 		if (Sys_RegistryLoadInfo("ShowFaceGrid", &shown, &size))
 			g_bShowFaceGrid = shown;
+		extern bool g_bFenceAlpha;
+		size = sizeof(shown);
+		if (Sys_RegistryLoadInfo("FenceAlpha", &shown, &size))
+			g_bFenceAlpha = shown;
 	}
 
 	if ((hMenu = GetMenu(g_hwndMain)) != 0)

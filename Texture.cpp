@@ -16,6 +16,7 @@ Texture::Texture
 Texture::Texture(int w, int h, const std::string& n, vec3 c, const char* texData) :
 	next(nullptr), name(n), width(w), height(h), used(false), color(c)
 {
+	glTex.alpha = !n.empty() && n[0] == '{';	// fence texture: index 255 is see-through
 	glTex.Make(w, h, texData);
 	if (name.size() > MAX_TEXNAME)
 	{

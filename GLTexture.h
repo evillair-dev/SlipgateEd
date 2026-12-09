@@ -14,6 +14,7 @@ public:
 	void Bind();
 	void Unbind();
 	inline unsigned int TexNum() { return n; }
+	bool alpha = false;	// keep the alpha channel ('{' fence textures); set before Make
 
 private:
 	unsigned int n = -1;

@@ -873,6 +873,7 @@ void Brush::Draw ()
 			extern unsigned g_grayGridTex;
 			glBindTexture(GL_TEXTURE_2D, g_grayGridTex);
 			Brush_GrayEnv(true);
+			glDisable(GL_ALPHA_TEST);
 			tprev = NULL;
 		}
 		//assert(face->texdef.tex);
@@ -881,6 +882,14 @@ void Brush::Draw ()
 			// set the texture for this face
 			tprev = face->texdef.Tex();
 			Textures::Frame(tprev)->glTex.Bind();
+			extern bool g_bFenceAlpha;
+			if (g_bFenceAlpha && !tprev->name.empty() && tprev->name[0] == '{')
+			{	// fence texture: cut out the see-through texels
+				glAlphaFunc(GL_GREATER, 0.5f);
+				glEnable(GL_ALPHA_TEST);
+			}
+			else
+				glDisable(GL_ALPHA_TEST);
 			if (grayReal)
 				Brush_GrayEnv(false);	// a real texture: modulated as usual
 		}
@@ -935,6 +944,7 @@ void Brush::Draw ()
 		}
 		glEnd();
 	}
+	glDisable(GL_ALPHA_TEST);
 
 	if (owner->IsPoint() && (g_cfgUI.DrawMode == CD_TEXTURED || g_cfgUI.DrawMode == CD_GRAYBOX))
 		glEnable(GL_TEXTURE_2D);
