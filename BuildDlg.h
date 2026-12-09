@@ -197,6 +197,7 @@ namespace Build
 		settings.quickLight = ReadIni("quick", "light", "-lit");
 		settings.profiles.clear();
 		int count = atoi(ReadIni("general", "count", "0").c_str());
+		const int savedCurrent = settings.current;
 		for (int i = 0; i < count; i++)
 		{
 			std::string s = "profile" + std::to_string(i);
@@ -211,6 +212,14 @@ namespace Build
 				p.steps[k].program = ReadIni(s, "program" + n, p.steps[k].program);
 				p.steps[k].args = ReadIni(s, "args" + n, p.steps[k].args);
 			}
+			if (p.name == "Enhanced Lighting")
+			{	// the old default preset is gone: drop it from saved settings too
+				if (savedCurrent == i)
+					settings.current = 0;
+				else if (savedCurrent > i)
+					settings.current--;
+				continue;
+			}
 			settings.profiles.push_back(p);
 		}
 		if (settings.profiles.empty())
@@ -224,11 +233,6 @@ namespace Build
 			fin.steps[1].args = "-level 4 \"{bsp}\"";
 			fin.steps[2].args = "-extra4 -bounce 2 -lit \"{bsp}\"";
 			settings.profiles.push_back(fin);
-
-			profile_t enh = DefaultProfile("Enhanced Lighting");	// qbsp + vis, light left to the Quick Light preview
-			enh.steps[2].run = false;
-			enh.steps[2].stop = false;
-			settings.profiles.push_back(enh);
 		}
 		if (settings.current < 0 || settings.current >= (int)settings.profiles.size())
 			settings.current = 0;
