@@ -140,8 +140,8 @@ void WndMain_SetInspectorMode(int nType)
 ==============================================================================
 */
 
-#define DOCK_GAP 2
-#define TOP_EDGE DOCK_GAP	// dark border between the toolbar and the views, full window width
+#define DOCK_GAP 8
+#define TOP_EDGE 2	// dark border between the toolbar and the views, full window width
 
 enum { DIV_NONE, DIV_MAIN, DIV_CONSOLE, DIV_TOPGRID, DIV_LOWGRIDS, DIV_LAYERS, DIV_TEXLIST, DIV_ZCOL, DIV_CUSTOMX, DIV_CUSTOMY };
 
