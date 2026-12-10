@@ -12,7 +12,7 @@
 // builds, off in Release (define QE_SHOW_FPS 1 in the project to see it there too)
 #ifndef QE_SHOW_FPS
 #ifdef _DEBUG
-#define QE_SHOW_FPS 1
+#define QE_SHOW_FPS 0
 #else
 #define QE_SHOW_FPS 0
 #endif
