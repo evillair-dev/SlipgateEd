@@ -140,7 +140,8 @@ void WndMain_SetInspectorMode(int nType)
 ==============================================================================
 */
 
-#define DOCK_GAP 8
+#define DOCK_GAP 2
+#define TOP_EDGE DOCK_GAP	// dark border between the toolbar and the views, full window width
 
 enum { DIV_NONE, DIV_MAIN, DIV_CONSOLE, DIV_TOPGRID, DIV_LOWGRIDS, DIV_LAYERS, DIV_TEXLIST, DIV_ZCOL, DIV_CUSTOMX, DIV_CUSTOMY };
 
@@ -245,7 +246,7 @@ static RECT WndMain_DockAreaFull()
 	GetWindowRect(g_hwndRebar, &toolbar);
 	GetWindowRect(g_hwndStatus, &status);
 	GetClientRect(g_hwndMain, &area);
-	area.top = toolbar.bottom - toolbar.top;
+	area.top = toolbar.bottom - toolbar.top + TOP_EDGE;	// dark line under the toolbar
 	area.bottom -= status.bottom - status.top;
 	return area;
 }
@@ -332,6 +333,8 @@ static void WndMain_PaintDividers(HDC dc)
 	ExcludeClipRect(dc, full.left, full.top, full.right, full.bottom);
 	Theme::Fill(dc, client, Theme::Panel);
 	RestoreDC(dc, saved);
+	RECT edge = { client.left, full.top - TOP_EDGE, client.right, full.top };
+	Theme::Fill(dc, edge, Theme::Edge);
 	Theme::Fill(dc, full, Theme::Edge);
 
 	const dockSplit_t &d = Dock();
