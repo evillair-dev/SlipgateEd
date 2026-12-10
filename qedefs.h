@@ -8,6 +8,16 @@
 // the one place to change the version: next beta is "3.3.b3"
 #define QE_VERSION_STRING	"3.3.b2"
 
+// fps readout in the 3D view, with the camera kept redrawing to feed it: on in Debug
+// builds, off in Release (define QE_SHOW_FPS 1 in the project to see it there too)
+#ifndef QE_SHOW_FPS
+#ifdef _DEBUG
+#define QE_SHOW_FPS 1
+#else
+#define QE_SHOW_FPS 0
+#endif
+#endif
+
 #ifdef _DEBUG
 #define QE3_WIN_REGISTRY "Software\\id\\QuakeEd3X"
 #define QE3_WIN_REGISTRY_MRU "Software\\id\\QuakeEd3X\\MRU"

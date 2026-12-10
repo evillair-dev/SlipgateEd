@@ -187,11 +187,24 @@ void Main_Loop()
 			// run time dependent behavior
 			SendMessage(g_hwndCamera, WM_REALTIME, 0, 0);
 
+			// Debug builds (or QE_SHOW_FPS 1): keep the camera redrawing while eQuakEd is the active app, so the
+			// fps readout gives a real figure standing still (one frame per pass, input first)
+			bool fpsLive = false;
+#if QE_SHOW_FPS
+			{
+				DWORD pid = 0;
+				GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+				fpsLive = pid == GetCurrentProcessId() && g_hwndCamera && IsWindowVisible(g_hwndCamera) && !IsIconic(g_hwndMain);
+				if (fpsLive)
+					InvalidateRect(g_hwndCamera, NULL, FALSE);
+			}
+#endif
+
 			// update any windows now
 			WndMain_ForceUpdateWindows();
 
 			// if not driving in the camera view, block
-			if (!Tool::HotTool() && !haveQuit)
+			if (!Tool::HotTool() && !haveQuit && !fpsLive)
 				WaitMessage();
 #ifndef _DEBUG
 		}

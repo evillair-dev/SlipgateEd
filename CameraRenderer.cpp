@@ -856,52 +856,152 @@ bool g_bFenceAlpha = true;		// View > See-through Fence Textures: '{' textures c
 bool g_bGrayLight = false;		// View > Gray Box: Enhanced Lighting: sun + sky light and darker wall bases
 bool g_bGraySelTex = true;		// View > Gray Box: Texture on Selection: a selected brush/face shows its real texture
 
+// the face grid shader, worked out per pixel like TrenchBroom and QBE: thin anti-aliased
+// lines a pixel wide at any distance (fwidth), a minor line every grid step and a major
+// one every 8, each thinned out as its lines crowd together (which also fades them at
+// grazing angles), and the whole grid fading with distance
+static GLuint g_faceGridProg = 0;
+static GLint g_faceGridEye = -1, g_faceGridFar = -1;
+static bool g_faceGridFailed = false;
+static GLuint FaceGrid_Compile(GLenum type, const char *src)
+{
+	GLuint sh = glCreateShader(type);
+	glShaderSource(sh, 1, &src, nullptr);
+	glCompileShader(sh);
+	GLint ok = 0;
+	glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+	if (!ok)
+	{
+		char log[1024] = "";
+		glGetShaderInfoLog(sh, sizeof(log), nullptr, log);
+		Log::Print(_S("Face grid shader: %s\n") << log);
+		glDeleteShader(sh);
+		return 0;
+	}
+	return sh;
+}
+static bool FaceGrid_MakeProgram()
+{
+	if (g_faceGridProg)
+		return true;
+	if (g_faceGridFailed || !wglGetCurrentContext() || !glCreateShader)
+		return false;	// (the first frames can come before glewInit)
+	static const char *vs =
+		"#version 120\n"
+		"varying vec2 vGrid;\n"
+		"varying vec3 vWorld;\n"
+		"void main() {\n"
+		"	vGrid = gl_MultiTexCoord0.xy;\n"
+		"	vWorld = gl_Vertex.xyz;\n"
+		"	gl_FrontColor = gl_Color;\n"
+		"	gl_Position = ftransform();\n"
+		"}\n";
+	static const char *fs =
+		"#version 120\n"
+		"varying vec2 vGrid;\n"	// position in grid steps
+		"varying vec3 vWorld;\n"
+		"uniform vec3 uEye;\n"
+		"uniform float uFar;\n"
+		// each direction thins out on its own spacing: lines across the view stay when the ones
+		// running into the distance crowd, and the fade is long so nothing drops out at once
+		"float lines(vec2 p, float w) {\n"
+		"	vec2 d = max(fwidth(p), vec2(1e-6));\n"
+		"	vec2 l = (1.0 - min(abs(fract(p - 0.5) - 0.5) / d / w, 1.0)) * (1.0 - smoothstep(0.08, 0.5, d));\n"
+		"	return max(l.x, l.y);\n"
+		"}\n"
+		"void main() {\n"
+		"	float g = max(lines(vGrid, 1.0) * 0.30, lines(vGrid / 8.0, 1.0) * 0.42);\n"
+		"	g *= 1.0 - smoothstep(uFar * 0.375, uFar, length(vWorld - uEye));\n"
+		"	if (g <= 0.003) discard;\n"
+		"	gl_FragColor = vec4(gl_Color.rgb, g * gl_Color.a);\n"
+		"}\n";
+	GLuint v = FaceGrid_Compile(GL_VERTEX_SHADER, vs), f = FaceGrid_Compile(GL_FRAGMENT_SHADER, fs);
+	if (v && f)
+	{
+		GLuint prog = glCreateProgram();
+		glAttachShader(prog, v);
+		glAttachShader(prog, f);
+		glLinkProgram(prog);
+		GLint ok = 0;
+		glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+		if (ok)
+		{
+			g_faceGridProg = prog;
+			g_faceGridEye = glGetUniformLocation(prog, "uEye");
+			g_faceGridFar = glGetUniformLocation(prog, "uFar");
+		}
+		else
+		{
+			Log::Print("Face grid shader: link failed\n");
+			glDeleteProgram(prog);
+		}
+	}
+	if (v) glDeleteShader(v);
+	if (f) glDeleteShader(f);
+	g_faceGridFailed = !g_faceGridProg;	// don't try again every frame
+	return g_faceGridProg != 0;
+}
+
 /*
 ==============
 CameraRenderer::DrawFaceGrid
 
-grid lines lying on the faces: every grid step, stronger every 8 steps. light lines
-on dark faces and dark lines on light ones. the faces are drawn with a polygon
-offset, so the lines can sit exactly on them
+grid lines lying on the faces, TrenchBroom style. each visible face is drawn once more
+through the grid shader, projected along its main axis, pulled a little toward the eye.
+light lines, or dark ones on bright faces. (it used to build every line piece by piece,
+each frame, which cost most of the frame on a big map)
 ==============
 */
 void CameraRenderer::DrawFaceGrid(Brush *pList)
 {
 	if (!g_bShowFaceGrid || g_cfgUI.DrawMode == CD_WIRE || g_cfgUI.DrawMode == CD_GRAYBOX)
 		return;
+	if (!FaceGrid_MakeProgram())
+		return;
 
 	const vec3 eye = cv.GetOrigin();
-	const int step = g_qeglobals.d_nGridSize;
-	// pixels covered by one unit at a distance of one unit (matches the view's fov)
-	const float focal = cv.GetHeight() * 0.5f / tan(cv.VerticalFov() * 0.5f);
+	const int step = std::max(g_qeglobals.d_nGridSize, 1);
+	// the grid fades out gradually from 768 units and is gone at 2048
+	const float farthest = 2048.0f;
 
-	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_LINE_BIT);
+	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_POLYGON_BIT);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);	// an earlier pass can leave GL_LINE
+	glDisable(GL_CULL_FACE);	// facing is checked below
+	glDisable(GL_TEXTURE_1D);
 	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_ALPHA_TEST);
+	glDisable(GL_LIGHTING);
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LEQUAL);
 	glDepthMask(GL_FALSE);
-	glShadeModel(GL_SMOOTH);	// lines fade with distance
-	glLineWidth(1);
-	glBegin(GL_LINES);
+	glEnable(GL_POLYGON_OFFSET_FILL);
+	glPolygonOffset(-1.0f, -2.0f);	// sits on the faces without z-fighting them
+	glUseProgram(g_faceGridProg);
+	glUniform3f(g_faceGridEye, eye.x, eye.y, eye.z);
+	glUniform1f(g_faceGridFar, farthest);
+	glBegin(GL_TRIANGLES);
 
 	for (Brush *brush = pList->Next(); brush != pList; brush = brush->Next())
 	{
 		if (brush->IsFiltered() || brush->owner->IsPoint() || cv.CullBrush(brush))
 			continue;
+		if (glm::length(eye - glm::clamp(eye, brush->mins, brush->maxs)) >= farthest)
+			continue;	// the whole brush is past the fade
 
 		for (Face *face = brush->faces; face; face = face->fnext)
 		{
 			Winding &w = face->GetWinding();
 			const int count = w.Count();
-			if (!count || FACE_FILTERED(face->texdef.Tex()))
+			if (count < 3 || FACE_FILTERED(face->texdef.Tex()))
 				continue;
 
 			const vec3 normal = face->plane.normal;
-			if (glm::dot(normal, eye - w[0]->point) <= 0)
+			if (glm::dot(normal, eye - vec3(w[0]->point)) <= 0)
 				continue;	// facing away
 
-			// lines closer together than ~4 pixels are invisible (alpha 0): when even the nearest point
-			// of the face is that far away, skip the face, or just its fine lines, instead of building them
+			// skip faces wholly past the fade
 			vec3 centre(0);
 			for (int i = 0; i < count; i++)
 				centre += vec3(w[i]->point);
@@ -909,92 +1009,43 @@ void CameraRenderer::DrawFaceGrid(Brush *pList)
 			float radius = 0;
 			for (int i = 0; i < count; i++)
 				radius = std::max(radius, glm::length(vec3(w[i]->point) - centre));
-			const float nearest = std::max(0.0f, glm::length(centre - eye) - radius);
-			if (nearest >= focal * step * 8 * 0.25f)
+			if (glm::length(centre - eye) - radius >= farthest)
 				continue;
-			const bool finesOff = nearest >= focal * step * 0.25f;
 
-			// how bright is the face as drawn?
+			// how bright is the face as drawn? light lines, dark ones on bright faces
 			vec3 col = face->d_color;
 			if (g_cfgUI.DrawMode == CD_TEXTURED)
 				col *= face->texdef.Tex()->color;	// the texture's average color
-			const float ink = (col.r * 0.299f + col.g * 0.587f + col.b * 0.114f) > 0.27f ? 0.0f : 1.0f;
+			const bool bright = (col.r * 0.299f + col.g * 0.587f + col.b * 0.114f) > 0.55f;
+			if (bright)
+				glColor4f(0, 0, 0, 0.8f);
+			else
+				glColor4f(1, 1, 1, 1);
 
 			// the axis the face points along; the grid runs along the other two
 			int k = 0;
 			if (fabs(normal[1]) > fabs(normal[k])) k = 1;
 			if (fabs(normal[2]) > fabs(normal[k])) k = 2;
+			const int u = (k + 1) % 3, v = (k + 2) % 3;
+			// whole blocks of 8 steps taken off, so big coordinates keep their precision
+			const float u0 = 8 * floor((float)w[0]->point[u] / (step * 8)), v0 = 8 * floor((float)w[0]->point[v] / (step * 8));
 
-			for (int d = 1; d <= 2; d++)
+			auto vert = [&](int i) {
+				const vec3 p = w[i]->point;
+				glTexCoord2f(p[u] / step - u0, p[v] / step - v0);
+				glVertex3f(p.x, p.y, p.z);
+			};
+			for (int i = 1; i + 1 < count; i++)
 			{
-				const int u = (k + d) % 3;			// lines of constant u...
-				const int v = (k + 3 - d) % 3;		// ...running along v
-
-				float lo = w[0]->point[u], hi = lo;
-				for (int i = 1; i < count; i++)
-				{
-					lo = std::min(lo, (float)w[i]->point[u]);
-					hi = std::max(hi, (float)w[i]->point[u]);
-				}
-
-				const int stride = finesOff ? step * 8 : step;
-				for (int c = (int)ceil(lo / stride) * stride; c <= hi; c += stride)
-				{
-					const bool major = (c % (step * 8)) == 0;
-
-					// where the line crosses the outline
-					vec3 a, b;
-					bool found = false;
-					for (int i = 0; i < count; i++)
-					{
-						const vec3 p = w[i]->point, q = w[(i + 1) % count]->point;
-						if ((p[u] - c) * (q[u] - c) > 0 || p[u] == q[u])
-							continue;
-						const vec3 x = p + (q - p) * ((c - p[u]) / (q[u] - p[u]));
-						if (!found) { a = b = x; found = true; }
-						else if (x[v] < a[v]) a = x;
-						else if (x[v] > b[v]) b = x;
-					}
-					if (!found || a == b)
-						continue;
-
-					// thin out lines that would crowd together on screen
-					const float spacing = focal * step * (major ? 8 : 1);
-					const float strength = major ? 0.32f : 0.18f;
-					auto alpha = [&](const vec3 &p) {
-						const float pixels = spacing / std::max(glm::length(p - eye), 1.0f);
-						return strength * glm::clamp((pixels - 4.0f) / 6.0f, 0.0f, 1.0f);
-					};
-
-					// drawn a hair toward the eye, so the face doesn't hide them. (moving
-					// the faces back instead lets hidden ones bleed through at edges)
-					auto nudge = [&](const vec3 &p) { return p + (eye - p) * 0.002f; };
-
-					// long lines are cut up so the fade follows the distance
-					const int pieces = glm::clamp((int)(glm::length(b - a) / 128.0f) + 1, 1, 64);
-					vec3 from = a;
-					float fromAlpha = alpha(a);
-					for (int i = 1; i <= pieces; i++)
-					{
-						const vec3 to = a + (b - a) * ((float)i / pieces);
-						const float toAlpha = alpha(to);
-						if (fromAlpha > 0 || toAlpha > 0)
-						{
-							glColor4f(ink, ink, ink, fromAlpha);
-							const vec3 p0 = nudge(from), p1 = nudge(to);
-							glVertex3f(p0.x, p0.y, p0.z);
-							glColor4f(ink, ink, ink, toAlpha);
-							glVertex3f(p1.x, p1.y, p1.z);
-						}
-						from = to;
-						fromAlpha = toAlpha;
-					}
-				}
+				vert(0);
+				vert(i);
+				vert(i + 1);
 			}
 		}
 	}
 
 	glEnd();
+	glUseProgram(0);
 	glPopAttrib();
 }
 
@@ -1376,9 +1427,9 @@ void CameraRenderer::DrawMode(int mode)
 	}
 }
 
-#ifdef _DEBUG
-// Debug builds only: frames per second and frame time at the top left of the 3D view.
-// the camera redraws only when something changes, so it reads the redraw rate (fly to see the real figure)
+#if QE_SHOW_FPS
+// Debug builds (or QE_SHOW_FPS 1): frames per second and frame time at the top left of the 3D view.
+// the main loop keeps the camera redrawing while eQuakEd is the active app, so it reads the real rate standing still
 static void CameraRenderer_DrawFps(int W, int H)
 {
 	static double windowStart = 0, lastFrame = 0;
@@ -1555,7 +1606,7 @@ void CameraRenderer::Draw()
 		DrawAxis();
 		DrawGroupLabels();
 	}
-#ifdef _DEBUG
+#if QE_SHOW_FPS
 	CameraRenderer_DrawFps(cv.GetWidth(), cv.GetHeight());
 #endif
 
