@@ -1036,7 +1036,20 @@ namespace Theme
 			// picture buttons were made for a light background
 			if ((GetWindowLong(dis->hwndItem, GWL_STYLE) & BS_BITMAP) && strcmp(text, "Pick"))
 				strcpy(text, "...");
-			DrawTextA(dis->hDC, text, -1, &dis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+			if (GetWindowLong(dis->hwndItem, GWL_STYLE) & BS_MULTILINE)
+			{
+				// wrap onto more lines, centred both ways
+				RECT tr = dis->rcItem;
+				InflateRect(&tr, -2, 0);
+				RECT calc = tr;
+				DrawTextA(dis->hDC, text, -1, &calc, DT_CENTER | DT_WORDBREAK | DT_CALCRECT);
+				int h = calc.bottom - calc.top;
+				tr.top += (tr.bottom - tr.top - h) / 2;
+				tr.bottom = tr.top + h;
+				DrawTextA(dis->hDC, text, -1, &tr, DT_CENTER | DT_WORDBREAK);
+			}
+			else
+				DrawTextA(dis->hDC, text, -1, &dis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 			result = TRUE;
 			return true;
 		}
