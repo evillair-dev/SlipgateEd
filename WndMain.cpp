@@ -1770,6 +1770,14 @@ void WndMain_Create()
 		size = sizeof(shown);
 		if (Sys_RegistryLoadInfo("FenceAlpha", &shown, &size))
 			g_bFenceAlpha = shown;
+		extern bool g_bGraySelTex;
+		size = sizeof(shown);
+		if (Sys_RegistryLoadInfo("GraySelTex", &shown, &size))
+			g_bGraySelTex = shown;
+		extern bool g_bGrayLight;
+		size = sizeof(shown);
+		if (Sys_RegistryLoadInfo("GrayLight", &shown, &size))
+			g_bGrayLight = shown;
 	}
 
 	if ((hMenu = GetMenu(g_hwndMain)) != 0)

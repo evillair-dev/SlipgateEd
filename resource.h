@@ -231,6 +231,8 @@
 #define ID_VIEW_SHOWMODELS              40999
 #define ID_VIEW_SHOWFACEGRID            40989
 #define ID_VIEW_FENCEALPHA              41000
+#define ID_VIEW_GRAYSELTEX              41001
+#define ID_VIEW_GRAYLIGHT               41002
 #define ID_SELECTION_DROPLIFT           40988
 #define ID_PRIMITIVES_TELEPORTER        40987
 #define ID_VIEW_SHOWSKIP                40998

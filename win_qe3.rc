@@ -112,7 +112,9 @@ BEGIN
             MENUITEM "Show &Blocks",                ID_VIEW_SHOWBLOCKS
             MENUITEM "Show Camera &Grid",           ID_VIEW_SHOWCAMERAGRID, CHECKED
             MENUITEM "Show Grid on &Faces",         ID_VIEW_SHOWFACEGRID, CHECKED
-            MENUITEM "Show Trans&parent Textures",  ID_VIEW_FENCEALPHA, CHECKED
+            MENUITEM "Show Alpha Trans&parency",    ID_VIEW_FENCEALPHA, CHECKED
+            MENUITEM "Gray Box: Te&xture on Selection", ID_VIEW_GRAYSELTEX, CHECKED
+            MENUITEM "Gray Box: Enhanced &Lighting", ID_VIEW_GRAYLIGHT
             MENUITEM "Show C&oordinates",           ID_VIEW_SHOWCOORDINATES, CHECKED
             MENUITEM "Show L&ight Radius",          ID_VIEW_SHOWLIGHTRADIUS
             MENUITEM "Show &Map Boundary",          ID_VIEW_SHOWMAPBOUNDARY, CHECKED
@@ -233,7 +235,6 @@ BEGIN
         END
         POPUP "Sc&ale"
         BEGIN
-            MENUITEM SEPARATOR
             MENUITEM "&Scale...",                   ID_SELECTION_SCALE
         END
         MENUITEM SEPARATOR
@@ -606,7 +607,7 @@ BEGIN
     CTEXT           "X:",IDC_STATIC,10,10,20,12,SS_CENTERIMAGE
     CTEXT           "Y:",IDC_STATIC,10,30,20,12,SS_CENTERIMAGE
     CTEXT           "Z:",IDC_STATIC,10,50,20,12,SS_CENTERIMAGE
-    CTEXT           "Note: Use Ctrl/Shift to change increment amount ",IDC_STATIC,5,75,135,18,0,WS_EX_STATICEDGE
+    CTEXT           "Note: Use Ctrl/Shift to change increment amount ",IDC_STATIC,5,75,135,18
 END
 
 IDD_SIDES DIALOGEX 0, 0, 147, 47
@@ -739,7 +740,7 @@ BEGIN
     CTEXT           "X:",IDC_STATIC,10,10,20,12,SS_CENTERIMAGE
     CTEXT           "Y:",IDC_STATIC,10,30,20,12,SS_CENTERIMAGE
     CTEXT           "Z:",IDC_STATIC,10,50,20,12,SS_CENTERIMAGE
-    CTEXT           "Note: Use Ctrl/Shift to change increment amount ",IDC_STATIC,5,75,135,18,0,WS_EX_STATICEDGE
+    CTEXT           "Note: Use Ctrl/Shift to change increment amount ",IDC_STATIC,5,75,135,18
 END
 
 IDD_TEXTURESCALE DIALOGEX 0, 0, 167, 82

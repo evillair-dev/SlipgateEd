@@ -576,84 +576,76 @@ void GridViewRenderer::DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds
 /*
 ==============
 GridViewRenderer::DrawLightRadius
+
+the reach of a selected light: a soft disc in the light's _color that fades
+out towards its edge (the way the light falls off), a crisp rim at full reach
+and a faint dotted ring at half
 ==============
 */
 void GridViewRenderer::DrawLightRadius(Brush *pBrush, int nViewType)
 {
-	float		f, fRadius, fWait;
-	float		fOrigX, fOrigY, fOrigZ;
-	double		fStep = (2.0f * Q_PI) / 200.0f;
-
-	if (!(pBrush->owner->eclass->showFlags & EFL_LIGHT) || !pBrush->owner->GetKeyValue("_surface").empty())
+	Entity *e = pBrush->owner;
+	if (!(e->eclass->showFlags & EFL_LIGHT) || !e->GetKeyValue("_surface").empty())
 		return;	// (a _surface light has no reach of its own)
 
-	// get the value of the "light" key
-	fRadius = pBrush->owner->GetKeyValueFloat("light");
-	fWait = pBrush->owner->GetKeyValueFloat("wait");
-	// if entity's "light" key is not found, default to 300
-	if (!fRadius)
-		fRadius = 300;
-	if (fWait)
-		fRadius /= fWait;
+	float r = e->GetKeyValueFloat("light");
+	if (!r)
+		r = 300;	// the "light" key's default
+	const float wait = e->GetKeyValueFloat("wait");
+	if (wait)
+		r /= wait;
+	vec3 col(1);
+	if (e->GetKeyValueVector("_color", col))
+	{
+		const float mag = max(col.x, max(col.y, col.z));
+		col = mag > 0 ? col / mag : vec3(1);
+	}
+	const vec3 org = (pBrush->mins + pBrush->maxs) * 0.5f;
+	const int segs = 72;
+	const float step = 2 * (float)Q_PI / segs;
+	auto pt = [&](float a, float rr) {
+		const float c = cosf(a) * rr, s = sinf(a) * rr;
+		if (gv.GetAxis() == GRID_XY)		glVertex3f(org.x + c, org.y + s, org.z);
+		else if (gv.GetAxis() == GRID_XZ)	glVertex3f(org.x + c, org.y, org.z + s);
+		else								glVertex3f(org.x, org.y + c, org.z + s);
+	};
 
-	// find the center
-	fOrigX = (pBrush->mins[0] + ((pBrush->maxs[0] - pBrush->mins[0]) / 2));
-	fOrigY = (pBrush->mins[1] + ((pBrush->maxs[1] - pBrush->mins[1]) / 2));
-	fOrigZ = (pBrush->mins[2] + ((pBrush->maxs[2] - pBrush->mins[2]) / 2));
-
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT);
 	glDisable(GL_LINE_STIPPLE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_LINE_SMOOTH);
+
+	// the glow: brightest at the light, gone at the rim
+	glBegin(GL_TRIANGLE_FAN);
+	glColor4f(col.x, col.y, col.z, 0.16f);
+	pt(0, 0);
+	glColor4f(col.x, col.y, col.z, 0.0f);
+	for (int i = 0; i <= segs; i++)
+		pt(i * step, r);
+	glEnd();
+
 	glLineWidth(1);
+	glColor4f(col.x, col.y, col.z, 0.4f);
+	glLineStipple(2, 0x3333);
+	glEnable(GL_LINE_STIPPLE);
+	glBegin(GL_LINE_LOOP);
+	for (int i = 0; i < segs; i++)
+		pt(i * step, r * 0.5f);
+	glEnd();
+	glDisable(GL_LINE_STIPPLE);
 
-	glColor3f(g_colors.selection[0] * 0.5,
-		g_colors.selection[1] * 0.5,
-		g_colors.selection[2] * 0.5);
-	glBegin(GL_LINE_STRIP);
-	for (f = 0; f <= 8; f += fStep)
-	{
-		if (gv.GetAxis() == GRID_XY)
-			glVertex3f(fOrigX + fRadius * cos(f), fOrigY + fRadius * sin(f), fOrigZ);
-		else if (gv.GetAxis() == GRID_XZ)
-			glVertex3f(fOrigX + fRadius * cos(f), fOrigY, fOrigZ + fRadius * sin(f));
-		else
-			glVertex3f(fOrigX, fOrigY + fRadius * cos(f), fOrigZ + fRadius * sin(f));
-	}
+	glLineWidth(1.5f);
+	glColor4f(col.x, col.y, col.z, 0.85f);
+	glBegin(GL_LINE_LOOP);
+	for (int i = 0; i < segs; i++)
+		pt(i * step, r);
 	glEnd();
 
-	glColor3f(g_colors.selection[0] * 0.75,
-		g_colors.selection[1] * 0.75,
-		g_colors.selection[2] * 0.75);
-	glBegin(GL_LINE_STRIP);
-	for (f = 0; f <= 8; f += fStep)
-	{
-		if (gv.GetAxis() == GRID_XY)
-			glVertex3f(fOrigX + (fRadius * 0.667) * cos(f), fOrigY + (fRadius * 0.667) * sin(f), fOrigZ);
-		else if (gv.GetAxis() == GRID_XZ)
-			glVertex3f(fOrigX + (fRadius * 0.667) * cos(f), fOrigY, fOrigZ + (fRadius * 0.667) * sin(f));
-		else
-			glVertex3f(fOrigX, fOrigY + (fRadius * 0.667) * cos(f), fOrigZ + (fRadius * 0.667) * sin(f));
-	}
-	glEnd();
-
-	glColor4f(g_colors.selection[0],
-		g_colors.selection[1],
-		g_colors.selection[2],
-		1.0f);
-	glBegin(GL_LINE_STRIP);
-	for (f = 0; f <= 8; f += fStep)
-	{
-		if (gv.GetAxis() == GRID_XY)
-			glVertex3f(fOrigX + (fRadius * 0.334) * cos(f), fOrigY + (fRadius * 0.334) * sin(f), fOrigZ);
-		else if (gv.GetAxis() == GRID_XZ)
-			glVertex3f(fOrigX + (fRadius * 0.334) * cos(f), fOrigY, fOrigZ + (fRadius * 0.334) * sin(f));
-		else
-			glVertex3f(fOrigX, fOrigY + (fRadius * 0.334) * cos(f), fOrigZ + (fRadius * 0.334) * sin(f));
-	}
-	glEnd();
-
+	glPopAttrib();
 	glLineWidth(2);
-	if (g_cfgUI.Stipple)
-		glEnable(GL_LINE_STIPPLE);
 }
+
 
 
 /*
@@ -853,7 +845,18 @@ void GridViewRenderer::Draw()
 	//if (g_wndZ->IsOpen()) // VIEWREFACTOR fixme
 		DrawZIcon();
 	DrawCoords();	// sikk - Draw Coords last so they are on top
-	DrawViewName();
+	if (g_cfgUI.ShowAxis)
+	{	// the camera's axis gizmo, flat: the view's two axes
+		extern void AxisGizmo_Draw(const glm::mat4 &rot);
+		glm::mat4 rot(0.0f);	// columns: where world X, Y, Z land on screen
+		const int u = gv.DimU(), v = gv.DimV();
+		rot[u][0] = 1;
+		rot[v][1] = 1;
+		rot[3][3] = 1;
+		AxisGizmo_Draw(rot);
+	}
+	else
+		DrawViewName();
 	DrawViewLabel(gv.GetAxis() == GRID_XY ? "[Top]" : gv.GetAxis() == GRID_XZ ? "[Front]" : "[Left]",
 		gv.GetWidth(), gv.GetHeight(), true);
 

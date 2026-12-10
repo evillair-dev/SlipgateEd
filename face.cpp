@@ -547,6 +547,16 @@ each wall direction its own shade. the Shading preference blends the two.
 */
 float FakeShade(const vec3 &normal)
 {
+	extern bool g_bGrayLight;
+	if (g_cfgUI.DrawMode == CD_GRAYBOX && g_bGrayLight)
+	{	// Gray Box enhanced: sky ambient (brighter facing up) plus a sun high above and a
+		// weak bounce from the opposite side, so every wall direction gets its own shade
+		static const vec3 sun = glm::normalize(vec3(0.35f, 0.55f, 0.76f));
+		static const vec3 fill = glm::normalize(vec3(-0.6f, -0.3f, -0.2f));
+		const float amb = 0.56f + 0.1f * normal[2];
+		const float s = amb + 0.36f * max(0.0f, glm::dot(normal, sun)) + 0.14f * max(0.0f, glm::dot(normal, fill));
+		return min(s, 1.0f);
+	}
 	if (g_cfgUI.DrawMode == CD_GRAYBOX)
 	{	// Gray Box: floors and ceilings stand apart from walls by brightness alone (the Base colour
 		// stays the colour): both darker than the two wall directions. slopes blend by how much

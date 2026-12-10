@@ -32,94 +32,132 @@ CameraRenderer::~CameraRenderer() {}
 
 /*
 ==============
-CameraRenderer::DrawActive
+CameraRenderer::DrawAxis
 
-Display Axis in lower left corner of window and rotate with camera orientation
+small Blender-style axis gizmo in the lower left corner, turning with the camera:
+a coloured ball with its letter on each positive end, a plain dimmer ball on each
+negative end, nearest drawn last
 ==============
 */
-void CameraRenderer::DrawAxis()
+static void Axis_Disc(float cx, float cy, float r, const float fill[3], const float ring[3])
 {
-	if (!g_cfgUI.ShowAxis)
-		return;
-
-	glDisable(GL_DEPTH_TEST);
-
-	glViewport(0, 0, 80, 80);
-	glm::mat4 proj = glm::perspective(0.75f, 1.0f, 1.0f, 256.0f);
-	proj = RotateMatrix(proj, cv.GetAngles()[0], cv.GetAngles()[1]);
-	proj = glm::translate(proj, cv.GetViewDir() * 64.0f);
-	glLoadMatrixf(&proj[0][0]);
-
-	glLineWidth(3.0);
-	glColor3f(1.0, 0.0, 0.0);
-	glBegin(GL_LINES);
-	glVertex3f(0, 0, 0);
-	glVertex3f(16, 0, 0);
+	const int n = 20;
+	glColor3fv(fill);
+	glBegin(GL_TRIANGLE_FAN);
+	glVertex2f(cx, cy);
+	for (int i = 0; i <= n; i++)
+		glVertex2f(cx + r * cosf(i * 6.2831853f / n), cy + r * sinf(i * 6.2831853f / n));
 	glEnd();
-
-	glColor3f(0.0, 1.0, 0.0);
-	glBegin(GL_LINES);
-	glVertex3f(0, 0, 0);
-	glVertex3f(0, 16, 0);
+	glColor3fv(ring);	// a smoothed rim hides the jagged polygon edge
+	glBegin(GL_LINE_LOOP);
+	for (int i = 0; i < n; i++)
+		glVertex2f(cx + r * cosf(i * 6.2831853f / n), cy + r * sinf(i * 6.2831853f / n));
 	glEnd();
+}
 
-	glColor3f(0.0f, 0.3f, 1.0f);
+static void Axis_Letter(int axis, float cx, float cy)
+{	// X, Y, Z as line glyphs, 5 px tall, so they sit centred in the small balls
+	const float h = 2.5f, w = 2.2f;
 	glBegin(GL_LINES);
-	glVertex3f(0, 0, 0);
-	glVertex3f(0, 0, 16);
-	glEnd();
-
-	glLineWidth(1);
-
-	// draw an indicator on the axis showing which two axes are mapped to the view plane
-	vec3 vaxis = cv.GetPlanarUp() + cv.GetPlanarRight();
-	if (vaxis[0] == 0)
+	if (axis == 0)
 	{
-		// y and z
-		glColor3f(0.0f, 0.3f, 1.0f);
-		glBegin(GL_LINES);
-		glVertex3f(0, 0, 8);
-		glVertex3f(0, 8, 8);
-		glEnd();
-
-		glColor3f(0.0, 1.0, 0.0);
-		glBegin(GL_LINES);
-		glVertex3f(0, 8, 0);
-		glVertex3f(0, 8, 8);
-		glEnd();
+		glVertex2f(cx - w, cy - h); glVertex2f(cx + w, cy + h);
+		glVertex2f(cx - w, cy + h); glVertex2f(cx + w, cy - h);
 	}
-	else if (vaxis[1] == 0)
+	else if (axis == 1)
 	{
-		// x and z
-		glColor3f(0.0f, 0.3f, 1.0f);
-		glBegin(GL_LINES);
-		glVertex3f(0, 0, 8);
-		glVertex3f(8, 0, 8);
-		glEnd();
-
-		glColor3f(1.0, 0.0, 0.0);
-		glBegin(GL_LINES);
-		glVertex3f(8, 0, 0);
-		glVertex3f(8, 0, 8);
-		glEnd();
+		glVertex2f(cx - w, cy + h); glVertex2f(cx, cy);
+		glVertex2f(cx + w, cy + h); glVertex2f(cx, cy);
+		glVertex2f(cx, cy); glVertex2f(cx, cy - h);
 	}
 	else
 	{
-		// x and y
-		glColor3f(0.0, 1.0, 0.0);
-		glBegin(GL_LINES);
-		glVertex3f(0, 8, 0);
-		glVertex3f(8, 8, 0);
-		glEnd();
+		glVertex2f(cx - w, cy + h); glVertex2f(cx + w, cy + h);
+		glVertex2f(cx + w, cy + h); glVertex2f(cx - w, cy - h);
+		glVertex2f(cx - w, cy - h); glVertex2f(cx + w, cy - h);
+	}
+	glEnd();
+}
 
-		glColor3f(1.0, 0.0, 0.0);
-		glBegin(GL_LINES);
-		glVertex3f(8, 0, 0);
-		glVertex3f(8, 8, 0);
-		glEnd();
+// rot takes world axes into screen space: x right, y up, z towards the viewer.
+// the 2D views pass flat ones: an axis pointing at the viewer is left out there
+void AxisGizmo_Draw(const glm::mat4 &rot)
+{
+	const float size = 64, c = size * 0.5f, arm = 21, rPos = 6.5f, rNeg = 5.0f;
+	static const float col[3][3] = { { 0.93f, 0.30f, 0.38f }, { 0.55f, 0.80f, 0.22f }, { 0.25f, 0.56f, 0.96f } };
+
+	struct End { float x, y, z; int axis; bool pos; } ends[6];
+	int n = 0;
+	for (int i = 0; i < 6; i++)
+	{
+		glm::vec4 a(0, 0, 0, 0);
+		a[i % 3] = i < 3 ? 1.0f : -1.0f;
+		const glm::vec4 e = rot * a;
+		if (fabs(e.x) + fabs(e.y) < 0.001f)
+			continue;	// end-on in a 2D view
+		ends[n++] = { c + e.x * arm, c + e.y * arm, e.z, i % 3, i < 3 };
+	}
+	std::sort(ends, ends + n, [](const End &a, const End &b) { return a.z < b.z; });	// far first
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_LINE_BIT | GL_COLOR_BUFFER_BIT | GL_VIEWPORT_BIT | GL_TRANSFORM_BIT | GL_POLYGON_BIT);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glDisable(GL_POLYGON_SMOOTH);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_FOG);
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_LINE_SMOOTH);
+	glHint(GL_LINE_SMOOTH_HINT, GL_NICEST);
+	glViewport(4, 4, (GLsizei)size, (GLsizei)size);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0, size, 0, size, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+
+	for (int i = 0; i < n; i++)
+	{
+		const End &e = ends[i];
+		const float *k = col[e.axis];
+		if (e.pos)
+		{	// stem from the centre, then the ball with its letter
+			glLineWidth(2.0f);
+			glColor3fv(k);
+			glBegin(GL_LINES);
+			glVertex2f(c, c);
+			glVertex2f(e.x, e.y);
+			glEnd();
+			glLineWidth(1.0f);
+			Axis_Disc(e.x, e.y, rPos, k, k);
+			glLineWidth(1.4f);
+			glColor3f(0.08f, 0.08f, 0.09f);
+			Axis_Letter(e.axis, e.x, e.y);
+		}
+		else
+		{	// negative end: a dim ball with a brighter rim, no stem or letter
+			const float fill[3] = { k[0] * 0.38f + 0.06f, k[1] * 0.38f + 0.06f, k[2] * 0.38f + 0.06f };
+			const float ring[3] = { k[0] * 0.8f, k[1] * 0.8f, k[2] * 0.8f };
+			glLineWidth(1.2f);
+			Axis_Disc(e.x, e.y, rNeg, fill, ring);
+		}
 	}
 
-	glEnable(GL_DEPTH_TEST);
+	glPopMatrix();
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glPopAttrib();
+}
+
+void CameraRenderer::DrawAxis()
+{
+	if (g_cfgUI.ShowAxis)
+		AxisGizmo_Draw(RotateMatrix(glm::mat4(1.0f), cv.GetAngles()[0], cv.GetAngles()[1]));
 }
 
 /*
@@ -197,6 +235,8 @@ draw active (unselected) brushes, sorting out the transparent ones for a separat
 ==============
 */
 // frozen layers: a dark film laid over their faces, at the same depth
+bool Brush_GrayTool(Brush *b);	// brush.cpp
+
 static void DrawFrozenShade(const std::vector<Brush*> &frozen)
 {
 	if (frozen.empty() || g_cfgUI.DrawMode == CD_WIRE)
@@ -242,7 +282,7 @@ void CameraRenderer::DrawActive()
 			frozen.push_back(brush);
 		//assert(brush->faces->texdef.tex);
 		// TODO: Make toggle via Preferences Option. 
-		if (brush->showFlags & BFL_TRANS)
+		if ((brush->showFlags & BFL_TRANS) || Brush_GrayTool(brush))	// graybox: tool brushes are see-through too
 			transBrushes.push_back(brush);
 		else
 		{
@@ -719,9 +759,9 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 ==============
 CameraRenderer::DrawLightRadii
 
-a wire sphere around each light, as far as its light reaches (the "light"
+two see-through discs facing the camera around each light (Radiant's look), as far as its light reaches (the "light"
 key, 300 if unset, divided by "wait" like the 2D circles), in its _color.
-selected lights always; all lights with View > Show Light Radius. parts
+selected lights only (View > Show Light Radius no longer adds the rest). parts
 behind walls are drawn faint
 ==============
 */
@@ -733,10 +773,8 @@ void CameraRenderer::DrawLightRadii()
 	std::vector<light_t> lights;
 
 	Brush *lists[2] = { &g_brSelectedBrushes, &g_map.brActive };
-	for (int l = 0; l < 2; l++)
+	for (int l = 0; l < 1; l++)	// selected lights only: all of them at once clutter the view
 	{
-		if (l == 1 && !g_cfgUI.ShowLightRadius)
-			break;
 		for (Brush *br = lists[l]->Next(); br != lists[l]; br = br->Next())
 		{
 			Entity *e = br->owner;
@@ -767,51 +805,45 @@ void CameraRenderer::DrawLightRadii()
 	const int segs = 64;
 	const float step = 2 * (float)Q_PI / segs;
 
-	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_DEPTH_BUFFER_BIT);
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_DEPTH_BUFFER_BIT | GL_POLYGON_BIT | GL_LIGHTING_BIT);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);	// filled, whatever the view left set
+	glDisable(GL_POLYGON_SMOOTH);	// smoothed polygons blend a seam along every triangle edge
+	glDisable(GL_POLYGON_OFFSET_FILL);
+	glShadeModel(GL_SMOOTH);		// the gradient runs across each triangle
 	glDisable(GL_TEXTURE_1D);
 	glDisable(GL_TEXTURE_2D);
 	glDisable(GL_LINE_STIPPLE);
 	glDisable(GL_CULL_FACE);
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_LINE_SMOOTH);
 	glEnable(GL_DEPTH_TEST);
 	glDepthMask(GL_FALSE);
 
+	// Radiant-style: two flat see-through discs facing the camera, one at full reach and
+	// one at half (where they overlap it reads brighter). no outlines, no gradient. the
+	// light's colour, washed toward white.
 	// pass 0: the parts hidden behind something, faint. pass 1: the visible parts
 	for (int pass = 0; pass < 2; pass++)
 	{
 		glDepthFunc(pass ? GL_LEQUAL : GL_GREATER);
 		for (const light_t &lt : lights)
 		{
-			float alpha = (lt.sel ? 0.9f : 0.45f) * (pass ? 1.0f : 0.3f);
-			glColor4f(lt.color.x, lt.color.y, lt.color.z, alpha);
-			glLineWidth(lt.sel && pass ? 2.0f : 1.0f);
-
-			// three rings around the axes
-			for (int axis = 0; axis < 3; axis++)
+			const vec3 c = lt.color * 0.4f + vec3(0.6f);
+			glColor4f(c.x, c.y, c.z, pass ? 0.14f : 0.05f);
+			for (int d = 0; d < 2; d++)
 			{
-				glBegin(GL_LINE_LOOP);
-				for (int i = 0; i < segs; i++)
+				const float rr = d ? lt.radius * 0.5f : lt.radius;
+				glBegin(GL_TRIANGLE_FAN);
+				glVertex3fv(&lt.org.x);
+				for (int i = 0; i <= segs; i++)
 				{
-					float a = i * step, c = cosf(a) * lt.radius, s = sinf(a) * lt.radius;
-					vec3 p = lt.org;
-					if (axis == 0)		{ p.x += c; p.y += s; }
-					else if (axis == 1)	{ p.x += c; p.z += s; }
-					else				{ p.y += c; p.z += s; }
+					const float a = i * step;
+					const vec3 p = lt.org + (right * cosf(a) + up * sinf(a)) * rr;
 					glVertex3fv(&p.x);
 				}
 				glEnd();
 			}
-
-			// outline facing the camera, so it reads as a ball from any side
-			glBegin(GL_LINE_LOOP);
-			for (int i = 0; i < segs; i++)
-			{
-				float a = i * step;
-				vec3 p = lt.org + right * (cosf(a) * lt.radius) + up * (sinf(a) * lt.radius);
-				glVertex3fv(&p.x);
-			}
-			glEnd();
 		}
 	}
 
@@ -821,6 +853,8 @@ void CameraRenderer::DrawLightRadii()
 
 bool g_bShowFaceGrid = true;	// Window > Show Grid on Faces
 bool g_bFenceAlpha = true;		// View > See-through Fence Textures: '{' textures cut out index 255
+bool g_bGrayLight = false;		// View > Gray Box: Enhanced Lighting: sun + sky light and darker wall bases
+bool g_bGraySelTex = true;		// View > Gray Box: Texture on Selection: a selected brush/face shows its real texture
 
 /*
 ==============

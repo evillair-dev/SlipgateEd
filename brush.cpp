@@ -718,6 +718,34 @@ static void Brush_GrayEnv(bool on)
 	glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE0_ALPHA, GL_PRIMARY_COLOR);
 }
 
+// graybox: tool brushes (trigger, clip, hint, skip) get a flat translucent colour instead of the grid
+// shade: trigger yellow, clip red, hint green, skip purple. false for any other face
+static bool Brush_GrayToolColor(Face *f, const Entity *owner, float c[3])
+{
+	const std::string &n = f->texdef.Tex()->name;
+	auto is = [&](const char *p) { return !_strnicmp(n.c_str(), p, strlen(p)); };
+	if (is("clip"))					{ c[0] = 0.86f; c[1] = 0.30f; c[2] = 0.28f; }
+	else if (is("hint"))			{ c[0] = 0.36f; c[1] = 0.78f; c[2] = 0.40f; }
+	else if (is("skip") || is("caulk"))	{ c[0] = 0.66f; c[1] = 0.32f; c[2] = 0.82f; }
+	else if (is("trigger") || (owner && (owner->eclass->showFlags & EFL_TRIGGER)))
+									{ c[0] = 0.90f; c[1] = 0.78f; c[2] = 0.26f; }
+	else
+		return false;
+	return true;
+}
+
+// graybox: does the brush hold a tool face, so it goes in the blended pass (CameraRenderer::DrawActive)
+bool Brush_GrayTool(Brush *b)
+{
+	if (g_cfgUI.DrawMode != CD_GRAYBOX || b->owner->IsPoint())
+		return false;
+	float c[3];
+	for (Face *f = b->faces; f; f = f->fnext)
+		if (Brush_GrayToolColor(f, b->owner, c))
+			return true;
+	return false;
+}
+
 /*
 ==================
 Brush::Draw
@@ -866,7 +894,8 @@ void Brush::Draw ()
 			continue;
 
 		// graybox: a selected brush or face shows its own texture, lit as in the textured mode
-		const bool grayReal = gray && (Selection::IsBrushSelected(this) || Selection::IsFaceSelected(face));
+		extern bool g_bGraySelTex;	// View > Gray Box: Texture on Selection
+		const bool grayReal = gray && g_bGraySelTex && (Selection::IsBrushSelected(this) || Selection::IsFaceSelected(face));
 		const bool grayFace = gray && !grayReal;
 		if (gray && grayFace && tprev)
 		{	// back to the grid after a textured face
@@ -905,17 +934,39 @@ void Brush::Draw ()
 		}
 
 //		glColor3fv(face->d_color);
+		float toolCol[3], aoCol[4];	// aoCol: the face's colour, kept for the Gray Box base darkening
 		if (grayReal)
 		{
 			const float sh = FakeShade(vec3(face->plane.normal)) * dim;
 			glColor4f(sh, sh, sh, 0.6f);
 		}
+		else if (grayFace && Brush_GrayToolColor(face, owner, toolCol))
+		{	// tool brush: its colour, shaded, see-through
+			const float sh = FakeShade(vec3(face->plane.normal)) * dim;
+			aoCol[0] = toolCol[0] * sh; aoCol[1] = toolCol[1] * sh; aoCol[2] = toolCol[2] * sh; aoCol[3] = 0.45f;
+			glColor4fv(aoCol);
+		}
 		else
-			glColor4f(face->d_color[0] * dim, face->d_color[1] * dim, face->d_color[2] * dim, 0.6f);	// lunaran TODO: pref for alpha
+		{
+			aoCol[0] = face->d_color[0] * dim; aoCol[1] = face->d_color[1] * dim; aoCol[2] = face->d_color[2] * dim;
+			aoCol[3] = (gray && !(showFlags & BFL_TRANS)) ? 1.0f : 0.6f;
+			glColor4fv(aoCol);
+		}	// lunaran TODO: pref for alpha (graybox: the plain faces of a brush blended for its tool faces stay solid)
 		if (g_cfgUI.DrawMode == CD_TEXTURED && g_cfgUI.EnhancedLighting && face->texdef.Tex() && !_strnicmp(face->texdef.Tex()->name.c_str(), "*lava", 5))
 		{	// lava glows: a stronger, redder, self-lit look (the game's lava is saturated red-orange)
 			const float d = std::max(dim, 0.85f) * 0.5f * (face->d_color[0] + face->d_color[1] + face->d_color[2]) / 1.5f;
 			glColor4f(std::min(1.0f, d * 1.5f), d * 0.68f, d * 0.5f, 0.6f);
+		}
+
+		// Gray Box enhanced lighting: walls darken towards their base, a cheap contact shadow
+		extern bool g_bGrayLight;
+		float aoZ = 0;
+		const bool ao = grayFace && g_bGrayLight && fabs(face->plane.normal.z) < 0.7;
+		if (ao)
+		{
+			aoZ = w[0]->point[2];
+			for (i = 1; i < w.Count(); i++)
+				aoZ = std::min(aoZ, (float)w[i]->point[2]);
 		}
 
 		// draw the polygon
@@ -926,6 +977,11 @@ void Brush::Draw ()
 			if (grayFace)
 			{	// world-aligned from the face's dominant axis, a line every grid step
 				const vec3 p(w[i]->point);
+				if (ao)
+				{	// full light 48 units up from the wall's base, 0.78 at the base
+					const float k = 0.78f + 0.22f * std::min(1.0f, (p.z - aoZ) / 48.0f);
+					glColor4f(aoCol[0] * k, aoCol[1] * k, aoCol[2] * k, aoCol[3]);
+				}
 				const double ax = fabs(face->plane.normal.x), ay = fabs(face->plane.normal.y), az = fabs(face->plane.normal.z);
 				if (az >= ax && az >= ay)
 					glTexCoord2f(p.x * gridInv, p.y * gridInv);

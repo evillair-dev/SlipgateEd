@@ -842,7 +842,7 @@ INT_PTR CALLBACK RotateDlgProc (
 {
 	int		nRotX, nRotY, nRotZ;	// sikk - Spinners
 	float	f;
-	char	sz[4], szCheck[8];
+	char	sz[32], szCheck[8];
 
 	INT_PTR themed;
 	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
@@ -869,17 +869,17 @@ INT_PTR CALLBACK RotateDlgProc (
 			if (strncmp(szCheck, "Close", 5))
 			{
 				// lunaran TODO: rotate once instead of issuing multiple commands for a rotate on more than one axis
-				GetDlgItemText(hwndDlg, IDC_EDIT_ROTX, sz, 255);
+				GetDlgItemText(hwndDlg, IDC_EDIT_ROTX, sz, sizeof(sz));
 				f = atof(sz);
 				if (f)
 					Transform_RotateAxis(0, f, false);
 
-				GetDlgItemText(hwndDlg, IDC_EDIT_ROTY, sz, 255);
+				GetDlgItemText(hwndDlg, IDC_EDIT_ROTY, sz, sizeof(sz));
 				f = atof(sz);
 				if (f)
 					Transform_RotateAxis(1, f, false);
 
-				GetDlgItemText(hwndDlg, IDC_EDIT_ROTZ, sz, 255);
+				GetDlgItemText(hwndDlg, IDC_EDIT_ROTZ, sz, sizeof(sz));
 				f = atof(sz);
 				if (f)
 					Transform_RotateAxis(2, f, false);
@@ -897,17 +897,17 @@ INT_PTR CALLBACK RotateDlgProc (
 
 // sikk---> Added Apply Button
 		case IDAPPLY:
-			GetDlgItemText(hwndDlg, IDC_EDIT_ROTX, sz, 255);
+			GetDlgItemText(hwndDlg, IDC_EDIT_ROTX, sz, sizeof(sz));
 			f = atof(sz);
 			if (f)
 				Transform_RotateAxis(0, f, false);
 
-			GetDlgItemText(hwndDlg, IDC_EDIT_ROTY, sz, 255);
+			GetDlgItemText(hwndDlg, IDC_EDIT_ROTY, sz, sizeof(sz));
 			f = atof(sz);
 			if (f)
 				Transform_RotateAxis(1, f, false);
 
-			GetDlgItemText(hwndDlg, IDC_EDIT_ROTZ, sz, 255);
+			GetDlgItemText(hwndDlg, IDC_EDIT_ROTZ, sz, sizeof(sz));
 			f = atof(sz);
 			if (f)
 				Transform_RotateAxis(2, f, false);
@@ -942,7 +942,7 @@ INT_PTR CALLBACK RotateDlgProc (
 			case IDC_SPIN_ROTX:
 				if (((LPNMUPDOWN)lParam)->iDelta < 0) 
 				{
-					GetDlgItemText(hwndDlg, IDC_EDIT_ROTX, sz, 255);
+					GetDlgItemText(hwndDlg, IDC_EDIT_ROTX, sz, sizeof(sz));
 					nRotX = atoi(sz);
 					if (GetKeyState(VK_SHIFT) < 0)
 						nRotX += 90;
@@ -957,7 +957,7 @@ INT_PTR CALLBACK RotateDlgProc (
 				}
 				else
 				{
-					GetDlgItemText(hwndDlg, IDC_EDIT_ROTX, sz, 255);
+					GetDlgItemText(hwndDlg, IDC_EDIT_ROTX, sz, sizeof(sz));
 					nRotX = atoi(sz);
 					if (GetKeyState(VK_SHIFT) < 0)
 						nRotX -= 90;
@@ -975,7 +975,7 @@ INT_PTR CALLBACK RotateDlgProc (
 			case IDC_SPIN_ROTY:
 				if (((LPNMUPDOWN)lParam)->iDelta < 0) 
 				{
-					GetDlgItemText(hwndDlg, IDC_EDIT_ROTY, sz, 255);
+					GetDlgItemText(hwndDlg, IDC_EDIT_ROTY, sz, sizeof(sz));
 					nRotY = atoi(sz);
 					if (GetKeyState(VK_SHIFT) < 0)
 						nRotY += 90;
@@ -990,7 +990,7 @@ INT_PTR CALLBACK RotateDlgProc (
 				}
 				else
 				{
-					GetDlgItemText(hwndDlg, IDC_EDIT_ROTY, sz, 255);
+					GetDlgItemText(hwndDlg, IDC_EDIT_ROTY, sz, sizeof(sz));
 					nRotY = atoi(sz);
 					if (GetKeyState(VK_SHIFT) < 0)
 						nRotY -= 90;
@@ -1008,7 +1008,7 @@ INT_PTR CALLBACK RotateDlgProc (
 			case IDC_SPIN_ROTZ:
 				if (((LPNMUPDOWN)lParam)->iDelta < 0) 
 				{
-					GetDlgItemText(hwndDlg, IDC_EDIT_ROTZ, sz, 255);
+					GetDlgItemText(hwndDlg, IDC_EDIT_ROTZ, sz, sizeof(sz));
 					nRotZ = atoi(sz);
 					if (GetKeyState(VK_SHIFT) < 0)
 						nRotZ += 90;
@@ -1023,7 +1023,7 @@ INT_PTR CALLBACK RotateDlgProc (
 				}
 				else
 				{
-					GetDlgItemText(hwndDlg, IDC_EDIT_ROTZ, sz, 255);
+					GetDlgItemText(hwndDlg, IDC_EDIT_ROTZ, sz, sizeof(sz));
 					nRotZ = atoi(sz);
 					if (GetKeyState(VK_SHIFT) < 0)
 						nRotZ -= 90;
@@ -1081,7 +1081,7 @@ INT_PTR CALLBACK SidesDlgProc (
    )
 {
 	HWND	h;
-	char	sz[3];
+	char	sz[32];
 	int		nSides;	// sikk - Spinner
 
 	INT_PTR themed;
@@ -1116,7 +1116,7 @@ INT_PTR CALLBACK SidesDlgProc (
 		{ 
 		
 		case IDOK:
-			GetDlgItemText(hwndDlg, IDC_EDIT_SIDES, sz, 255);
+			GetDlgItemText(hwndDlg, IDC_EDIT_SIDES, sz, sizeof(sz));
 
 // sikk---> Brush Primitives
 			switch (g_nType)
@@ -1165,7 +1165,7 @@ INT_PTR CALLBACK SidesDlgProc (
 		case UDN_DELTAPOS:
 			if (((LPNMUPDOWN)lParam)->iDelta < 0)
 			{
-				GetDlgItemText(hwndDlg, IDC_EDIT_SIDES, sz, 255);
+				GetDlgItemText(hwndDlg, IDC_EDIT_SIDES, sz, sizeof(sz));
 				nSides = atoi(sz);
 				nSides += 1;
 				sprintf(sz, "%d", nSides);
@@ -1173,7 +1173,7 @@ INT_PTR CALLBACK SidesDlgProc (
 			}
 			else
 			{
-				GetDlgItemText(hwndDlg, IDC_EDIT_SIDES, sz, 255);
+				GetDlgItemText(hwndDlg, IDC_EDIT_SIDES, sz, sizeof(sz));
 				nSides = atoi(sz);
 				if (nSides > 3)
 					nSides -= 1;
@@ -2190,7 +2190,7 @@ INT_PTR CALLBACK ScaleDlgProc (
 {
 	float	fScaleX, fScaleY, fScaleZ;	// sikk - Spinners
 	float	x, y, z;
-	char	sz[4], szCheck[8];
+	char	sz[32], szCheck[8];
 
 	INT_PTR themed;
 	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
@@ -2219,11 +2219,11 @@ INT_PTR CALLBACK ScaleDlgProc (
 			GetDlgItemText(hwndDlg, IDCANCEL, szCheck, 8);
 			if (strncmp(szCheck, "Close", 5))
 			{
-				GetDlgItemText(hwndDlg, IDC_EDIT_SCALEX, sz, 255);
+				GetDlgItemText(hwndDlg, IDC_EDIT_SCALEX, sz, sizeof(sz));
 				x = atof(sz);
-				GetDlgItemText(hwndDlg, IDC_EDIT_SCALEY, sz, 255);
+				GetDlgItemText(hwndDlg, IDC_EDIT_SCALEY, sz, sizeof(sz));
 				y = atof(sz);
-				GetDlgItemText(hwndDlg, IDC_EDIT_SCALEZ, sz, 255);
+				GetDlgItemText(hwndDlg, IDC_EDIT_SCALEZ, sz, sizeof(sz));
 				z = atof(sz);
 
 				Transform_Scale(x, y, z);
@@ -2240,11 +2240,11 @@ INT_PTR CALLBACK ScaleDlgProc (
 			return TRUE;
 
 		case IDAPPLY:
-			GetDlgItemText(hwndDlg, IDC_EDIT_SCALEX, sz, 255);
+			GetDlgItemText(hwndDlg, IDC_EDIT_SCALEX, sz, sizeof(sz));
 			x = atof(sz);
-			GetDlgItemText(hwndDlg, IDC_EDIT_SCALEY, sz, 255);
+			GetDlgItemText(hwndDlg, IDC_EDIT_SCALEY, sz, sizeof(sz));
 			y = atof(sz);
-			GetDlgItemText(hwndDlg, IDC_EDIT_SCALEZ, sz, 255);
+			GetDlgItemText(hwndDlg, IDC_EDIT_SCALEZ, sz, sizeof(sz));
 			z = atof(sz);
 
 			Transform_Scale(x, y, z);
@@ -2275,7 +2275,7 @@ INT_PTR CALLBACK ScaleDlgProc (
 			case IDC_SPIN_SCALEX:
 				if (((LPNMUPDOWN)lParam)->iDelta < 0) 
 				{
-					GetDlgItemText(hwndDlg, IDC_EDIT_SCALEX, sz, 255);
+					GetDlgItemText(hwndDlg, IDC_EDIT_SCALEX, sz, sizeof(sz));
 					fScaleX = atof(sz);
 					if (GetKeyState(VK_SHIFT) < 0)
 						fScaleX += 0.10f;
@@ -2288,7 +2288,7 @@ INT_PTR CALLBACK ScaleDlgProc (
 				}
 				else
 				{
-					GetDlgItemText(hwndDlg, IDC_EDIT_SCALEX, sz, 255);
+					GetDlgItemText(hwndDlg, IDC_EDIT_SCALEX, sz, sizeof(sz));
 					fScaleX = atof(sz);
 					if (GetKeyState(VK_SHIFT) < 0)
 						fScaleX -= 0.10f;
@@ -2306,7 +2306,7 @@ INT_PTR CALLBACK ScaleDlgProc (
 			case IDC_SPIN_SCALEY:
 				if (((LPNMUPDOWN)lParam)->iDelta < 0) 
 				{
-					GetDlgItemText(hwndDlg, IDC_EDIT_SCALEY, sz, 255);
+					GetDlgItemText(hwndDlg, IDC_EDIT_SCALEY, sz, sizeof(sz));
 					fScaleY = atof(sz);
 					if (GetKeyState(VK_SHIFT) < 0)
 						fScaleY += 0.10f;
@@ -2319,7 +2319,7 @@ INT_PTR CALLBACK ScaleDlgProc (
 				}
 				else
 				{
-					GetDlgItemText(hwndDlg, IDC_EDIT_SCALEY, sz, 255);
+					GetDlgItemText(hwndDlg, IDC_EDIT_SCALEY, sz, sizeof(sz));
 					fScaleY = atof(sz);
 					if (GetKeyState(VK_SHIFT) < 0)
 						fScaleY -= 0.10f;
@@ -2337,7 +2337,7 @@ INT_PTR CALLBACK ScaleDlgProc (
 			case IDC_SPIN_SCALEZ:
 				if (((LPNMUPDOWN)lParam)->iDelta < 0) 
 				{
-					GetDlgItemText(hwndDlg, IDC_EDIT_SCALEZ, sz, 255);
+					GetDlgItemText(hwndDlg, IDC_EDIT_SCALEZ, sz, sizeof(sz));
 					fScaleZ = atof(sz);
 					if (GetKeyState(VK_SHIFT) < 0)
 						fScaleZ += 0.10f;
@@ -2350,7 +2350,7 @@ INT_PTR CALLBACK ScaleDlgProc (
 				}
 				else
 				{
-					GetDlgItemText(hwndDlg, IDC_EDIT_SCALEZ, sz, 255);
+					GetDlgItemText(hwndDlg, IDC_EDIT_SCALEZ, sz, sizeof(sz));
 					fScaleZ = atof(sz);
 					if (GetKeyState(VK_SHIFT) < 0)
 						fScaleZ -= 0.10f;
@@ -2609,7 +2609,7 @@ INT_PTR CALLBACK DefaultTexScaleDlgProc (
    )
 {
 	HWND	h;
-	char	sz[8];
+	char	sz[32];
 	float	fScale;
 
 	INT_PTR themed;
@@ -2629,7 +2629,7 @@ INT_PTR CALLBACK DefaultTexScaleDlgProc (
 		switch (LOWORD(wParam)) 
 		{ 
 		case IDOK:
-			GetDlgItemText(hwndDlg, IDC_EDIT_TEXSCALE, sz, 255);
+			GetDlgItemText(hwndDlg, IDC_EDIT_TEXSCALE, sz, sizeof(sz));
 			g_qeglobals.d_fDefaultTexScale = atof(sz);
 			EndDialog(hwndDlg, 1);
 			break;
@@ -2647,7 +2647,7 @@ INT_PTR CALLBACK DefaultTexScaleDlgProc (
 		case UDN_DELTAPOS:
 			if (((LPNMUPDOWN)lParam)->iDelta < 0)
 			{
-				GetDlgItemText(hwndDlg, IDC_EDIT_TEXSCALE, sz, 255);
+				GetDlgItemText(hwndDlg, IDC_EDIT_TEXSCALE, sz, sizeof(sz));
 				fScale = atof(sz);
 				fScale += 0.25f;
 				sprintf(sz, "%4.2f", fScale);
@@ -2655,7 +2655,7 @@ INT_PTR CALLBACK DefaultTexScaleDlgProc (
 			}
 			else
 			{
-				GetDlgItemText(hwndDlg, IDC_EDIT_TEXSCALE, sz, 255);
+				GetDlgItemText(hwndDlg, IDC_EDIT_TEXSCALE, sz, sizeof(sz));
 				fScale = atof(sz);
 				if (fScale > 0.25f)
 					fScale -= 0.25f;

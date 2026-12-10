@@ -8,6 +8,8 @@ extern bool g_bShowModels;
 extern bool g_bBoxEntities, g_bAnimModels, g_bShowLights, g_bShowLightModels;
 extern bool g_bShowFaceGrid;
 extern bool g_bFenceAlpha;
+extern bool g_bGraySelTex;
+extern bool g_bGrayLight;
 #include "WndMain.h"
 #include "WndFiles.h"
 #include "win_dlg.h"
@@ -485,6 +487,19 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_FENCEALPHA:
 		g_bFenceAlpha = !g_bFenceAlpha;
 		Sys_RegistrySaveInfo("FenceAlpha", &g_bFenceAlpha, sizeof(g_bFenceAlpha));
+		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		WndMain_UpdateWindows(W_CAMERA);
+		break;
+	case ID_VIEW_GRAYLIGHT:
+		g_bGrayLight = !g_bGrayLight;
+		Sys_RegistrySaveInfo("GrayLight", &g_bGrayLight, sizeof(g_bGrayLight));
+		g_map.BuildBrushData();	// face shades are cached
+		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		WndMain_UpdateWindows(W_CAMERA);
+		break;
+	case ID_VIEW_GRAYSELTEX:
+		g_bGraySelTex = !g_bGraySelTex;
+		Sys_RegistrySaveInfo("GraySelTex", &g_bGraySelTex, sizeof(g_bGraySelTex));
 		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
@@ -1149,6 +1164,8 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_QUICKLIGHT,	QuickLight::enabled && QuickLight::Loaded());
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWFACEGRID,	g_bShowFaceGrid);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_FENCEALPHA,	g_bFenceAlpha);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_GRAYSELTEX,	g_bGraySelTex);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_GRAYLIGHT,	g_bGrayLight);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XY,	IsWindowVisible(g_hwndGrid[0]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XZ,	IsWindowVisible(g_hwndGrid[2]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_YZ,	IsWindowVisible(g_hwndGrid[1]));
