@@ -80,6 +80,11 @@ void Window::DarkTitleBar(HWND hwnd)
 {
 	BOOL dark = TRUE;
 	DwmSetWindowAttribute(hwnd, 20, &dark, sizeof(dark));	// DWMWA_USE_IMMERSIVE_DARK_MODE
+	if (hwnd != g_hwndMain)
+	{
+		COLORREF border = RGB(96, 98, 102);	// floating windows get a visible frame (Windows 11; ignored before)
+		DwmSetWindowAttribute(hwnd, 34, &border, sizeof(border));	// DWMWA_BORDER_COLOR
+	}
 	AppIcon(hwnd);	// every themed title bar shows the eQuakEd icon, not the blank window one
 }
 
@@ -130,7 +135,7 @@ void Window::Create()
 
 	wbInitializing = this;
 	wHwnd = CreateWindowEx(
-		floating ? 0 : WS_EX_TOOLWINDOW,	// extended window style; floating gets a full title bar	// sikk---> changed window to "tool window"
+		floating ? QE3_FLOAT_EXSTYLE : WS_EX_TOOLWINDOW,	// extended window style	// sikk---> changed window to "tool window"
 		BASE_WINDOW_CLASS,		// registered class name
 		name,					// window name
 		floating ? QE3_FLOAT_STYLE : QE3_DOCKED_STYLE,	// window style
@@ -293,11 +298,72 @@ void Window::Unpark()
 	ShowWindow(wHwnd, SW_HIDE);
 	SetParent(wHwnd, NULL);
 	SetWindowLong(wHwnd, GWL_STYLE, QE3_FLOAT_STYLE);
+	SetWindowLong(wHwnd, GWL_EXSTYLE, QE3_FLOAT_EXSTYLE);
 	SetWindowLongPtr(wHwnd, GWLP_HWNDPARENT, (LONG_PTR)g_hwndMain);	// owner again
 	SetWindowPos(wHwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 	floating = true;
 	parked = false;
 	RestorePosition();
+}
+
+/*
+==================
+Window::SetFloating
+
+for docked views (Float Windows): on gives it a frame of its own, at spot (outer,
+screen) if given, else its saved floating spot or framed where it sat in the dock; off makes it a child of the
+main window again, which then places it
+==================
+*/
+void Window::SetFloating(bool on, const RECT *spot, bool show)
+{
+	if (floating == on || parked)
+		return;
+
+	RECT rc;
+	GetWindowRect(wHwnd, &rc);	// screen
+	if (!on)
+		SavePosition();		// its floating spot, for next time
+	ShowWindow(wHwnd, SW_HIDE);
+	if (on)
+	{
+		SetParent(wHwnd, NULL);
+		SetWindowLong(wHwnd, GWL_STYLE, QE3_FLOAT_STYLE);
+		SetWindowLong(wHwnd, GWL_EXSTYLE, QE3_FLOAT_EXSTYLE);
+		SetWindowLongPtr(wHwnd, GWLP_HWNDPARENT, (LONG_PTR)g_hwndMain);	// owner: stays above the main window
+	}
+	else
+	{
+		SetWindowLong(wHwnd, GWL_STYLE, QE3_DOCKED_STYLE);
+		SetWindowLong(wHwnd, GWL_EXSTYLE, WS_EX_TOOLWINDOW);
+		SetParent(wHwnd, g_hwndMain);
+	}
+	SetWindowPos(wHwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+	floating = on;
+	if (!on)
+		return;
+
+	Window::DarkTitleBar(wHwnd);
+	wndPos_t pos;
+	LONG lSize = sizeof(pos);
+	char lpszName[64];
+	sprintf(lpszName, "%s%i_float", name, instance);
+	if (spot)
+		rc = *spot;
+	else if (Sys_RegistryLoadInfo(lpszName, &pos, &lSize) && MonitorFromRect(&pos.rc, MONITOR_DEFAULTTONULL))
+		rc = pos.rc;
+	else
+	{
+		RECT frame = { 0, 0, 0, 0 };
+		AdjustWindowRectEx(&frame, QE3_FLOAT_STYLE, FALSE, QE3_FLOAT_EXSTYLE);
+		rc.left += frame.left;
+		rc.top += frame.top;
+		rc.right += frame.right;
+		rc.bottom += frame.bottom;
+		if (rc.right - rc.left < 200 || rc.bottom - rc.top < 150 || !MonitorFromRect(&rc, MONITOR_DEFAULTTONULL))
+			rc = { 200, 200, 680, 600 };
+	}
+	SetPosition(rc.left, rc.top, rc.right, rc.bottom, show);
 }
 
 /*
@@ -439,11 +505,21 @@ int Window::WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 		// sikk---> Window Management
 	case WM_SIZING:
+		if (floating)
+		{
+			WndMain_SnapFloating(wHwnd, (LPRECT)lParam, (int)wParam);	// to the other floating windows
+			return 1;
+		}
 		if (TryDocking(wParam, (LPRECT)lParam))
 			return 1;
 		break;
 
 	case WM_MOVING:
+		if (floating)
+		{
+			WndMain_SnapFloating(wHwnd, (LPRECT)lParam, 0);
+			return 1;
+		}
 		if (TryDocking(0, (LPRECT)lParam))
 			return 1;
 		break;
@@ -476,6 +552,17 @@ int Window::WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam)
 	case WM_NCLBUTTONDOWN:
 	case WM_NCRBUTTONDOWN:
 		Focus();
+		break;
+
+	case WM_NCRBUTTONUP:
+		if (floating && WndMain_CaptionMenu(wHwnd, wParam, lParam))
+			return 0;
+		break;
+
+	case WM_NCHITTEST:
+		if (floating)
+			if (int hit = WndMain_FloatHitTest(wHwnd, lParam))
+				return hit;
 		break;
 
 	// generate mouseout events on all windows by default

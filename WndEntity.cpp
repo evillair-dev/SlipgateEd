@@ -1610,6 +1610,17 @@ int WndEntity::WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam)
 		Hide();
 		return 0;
 
+	case WM_NCRBUTTONUP:
+		if (floating && WndMain_CaptionMenu(wHwnd, wParam, lParam))
+			return 0;
+		break;
+
+	case WM_NCHITTEST:
+		if (floating)
+			if (int hit = WndMain_FloatHitTest(wHwnd, lParam))
+				return hit;
+		break;
+
 	case WM_MOUSEWHEEL:
 		Focus();
 		POINT	point;
@@ -1627,11 +1638,21 @@ int WndEntity::WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam)
 		return 0;
 
 	case WM_SIZING:
+		if (floating)
+		{
+			WndMain_SnapFloating(wHwnd, (LPRECT)lParam, (int)wParam);	// to the other floating windows
+			return 1;
+		}
 		if (TryDocking(wParam, (LPRECT)lParam))
 			return 1;
 		break;
 
 	case WM_MOVING:
+		if (floating)
+		{
+			WndMain_SnapFloating(wHwnd, (LPRECT)lParam, 0);
+			return 1;
+		}
 		if (TryDocking(0, (LPRECT)lParam))
 			return 1;
 		break;

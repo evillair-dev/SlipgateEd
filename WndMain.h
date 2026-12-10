@@ -37,6 +37,19 @@ void WndMain_ToggleConsole();
 void WndMain_ToggleTexFloat();	// the floating Textures panel (4-view layouts)
 void WndMain_TexFloatSave();
 bool WndMain_ConsoleShown();
+void WndMain_ToggleZ();
+bool WndMain_ZShown();
+void WndMain_ToggleFloatViews();
+bool WndMain_FloatViewsOn();
+bool WndMain_CanSaveLayout();
+bool WndMain_CustomLayoutOn();
+bool WndMain_CustomToggleCmd(int cmd);
+void WndMain_SnapFloating(HWND h, RECT *r, int sizingEdge);	// WM_MOVING (0) / WM_SIZING (WMSZ_)
+bool WndMain_CaptionMenu(HWND h, WPARAM hit, LPARAM lParam);	// WM_NCRBUTTONUP: Close
+int  WndMain_FloatHitTest(HWND h, LPARAM lParam);	// WM_NCHITTEST: wider sizing edges, 0 for default
+void WndMain_SaveLayoutAs();
+void WndMain_LoadLayout(int n);
+void WndMain_FillPresetMenu(HMENU hMenu);
 enum { LAYOUT_A, LAYOUT_B, LAYOUT_C, NUM_LAYOUTS };	// viewport layouts
 enum { SIDE_ENTITIES, SIDE_SURFACES, SIDE_TEXTURES, NUM_SIDETABS };	// layout C panel, under the layers	// layout C panel
 void	WndMain_ShowSideTab(int tab, bool focus);

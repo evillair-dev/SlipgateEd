@@ -742,6 +742,23 @@ static LRESULT CALLBACK Level_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lPa
 		SetTextColor((HDC)wParam, Theme::Text);
 		SetBkColor((HDC)wParam, Theme::Field);
 		return (LRESULT)Theme::Brush(Theme::Field);
+	case WM_MOVING:
+		if (wnd == g_hwndLevelFloat && !(GetWindowLong(wnd, GWL_STYLE) & WS_CHILD))
+			WndMain_SnapFloating(wnd, (RECT*)lParam, 0);
+		return TRUE;
+	case WM_SIZING:
+		if (wnd == g_hwndLevelFloat && !(GetWindowLong(wnd, GWL_STYLE) & WS_CHILD))
+			WndMain_SnapFloating(wnd, (RECT*)lParam, (int)wParam);
+		return TRUE;
+	case WM_NCRBUTTONUP:
+		if (WndMain_CaptionMenu(wnd, wParam, lParam))
+			return 0;
+		break;
+	case WM_NCHITTEST:
+		if (wnd == g_hwndLevelFloat)
+			if (int hit = WndMain_FloatHitTest(wnd, lParam))
+				return hit;
+		break;
 	case WM_CLOSE:
 		if (wnd == g_hwndLevelFloat)
 		{
@@ -815,12 +832,14 @@ void WndLevel_ShowFloating()
 	RECT m;
 	GetWindowRect(g_hwndMain, &m);
 	// same frame as the other floating panels (a tool window gets the small red-filled close box)
-	g_hwndLevelFloat = CreateWindowExA(0, LEVEL_CLASS, "Level",
+	g_hwndLevelFloat = CreateWindowExA(QE3_FLOAT_EXSTYLE | WS_EX_CONTROLPARENT, LEVEL_CLASS, "Level",
 		QE3_FLOAT_STYLE,
 		m.right - 340, m.top + 120, 300, 420, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
 	Window::DarkTitleBar(g_hwndLevelFloat);	// dark caption like the other panels
 	ShowWindow(g_hwndLevelFloat, SW_SHOWNORMAL);
 }
+
+HWND WndLevel_FloatHwnd() { return g_hwndLevelFloat; }
 
 /*
 ==================

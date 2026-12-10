@@ -345,6 +345,8 @@ BEGIN
             MENUITEM "&Four views",                 ID_WINDOW_VIEWPORTA
             MENUITEM "3D + &three views",           ID_WINDOW_VIEWPORTB
         END
+        MENUITEM "&Float Windows",              ID_WINDOW_FLOATVIEWS
+        MENUITEM "Save Layout &As...",          ID_WINDOW_SAVELAYOUT
     END
     POPUP "&Help"
     BEGIN
@@ -1589,6 +1591,7 @@ END
 STRINGTABLE
 BEGIN
     ID_VIEW_FILTER_POPUP    "Set View Filters"
+    ID_WINDOW_FLOATVIEWS    "Float Windows"
 END
 
 STRINGTABLE

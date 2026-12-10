@@ -12,6 +12,7 @@ extern HWND g_hwndLevel;		// the docked one, a hidden child of the main window
 void	WndLevel_Create();
 void	WndLevel_Refresh();
 void	WndLevel_ShowFloating();	// open the floating one, or close it if it's showing
+HWND	WndLevel_FloatHwnd();		// the floating one, NULL when closed
 void	WndLevel_AddToLayerMenu(HMENU menu, UINT flags);	// "Add to layer" submenu
 bool	WndLevel_MenuCommand(int cmd);	// true if it was one of that submenu's
 

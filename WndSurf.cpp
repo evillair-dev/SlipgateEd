@@ -2210,11 +2210,13 @@ INT_PTR CALLBACK SurfaceDlgProc(
 		WndSurf_CreateControls(hwndDlg);
 		Theme::DarkDialog(hwndDlg);
 		WndSurf_CreateUVView(hwndDlg);	// after theming, which would give it a border
+		SetWindowLong(hwndDlg, GWL_EXSTYLE, GetWindowLong(hwndDlg, GWL_EXSTYLE) | QE3_FLOAT_EXSTYLE);	// thin title bar like the other floating panels
+		SetWindowLong(hwndDlg, GWL_STYLE, (GetWindowLong(hwndDlg, GWL_STYLE) & ~WS_SYSMENU) | WS_THICKFRAME);	// no close button, and it sizes
 		Window::DarkTitleBar(hwndDlg);
 		{
 			RECT r = { 0, 0, SURF_WIDTH, SURF_HEIGHT };
 			AdjustWindowRectEx(&r, GetWindowLong(hwndDlg, GWL_STYLE), FALSE, GetWindowLong(hwndDlg, GWL_EXSTYLE));
-			SetWindowPos(hwndDlg, NULL, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
+			SetWindowPos(hwndDlg, NULL, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED);
 		}
 		WndSurf_Layout();
 		WndSurf_UpdateUI();
@@ -2259,6 +2261,25 @@ INT_PTR CALLBACK SurfaceDlgProc(
 	case WM_CLOSE:
 		WndSurf_Close();
 		return TRUE;
+
+	case WM_MOVING:
+	case WM_SIZING:
+		if (!g_bSurfDocked && !(GetWindowLong(hwndDlg, GWL_STYLE) & WS_CHILD))
+			WndMain_SnapFloating(hwndDlg, (RECT*)lParam, uMsg == WM_SIZING ? (int)wParam : 0);
+		return TRUE;
+
+	case WM_NCRBUTTONUP:
+		if (WndMain_CaptionMenu(hwndDlg, wParam, lParam))
+			return TRUE;
+		break;
+
+	case WM_NCHITTEST:
+		if (int hit = g_bSurfDocked ? 0 : WndMain_FloatHitTest(hwndDlg, lParam))
+		{
+			SetWindowLongPtr(hwndDlg, DWLP_MSGRESULT, hit);
+			return TRUE;
+		}
+		break;
 
 	case WM_COMMAND:
 	{

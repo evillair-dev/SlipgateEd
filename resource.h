@@ -233,6 +233,9 @@
 #define ID_VIEW_FENCEALPHA              41000
 #define ID_VIEW_GRAYSELTEX              41001
 #define ID_VIEW_GRAYLIGHT               41002
+#define ID_WINDOW_FLOATVIEWS            41003
+#define ID_WINDOW_SAVELAYOUT            41005
+#define ID_WINDOW_PRESET0               41010	// to 41041: saved layouts (layouts folder)
 #define ID_SELECTION_DROPLIFT           40988
 #define ID_PRIMITIVES_TELEPORTER        40987
 #define ID_VIEW_SHOWSKIP                40998

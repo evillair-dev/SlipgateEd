@@ -3,6 +3,7 @@
 //==============================
 
 #include "pre.h"
+#include <dwmapi.h>
 #include "qe3.h"
 #include "Theme.h"
 #include "WndMain.h"
@@ -96,6 +97,7 @@ void WndSplash_Destroy()
 */
 
 int		WndMain_Layout();
+bool	WndMain_CustomEntity();
 
 /*
 ==================
@@ -107,7 +109,9 @@ which only the user (or the entity color picker) opens
 */
 void WndMain_SetInspectorMode(int nType)
 {
-	if (nType == W_ENTITY && WndMain_Layout() == LAYOUT_C)
+	if (nType == W_ENTITY && WndMain_CustomEntity())
+		;
+	else if (nType == W_ENTITY && WndMain_Layout() == LAYOUT_C)
 		WndMain_ShowSideTab(SIDE_ENTITIES, true);
 	else if (nType == W_ENTITY)
 	{
@@ -138,7 +142,7 @@ void WndMain_SetInspectorMode(int nType)
 
 #define DOCK_GAP 8
 
-enum { DIV_NONE, DIV_MAIN, DIV_CONSOLE, DIV_TOPGRID, DIV_LOWGRIDS, DIV_LAYERS, DIV_TEXLIST };
+enum { DIV_NONE, DIV_MAIN, DIV_CONSOLE, DIV_TOPGRID, DIV_LOWGRIDS, DIV_LAYERS, DIV_TEXLIST, DIV_ZCOL, DIV_CUSTOMX, DIV_CUSTOMY };
 
 // divider positions as fractions of the docking area
 static struct dockSplit_t {
@@ -199,9 +203,43 @@ static int WndMain_PaneShowing(int view)
 
 static bool	g_bDockReady = false;
 static bool	g_bDockConsole = true;	// console panel shown
+static bool	g_bDockZ = false;		// Z view docked down the left side (Alt+4)
+static int	g_nZWidth = 80;			// its width in pixels, as dragged
+static bool	g_bFloatViews = false;	// Float Windows: views, console and Z get their own frames
 static int	g_nDragDivider = DIV_NONE;
+#define ZCOL_MIN 40
 
-static RECT WndMain_DockArea()
+// Float Windows does nothing in 3D + side panel (for now)
+static bool WndMain_ViewsFloating() { return g_bFloatViews && g_nLayout != LAYOUT_C; }
+
+// the windows and panels the custom layout tiles; the first four are the VIEW_ numbers
+enum { M_CAM, M_TOP, M_FRONT, M_SIDE, M_Z, M_CONSOLE, M_TEX, M_ENT, M_LAYERS, M_SURF, NUM_MEMBERS };
+struct paneFrac_t { float l, t, r, b; };	// fractions of the dock area
+struct customDock_t {
+	paneFrac_t	rc[NUM_MEMBERS];
+	BOOL		shown[NUM_MEMBERS];
+	BOOL		placed[NUM_MEMBERS];	// has a spot, open or not
+};
+static customDock_t g_custom;
+static bool	g_bCustomDock;		// Float Windows was turned off: the tiled layout replaces the preset's
+static bool	g_bMembersDocked;	// it's applied right now (Textures and Entity are panes)
+static bool	g_bTexFrameDocked;	// the Textures frame is a child of the main window
+static float g_fHitEdge, g_fDragEdge;
+static char	g_szCurPreset[32];	// name of the saved layout in use, checked under Presets
+static BOOL	g_savedShown[NUM_MEMBERS] = { TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE };	// open last session
+static bool	g_bStartupShown = true;	// g_savedShown still to be applied
+#define SNAP_PX 16
+#define PANE_MIN 60
+
+static bool WndMain_CustomActive() { return g_bCustomDock && !g_bFloatViews && g_nLayout != LAYOUT_C; }
+bool WndMain_CustomLayoutOn() { return WndMain_CustomActive(); }
+static void WndMain_PaintCustom(HDC dc);
+static int WndMain_CustomDividerAt(POINT p);
+static void WndMain_CustomDrag(POINT p);
+static void WndMain_CustomShow(int m, bool show);
+
+// toolbar, menu and status bar included, Z column included
+static RECT WndMain_DockAreaFull()
 {
 	RECT area, status, toolbar;
 	GetWindowRect(g_hwndRebar, &toolbar);
@@ -211,6 +249,18 @@ static RECT WndMain_DockArea()
 	area.bottom -= status.bottom - status.top;
 	return area;
 }
+
+// what's left for the views, console and side panel once the Z column is in
+static RECT WndMain_DockArea()
+{
+	RECT a = WndMain_DockAreaFull();
+	if (g_bDockZ && !WndMain_ViewsFloating() && !WndMain_CustomActive())
+		a.left = min((int)a.right, (int)a.left + g_nZWidth + DOCK_GAP);
+	return a;
+}
+
+// x of the middle of the gap right of the Z column
+static int WndMain_ZDividerX() { return WndMain_DockAreaFull().left + g_nZWidth + DOCK_GAP / 2; }
 
 static int DockLerp(int lo, int hi, float f) { return lo + (int)((hi - lo) * f); }
 
@@ -276,17 +326,27 @@ static void WndMain_PaintDividers(HDC dc)
 	if (!g_bDockReady)
 		return;
 
-	RECT a = WndMain_DockArea(), client;
+	RECT a = WndMain_DockArea(), full = WndMain_DockAreaFull(), client;
 	GetClientRect(g_hwndMain, &client);
 	int saved = SaveDC(dc);
-	ExcludeClipRect(dc, a.left, a.top, a.right, a.bottom);
+	ExcludeClipRect(dc, full.left, full.top, full.right, full.bottom);
 	Theme::Fill(dc, client, Theme::Panel);
 	RestoreDC(dc, saved);
-	Theme::Fill(dc, a, Theme::Edge);
+	Theme::Fill(dc, full, Theme::Edge);
 
 	const dockSplit_t &d = Dock();
 	int x = DockLerp(a.left, a.right, d.main);
 	int midY = (a.top + a.bottom) / 2;
+
+	if (WndMain_CustomActive())
+	{
+		WndMain_PaintCustom(dc);
+		return;
+	}
+	if (WndMain_ViewsFloating())
+		return;		// nothing docked
+	if (g_bDockZ)
+		Theme::Grip(dc, WndMain_ZDividerX(), midY, true);
 
 	if (g_nLayout == LAYOUT_A)
 	{
@@ -553,6 +613,19 @@ static LRESULT CALLBACK WndMain_TexFloatProc(HWND wnd, UINT msg, WPARAM wParam, 
 	case WM_CLOSE:
 		ShowWindow(wnd, SW_HIDE);	// kept, like the other floating panels
 		return 0;
+	case WM_MOVING:
+	case WM_SIZING:
+		if (!g_bTexFrameDocked)
+			WndMain_SnapFloating(wnd, (RECT*)lParam, msg == WM_SIZING ? (int)wParam : 0);
+		return TRUE;
+	case WM_NCRBUTTONUP:
+		if (!g_bTexFrameDocked && WndMain_CaptionMenu(wnd, wParam, lParam))
+			return 0;
+		break;
+	case WM_NCHITTEST:
+		if (int hit = WndMain_FloatHitTest(wnd, lParam))
+			return hit;
+		break;
 	}
 	return DefWindowProc(wnd, msg, wParam, lParam);
 }
@@ -580,7 +653,7 @@ static void WndMain_TexFloatCreate()
 		if (pos.rc.bottom - pos.rc.top < 300)
 			pos.rc.bottom = pos.rc.top + 640;
 	}
-	g_hwndTexFloat = CreateWindowExA(0, "eqdTexFloat", "Textures", QE3_FLOAT_STYLE,
+	g_hwndTexFloat = CreateWindowExA(QE3_FLOAT_EXSTYLE, "eqdTexFloat", "Textures", QE3_FLOAT_STYLE,
 		pos.rc.left, pos.rc.top, pos.rc.right - pos.rc.left, pos.rc.bottom - pos.rc.top,
 		g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
 	Window::DarkTitleBar(g_hwndTexFloat);
@@ -636,7 +709,7 @@ static void WndMain_TexFloatRelease()
 
 void WndMain_TexFloatSave()
 {
-	if (!g_hwndTexFloat)
+	if (!g_hwndTexFloat || g_bTexFrameDocked)
 		return;
 	texFloatPos_t pos;
 	WINDOWPLACEMENT wp = { sizeof(wp) };
@@ -649,6 +722,8 @@ void WndMain_TexFloatSave()
 // T, the Panels button and Window > Texture View in the 4-view layouts
 void WndMain_ToggleTexFloat()
 {
+	if (WndMain_CustomToggleCmd(ID_VIEW_TEXTURE))
+		return;
 	WndMain_TexFloatAdopt();
 	if (!g_hwndTexFloat)
 		return;
@@ -751,10 +826,524 @@ static void WndMain_PlaceSidePanel()
 	}
 }
 
+/*
+==============================================================================
+
+	CUSTOM LAYOUT
+
+	Float Windows off after arranging: every open window and panel tiles into
+	the main window where it was, edges within SNAP_PX snapped together. edges
+	that line up are one splitter, dragged together
+
+==============================================================================
+*/
+
+// visible frame: Windows 10/11 pad sizable windows with an invisible border
+static RECT WndMain_VisibleRect(HWND h)
+{
+	RECT r, v;
+	GetWindowRect(h, &r);
+	LONG style = GetWindowLong(h, GWL_STYLE);
+	if (style & WS_CHILD)
+		return r;
+	// DWM answers in physical pixels, which only match ours when Windows isn't scaling the app
+	if (SUCCEEDED(DwmGetWindowAttribute(h, 9, &v, sizeof(v)))	// DWMWA_EXTENDED_FRAME_BOUNDS
+		&& v.left >= r.left && v.top >= r.top && v.right <= r.right && v.bottom <= r.bottom
+		&& (v.right - v.left) * 4 > (r.right - r.left) * 3)
+		return v;
+	if (style & WS_THICKFRAME)
+	{
+		int f = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+		r.left += f;
+		r.right -= f;
+		r.bottom -= f;
+	}
+	return r;
+}
+
+/*
+==================
+WndMain_FloatHitTest
+
+a few pixels inside a floating window's edges size it too: the frame alone is
+hard to grab. 0 for the default answer
+==================
+*/
+int WndMain_FloatHitTest(HWND h, LPARAM lParam)
+{
+	if (GetWindowLong(h, GWL_STYLE) & WS_CHILD)
+		return 0;
+	POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+	RECT c;
+	GetClientRect(h, &c);
+	MapWindowPoints(h, NULL, (POINT*)&c, 2);
+	if (!PtInRect(&c, p))
+		return 0;
+	const int e = 5;
+	bool l = p.x < c.left + e, r = p.x >= c.right - e, b = p.y >= c.bottom - e;
+	if (b && l) return HTBOTTOMLEFT;
+	if (b && r) return HTBOTTOMRIGHT;
+	if (l) return HTLEFT;
+	if (r) return HTRIGHT;
+	if (b) return HTBOTTOM;
+	return 0;
+}
+
+// move a floating window so its visible frame lands on want (screen)
+static void WndMain_FitVisible(HWND h, const RECT &want)
+{
+	RECT r, v = WndMain_VisibleRect(h);
+	GetWindowRect(h, &r);
+	MoveWindow(h, want.left - (v.left - r.left), want.top - (v.top - r.top),
+		(want.right - want.left) + (v.left - r.left) + (r.right - v.right),
+		(want.bottom - want.top) + (v.top - r.top) + (r.bottom - v.bottom), TRUE);
+}
+
+static Window *WndMain_MemberWindow(int m)
+{
+	switch (m)
+	{
+	case M_Z:		return g_wndZ;
+	case M_CONSOLE:	return g_wndConsole;
+	case M_ENT:		return g_wndEntity;
+	case M_TEX:
+	case M_LAYERS:
+	case M_SURF:	return nullptr;	// plain frames, see WndMain_IsFrame
+	}
+	return WndMain_ViewWindow(m);	// M_CAM..M_SIDE are the VIEW_ numbers
+}
+
+static bool WndMain_IsFrame(int m) { return m == M_TEX || m == M_LAYERS || m == M_SURF; }
+
+static HWND WndMain_MemberHwnd(int m)
+{
+	switch (m)
+	{
+	case M_TEX:		return g_hwndTexFloat;
+	case M_LAYERS:	return WndLevel_FloatHwnd();
+	case M_SURF:	return g_nLayout == LAYOUT_C ? NULL : g_hwndSurfaceDlg;	// C docks it in the side panel
+	}
+	return WndMain_MemberWindow(m)->wHwnd;
+}
+
+static bool WndMain_MemberOpen(int m)
+{
+	HWND h = WndMain_MemberHwnd(m);
+	return h && IsWindowVisible(h) && !IsIconic(h);
+}
+
+// Layers and the Surface Inspector only exist while open
+static void WndMain_MemberEnsure(int m)
+{
+	if (WndMain_MemberHwnd(m))
+		return;
+	if (m == M_LAYERS)
+		WndLevel_ShowFloating();
+	else if (m == M_SURF)
+		WndSurf_Create();
+}
+
+// a pane in main window client pixels, half a gap off each inner edge
+static RECT WndMain_PanePixels(int m)
+{
+	RECT a = WndMain_DockAreaFull(), r;
+	const paneFrac_t &f = g_custom.rc[m];
+	int g = DOCK_GAP / 2, g2 = DOCK_GAP - g;
+	r.left = DockLerp(a.left, a.right, f.l);
+	r.right = DockLerp(a.left, a.right, f.r);
+	r.top = DockLerp(a.top, a.bottom, f.t);
+	r.bottom = DockLerp(a.top, a.bottom, f.b);
+	if (f.l > 0.001f) r.left += g2;
+	if (f.r < 0.999f) r.right -= g;
+	if (f.t > 0.001f) r.top += g2;
+	if (f.b < 0.999f) r.bottom -= g;
+	return r;
+}
+
+static void WndMain_FrameToChild(HWND h)
+{
+	ShowWindow(h, SW_HIDE);
+	SetWindowLong(h, GWL_STYLE, WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN);
+	SetWindowLong(h, GWL_EXSTYLE, WS_EX_CONTROLPARENT);
+	SetParent(h, g_hwndMain);
+	SetWindowPos(h, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
+static void WndMain_FrameToPopup(HWND h)
+{
+	ShowWindow(h, SW_HIDE);
+	SetParent(h, NULL);
+	SetWindowLong(h, GWL_STYLE, QE3_FLOAT_STYLE);
+	SetWindowLong(h, GWL_EXSTYLE, QE3_FLOAT_EXSTYLE | WS_EX_CONTROLPARENT);
+	SetWindowLongPtr(h, GWLP_HWNDPARENT, (LONG_PTR)g_hwndMain);
+	SetWindowPos(h, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+	Window::DarkTitleBar(h);
+}
+
+static void WndMain_MemberDock(int m)
+{
+	if (WndMain_IsFrame(m))
+	{
+		HWND h = WndMain_MemberHwnd(m);
+		if (!h || (GetWindowLong(h, GWL_STYLE) & WS_CHILD))
+			return;
+		if (m == M_TEX)
+		{
+			WndMain_TexFloatSave();
+			g_bTexFrameDocked = true;
+		}
+		WndMain_FrameToChild(h);
+		return;
+	}
+	if (m == M_ENT)
+	{
+		g_wndEntity->Park(g_hwndMain);
+		return;
+	}
+	WndMain_MemberWindow(m)->SetFloating(false);
+}
+
+// spot: visible frame in screen coordinates, or NULL for where it floated last time
+static void WndMain_MemberFloat(int m, const RECT *spot, bool show)
+{
+	if (WndMain_IsFrame(m))
+	{
+		HWND h = WndMain_MemberHwnd(m);
+		if (!h)
+			return;
+		texFloatPos_t pos;
+		if (GetWindowLong(h, GWL_STYLE) & WS_CHILD)
+		{
+			WndMain_FrameToPopup(h);
+			if (m == M_TEX)
+			{
+				g_bTexFrameDocked = false;
+				long size = sizeof(pos);
+				if (!spot && Sys_RegistryLoadInfo("TexFloatPos", &pos, &size) && MonitorFromRect(&pos.rc, MONITOR_DEFAULTTONULL))
+				{
+					MoveWindow(h, pos.rc.left, pos.rc.top, pos.rc.right - pos.rc.left, pos.rc.bottom - pos.rc.top, TRUE);
+					spot = NULL;
+				}
+			}
+		}
+		if (spot)
+			WndMain_FitVisible(h, *spot);
+		ShowWindow(h, show ? SW_SHOWNA : SW_HIDE);
+		if (m == M_TEX)
+			WndMain_TexFloatLayout();
+		return;
+	}
+
+	Window *w = WndMain_MemberWindow(m);
+	if (m == M_ENT)
+		g_wndEntity->Unpark();
+	if (!w->floating)
+		w->SetFloating(true, NULL, show);
+	else if (show)
+		w->Show();
+	else
+		w->Hide();
+	if (spot)
+		WndMain_FitVisible(w->wHwnd, *spot);
+}
+
+// tile everything into the main window
+static void WndMain_ApplyCustom()
+{
+	g_bMembersDocked = true;
+	for (int m = 0; m < NUM_MEMBERS; m++)
+	{
+		WndMain_MemberDock(m);
+		HWND h = WndMain_MemberHwnd(m);
+		if (!h)
+			continue;
+		if (!g_custom.shown[m] || !g_custom.placed[m])
+		{
+			ShowWindow(h, SW_HIDE);
+			continue;
+		}
+		RECT r = WndMain_PanePixels(m);
+		if (WndMain_IsFrame(m))
+		{
+			RECT now;
+			GetWindowRect(h, &now);
+			MapWindowPoints(NULL, g_hwndMain, (POINT*)&now, 2);
+			if (!EqualRect(&now, &r) || !IsWindowVisible(h))
+			{
+				MoveWindow(h, r.left, r.top, r.right - r.left, r.bottom - r.top, TRUE);
+				ShowWindow(h, SW_SHOWNA);
+				if (m == M_TEX)
+					WndMain_TexFloatLayout();
+			}
+		}
+		else
+			WndMain_DockPanel(WndMain_MemberWindow(m), r.left, r.top, r.right, r.bottom);
+	}
+	InvalidateRect(g_hwndMain, NULL, TRUE);
+	UpdateWindow(g_hwndMain);
+}
+
+// out of the tiled layout: toFloat floats everything where it sat, otherwise a
+// built-in preset takes over and the panels float where they were last
+static void WndMain_LeaveCustom(bool toFloat)
+{
+	if (!g_bMembersDocked)
+		return;
+	g_bMembersDocked = false;
+	for (int m = 0; m < NUM_MEMBERS; m++)
+	{
+		bool show = g_custom.shown[m] && g_custom.placed[m];
+		RECT r = WndMain_PanePixels(m);
+		MapWindowPoints(g_hwndMain, NULL, (POINT*)&r, 2);
+		bool here = g_custom.placed[m] && (toFloat || m == M_LAYERS || m == M_SURF);	// those two have no spot of their own
+		if (toFloat || m == M_TEX || m == M_ENT || m == M_LAYERS || m == M_SURF)
+			WndMain_MemberFloat(m, here ? &r : NULL, show);
+	}
+	if (!toFloat)
+	{
+		g_bDockZ = g_custom.shown[M_Z] != FALSE;
+		g_bDockConsole = g_custom.shown[M_CONSOLE] != FALSE;
+	}
+}
+
+/*
+==================
+WndMain_SnapFloating
+
+floating windows snap to each other and to the main window's view area while
+moved (sizingEdge 0) or sized (a WMSZ_ edge). r is the outer rectangle
+==================
+*/
+void WndMain_SnapFloating(HWND h, RECT *r, int sizingEdge)
+{
+	if (!g_bDockReady)
+		return;
+	RECT wr, vr = WndMain_VisibleRect(h);
+	GetWindowRect(h, &wr);
+	RECT v = { r->left + (vr.left - wr.left), r->top + (vr.top - wr.top), r->right - (wr.right - vr.right), r->bottom - (wr.bottom - vr.bottom) };
+
+	std::vector<RECT> others;
+	RECT a = WndMain_DockAreaFull();
+	MapWindowPoints(g_hwndMain, NULL, (POINT*)&a, 2);
+	others.push_back(a);
+	for (int m = 0; m < NUM_MEMBERS; m++)
+	{
+		HWND o = WndMain_MemberHwnd(m);
+		if (o && o != h && IsWindowVisible(o) && !(GetWindowLong(o, GWL_STYLE) & WS_CHILD))
+			others.push_back(WndMain_VisibleRect(o));
+	}
+
+	const int tol = 12;
+	bool moving = sizingEdge == 0;
+	bool L = moving || sizingEdge == WMSZ_LEFT || sizingEdge == WMSZ_TOPLEFT || sizingEdge == WMSZ_BOTTOMLEFT;
+	bool R = moving || sizingEdge == WMSZ_RIGHT || sizingEdge == WMSZ_TOPRIGHT || sizingEdge == WMSZ_BOTTOMRIGHT;
+	bool T = moving || sizingEdge == WMSZ_TOP || sizingEdge == WMSZ_TOPLEFT || sizingEdge == WMSZ_TOPRIGHT;
+	bool B = moving || sizingEdge == WMSZ_BOTTOM || sizingEdge == WMSZ_BOTTOMLEFT || sizingEdge == WMSZ_BOTTOMRIGHT;
+	int dxL = tol + 1, dxR = tol + 1, dyT = tol + 1, dyB = tol + 1;
+	auto best = [](int &d, int from, int to) { if (abs(to - from) < abs(d)) d = to - from; };
+	for (const RECT &o : others)
+	{
+		if (v.top < o.bottom + tol && v.bottom > o.top - tol)
+		{
+			if (L) { best(dxL, v.left, o.left); best(dxL, v.left, o.right); }
+			if (R) { best(dxR, v.right, o.left); best(dxR, v.right, o.right); }
+		}
+		if (v.left < o.right + tol && v.right > o.left - tol)
+		{
+			if (T) { best(dyT, v.top, o.top); best(dyT, v.top, o.bottom); }
+			if (B) { best(dyB, v.bottom, o.top); best(dyB, v.bottom, o.bottom); }
+		}
+	}
+	if (moving)
+	{
+		int dx = abs(dxL) <= abs(dxR) ? dxL : dxR;
+		int dy = abs(dyT) <= abs(dyB) ? dyT : dyB;
+		if (abs(dx) <= tol) OffsetRect(r, dx, 0);
+		if (abs(dy) <= tol) OffsetRect(r, 0, dy);
+		return;
+	}
+	if (L && abs(dxL) <= tol) r->left += dxL;
+	if (R && abs(dxR) <= tol) r->right += dxR;
+	if (T && abs(dyT) <= tol) r->top += dyT;
+	if (B && abs(dyB) <= tol) r->bottom += dyB;
+}
+
+/*
+==================
+WndMain_CaptionMenu
+
+floating windows have no close button: right-click the title bar for Close
+==================
+*/
+bool WndMain_CaptionMenu(HWND h, WPARAM hit, LPARAM lParam)
+{
+	if (hit != HTCAPTION)
+		return false;
+	HMENU menu = CreatePopupMenu();
+	AppendMenuA(menu, MF_STRING, 1, "&Close");
+	int cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, (short)LOWORD(lParam), (short)HIWORD(lParam), 0, h, NULL);
+	DestroyMenu(menu);
+	if (cmd == 1)
+		PostMessage(h, WM_CLOSE, 0, 0);
+	return true;
+}
+
+// pull each run of edges closer than tol together; the area's sides win
+static void WndMain_SnapEdges(bool x, float tol)
+{
+	std::vector<float*> e;
+	for (int m = 0; m < NUM_MEMBERS; m++)
+	{
+		if (!g_custom.placed[m] || !g_custom.shown[m])
+			continue;
+		paneFrac_t &f = g_custom.rc[m];
+		e.push_back(x ? &f.l : &f.t);
+		e.push_back(x ? &f.r : &f.b);
+	}
+	std::sort(e.begin(), e.end(), [](float *p, float *q) { return *p < *q; });
+	size_t i = 0;
+	while (i < e.size())
+	{
+		size_t j = i + 1;
+		while (j < e.size() && *e[j] - *e[j - 1] <= tol)
+			j++;
+		float v = 0;
+		for (size_t k = i; k < j; k++)
+			v += *e[k];
+		v /= (float)(j - i);
+		if (*e[i] <= tol)
+			v = 0;
+		else if (*e[j - 1] >= 1 - tol)
+			v = 1;
+		for (size_t k = i; k < j; k++)
+			*e[k] = v;
+		i = j;
+	}
+}
+
+// where the floating windows are now becomes the tiled layout
+static void WndMain_CaptureCustom()
+{
+	RECT a = WndMain_DockAreaFull();
+	float w = (float)max(1, (int)(a.right - a.left)), h = (float)max(1, (int)(a.bottom - a.top));
+	float minW = min(0.5f, PANE_MIN / w), minH = min(0.5f, PANE_MIN / h);
+	for (int m = 0; m < NUM_MEMBERS; m++)
+	{
+		g_custom.shown[m] = WndMain_MemberOpen(m);
+		if (!g_custom.shown[m])
+			continue;
+		RECT r = WndMain_VisibleRect(WndMain_MemberHwnd(m));
+		MapWindowPoints(NULL, g_hwndMain, (POINT*)&r, 2);
+		paneFrac_t &f = g_custom.rc[m];
+		f.l = max(0.0f, min(1.0f, (r.left - a.left) / w));
+		f.r = max(0.0f, min(1.0f, (r.right - a.left) / w));
+		f.t = max(0.0f, min(1.0f, (r.top - a.top) / h));
+		f.b = max(0.0f, min(1.0f, (r.bottom - a.top) / h));
+		if (f.r - f.l < minW) { if (f.l + minW <= 1) f.r = f.l + minW; else f.l = f.r - minW; }
+		if (f.b - f.t < minH) { if (f.t + minH <= 1) f.b = f.t + minH; else f.t = f.b - minH; }
+		g_custom.placed[m] = TRUE;
+	}
+	WndMain_SnapEdges(true, SNAP_PX / w);
+	WndMain_SnapEdges(false, SNAP_PX / h);
+}
+
+static int WndMain_CustomDividerAt(POINT p)
+{
+	for (int m = 0; m < NUM_MEMBERS; m++)
+	{
+		if (!g_custom.shown[m] || !g_custom.placed[m])
+			continue;
+		RECT r = WndMain_PanePixels(m);
+		const paneFrac_t &f = g_custom.rc[m];
+		if (p.y >= r.top && p.y < r.bottom)
+		{
+			if (f.l > 0.001f && p.x < r.left && p.x >= r.left - DOCK_GAP) { g_fHitEdge = f.l; return DIV_CUSTOMX; }
+			if (f.r < 0.999f && p.x >= r.right && p.x < r.right + DOCK_GAP) { g_fHitEdge = f.r; return DIV_CUSTOMX; }
+		}
+		if (p.x >= r.left && p.x < r.right)
+		{
+			if (f.t > 0.001f && p.y < r.top && p.y >= r.top - DOCK_GAP) { g_fHitEdge = f.t; return DIV_CUSTOMY; }
+			if (f.b < 0.999f && p.y >= r.bottom && p.y < r.bottom + DOCK_GAP) { g_fHitEdge = f.b; return DIV_CUSTOMY; }
+		}
+	}
+	return DIV_NONE;
+}
+
+// every pane on the dragged edge moves with it
+static void WndMain_ApplyDock();
+static void WndMain_CustomDrag(POINT p)
+{
+	RECT a = WndMain_DockAreaFull();
+	bool x = g_nDragDivider == DIV_CUSTOMX;
+	float span = (float)max(1, x ? (int)(a.right - a.left) : (int)(a.bottom - a.top));
+	float f = (x ? p.x - a.left : p.y - a.top) / span;
+	float lo = 0.0f, hi = 1.0f, minf = PANE_MIN / span;
+	for (int m = 0; m < NUM_MEMBERS; m++)
+	{
+		if (!g_custom.placed[m])
+			continue;
+		float &e0 = x ? g_custom.rc[m].l : g_custom.rc[m].t;
+		float &e1 = x ? g_custom.rc[m].r : g_custom.rc[m].b;
+		if (fabs(e1 - g_fDragEdge) < 1e-4f)
+			lo = max(lo, e0 + minf);
+		if (fabs(e0 - g_fDragEdge) < 1e-4f)
+			hi = min(hi, e1 - minf);
+	}
+	if (lo > hi)
+		return;
+	f = max(lo, min(hi, f));
+	for (int m = 0; m < NUM_MEMBERS; m++)
+	{
+		if (!g_custom.placed[m])
+			continue;
+		float &e0 = x ? g_custom.rc[m].l : g_custom.rc[m].t;
+		float &e1 = x ? g_custom.rc[m].r : g_custom.rc[m].b;
+		if (fabs(e0 - g_fDragEdge) < 1e-4f)
+			e0 = f;
+		if (fabs(e1 - g_fDragEdge) < 1e-4f)
+			e1 = f;
+	}
+	g_fDragEdge = f;
+	WndMain_ApplyDock();
+}
+
+// a grip on each pane's inner right and bottom edges, like the built-in layouts
+static void WndMain_PaintCustom(HDC dc)
+{
+	for (int m = 0; m < NUM_MEMBERS; m++)
+	{
+		if (!g_custom.shown[m] || !g_custom.placed[m])
+			continue;
+		RECT r = WndMain_PanePixels(m);
+		if (g_custom.rc[m].r < 0.999f)
+			Theme::Grip(dc, r.right + DOCK_GAP / 2, (r.top + r.bottom) / 2, true);
+		if (g_custom.rc[m].b < 0.999f)
+			Theme::Grip(dc, (r.left + r.right) / 2, r.bottom + DOCK_GAP / 2, false);
+	}
+}
+
+static void WndMain_UpdateFloatButton()
+{
+	if (!g_hwndToolbar[10])
+		return;
+	SendMessage(g_hwndToolbar[10], TB_CHECKBUTTON, (WPARAM)ID_WINDOW_FLOATVIEWS, WndMain_ViewsFloating() ? TRUE : FALSE);
+	SendMessage(g_hwndToolbar[10], TB_ENABLEBUTTON, (WPARAM)ID_WINDOW_FLOATVIEWS, g_nLayout != LAYOUT_C ? TRUE : FALSE);
+}
+
 static void WndMain_ApplyDock()
 {
 	if (!g_bDockReady || IsIconic(g_hwndMain))
 		return;
+
+	if (WndMain_CustomActive())
+	{
+		WndMain_ParkInspectors(false);
+		WndMain_TexFloatAdopt();
+		WndMain_ApplyCustom();
+		WndMain_UpdateFloatButton();
+		return;
+	}
+	WndMain_LeaveCustom(false);
 
 	RECT a = WndMain_DockArea();
 
@@ -762,13 +1351,53 @@ static void WndMain_ApplyDock()
 	if (g_nLayout != LAYOUT_C)
 		WndMain_TexFloatAdopt();	// at startup ParkInspectors(false) does nothing
 
+	bool fl = WndMain_ViewsFloating();
+	for (int v = 0; v < NUM_VIEWS; v++)
+	{
+		Window *w = WndMain_ViewWindow(v);
+		bool was = w->floating;
+		w->SetFloating(fl);
+		if (fl && !was && g_bStartupShown && !g_savedShown[v])
+			w->Hide();	// closed last session
+	}
+
+	// Z and console float too; a closed one stays closed until toggled
+	Window *extra[2] = { g_wndZ, g_wndConsole };
+	bool *shown[2] = { &g_bDockZ, &g_bDockConsole };
+	for (int i = 0; i < 2; i++)
+	{
+		bool was = extra[i]->floating;
+		if (was && !fl)
+			*shown[i] = extra[i]->IsOpen();	// closed with its X while floating
+		extra[i]->SetFloating(fl);
+		if (fl && !was && !*shown[i])
+			extra[i]->Hide();
+	}
+
+	// Z column on the left, full height, like the console along the bottom
+	RECT full = WndMain_DockAreaFull();
+	if (fl)
+		;
+	else if (g_bDockZ)
+		WndMain_DockPanel(g_wndZ, full.left, full.top, min((int)full.right, (int)full.left + g_nZWidth), full.bottom);
+	else
+		g_wndZ->Hide();
+	WndMain_UpdateFloatButton();
+
+	if (fl)
+	{
+		// everything has its own frame
+		InvalidateRect(g_hwndMain, NULL, TRUE);
+		UpdateWindow(g_hwndMain);
+		return;
+	}
+
 	if (g_nLayout == LAYOUT_C)
 	{
 		int x = DockLerp(a.left, a.right, g_dockC.main);
 		int con = DockLerp(a.top, a.bottom, g_dockC.console);
 		int g = DOCK_GAP / 2, g2 = DOCK_GAP - g;
 
-		g_wndZ->SetPosition(a.left, a.top, a.left + 64, a.bottom, false);
 		for (int i = 1; i < NUM_VIEWS; i++)
 			WndMain_PaneWindow(i)->Hide();
 		if (g_bDockConsole)
@@ -797,7 +1426,6 @@ static void WndMain_ApplyDock()
 		int g = DOCK_GAP / 2, g2 = DOCK_GAP - g;
 		int end = g_bDockConsole ? bot - g : bot;
 
-		g_wndZ->SetPosition(a.left, a.top, a.left + 64, a.bottom, false);
 		if (g_bDockConsole)
 			WndMain_DockPanel(g_wndConsole, a.left, bot + g2, a.right, a.bottom);
 		else
@@ -818,7 +1446,6 @@ static void WndMain_ApplyDock()
 	int low = DockLerp(x, a.right, g_dock.lowgrids);
 	int g = DOCK_GAP / 2, g2 = DOCK_GAP - g;
 
-	g_wndZ->SetPosition(a.left, a.top, a.left + 64, a.bottom, false);
 	if (g_bDockConsole)
 	{
 		WndMain_DockPanel(WndMain_PaneWindow(0), a.left, a.top, x - g, con - g);
@@ -863,6 +1490,24 @@ void WndMain_CyclePane()
 	POINT p;
 	GetCursorPos(&p);
 	HWND under = WndMain_WindowForPoint(p);
+
+	if (WndMain_CustomActive())
+	{
+		// the view under the mouse trades places with the next one
+		int m = -1;
+		for (int v = 0; v < NUM_VIEWS; v++)
+			if (WndMain_ViewWindow(v)->wHwnd == under)
+				m = v;
+		if (m < 0)
+			return;
+		int n = (m + 1) % NUM_VIEWS;
+		std::swap(g_custom.rc[m], g_custom.rc[n]);
+		std::swap(g_custom.shown[m], g_custom.shown[n]);
+		std::swap(g_custom.placed[m], g_custom.placed[n]);
+		WndMain_ApplyDock();
+		WndMain_UpdateWindows(W_XY | W_CAMERA);
+		return;
+	}
 
 	int pane = g_nLayout == LAYOUT_C ? 0 : 1;
 	for (int i = 0; i < NUM_VIEWS; i++)
@@ -971,9 +1616,21 @@ static int WndMain_DividerAt(POINT p)
 {
 	if (!g_bDockReady)
 		return DIV_NONE;
+	if (WndMain_CustomActive())
+		return WndMain_CustomDividerAt(p);
+
+	if (g_bDockZ && !WndMain_ViewsFloating())
+	{
+		RECT full = WndMain_DockAreaFull();
+		if (p.y >= full.top && p.y < full.bottom && abs(p.x - WndMain_ZDividerX()) <= DOCK_GAP / 2)
+			return DIV_ZCOL;
+	}
 
 	RECT a = WndMain_DockArea();
 	if (!PtInRect(&a, p))
+		return DIV_NONE;
+
+	if (WndMain_ViewsFloating())
 		return DIV_NONE;
 
 	if (g_nLayout == LAYOUT_C)
@@ -1028,6 +1685,19 @@ static int WndMain_DividerAt(POINT p)
 
 static void WndMain_DragDivider(POINT p)
 {
+	if (g_nDragDivider == DIV_CUSTOMX || g_nDragDivider == DIV_CUSTOMY)
+	{
+		WndMain_CustomDrag(p);
+		return;
+	}
+	if (g_nDragDivider == DIV_ZCOL)
+	{
+		RECT full = WndMain_DockAreaFull();
+		g_nZWidth = max(ZCOL_MIN, min((int)(full.right - full.left) / 3, (int)(p.x - full.left - DOCK_GAP / 2)));
+		WndMain_ApplyDock();
+		return;
+	}
+
 	RECT a = WndMain_DockArea();
 	if (a.right <= a.left || a.bottom <= a.top)
 		return;
@@ -1099,6 +1769,23 @@ WndMain_ToggleConsole
 */
 void WndMain_ToggleConsole()
 {
+	if (WndMain_CustomActive())
+	{
+		WndMain_CustomShow(M_CONSOLE, !g_custom.shown[M_CONSOLE]);
+		return;
+	}
+	if (WndMain_ViewsFloating())
+	{
+		g_bDockConsole = !g_wndConsole->IsOpen();
+		if (g_bDockConsole)
+		{
+			g_wndConsole->Show();
+			g_wndConsole->ScrollToEnd();
+		}
+		else
+			g_wndConsole->Hide();
+		return;
+	}
 	g_bDockConsole = !g_bDockConsole;
 	WndMain_ApplyDock();
 	if (g_bDockConsole)
@@ -1110,7 +1797,428 @@ void WndMain_ToggleConsole()
 WndMain_ConsoleShown
 =============
 */
-bool WndMain_ConsoleShown() { return g_bDockConsole; }
+bool WndMain_ConsoleShown() { return WndMain_CustomActive() ? g_custom.shown[M_CONSOLE] != FALSE : WndMain_ViewsFloating() ? g_wndConsole->IsOpen() : g_bDockConsole; }
+
+/*
+==============
+WndMain_ToggleZ
+
+the Z view docks down the left side in every layout
+=============
+*/
+void WndMain_ToggleZ()
+{
+	if (WndMain_CustomActive())
+	{
+		WndMain_CustomShow(M_Z, !g_custom.shown[M_Z]);
+		return;
+	}
+	if (WndMain_ViewsFloating())
+	{
+		g_bDockZ = !g_wndZ->IsOpen();
+		if (g_bDockZ)
+			g_wndZ->Show();
+		else
+			g_wndZ->Hide();
+		return;
+	}
+	g_bDockZ = !g_bDockZ;
+	WndMain_ApplyDock();
+}
+
+bool WndMain_ZShown() { return WndMain_CustomActive() ? g_custom.shown[M_Z] != FALSE : WndMain_ViewsFloating() ? g_wndZ->IsOpen() : g_bDockZ; }
+
+/*
+==============
+WndMain_ToggleFloatViews
+
+on: every view and panel gets a frame of its own, to arrange. off: whatever
+is open tiles into the main window where it was (the custom layout).
+not in 3D + side panel
+=============
+*/
+void WndMain_ToggleFloatViews()
+{
+	if (g_nLayout == LAYOUT_C)
+		return;
+	g_szCurPreset[0] = 0;
+	if (g_bFloatViews)
+	{
+		WndMain_CaptureCustom();
+		g_bCustomDock = true;
+		g_bFloatViews = false;
+	}
+	else
+	{
+		WndMain_LeaveCustom(true);	// everything floats where it sat
+		g_bFloatViews = true;
+	}
+	WndMain_ApplyDock();
+}
+
+bool WndMain_FloatViewsOn() { return WndMain_ViewsFloating(); }
+
+/*
+==============
+WndMain_CustomShow
+
+open or close a pane of the custom layout; one that never had a spot gets the middle
+=============
+*/
+static void WndMain_CustomShow(int m, bool show)
+{
+	g_custom.shown[m] = show;
+	if (show)
+		WndMain_MemberEnsure(m);
+	if (show && !g_custom.placed[m])
+	{
+		g_custom.rc[m] = { 0.3f, 0.3f, 0.7f, 0.7f };
+		g_custom.placed[m] = TRUE;
+	}
+	WndMain_ApplyDock();
+	if (show && m == M_CONSOLE)
+		g_wndConsole->ScrollToEnd();
+	if (show && m == M_TEX)
+		g_wndTexture->texv->Refresh();	// it may have missed updates while hidden
+}
+
+// the view and panel commands, in the custom layout
+bool WndMain_CustomToggleCmd(int cmd)
+{
+	if (!WndMain_CustomActive())
+		return false;
+	int m;
+	switch (cmd)
+	{
+	case ID_VIEW_CAMERA:	m = M_CAM; break;
+	case ID_VIEW_TOGGLE_XY:	m = M_TOP; break;
+	case ID_VIEW_TOGGLE_XZ:	m = M_FRONT; break;
+	case ID_VIEW_TOGGLE_YZ:	m = M_SIDE; break;
+	case ID_VIEW_TEXTURE:	m = M_TEX; break;
+	case ID_VIEW_ENTITY:	m = M_ENT; break;
+	case ID_VIEW_LEVEL:		m = M_LAYERS; break;
+	case ID_TEXTURES_INSPECTOR:	m = M_SURF; break;
+	default: return false;
+	}
+	WndMain_CustomShow(m, !g_custom.shown[m]);
+	return true;
+}
+
+// the entity color picker and such want the Entity panel up
+bool WndMain_CustomEntity()
+{
+	if (!WndMain_CustomActive())
+		return false;
+	if (!g_custom.shown[M_ENT])
+		WndMain_CustomShow(M_ENT, true);
+	g_wndEntity->Focus();
+	return true;
+}
+
+/*
+==============================================================================
+
+	SAVED LAYOUTS
+
+	Window > Save Layout As... keeps the tiled custom layout under a name; the
+	names show up under Presets, the one in use checked
+
+==============================================================================
+*/
+
+#define MAX_PRESETS 32
+struct layoutPreset_t {
+	char			name[32];
+	customDock_t	dock;		// tiled
+	BOOL			floating;	// saved while floating: screen holds the windows instead
+	RECT			screen[NUM_MEMBERS];	// visible frames
+};
+static layoutPreset_t g_presets[MAX_PRESETS];
+static int	g_nPresets;
+
+// one text file per layout in "layouts" next to the exe, to copy and share
+static const char *g_szMemberKeys[NUM_MEMBERS] = {
+	"camera", "top", "front", "side", "z", "console", "textures", "entity", "layers", "surface"
+};
+
+static std::string WndMain_LayoutDir()
+{
+	char path[MAX_PATH];
+	GetModuleFileNameA(NULL, path, MAX_PATH);
+	std::string s(path);
+	return s.substr(0, s.find_last_of('\\') + 1) + "layouts\\";
+}
+
+static std::string WndMain_LayoutFile(const char *name)
+{
+	std::string file;
+	for (const char *c = name; *c; c++)
+		file += strchr("\\/:*?\"<>|", *c) ? '_' : *c;
+	return WndMain_LayoutDir() + file + ".layout";
+}
+
+static bool WndMain_WriteLayout(const layoutPreset_t &p)
+{
+	CreateDirectoryA(WndMain_LayoutDir().c_str(), NULL);
+	FILE *f = fopen(WndMain_LayoutFile(p.name).c_str(), "w");
+	if (!f)
+		return false;
+	fprintf(f, "// eQuakEd window layout\n");
+	fprintf(f, "// pane: shown placed  tiled l t r b (0-1 of the view area)  floating l t r b (screen pixels)\n");
+	fprintf(f, "name %s\n", p.name);
+	fprintf(f, "floating %d\n", p.floating ? 1 : 0);
+	for (int m = 0; m < NUM_MEMBERS; m++)
+	{
+		const paneFrac_t &r = p.dock.rc[m];
+		const RECT &s = p.screen[m];
+		fprintf(f, "%-9s %d %d  %.4f %.4f %.4f %.4f  %ld %ld %ld %ld\n", g_szMemberKeys[m],
+			p.dock.shown[m] ? 1 : 0, p.dock.placed[m] ? 1 : 0, r.l, r.t, r.r, r.b, s.left, s.top, s.right, s.bottom);
+	}
+	fclose(f);
+	return true;
+}
+
+static bool WndMain_ParseLayout(const std::string &path, layoutPreset_t &p)
+{
+	FILE *f = fopen(path.c_str(), "r");
+	if (!f)
+		return false;
+	memset(&p, 0, sizeof(p));
+	char line[512];
+	while (fgets(line, sizeof(line), f))
+	{
+		line[strcspn(line, "\r\n")] = 0;
+		if (!strncmp(line, "name ", 5))
+		{
+			strncpy(p.name, line + 5, sizeof(p.name) - 1);
+			continue;
+		}
+		int v;
+		if (sscanf(line, "floating %d", &v) == 1)
+		{
+			p.floating = v != 0;
+			continue;
+		}
+		char key[32];
+		int shown, placed;
+		paneFrac_t r;
+		long sl, st, sr, sb;
+		if (sscanf(line, "%31s %d %d %f %f %f %f %ld %ld %ld %ld", key, &shown, &placed, &r.l, &r.t, &r.r, &r.b, &sl, &st, &sr, &sb) != 11)
+			continue;
+		for (int m = 0; m < NUM_MEMBERS; m++)
+			if (!_stricmp(key, g_szMemberKeys[m]))
+			{
+				p.dock.shown[m] = shown != 0;
+				p.dock.placed[m] = placed != 0 && r.r > r.l && r.b > r.t;
+				p.dock.rc[m] = { max(0.0f, min(1.0f, r.l)), max(0.0f, min(1.0f, r.t)), max(0.0f, min(1.0f, r.r)), max(0.0f, min(1.0f, r.b)) };
+				p.screen[m] = { sl, st, sr, sb };
+			}
+	}
+	fclose(f);
+	if (!p.name[0])	// no name line: the file name
+	{
+		std::string n = path.substr(path.find_last_of('\\') + 1);
+		strncpy(p.name, n.substr(0, n.rfind('.')).c_str(), sizeof(p.name) - 1);
+	}
+	return true;
+}
+
+// the layouts folder, read again each time the menu opens so copied-in files show up
+static void WndMain_ReadPresets()
+{
+	// layouts saved by earlier builds in the registry move to files once
+	BOOL imported = FALSE;
+	LONG lSize = sizeof(imported);
+	if (!Sys_RegistryLoadInfo("LayoutsImported", &imported, &lSize) || !imported)
+	{
+		for (int i = 0; i < 8; i++)
+		{
+			char key[32];
+			layoutPreset_t p;
+			lSize = sizeof(p);
+			sprintf(key, "LayoutPreset%i", i);
+			if (Sys_RegistryLoadInfo(key, &p, &lSize) && lSize == sizeof(p) && p.name[0])
+			{
+				p.name[sizeof(p.name) - 1] = 0;
+				WndMain_WriteLayout(p);
+			}
+		}
+		imported = TRUE;
+		Sys_RegistrySaveInfo("LayoutsImported", &imported, sizeof(imported));
+	}
+
+	g_nPresets = 0;
+	WIN32_FIND_DATAA fd;
+	std::string dir = WndMain_LayoutDir();
+	HANDLE find = FindFirstFileA((dir + "*.layout").c_str(), &fd);
+	if (find == INVALID_HANDLE_VALUE)
+		return;
+	do
+	{
+		if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && WndMain_ParseLayout(dir + fd.cFileName, g_presets[g_nPresets]))
+			g_nPresets++;
+	} while (g_nPresets < MAX_PRESETS && FindNextFileA(find, &fd));
+	FindClose(find);
+	std::sort(g_presets, g_presets + g_nPresets, [](const layoutPreset_t &a, const layoutPreset_t &b) { return _stricmp(a.name, b.name) < 0; });
+}
+
+static char g_szLayoutName[32];
+
+static INT_PTR CALLBACK WndMain_LayoutNameDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+
+	switch (uMsg)
+	{
+	case WM_INITDIALOG:
+		SetWindowTextA(hwndDlg, "Save Layout As");
+		SendDlgItemMessage(hwndDlg, IDC_EDIT_NEWNAME, EM_LIMITTEXT, sizeof(g_szLayoutName) - 1, 0);
+		SetDlgItemTextA(hwndDlg, IDC_EDIT_NEWNAME, g_szLayoutName);
+		SendDlgItemMessage(hwndDlg, IDC_EDIT_NEWNAME, EM_SETSEL, 0, -1);
+		return TRUE;
+	case WM_COMMAND:
+		if (LOWORD(wParam) == IDOK)
+		{
+			GetDlgItemTextA(hwndDlg, IDC_EDIT_NEWNAME, g_szLayoutName, sizeof(g_szLayoutName));
+			EndDialog(hwndDlg, g_szLayoutName[0] ? 1 : 0);
+		}
+		else if (LOWORD(wParam) == IDCANCEL)
+			EndDialog(hwndDlg, 0);
+		return 0;
+	}
+	return 0;
+}
+
+bool WndMain_CanSaveLayout() { return WndMain_ViewsFloating() || WndMain_CustomActive(); }
+
+/*
+==============
+WndMain_SaveLayoutAs
+
+tiled or floating, as it is now. the same name overwrites; when all slots
+are used the last one goes
+==============
+*/
+void WndMain_SaveLayoutAs()
+{
+	bool floating = WndMain_ViewsFloating();
+	if (!floating && !WndMain_CustomActive())
+		return;
+	strcpy(g_szLayoutName, g_szCurPreset);
+	if (DialogBox(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_NEWNAME), g_hwndMain, WndMain_LayoutNameDlgProc) != 1)
+		return;
+
+	layoutPreset_t p;
+	memset(&p, 0, sizeof(p));
+	strcpy(p.name, g_szLayoutName);
+	p.dock = g_custom;
+	p.floating = floating;
+	if (floating)
+		for (int m = 0; m < NUM_MEMBERS; m++)
+		{
+			p.dock.shown[m] = WndMain_MemberOpen(m);
+			if (p.dock.shown[m])
+				p.screen[m] = WndMain_VisibleRect(WndMain_MemberHwnd(m));
+		}
+	if (!WndMain_WriteLayout(p))
+	{
+		Log::Print(_S("Couldn't write %s\n") << WndMain_LayoutFile(p.name).c_str());
+		return;
+	}
+	strcpy(g_szCurPreset, p.name);
+	Log::Print(_S("Saved window layout \"%s\" to %s\n") << p.name << WndMain_LayoutFile(p.name).c_str());
+}
+
+/*
+==============
+WndMain_LoadLayout
+==============
+*/
+void WndMain_LoadLayout(int n)
+{
+	if (n < 0 || n >= g_nPresets)	// as listed when the menu opened
+		return;
+	layoutPreset_t &p = g_presets[n];
+	if (g_nLayout == LAYOUT_C)
+		g_nLayout = LAYOUT_A;	// the side panel goes; the inspectors become panes
+	if (p.floating)
+	{
+		if (!g_bFloatViews)
+			WndMain_ToggleFloatViews();
+		for (int m = 0; m < NUM_MEMBERS; m++)
+		{
+			bool show = p.dock.shown[m] != FALSE;
+			if (show)
+				WndMain_MemberEnsure(m);
+			RECT rc = p.screen[m];
+			WndMain_MemberFloat(m, show && MonitorFromRect(&rc, MONITOR_DEFAULTTONULL) ? &rc : NULL, show);
+		}
+		g_bDockZ = p.dock.shown[M_Z] != FALSE;
+		g_bDockConsole = p.dock.shown[M_CONSOLE] != FALSE;
+	}
+	else
+	{
+		g_custom = p.dock;
+		g_bCustomDock = true;
+		g_bFloatViews = false;
+		WndMain_ApplyDock();
+		for (int m = 0; m < NUM_MEMBERS; m++)
+			if (g_custom.shown[m] && !WndMain_MemberHwnd(m))
+			{
+				WndMain_MemberEnsure(m);	// Layers, Surface Inspector
+				WndMain_ApplyDock();
+			}
+	}
+	strcpy(g_szCurPreset, p.name);
+	WndMain_UpdateWindows(W_XY | W_CAMERA);
+}
+
+/*
+==============
+WndMain_FillPresetMenu
+
+saved layouts go under the three built-in presets
+==============
+*/
+static HMENU WndMain_FindSubMenu(HMENU menu, UINT id)
+{
+	int n = GetMenuItemCount(menu);
+	for (int i = 0; i < n; i++)
+	{
+		HMENU sub = GetSubMenu(menu, i);
+		if (!sub)
+		{
+			if (GetMenuItemID(menu, i) == id)
+				return menu;
+			continue;
+		}
+		HMENU found = WndMain_FindSubMenu(sub, id);
+		if (found)
+			return found;
+	}
+	return NULL;
+}
+
+void WndMain_FillPresetMenu(HMENU hMenu)
+{
+	HMENU presets = WndMain_FindSubMenu(hMenu, ID_WINDOW_VIEWPORTC);
+	if (!presets)
+		return;
+	WndMain_ReadPresets();
+	while (GetMenuItemCount(presets) > 3)
+		DeleteMenu(presets, 3, MF_BYPOSITION);
+	bool sep = false;
+	for (int i = 0; i < g_nPresets; i++)
+	{
+		if (!sep)
+			AppendMenuA(presets, MF_SEPARATOR, 0, NULL);
+		sep = true;
+		bool on = !_stricmp(g_presets[i].name, g_szCurPreset) && (WndMain_CustomActive() || WndMain_ViewsFloating());
+		AppendMenuA(presets, MF_STRING | (on ? MF_CHECKED : MF_UNCHECKED), ID_WINDOW_PRESET0 + i, g_presets[i].name);
+	}
+}
 
 /*
 ==============
@@ -1123,7 +2231,11 @@ that's already up resets it
 void WndMain_DefaultLayout(int nStyle)
 {
 	int layout = nStyle >= 0 && nStyle < NUM_LAYOUTS ? nStyle : LAYOUT_C;
-	if (layout == g_nLayout)
+	bool wasOwn = WndMain_CustomActive() || WndMain_ViewsFloating();
+	g_bCustomDock = false;		// a built-in preset docks everything its own way
+	g_bFloatViews = false;
+	g_szCurPreset[0] = 0;
+	if (layout == g_nLayout && !wasOwn)
 	{
 		if (layout == LAYOUT_A)
 			g_dockA = g_defaultDockA;
@@ -1162,6 +2274,24 @@ bool WndMain_SaveWindowStates()
 	Sys_RegistrySaveInfo("DockSurfHeight", &g_nSurfHeight, sizeof(g_nSurfHeight));
 	Sys_RegistrySaveInfo("DockTexFolded", &g_bTexFolded, sizeof(g_bTexFolded));
 	Sys_RegistrySaveInfo("DockConsole", &g_bDockConsole, sizeof(g_bDockConsole));
+	Sys_RegistrySaveInfo("DockZ", &g_bDockZ, sizeof(g_bDockZ));
+	Sys_RegistrySaveInfo("DockZWidth", &g_nZWidth, sizeof(g_nZWidth));
+	Sys_RegistrySaveInfo("FloatViews", &g_bFloatViews, sizeof(g_bFloatViews));
+	if (WndMain_ViewsFloating())
+	{
+		g_bDockZ = g_wndZ->IsOpen();
+		g_bDockConsole = g_wndConsole->IsOpen();
+	}
+	for (int m = 0; m < NUM_MEMBERS; m++)
+	{
+		if (g_nLayout == LAYOUT_C && (m == M_TEX || m == M_ENT || m == M_LAYERS || m == M_SURF))
+			continue;	// in the side panel; keep what the 4-view layouts had
+		g_savedShown[m] = WndMain_CustomActive() ? g_custom.shown[m] : WndMain_MemberOpen(m);
+	}
+	Sys_RegistrySaveInfo("PanelsShown", g_savedShown, sizeof(g_savedShown));
+	Sys_RegistrySaveInfo("CustomDockOn", &g_bCustomDock, sizeof(g_bCustomDock));
+	Sys_RegistrySaveInfo("CustomDock", &g_custom, sizeof(g_custom));
+	Sys_RegistrySaveInfo("CustomPresetName", g_szCurPreset, sizeof(g_szCurPreset));
 	WndMain_TexFloatSave();
 	for (auto wvIt = Window::windex.begin(); wvIt != Window::windex.end(); ++wvIt)
 		(*wvIt)->SavePosition();
@@ -1215,6 +2345,9 @@ HWND WndMain_WindowForPoint(POINT point)
 	hwnd = GetAncestor(WindowFromPoint(point), GA_ROOT);
 	if (hwnd == g_wndTexture->wHwnd || hwnd == g_wndEntity->wHwnd || (hwnd && (hwnd == g_hwndSurfaceDlg || hwnd == g_hwndTexPick)))
 		return hwnd;
+	for (int v = 0; v < NUM_VIEWS; v++)	// Float Windows
+		if (hwnd && WndMain_ViewWindow(v)->floating && hwnd == WndMain_ViewWindow(v)->wHwnd)
+			return hwnd;
 
 	ScreenToClient(g_hwndMain, &point);
 	hwnd = ChildWindowFromPointEx(g_hwndMain, point, CWP_SKIPINVISIBLE);
@@ -1365,8 +2498,63 @@ void WndMain_CreateViews()
 	lSize = sizeof(shown);
 	if (Sys_RegistryLoadInfo("DockConsole", &shown, &lSize))
 		g_bDockConsole = shown;
+	lSize = sizeof(shown);
+	if (Sys_RegistryLoadInfo("DockZ", &shown, &lSize))
+		g_bDockZ = shown;
+	lSize = sizeof(shown);
+	if (Sys_RegistryLoadInfo("FloatViews", &shown, &lSize))
+		g_bFloatViews = shown;
+	lSize = sizeof(shown);
+	if (Sys_RegistryLoadInfo("CustomDockOn", &shown, &lSize))
+		g_bCustomDock = shown;
+	customDock_t cd;
+	lSize = sizeof(cd);
+	if (Sys_RegistryLoadInfo("CustomDock", &cd, &lSize) && lSize == sizeof(cd))
+		g_custom = cd;
+	else
+		g_bCustomDock = false;
+	char curPreset[sizeof(g_szCurPreset)];
+	lSize = sizeof(curPreset);
+	if (Sys_RegistryLoadInfo("CustomPresetName", curPreset, &lSize) && lSize == sizeof(curPreset))
+	{
+		curPreset[sizeof(curPreset) - 1] = 0;
+		strcpy(g_szCurPreset, curPreset);
+	}
+	BOOL panelsShown[NUM_MEMBERS];
+	lSize = sizeof(panelsShown);
+	if (Sys_RegistryLoadInfo("PanelsShown", panelsShown, &lSize) && lSize == sizeof(panelsShown))
+		memcpy(g_savedShown, panelsShown, sizeof(panelsShown));
+	int zw;
+	lSize = sizeof(zw);
+	if (Sys_RegistryLoadInfo("DockZWidth", &zw, &lSize))
+		g_nZWidth = max(ZCOL_MIN, min(600, zw));
 	g_bDockReady = true;
 	WndMain_ApplyDock();
+	if (!WndMain_CustomActive() && g_nLayout != LAYOUT_C)
+	{
+		// the floating inspectors come back as they were
+		if (g_savedShown[M_ENT])
+			g_wndEntity->Show();
+		if (g_savedShown[M_TEX] && g_hwndTexFloat)
+		{
+			ShowWindow(g_hwndTexFloat, SW_SHOWNA);
+			WndMain_TexFloatLayout();
+		}
+		if (g_savedShown[M_LAYERS])
+			WndLevel_ShowFloating();
+		if (g_savedShown[M_SURF])
+			WndSurf_Create();
+	}
+	else if (WndMain_CustomActive() && (g_custom.shown[M_LAYERS] || g_custom.shown[M_SURF]))
+	{
+		// these two are made when opened
+		if (g_custom.shown[M_LAYERS])
+			WndMain_MemberEnsure(M_LAYERS);
+		if (g_custom.shown[M_SURF])
+			WndMain_MemberEnsure(M_SURF);
+		WndMain_ApplyDock();
+	}
+	g_bStartupShown = false;
 	WndMain_SetInspectorMode(W_CONSOLE);
 }
 
@@ -1490,7 +2678,7 @@ LONG WINAPI WMain_WndProc(
 		int div = (HWND)wParam == hWnd ? WndMain_DividerAt(p) : DIV_NONE;
 		if (div == DIV_NONE)
 			break;
-		SetCursor(LoadCursor(NULL, (div == DIV_MAIN || div == DIV_LOWGRIDS || div == DIV_TEXLIST) ? IDC_SIZEWE : IDC_SIZENS));
+		SetCursor(LoadCursor(NULL, (div == DIV_MAIN || div == DIV_LOWGRIDS || div == DIV_TEXLIST || div == DIV_ZCOL || div == DIV_CUSTOMX) ? IDC_SIZEWE : IDC_SIZENS));
 		return TRUE;
 	}
 
@@ -1534,6 +2722,7 @@ LONG WINAPI WMain_WndProc(
 			return 0;
 		}
 		g_nDragDivider = WndMain_DividerAt(p);
+		g_fDragEdge = g_fHitEdge;
 		if (g_nDragDivider == DIV_NONE)
 			break;
 		SetCapture(hWnd);

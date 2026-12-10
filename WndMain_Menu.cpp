@@ -81,6 +81,13 @@ LONG WINAPI WndMain_Command(
 
 	if (EntFilter::Command(LOWORD(wParam)))
 		return 0;
+	if (WndMain_CustomToggleCmd(LOWORD(wParam)))
+		return 0;	// a view or panel of the custom layout
+	if (LOWORD(wParam) >= ID_WINDOW_PRESET0 && LOWORD(wParam) < ID_WINDOW_PRESET0 + 32)
+	{
+		WndMain_LoadLayout(LOWORD(wParam) - ID_WINDOW_PRESET0);
+		return 0;
+	}
 
 	switch (LOWORD(wParam))
 	{
@@ -541,7 +548,7 @@ LONG WINAPI WndMain_Command(
 			g_wndGrid[1]->Toggle();
 		break;
 	case ID_VIEW_TOGGLE_Z:
-		g_wndZ->Toggle();
+		WndMain_ToggleZ();
 		break;
 
 	case ID_VIEW_CENTER:
@@ -1005,6 +1012,12 @@ LONG WINAPI WndMain_Command(
 	case ID_WINDOW_VIEWPORTB:
 		WndMain_DefaultLayout(LAYOUT_B);
 		break;
+	case ID_WINDOW_FLOATVIEWS:
+		WndMain_ToggleFloatViews();
+		break;
+	case ID_WINDOW_SAVELAYOUT:
+		WndMain_SaveLayoutAs();
+		break;
 
 	//===================================
 	// help menu
@@ -1147,8 +1160,8 @@ void WndMain_UpdateMenu ()
 	// Status Bar
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_STATUSBAR,	IsWindowVisible(g_hwndStatus));
 	// XY Windows
-	WndMain_CheckMenuItem(hMenu, ID_WINDOW_VIEWPORTA,	WndMain_Layout() == LAYOUT_A);
-	WndMain_CheckMenuItem(hMenu, ID_WINDOW_VIEWPORTB,	WndMain_Layout() == LAYOUT_B);
+	WndMain_CheckMenuItem(hMenu, ID_WINDOW_VIEWPORTA,	WndMain_Layout() == LAYOUT_A && !WndMain_CustomLayoutOn());
+	WndMain_CheckMenuItem(hMenu, ID_WINDOW_VIEWPORTB,	WndMain_Layout() == LAYOUT_B && !WndMain_CustomLayoutOn());
 	WndMain_CheckMenuItem(hMenu, ID_WINDOW_VIEWPORTC,	WndMain_Layout() == LAYOUT_C);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CAMERA,	IsWindowVisible(g_hwndCamera));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CONSOLE,	WndMain_ConsoleShown());
@@ -1169,7 +1182,11 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XY,	IsWindowVisible(g_hwndGrid[0]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XZ,	IsWindowVisible(g_hwndGrid[2]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_YZ,	IsWindowVisible(g_hwndGrid[1]));
-	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_Z,	IsWindowVisible(g_hwndZ));
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_Z,	WndMain_ZShown());
+	WndMain_CheckMenuItem(hMenu, ID_WINDOW_FLOATVIEWS,	WndMain_FloatViewsOn());
+	EnableMenuItem(hMenu, ID_WINDOW_FLOATVIEWS, WndMain_Layout() != LAYOUT_C ? MF_ENABLED : MF_GRAYED);
+	EnableMenuItem(hMenu, ID_WINDOW_SAVELAYOUT, WndMain_CanSaveLayout() ? MF_ENABLED : MF_GRAYED);
+	WndMain_FillPresetMenu(hMenu);
 
 	// Cubic Clipping
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CUBICCLIP, g_cfgEditor.CubicClip);

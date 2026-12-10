@@ -27,6 +27,7 @@ public:
 	bool	parked = false;		// a floating window currently living in the side panel
 	void	Park(HWND parent = NULL);	// child of parent (the main window by default)
 	void	Unpark();
+	void	SetFloating(bool on, const RECT *spot = NULL, bool show = true);	// a docked view becomes its own top-level window, or goes back
 	static void DarkTitleBar(HWND hwnd);	// also gives it the app icon
 	static void AppIcon(HWND hwnd);
 
