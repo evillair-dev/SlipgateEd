@@ -857,8 +857,6 @@ void GridViewRenderer::Draw()
 	}
 	else
 		DrawViewName();
-	DrawViewLabel(gv.GetAxis() == GRID_XY ? "[Top]" : gv.GetAxis() == GRID_XZ ? "[Front]" : "[Left]",
-		gv.GetWidth(), gv.GetHeight(), true);
 
 	glFinish();
 

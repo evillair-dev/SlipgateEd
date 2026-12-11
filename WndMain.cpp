@@ -1238,13 +1238,14 @@ void WndMain_SnapFloating(HWND h, RECT *r, int sizingEdge)
 	{
 		if (v.top < o.bottom + tol && v.bottom > o.top - tol)
 		{
-			if (L) { best(dxL, v.left, o.left); best(dxL, v.left, o.right); }
-			if (R) { best(dxR, v.right, o.left); best(dxR, v.right, o.right); }
+			// edges in line snap flush; side by side they keep the docked panes' gap
+			if (L) { best(dxL, v.left, o.left); best(dxL, v.left, o.right + DOCK_GAP); }
+			if (R) { best(dxR, v.right, o.left - DOCK_GAP); best(dxR, v.right, o.right); }
 		}
 		if (v.left < o.right + tol && v.right > o.left - tol)
 		{
-			if (T) { best(dyT, v.top, o.top); best(dyT, v.top, o.bottom); }
-			if (B) { best(dyB, v.bottom, o.top); best(dyB, v.bottom, o.bottom); }
+			if (T) { best(dyT, v.top, o.top); best(dyT, v.top, o.bottom + DOCK_GAP); }
+			if (B) { best(dyB, v.bottom, o.top - DOCK_GAP); best(dyB, v.bottom, o.bottom); }
 		}
 	}
 	if (moving)
