@@ -951,6 +951,388 @@ void Modify::InsertJumppad()
 
 /*
 ===============
+prewired prefabs (Generate menu): placed like the teleporter, on the floor a little
+short of what the camera looks at, facing the camera. Local coordinates: x across,
+y front to back (negative is toward the camera), z up from the floor
+===============
+*/
+namespace
+{
+struct PrefabSpot
+{
+	vec3 at, front, side;	// front points back at the camera
+};
+
+PrefabSpot Prefab_Place()
+{
+	PrefabSpot s;
+	const vec3 view = g_vCamera.GetViewDir();
+	s.front = (fabs(view.x) > fabs(view.y)) ?
+		vec3(view.x > 0 ? -1.0f : 1.0f, 0, 0) : vec3(0, view.y > 0 ? -1.0f : 1.0f, 0);
+	s.side = vec3(-s.front.y, s.front.x, 0);
+
+	trace_t t = Selection::TestRay(g_vCamera.GetOrigin(), view, SF_NOFIXEDSIZE | SF_CAMERA);
+	float dist = 256;
+	if (t.brush)
+		dist = std::min(std::max(t.dist - 24.0f, 0.0f), 512.0f);
+	vec3 at = g_vCamera.GetOrigin() + view * dist;
+
+	float fall = -1;
+	for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
+	{
+		float d;
+		if (b->IsFiltered() || !b->owner->IsWorld())
+			continue;
+		if (b->RayTest(at + vec3(0, 0, 1), vec3(0, 0, -1), &d) && d > 0 && (fall < 0 || d < fall))
+			fall = d;
+	}
+	at.x = floor(at.x / 16 + 0.5f) * 16;
+	at.y = floor(at.y / 16 + 0.5f) * 16;
+	at.z = floor((fall >= 0 ? at.z + 1 - fall : at.z) + 0.5f);
+	s.at = at;
+	return s;
+}
+
+// yaw of a world axis direction, for "angle"
+int Prefab_Yaw(const vec3 &d)
+{
+	return d.x > 0.5f ? 0 : d.y > 0.5f ? 90 : d.x < -0.5f ? 180 : 270;
+}
+
+// the first <prefix><n> for which no entity uses <prefix><n><suffix> as a target or targetname
+std::string Prefab_Name(const char *prefix, const char *suffix = "")
+{
+	for (int n = 1; ; n++)
+	{
+		const std::string name = prefix + std::to_string(n);
+		const std::string test = name + suffix;
+		bool used = false;
+		for (Entity *e = g_map.entities.Next(); e != &g_map.entities && !used; e = e->Next())
+			used = e->GetKeyValue("targetname") == test || e->GetKeyValue("target") == test;
+		if (!used)
+			return name;
+	}
+}
+
+// the first stock texture that is loaded, else the current texture
+std::string Prefab_Tex(std::initializer_list<const char *> names)
+{
+	for (const char *n : names)
+		if (Textures::texMap.count(n))
+			return n;
+	return g_qeglobals.d_workTexDef.Name();
+}
+
+// one face's texture as Yves laid it out on a sample facing the camera from -y (side +x,
+// back +y), in standard-format values: name, s and t offsets, rotation, s and t scale
+struct FaceTex
+{
+	const char *tex;
+	float s, t, rot, sx, sy;
+};
+// a box's faces in local order: left, right, front (toward the camera), back, bottom, top
+typedef FaceTex BoxTex[6];
+
+bool Prefab_Have(const char *tex)
+{
+	return !strcmp(tex, "skip") || Textures::texMap.count(tex);
+}
+
+// Quake's texture axes for a face normal (z faces first, then x, then y)
+void Prefab_Axes(const vec3 &n, vec3 &S, vec3 &T)
+{
+	if (fabs(n.z) > 0.5f)		{ S = vec3(1, 0, 0); T = vec3(0, -1, 0); }
+	else if (fabs(n.x) > 0.5f)	{ S = vec3(0, 1, 0); T = vec3(0, 0, -1); }
+	else						{ S = vec3(1, 0, 0); T = vec3(0, 0, -1); }
+}
+
+struct PrefabOut
+{
+	PrefabSpot s;
+	std::stringstream out;
+
+	vec3 Local(const vec3 &v) const { return s.side * v.x - s.front * v.y + vec3(0, 0, v.z); }
+
+	// world mins of a local box
+	vec3 Mins(float x0, float x1, float y0, float y1, float z0)
+	{
+		const vec3 a = s.at + s.side * x0 - s.front * y0, b = s.at + s.side * x1 - s.front * y1;
+		vec3 lo = glm::min(a, b);
+		lo.z = s.at.z + z0;
+		return lo;
+	}
+
+	// ref: where the sample's own "at" was, so its offsets carry over to any spot and facing
+	void Box(float x0, float x1, float y0, float y1, float z0, float z1, const BoxTex &ft, const vec3 &ref)
+	{
+		const vec3 a = s.at + s.side * x0 - s.front * y0, b = s.at + s.side * x1 - s.front * y1;
+		const vec3 lo = glm::min(a, b), hi = glm::max(a, b);
+		const int X0 = (int)lo.x, X1 = (int)hi.x, Y0 = (int)lo.y, Y1 = (int)hi.y;
+		const int Z0 = (int)(s.at.z + z0), Z1 = (int)(s.at.z + z1);
+		const int c[6][9] = {
+			{ X0,Y0,Z1, X0,Y0,Z0, X0,Y1,Z0 },	// -x
+			{ X1,Y1,Z0, X1,Y0,Z0, X1,Y0,Z1 },	// +x
+			{ X1,Y0,Z0, X0,Y0,Z0, X0,Y0,Z1 },	// -y
+			{ X0,Y1,Z1, X0,Y1,Z0, X1,Y1,Z0 },	// +y
+			{ X0,Y1,Z0, X0,Y0,Z0, X1,Y0,Z0 },	// -z
+			{ X1,Y0,Z1, X0,Y0,Z1, X0,Y1,Z1 },	// +z
+		};
+		static const vec3 normals[6] = { vec3(-1,0,0), vec3(1,0,0), vec3(0,-1,0), vec3(0,1,0), vec3(0,0,-1), vec3(0,0,1) };
+		const vec3 back = -s.front;
+		out << "{\n";
+		for (int f = 0; f < 6; f++)
+		{
+			for (int p = 0; p < 3; p++)
+				out << "( " << c[f][p * 3] << " " << c[f][p * 3 + 1] << " " << c[f][p * 3 + 2] << " ) ";
+
+			// which local face this world face is; the sample's local axes were the world's
+			const vec3 &n = normals[f];
+			const int li = glm::dot(n, s.side) > 0.5f ? 1 : glm::dot(n, s.side) < -0.5f ? 0 :
+						   glm::dot(n, back) > 0.5f ? 3 : glm::dot(n, back) < -0.5f ? 2 : f;
+			const FaceTex &x = ft[li];
+			if (!Prefab_Have(x.tex))
+			{
+				out << g_qeglobals.d_workTexDef.Name() << " 0 0 0 1 1\n";
+				continue;
+			}
+			if (x.rot != 0)
+			{
+				out << x.tex << " " << x.s << " " << x.t << " " << x.rot << " " << x.sx << " " << x.sy << "\n";
+				continue;
+			}
+			vec3 Sh, Th, Sn, Tn;
+			Prefab_Axes(normals[li], Sh, Th);
+			Prefab_Axes(n, Sn, Tn);
+			float kS = glm::dot(Local(Sh), Sn), kT = glm::dot(Local(Th), Tn);
+			if (fabs(kS) < 0.5f) kS = 1;	// a top turned a quarter: keep its grain on the world axes
+			if (fabs(kT) < 0.5f) kT = 1;
+			const float sx = kS * x.sx, sy = kT * x.sy;
+			float os = x.s + glm::dot(ref, Sh) / x.sx - glm::dot(s.at, Sn) / sx;
+			float ot = x.t + glm::dot(ref, Th) / x.sy - glm::dot(s.at, Tn) / sy;
+			os = fmodf(os, 1024.0f);
+			ot = fmodf(ot, 1024.0f);
+			out << x.tex << " " << os << " " << ot << " 0 " << sx << " " << sy << "\n";
+		}
+		out << "}\n";
+	}
+	void Box(float x0, float x1, float y0, float y1, float z0, float z1, const std::string &tex)
+	{
+		const FaceTex f = { tex.c_str(), 0, 0, 0, 1, 1 };
+		const BoxTex ft = { f, f, f, f, f, f };
+		Box(x0, x1, y0, y1, z0, z1, ft, s.at);
+	}
+	// "classname" plus key/value pairs; brushes follow, then End()
+	void Begin(const char *classname, std::initializer_list<std::pair<const char *, std::string>> kv = {})
+	{
+		out << "{\n\"classname\" \"" << classname << "\"\n";
+		for (auto &p : kv)
+			out << "\"" << p.first << "\" \"" << p.second << "\"\n";
+	}
+	void End() { out << "}\n"; }
+	void Point(const char *classname, const vec3 &org, std::initializer_list<std::pair<const char *, std::string>> kv)
+	{
+		Begin(classname, kv);
+		out << "\"origin\" \"" << (int)org.x << " " << (int)org.y << " " << (int)org.z << "\"\n";
+		End();
+	}
+	void Commit(const char *name)
+	{
+		CmdPaste *cmd = new CmdPaste(out.str());
+		cmd->name = name;
+		g_cmdQueue.Complete(cmd);
+		WndMain_UpdateWindows(W_SCENE | W_ENTITY | W_TEXTURE);
+	}
+};
+
+// Yves's textured samples (2026-12-11), the "at" each was built around, then its boxes
+const vec3 kDoorRef(-48, 632, 128);
+const BoxTex kFramePost = {
+	{ "metal1_1", -152, 0, 0, 1, 1 }, { "metal1_1", -152, 0, 0, 1, 1 },
+	{ "metal1_1", 96, 0, 0, 1, 1 }, { "metal1_1", 96, 0, 0, 1, 1 },
+	{ "skip", 96, 152, 0, 1, 1 }, { "metal1_1", 96, 152, 0, 1, 1 } };
+const BoxTex kFrameTop = {
+	{ "metal1_1", -152, 0, 0, 1, 1 }, { "metal1_1", -152, 0, 0, 1, 1 },
+	{ "metal1_1", 96, 0, 0, 1, 1 }, { "metal1_1", 96, 0, 0, 1, 1 },
+	{ "metal1_1", 96, 152, 0, 1, 1 }, { "metal1_1", 96, 152, 0, 1, 1 } };
+const BoxTex kDoorLeft = {
+	{ "door02_2", -244, -64, 0, 1, 1 }, { "door02_2", -244, -64, 0, 1, 1 },
+	{ "door02_2", 240, 0, 0, 1, 0.666667f }, { "door02_2", 112, 0, 0, 1, 0.666667f },
+	{ "door02_2", -636, -366, 90, 1, 1 }, { "door02_2", -636, -368, 90, 1, 1 } };
+const BoxTex kDoorRight = {
+	{ "door02_2", -244, -64, 0, 1, 1 }, { "door02_2", -244, -64, 0, 1, 1 },
+	{ "door02_2", -112, 0, 0, -1, 0.666667f }, { "door02_2", 112, 0, 0, 1, 0.666667f },
+	{ "door02_2", 96, 152, 0, 1, 1 }, { "door02_2", -636, -418, 90, 1, 1 } };
+
+const vec3 kSecretRef(32, 496, 128);
+const BoxTex kSecretWall = {
+	{ "brick2_4", 0, 0, 0, 1, 1 }, { "brick2_4", 0, 0, 0, 1, 1 },
+	{ "brick2_4", 0, 0, 0, 1, 1 }, { "brick2_4", 0, 0, 0, 1, 1 },
+	{ "brick2_4", 0, 0, 0, 1, 1 }, { "brick2_4", 0, 0, 0, 1, 1 } };
+const BoxTex kSecretDoor = {
+	{ "brick2_4", 0, 0, 0, 1, 1 }, { "brick2_4", 0, 0, 0, 1, 1 },
+	{ "brick2_5", 0, 0, 0, 1, 1 }, { "brick2_5", 0, 0, 0, 1, 1 },
+	{ "brick2_4", 0, 0, 0, 1, 1 }, { "brick2_4", 0, 0, 0, 1, 1 } };
+
+const vec3 kPlatRef(-32, 576, 128);
+const BoxTex kPlat = {
+	{ "plat_top1", -176, 0, 0, 1, 1 }, { "plat_top1", -176, 0, 0, 1, 1 },
+	{ "plat_top1", 48, 0, 0, 1, 1 }, { "plat_top1", 48, 0, 0, 1, 1 },
+	{ "plat_top1", -16, 64, 0, 2, 2 }, { "plat_top1", 48, 64, 0, 2, 2 } };
+const BoxTex kLiftBlock = {
+	{ "brick2_4", 96, 0, 0, 1, 1 }, { "brick2_4", 96, 0, 0, 1, 1 },
+	{ "brick2_4", 32, 0, 0, 1, 1 }, { "brick2_4", 32, 0, 0, 1, 1 },
+	{ "brick2_4", 32, -96, 0, 1, 1 }, { "brick2_4", 32, -96, 0, 1, 1 } };
+
+const vec3 kButtonRef(112, 596, 128);
+const BoxTex kButton = {
+	{ "+0button", 2627.428711f, -96, 0, 0.7f, 0.35f }, { "+0button", 2627.428711f, -96, 0, 0.7f, 0.35f },
+	{ "+0button", -24, -72, 0, 0.333333f, 0.333333f }, { "+0button", 0, -8, 0, 1, 1 },
+	{ "+0button", 396.571014f, -141.713852f, 0, 1.4f, 0.175f }, { "+0button", 396.571014f, -141.713852f, 0, 1.4f, 0.175f } };
+
+const vec3 kTrainRef(-16, 416, 128);
+const BoxTex kTrain = {
+	{ "plat_top1", 0, 0, 0, 1, 1 }, { "plat_top1", 0, 0, 0, 1, 1 },
+	{ "plat_top1", 0, 0, 0, 1, 1 }, { "plat_top1", 0, 0, 0, 1, 1 },
+	{ "plat_top1", -24, -16, 0, 2, 2 }, { "plat_top1", -24, -16, 0, 2, 2 } };
+
+// a doorway frame: posts either side of a 128 wide, 128 high opening, and a lintel
+void Prefab_Frame(PrefabOut &p, float post)
+{
+	p.Begin("worldspawn");
+	p.Box(-64 - post, -64, -8, 8, 0, 128, kFramePost, kDoorRef);
+	p.Box(64, 64 + post, -8, 8, 0, 128, kFramePost, kDoorRef);
+	p.Box(-64 - post, 64 + post, -8, 8, 128, 144, kFrameTop, kDoorRef);
+	p.End();
+}
+}
+
+/*
+===============
+Modify::InsertDoor
+
+a framed pair of sliding func_doors (touching, so they link and open together)
+===============
+*/
+void Modify::InsertDoor()
+{
+	PrefabOut p;
+	p.s = Prefab_Place();
+	Prefab_Frame(p, 16);
+
+	p.Begin("func_door", { { "angle", std::to_string(Prefab_Yaw(-p.s.side)) },
+		{ "speed", "100" }, { "wait", "3" }, { "lip", "4" }, { "sounds", "2" } });
+	p.Box(-64, 0, -4, 4, 0, 128, kDoorLeft, kDoorRef);
+	p.End();
+	p.Begin("func_door", { { "angle", std::to_string(Prefab_Yaw(p.s.side)) },
+		{ "speed", "100" }, { "wait", "3" }, { "lip", "4" }, { "sounds", "2" } });
+	p.Box(0, 64, -4, 4, 0, 128, kDoorRight, kDoorRef);
+	p.End();
+	p.Commit("Insert Door");
+}
+
+/*
+===============
+Modify::InsertButtonDoor
+
+a framed func_door that slides up only when the func_button on its right post is pressed,
+and stays open
+===============
+*/
+void Modify::InsertButtonDoor()
+{
+	PrefabOut p;
+	p.s = Prefab_Place();
+	const std::string name = Prefab_Name("bd");
+	Prefab_Frame(p, 32);
+
+	p.Begin("func_door", { { "targetname", name }, { "angle", "-1" },
+		{ "speed", "100" }, { "wait", "-1" }, { "lip", "8" }, { "sounds", "2" } });
+	p.Box(-64, 64, -4, 4, 0, 128, kDoorLeft, kDoorRef);
+	p.End();
+
+	// pushed into the post, away from the camera
+	p.Begin("func_button", { { "target", name }, { "angle", std::to_string(Prefab_Yaw(-p.s.front)) },
+		{ "wait", "1" }, { "lip", "4" } });
+	p.Box(72, 88, -16, -8, 40, 56, kButton, kButtonRef);
+	p.End();
+	p.Commit("Insert Button Door");
+}
+
+/*
+===============
+Modify::InsertSecretDoor
+
+a func_door_secret panel in a short stretch of brick wall; untargeted, so it opens
+when shot. The game moves it along its right first, then along its angle: so the
+angle points left, and it backs away from the camera, then slides left
+===============
+*/
+void Modify::InsertSecretDoor()
+{
+	PrefabOut p;
+	p.s = Prefab_Place();
+	p.Begin("worldspawn");
+	p.Box(-96, -64, -8, 8, 0, 128, kSecretWall, kSecretRef);
+	p.Box(64, 96, -8, 8, 0, 128, kSecretWall, kSecretRef);
+	p.Box(-96, 96, -8, 8, 128, 160, kSecretWall, kSecretRef);
+	p.End();
+
+	p.Begin("func_door_secret", { { "angle", std::to_string(Prefab_Yaw(-p.s.side)) },
+		{ "wait", "5" } });
+	p.Box(-64, 64, -8, 8, 0, 128, kSecretDoor, kSecretRef);
+	p.End();
+	p.Commit("Insert Secret Door");
+}
+
+/*
+===============
+Modify::InsertLift
+
+a 128x128 func_plat in front of a 128 high ledge: drawn at its top position, it waits
+at the bottom (resting on the floor) and rides up when stepped on
+===============
+*/
+void Modify::InsertLift()
+{
+	PrefabOut p;
+	p.s = Prefab_Place();
+	p.Begin("worldspawn");
+	p.Box(-64, 64, 64, 192, 0, 128, kLiftBlock, kPlatRef);
+	p.End();
+
+	p.Begin("func_plat", { { "height", "112" }, { "speed", "150" } });
+	p.Box(-64, 64, -64, 64, 112, 128, kPlat, kPlatRef);
+	p.End();
+	p.Commit("Insert Lift");
+}
+
+/*
+===============
+Modify::InsertMovingPlatform
+
+a 128x128 func_train looping between two path_corners 256 apart, across the view.
+Quake moves a train's mins to each path_corner, so the corners sit at its mins
+===============
+*/
+void Modify::InsertMovingPlatform()
+{
+	PrefabOut p;
+	p.s = Prefab_Place();
+	const std::string base = Prefab_Name("mp", "a");
+	const std::string a = base + "a", b = base + "b";
+
+	p.Begin("func_train", { { "target", a }, { "speed", "100" }, { "sounds", "1" } });
+	p.Box(-64, 64, -64, 64, 0, 16, kTrain, kTrainRef);
+	p.End();
+
+	const vec3 m = p.Mins(-64, 64, -64, 64, 0);
+	p.Point("path_corner", m, { { "targetname", a }, { "target", b }, { "wait", "1" } });
+	p.Point("path_corner", m + p.s.side * 256.0f, { { "targetname", b }, { "target", a }, { "wait", "1" } });
+	p.Commit("Insert Moving Platform");
+}
+
+/*
+===============
 Modify::SetKeyValueSeries
 ===============
 */

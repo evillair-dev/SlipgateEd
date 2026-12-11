@@ -45,12 +45,124 @@ void SetWindowRect(HWND hwnd, RECT *rc)
 
 /*
 ============
+Main_WheelNumber
+
+the wheel over a box holding a number steps it, in every window: a box with a spinner
+takes one spinner click per notch (so its own steps and Shift/Ctrl apply); a plain one
+steps by 1, or 10 with Shift. The entity value box keeps its own steps (grid for height
+and lip, 15 for angle, 10 for speed). true if the wheel was used up here
+============
+*/
+struct WheelSpinFind { HWND edit, spin; RECT er; };
+
+static BOOL CALLBACK Main_WheelSpinEnum(HWND w, LPARAM lp)
+{
+	WheelSpinFind *f = (WheelSpinFind*)lp;
+	char cls[32];
+	if (!GetClassNameA(w, cls, sizeof(cls)) || _stricmp(cls, UPDOWN_CLASSA) || !IsWindowVisible(w))
+		return TRUE;
+	if ((HWND)SendMessage(w, UDM_GETBUDDY, 0, 0) == f->edit)
+	{
+		f->spin = w;
+		return FALSE;
+	}
+	// no buddy set: a spinner sitting just right of the box, level with it
+	RECT r;
+	GetWindowRect(w, &r);
+	if (!f->spin && r.left >= f->er.right - 2 && r.left <= f->er.right + 6 &&
+		r.top < f->er.bottom && r.bottom > f->er.top)
+		f->spin = w;
+	return TRUE;
+}
+
+static bool Main_WheelNumber(MSG &msg)
+{
+	POINT sp = { (short)LOWORD(msg.lParam), (short)HIWORD(msg.lParam) };
+	HWND hit = WindowFromPoint(sp);
+	DWORD pid = 0;
+	if (!hit || !GetWindowThreadProcessId(hit, &pid) || pid != GetCurrentProcessId())
+		return false;
+	char cls[32];
+	if (!GetClassNameA(hit, cls, sizeof(cls)) || _stricmp(cls, "Edit") || !IsWindowEnabled(hit))
+		return false;
+	if (GetWindowLong(hit, GWL_STYLE) & ES_READONLY)
+		return false;
+
+	char text[64];
+	GetWindowTextA(hit, text, sizeof(text));
+	char *end;
+	const double now = strtod(text, &end);
+	while (*end == ' ')
+		end++;
+	if (end == text || *end)
+		return false;
+
+	// the entity value box handles the wheel itself (its subclass knows the key)
+	if (g_wndEntity && g_wndEntity->wHwnd && IsChild(g_wndEntity->wHwnd, hit))
+	{
+		msg.hwnd = hit;
+		return true;
+	}
+
+	static int carry = 0;	// fine-grained wheels send less than a notch at a time
+	carry += GET_WHEEL_DELTA_WPARAM(msg.wParam);
+	const int notches = carry / WHEEL_DELTA;
+	carry -= notches * WHEEL_DELTA;
+	msg.message = WM_NULL;
+	if (!notches)
+		return true;
+
+	HWND parent = GetParent(hit);
+	WheelSpinFind f = { hit, NULL };
+	GetWindowRect(hit, &f.er);
+	if (parent)
+		EnumChildWindows(parent, Main_WheelSpinEnum, (LPARAM)&f);
+
+	if (f.spin && GetParent(f.spin) == parent)
+	{
+		// as if its arrow was clicked: the default range runs high to low, so up is -1 there
+		int lo = 0, hi = 0;
+		SendMessage(f.spin, UDM_GETRANGE32, (WPARAM)&lo, (LPARAM)&hi);
+		const int up = lo > hi ? -1 : 1;
+		for (int i = 0; i < abs(notches); i++)
+		{
+			NMUPDOWN nm = {};
+			nm.hdr.hwndFrom = f.spin;
+			nm.hdr.idFrom = GetDlgCtrlID(f.spin);
+			nm.hdr.code = UDN_DELTAPOS;
+			nm.iPos = (int)SendMessage(f.spin, UDM_GETPOS32, 0, 0);
+			nm.iDelta = notches > 0 ? up : -up;
+			if (!SendMessage(parent, WM_NOTIFY, nm.hdr.idFrom, (LPARAM)&nm) &&
+				(GetWindowLong(f.spin, GWL_STYLE) & UDS_SETBUDDYINT))
+			{	// nobody stopped it: the spinner moves and writes its buddy, as a click would
+				SendMessage(f.spin, UDM_SETPOS32, 0, nm.iPos + nm.iDelta);
+				SendMessage(parent, (GetWindowLong(f.spin, GWL_STYLE) & UDS_HORZ) ? WM_HSCROLL : WM_VSCROLL,
+					MAKEWPARAM(SB_THUMBPOSITION, nm.iPos + nm.iDelta), (LPARAM)f.spin);
+			}
+		}
+		return true;
+	}
+
+	// a plain box: change the text (EN_CHANGE), with focus so a box that applies when
+	// left still applies
+	if (GetFocus() != hit)
+		SetFocus(hit);
+	const double step = GetKeyState(VK_SHIFT) < 0 ? 10 : 1;
+	snprintf(text, sizeof(text), "%g", now + notches * step);
+	SetWindowTextA(hit, text);
+	SendMessage(hit, EM_SETSEL, 0, -1);
+	return true;
+}
+
+/*
+============
 Main_HandleMWheel
 ============
 */
 void Main_HandleMWheel(MSG &msg)
 {
 	if (msg.message != WM_MOUSEWHEEL) return;
+	if (Main_WheelNumber(msg)) return;
 
 	POINT p;
 	p.x = (short)LOWORD(msg.lParam);

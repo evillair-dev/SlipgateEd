@@ -711,6 +711,21 @@ LONG WINAPI WndMain_Command(
 	case ID_GENERATE_JUMPPAD:
 		Modify::InsertJumppad();
 		break;
+	case ID_GENERATE_DOOR:
+		Modify::InsertDoor();
+		break;
+	case ID_GENERATE_BUTTONDOOR:
+		Modify::InsertButtonDoor();
+		break;
+	case ID_GENERATE_SECRETDOOR:
+		Modify::InsertSecretDoor();
+		break;
+	case ID_GENERATE_LIFT:
+		Modify::InsertLift();
+		break;
+	case ID_GENERATE_MOVINGPLAT:
+		Modify::InsertMovingPlatform();
+		break;
 	case ID_SELECTION_DROPLIFT:
 		Selection::DropLift();
 		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
@@ -1022,9 +1037,6 @@ LONG WINAPI WndMain_Command(
 	case ID_WINDOW_VIEWPORTB:
 		WndMain_DefaultLayout(LAYOUT_B);
 		break;
-	case ID_WINDOW_FLOATVIEWS:
-		WndMain_ToggleFloatViews();
-		break;
 	case ID_WINDOW_SPLITPANES:
 		WndMain_SplitLayout();
 		break;
@@ -1202,7 +1214,6 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XZ,	IsWindowVisible(g_hwndGrid[2]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_YZ,	IsWindowVisible(g_hwndGrid[1]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_Z,	WndMain_ZShown());
-	WndMain_CheckMenuItem(hMenu, ID_WINDOW_FLOATVIEWS,	WndMain_FloatViewsOn());
 	WndMain_CheckMenuItem(hMenu, ID_WINDOW_SPLITPANES,	WndMain_CustomLayoutOn());
 	WndMain_CheckMenuItem(hMenu, ID_WINDOW_UNLOCK2D, !g_bUnlock2D);	// "Link 2D Views": on = synced
 	WndMain_UpdatePanelButtons();

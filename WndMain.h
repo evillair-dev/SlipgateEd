@@ -39,7 +39,6 @@ void WndMain_TexFloatSave();
 bool WndMain_ConsoleShown();
 void WndMain_ToggleZ();
 bool WndMain_ZShown();
-void WndMain_ToggleFloatViews();	// the Floating windows preset
 void WndMain_SplitLayout();		// the Split panes preset
 bool WndMain_FloatViewsOn();
 bool WndMain_CanSaveLayout();

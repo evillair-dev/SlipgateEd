@@ -236,8 +236,7 @@ void RunBsp(char *command)
 
 	g_hBSP_Process = ProcessInformation.hProcess;
 
-	Sleep(100);	// give the new process a chance to open it's window
-
-	BringWindowToTop(g_hwndMain);	// pop us back on top
+	// don't pull the editor back on top: it stole the foreground from the game
+	// the batch launches, leaving Quake behind the main window and floating panels
 	SetFocus(g_hwndCamera);
 }

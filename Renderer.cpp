@@ -134,6 +134,60 @@ static void DrawChevronLine(const vec3 &a, const vec3 &b, int count)
 
 /*
 ==================
+Mover_DragOffset / Mover_Bounds / Mover_Origin
+
+where things are drawn right now: a move drag with texture lock only moves the
+selection on release, drawn moved until then, and a point entity's "origin" is
+only written on release too. the travel and path helpers follow these, live
+==================
+*/
+static vec3 Mover_DragOffset()
+{
+	vec3 ofs(0);
+	for (Tool *t : Tool::stack)
+		if (ManipTool *mt = dynamic_cast<ManipTool*>(t))
+			mt->PendingOffset(ofs);
+	return ofs;
+}
+
+static vec3 Mover_EntOffset(Entity *e, const vec3 &dragOfs)
+{
+	if (dragOfs == vec3(0))
+		return vec3(0);
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		if (b->owner == e)
+			return dragOfs;
+	return vec3(0);
+}
+
+static bool Mover_Bounds(Entity *e, const vec3 &dragOfs, vec3 &mins, vec3 &maxs)
+{
+	ClearBounds(mins, maxs);
+	for (Brush *b = e->brushes.ENext(); b != &e->brushes; b = b->ENext())
+	{
+		mins = glm::min(mins, b->mins);
+		maxs = glm::max(maxs, b->maxs);
+	}
+	if (mins.x > maxs.x)
+		return false;
+	const vec3 o = Mover_EntOffset(e, dragOfs);
+	mins += o;
+	maxs += o;
+	return true;
+}
+
+static vec3 Mover_Origin(Entity *e, const vec3 &dragOfs)
+{
+	vec3 o(0);
+	e->GetKeyValueVector("origin", o);
+	const EntClass *ec = e->GetEntClass();
+	if (e->IsPoint() && ec && e->brushes.ENext() != &e->brushes)
+		o = e->brushes.ENext()->mins - ec->mins;	// its box is where it is now
+	return o + Mover_EntOffset(e, dragOfs);
+}
+
+/*
+==================
 Renderer::DrawLifts
 
 a func_plat is built at the top of its travel: show the column it moves through
@@ -143,6 +197,7 @@ and an outline where it waits at the bottom. selected lifts are drawn brighter
 void Renderer::DrawLifts(bool fill)
 {
 	std::vector<Entity*> done;
+	const vec3 dragOfs = Mover_DragOffset();
 
 	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT);
 	glDisable(GL_TEXTURE_1D);
@@ -159,25 +214,68 @@ void Renderer::DrawLifts(bool fill)
 		for (Brush *br = lists[l]->Next(); br != lists[l]; br = br->Next())
 		{
 			Entity *e = br->owner;
-			if (!e || br->IsFiltered() || (e->GetKeyValue("classname") != "func_plat" && e->GetKeyValue("classname") != "func_door" && e->GetKeyValue("classname") != "func_button"))
+			if (!e || br->IsFiltered())
+				continue;
+			const std::string ecn = e->GetKeyValue("classname");
+			if (ecn != "func_plat" && ecn != "func_door" && ecn != "func_button" && ecn != "func_door_secret")
 				continue;
 			if (std::find(done.begin(), done.end(), e) != done.end())
 				continue;
 			done.push_back(e);
 
 			vec3 mins, maxs;
-			ClearBounds(mins, maxs);
-			for (Brush *b = e->brushes.ENext(); b != &e->brushes; b = b->ENext())
-			{
-				mins = glm::min(mins, b->mins);
-				maxs = glm::max(maxs, b->maxs);
-			}
+			if (!Mover_Bounds(e, dragOfs, mins, maxs))
+				continue;
 
 			auto corner = [](const vec3 &lo, const vec3 &hi, int i, float z) {
 				return vec3((i == 1 || i == 2) ? hi.x : lo.x, (i >= 2) ? hi.y : lo.y, z);
 			};
+			auto ghost = [&](const vec3 &lo, const vec3 &hi) {
+				for (int i = 0; i < 4; i++)
+				{
+					const int j = (i + 1) % 4;
+					for (float z : { lo.z, hi.z })
+					{
+						const vec3 a = corner(lo, hi, i, z), b = corner(lo, hi, j, z);
+						glVertex3fv(&a.x); glVertex3fv(&b.x);
+					}
+					const vec3 u = corner(lo, hi, i, hi.z), d = corner(lo, hi, i, lo.z);
+					glVertex3fv(&u.x); glVertex3fv(&d.x);
+				}
+			};
+			const std::string cname = ecn;
+
+			// a secret door, as the game moves it: first along its right (or down), by
+			// its width, then along its angle by its length
+			if (cname == "func_door_secret")
+			{
+				const int sf = e->GetKeyValueInt("spawnflags");
+				const float yaw = glm::radians(e->GetKeyValueFloat("angle"));
+				const vec3 fwd(cosf(yaw), sinf(yaw), 0), right(sinf(yaw), -cosf(yaw), 0), size = maxs - mins;
+				const float side = (sf & 2) ? -1.0f : 1.0f;
+				float w = e->GetKeyValueFloat("t_width"), len = e->GetKeyValueFloat("t_length");
+				if (!w)
+					w = fabsf(glm::dot((sf & 4) ? vec3(0, 0, 1) : right, size));
+				if (!len)
+					len = fabsf(glm::dot(fwd, size));
+				const vec3 d1 = (sf & 4) ? vec3(0, 0, -w) : right * (w * side), d2 = d1 + fwd * len;
+				const float al = (l == 0) ? 1.0f : 0.45f;
+				if (l == 0)
+					glDisable(GL_DEPTH_TEST);
+				glColor4f(g_colors.doorTravel.r, g_colors.doorTravel.g, g_colors.doorTravel.b, al);
+				glBegin(GL_LINES);
+				ghost(mins + d1, maxs + d1);
+				ghost(mins + d2, maxs + d2);
+				const vec3 c0 = (mins + maxs) * 0.5f;
+				DrawChevronLine(c0, c0 + d1, 2);
+				DrawChevronLine(c0 + d1, c0 + d2, 2);
+				glEnd();
+				if (l == 0)
+					glEnable(GL_DEPTH_TEST);
+				continue;
+			}
+
 			// doors and buttons slide along their angle by their size less the lip
-			const std::string cname = e->GetKeyValue("classname");
 			if (cname != "func_plat")
 			{
 				float ang = e->GetKeyValueFloat("angle");
@@ -304,7 +402,8 @@ void Renderer::DrawTrainPaths()
 	if (all.empty() && trains.empty())
 		return;
 
-	auto pos = [](Entity *e) { vec3 o(0, 0, 0); e->GetKeyValueVector("origin", o); return o; };
+	const vec3 dragOfs = Mover_DragOffset();
+	auto pos = [&](Entity *e) { return Mover_Origin(e, dragOfs); };
 	auto next = [&](Entity *e) -> Entity* {
 		auto it = corners.find(e->GetKeyValue("target"));
 		return it == corners.end() ? nullptr : it->second;
@@ -384,13 +483,7 @@ void Renderer::DrawTrainPaths()
 			if (it == corners.end())
 				continue;
 			vec3 mins, maxs;
-			ClearBounds(mins, maxs);
-			for (Brush *br = t->brushes.ENext(); br != &t->brushes; br = br->ENext())
-			{
-				mins = glm::min(mins, br->mins);
-				maxs = glm::max(maxs, br->maxs);
-			}
-			if (mins.x > maxs.x)
+			if (!Mover_Bounds(t, dragOfs, mins, maxs))
 				continue;
 			const vec3 size = maxs - mins;
 			std::set<Entity*> seen;

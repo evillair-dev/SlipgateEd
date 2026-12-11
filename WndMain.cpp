@@ -996,6 +996,17 @@ void WndMain_UpdatePanelButtons()
 	}
 }
 
+// true only when one of our own windows is in front (not Quake or another app)
+static bool WndMain_AppInFront()
+{
+	HWND fg = GetForegroundWindow();
+	if (!fg)
+		return false;
+	DWORD pid = 0;
+	GetWindowThreadProcessId(fg, &pid);
+	return pid == GetCurrentProcessId();
+}
+
 // floating windows mode: panels stay above every view while the app is in front
 // (topmost only while active, and not while a modal dialog has the main window disabled)
 void WndMain_PanelsTopmost(bool on)
@@ -2767,30 +2778,7 @@ void WndMain_ToggleZ()
 
 bool WndMain_ZShown() { return WndMain_CustomActive() ? g_custom.shown[M_Z] != FALSE : WndMain_ViewsFloating() ? g_wndZ->IsOpen() : g_bDockZ; }
 
-/*
-==============
-WndMain_ToggleFloatViews
-
-on: every view and panel gets a frame of its own, to arrange. off: whatever
-is open tiles into the main window where it was (the custom layout).
-not in 3D + side panel
-=============
-*/
-void WndMain_ToggleFloatViews()
-{
-	g_szCurPreset[0] = 0;
-	if (g_bFloatViews)
-		return;
-	if (g_nLayout == LAYOUT_C)
-	{
-		g_nLayout = LAYOUT_A;	// the side panel's inspectors float too
-		WndMain_ApplyDock();
-	}
-	WndMain_LeaveCustom(true);	// from split panes everything floats where it sat
-	g_bFloatViews = true;
-	WndMain_ApplyDock();
-	WndMain_PanelsTopmost(true);
-}
+// floating windows mode was removed in 3.3.b3: everything stays docked
 
 /*
 ==============
@@ -3007,22 +2995,6 @@ static const char *g_defaultLayouts[][2] = {
 		"layers    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 		"surface   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
-	{ "Floating",
-		"// eQuakEd window layout\r\n"
-		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
-		"name Floating\r\n"
-		"floating 1\r\n"
-		"camera    1 1  0.0000 0.0000 0.0000 0.0000  2 79 1034 606\r\n"
-		"top       1 1  0.0000 0.0000 0.0000 0.0000  1034 81 1916 606\r\n"
-		"front     1 1  0.0000 0.0000 0.0000 0.0000  1034 606 1916 887\r\n"
-		"side      1 1  0.0000 0.0000 0.0000 0.0000  2 606 1034 890\r\n"
-		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"console   1 0  0.0000 0.0000 0.0000 0.0000  136 711 1095 826\r\n"
-		"textures  1 1  0.0000 0.0000 0.0000 0.0000  1136 230 1689 772\r\n"
-		"entity    1 1  0.0000 0.0000 0.0000 0.0000  1916 235 2293 890\r\n"
-		"layers    1 1  0.0000 0.0000 0.0000 0.0000  1916 81 2293 235\r\n"
-		"surface   1 1  0.0000 0.0000 0.0000 0.0000  1468 142 1916 747\r\n"
-	},
 	{ "3D + Side Panel",
 		"// eQuakEd window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
@@ -3144,7 +3116,8 @@ static void WndMain_ReadPresets()
 		return;
 	do
 	{
-		if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && WndMain_ParseLayout(dir + fd.cFileName, g_presets[g_nPresets]))
+		if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && WndMain_ParseLayout(dir + fd.cFileName, g_presets[g_nPresets])
+			&& !g_presets[g_nPresets].floating)	// old floating layouts: skipped, floating mode is gone
 			g_nPresets++;
 	} while (g_nPresets < MAX_PRESETS && FindNextFileA(find, &fd));
 	FindClose(find);
@@ -3355,20 +3328,7 @@ void WndMain_LoadLayout(int n)
 	if (g_nLayout == LAYOUT_C)
 		g_nLayout = LAYOUT_A;	// the side panel goes; the inspectors become panes
 	if (p.floating)
-	{
-		WndMain_ToggleFloatViews();
-		for (int m = 0; m < NUM_MEMBERS; m++)
-		{
-			bool show = p.dock.shown[m] != FALSE;
-			if (show)
-				WndMain_MemberEnsure(m);
-			RECT rc = p.screen[m];
-			WndMain_MemberFloat(m, show && MonitorFromRect(&rc, MONITOR_DEFAULTTONULL) ? &rc : NULL, show);
-		}
-		g_bDockZ = p.dock.shown[M_Z] != FALSE;
-		g_bDockConsole = p.dock.shown[M_CONSOLE] != FALSE;
-	}
-	else
+		return;	// floating layouts are no longer supported (not listed either)
 	{
 		if (!Tree_FromString(p.tree))
 			return;
@@ -3742,8 +3702,8 @@ void WndMain_CreateViews()
 	if (Sys_RegistryLoadInfo("Unlock2D", &shown, &lSize))
 		g_bUnlock2D = shown != 0;
 	lSize = sizeof(shown);
-	if (Sys_RegistryLoadInfo("FloatViews", &shown, &lSize))
-		g_bFloatViews = shown;
+	bool wasFloating = Sys_RegistryLoadInfo("FloatViews", &shown, &lSize) && shown;	// floating mode is gone: dock instead
+	g_bFloatViews = false;
 	lSize = sizeof(shown);
 	if (Sys_RegistryLoadInfo("CustomDockOn", &shown, &lSize))
 		g_bCustomDock = shown;
@@ -3758,6 +3718,8 @@ void WndMain_CreateViews()
 		curPreset[sizeof(curPreset) - 1] = 0;
 		strcpy(g_szCurPreset, curPreset);
 	}
+	if (wasFloating)
+		g_szCurPreset[0] = 0;	// it named a floating layout; no custom tree falls back to the first-run layout
 	BOOL panelsShown[NUM_MEMBERS];
 	lSize = sizeof(panelsShown);
 	if (Sys_RegistryLoadInfo("PanelsShown", panelsShown, &lSize) && lSize == sizeof(panelsShown))
@@ -3964,7 +3926,7 @@ LONG WINAPI WMain_WndProc(
 		WndMain_PanelsTopmost(wParam != 0);
 		break;
 	case WM_ENABLE:	// a modal dialog: let it come above the panels
-		WndMain_PanelsTopmost(wParam != 0 && GetForegroundWindow() != NULL);
+		WndMain_PanelsTopmost(wParam != 0 && WndMain_AppInFront());
 		break;
 
 	case WM_RBUTTONUP:
@@ -4138,7 +4100,7 @@ LONG WINAPI WMain_WndProc(
 		if (Tool::HandleInput(uMsg, wParam, lParam))
 			return 0;
 		LRESULT r = WndMain_Command(hWnd, wParam, lParam);
-		WndMain_PanelsTopmost(GetForegroundWindow() != NULL);	// a panel may have just opened
+		WndMain_PanelsTopmost(WndMain_AppInFront());	// a panel may have just opened (never over another app)
 		WndMain_UpdatePanelButtons();
 		return r;
 	}

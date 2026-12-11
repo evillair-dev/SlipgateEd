@@ -267,6 +267,12 @@ BEGIN
             MENUITEM SEPARATOR
             MENUITEM "&Teleporter",                 ID_PRIMITIVES_TELEPORTER
             MENUITEM "&Jumppad",                    ID_GENERATE_JUMPPAD
+            MENUITEM SEPARATOR
+            MENUITEM "&Door",                       ID_GENERATE_DOOR
+            MENUITEM "B&utton Door",                ID_GENERATE_BUTTONDOOR
+            MENUITEM "S&ecret Door",                ID_GENERATE_SECRETDOOR
+            MENUITEM "&Lift",                       ID_GENERATE_LIFT
+            MENUITEM "&Moving Platform",            ID_GENERATE_MOVINGPLAT
         END
         MENUITEM "&Quarry (Prefabs)...",        ID_TOOLS_QUARRY
     END

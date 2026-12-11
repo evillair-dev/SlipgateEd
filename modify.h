@@ -26,6 +26,11 @@ void	SetKeyValue(const char *key, const char *value);
 void	SetKeyValueSeries(const char *key, const char *value, const char *firstSuffix);
 	void InsertJumppad();	// a trigger_push pad, where the camera looks
 	void InsertTeleporter();	// a framed teleporter and its destination, where the camera looks
+	void InsertDoor();			// prewired prefabs, placed like the teleporter: sliding double door
+	void InsertButtonDoor();	// a door opened by a wired button
+	void InsertSecretDoor();	// a func_door_secret panel in a bit of wall
+	void InsertLift();			// a func_plat and a ledge
+	void InsertMovingPlatform();	// a func_train looping between two path_corners
 void	SetKeyValueSeriesAlpha(const char *key, const char *value, const char *firstSuffix);
 void	SetKeyValueSeriesNum(const char *key, const char *value, const int firstSuffix);
 void	SetColor(const vec3 color);
