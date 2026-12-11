@@ -19,6 +19,7 @@ public:
 	void Draw();
 	void DrawSelected(Brush	*pList, vec3 selColor);
 	void DrawGrayBoxSelection(Brush *pList);
+	void DrawFaceSelectionOutline();
 
 	DisplayView* GetDisplayView() { return (DisplayView*)&cv; }
 
@@ -40,4 +41,4 @@ private:
 
 };
 
-#endif
+#endif

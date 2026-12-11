@@ -1360,17 +1360,7 @@ static void Pref_RefreshLayoutCards()
 static void Pref_LayoutUI(HWND p)
 {
 	prefLayout_t L(p);
-	L.Heading("Layout");
-	const int cardW = 110, cardH = 74, cardGap = 16;
-	RECT pr;
-	GetClientRect(p, &pr);
-	int pageW = pr.right > 0 ? (int)pr.right : PREF_W;
-	int left = (std::max)(0, (pageW - (NUM_LAYOUTS * cardW + (NUM_LAYOUTS - 1) * cardGap)) / 2);	// centered on the page
-	for (int i = 0; i < NUM_LAYOUTS; i++)
-		SetWindowSubclass(L.Static(IDC_PREF_LAYOUT0 + i, "", left + i * (cardW + cardGap), L.y, cardW, cardH, SS_NOTIFY),
-			Pref_LayoutCardProc, 0, 0);
-	L.Next(cardH + 4);
-	L.y += 4;
+	// (the Layout cards are gone: layouts are the Window > Presets files now)
 	L.Heading("Rendering");
 	{
 		// two aligned columns: label (right aligned) | slider or dropdown | value
@@ -2238,9 +2228,6 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	bool reshade = cfgCtx.cfgUI.ShadeStrength != g_cfgUI.ShadeStrength;
 	bool refilter = cfgCtx.cfgUI.TextureMode != g_cfgUI.TextureMode || cfgCtx.cfgUI.Anisotropy != g_cfgUI.Anisotropy;
 
-	if (g_prefLayout != WndMain_Layout())
-		WndMain_DefaultLayout(g_prefLayout);
-
 	// copy values to the real config
 	g_cfgEditor = cfgCtx.cfgEd;
 	const bool enhChanged = cfgCtx.cfgUI.EnhancedLighting != g_cfgUI.EnhancedLighting;
@@ -2884,4 +2871,4 @@ void DoConfigWindowProject()
 	g_noProject = true;
 	g_cfgNeedReload = false;
 	DialogBox(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_CONFIG), g_hwndMain, ConfigDlgProc);
-}
+}

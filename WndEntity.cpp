@@ -2702,8 +2702,8 @@ void WndEntity::RefreshKeyValues()
 		return;
 	}
 	std::vector<std::string> defKeys;
+	const EntClass *pec = g_brSelectedBrushes.Next()->owner->eclass;
 	{
-		const EntClass *pec = g_brSelectedBrushes.Next()->owner->eclass;
 		for (const EntClass::KeyDef &k : pec->keys)	// from the entity definitions
 			defKeys.push_back(k.name);
 		// plus the keys the stock game code reads (an .fgd often leaves out _color, angle...)
@@ -2715,7 +2715,13 @@ void WndEntity::RefreshKeyValues()
 	{
 		if (ev->FindKV(key.c_str()))
 			continue;
-		std::string row = key + "\t";
+		// the value the game uses when the key isn't set, greyed like the key
+		std::string def;
+		if (const EntClass::KeyDef *kd = pec->FindKey(key))
+			def = kd->def;
+		if (def.empty() && !_stricmp(key.c_str(), "lip"))	// stock door/button code, when the .fgd gives none
+			def = !_stricmp(pec->name.c_str(), "func_button") ? "4" : "8";
+		std::string row = key + "\t" + def;
 		int i = (int)SendMessageA(w_hwndCtrls[ENT_PROPS], LB_ADDSTRING, 0, (LPARAM)row.c_str());
 		SendMessage(w_hwndCtrls[ENT_PROPS], LB_SETITEMDATA, i, 0);
 	}

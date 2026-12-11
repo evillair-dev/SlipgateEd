@@ -2887,77 +2887,77 @@ static bool WndMain_ParseLayout(const std::string &path, layoutPreset_t &p)
 }
 
 // the layouts folder, read again each time the menu opens so copied-in files show up
-// the layouts that ship with the editor, written to layouts\ once if missing
-static const char *g_defaultLayouts[][2] = {
-	{ "4 Views",
-		"// eQuakEd window layout\r\n"
-		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
-		"name 4 Views\r\n"
-		"floating 0\r\n"
-		"tree S v 0.4932 S h 0.5492 L camera L side S h 0.6750 L top L front\r\n"
-		"camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"top       1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"front     1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"side      1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"textures  0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"entity    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"layers    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"surface   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-	},
-	{ "Floating",
-		"// eQuakEd window layout\r\n"
-		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
-		"name Floating\r\n"
-		"floating 1\r\n"
-		"camera    1 1  0.0000 0.0000 0.0000 0.0000  2 79 1034 606\r\n"
-		"top       1 1  0.0000 0.0000 0.0000 0.0000  1034 81 1916 606\r\n"
-		"front     1 1  0.0000 0.0000 0.0000 0.0000  1034 606 1916 887\r\n"
-		"side      1 1  0.0000 0.0000 0.0000 0.0000  2 606 1034 890\r\n"
-		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"console   1 0  0.0000 0.0000 0.0000 0.0000  136 711 1095 826\r\n"
-		"textures  1 1  0.0000 0.0000 0.0000 0.0000  1136 230 1689 772\r\n"
-		"entity    1 1  0.0000 0.0000 0.0000 0.0000  1916 235 2293 890\r\n"
-		"layers    1 1  0.0000 0.0000 0.0000 0.0000  1916 81 2293 235\r\n"
-		"surface   1 1  0.0000 0.0000 0.0000 0.0000  1468 142 1916 747\r\n"
-	},
-	{ "3D + Side Panel",
-		"// eQuakEd window layout\r\n"
-		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
-		"name 3D + Side Panel\r\n"
-		"floating 0\r\n"
-		"tree S v 0.8022 L camera S h 0.2192 L layers T 3 surface surface entity textures\r\n"
-		"camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"top       0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"front     0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"side      0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"textures  1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"entity    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"layers    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-	},
-	{ "4 Views + Panels",
-		"// eQuakEd window layout\r\n"
-		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
-		"name 4 Views + Panels\r\n"
-		"floating 0\r\n"
-		"tree S v 0.4053 S h 0.5542 L camera L textures S v 0.6947 S h 0.6824 L top T 2 side side front S h 0.2067 L layers T 2 surface entity surface\r\n"
-		"camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"top       1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"front     1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"side      1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"textures  1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"entity    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"layers    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
-	},
-};
-
+// the layouts that ship with the editor, written to layouts\ once if missing
+static const char *g_defaultLayouts[][2] = {
+	{ "4 Views",
+		"// eQuakEd window layout\r\n"
+		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
+		"name 4 Views\r\n"
+		"floating 0\r\n"
+		"tree S v 0.4932 S h 0.5492 L camera L side S h 0.6750 L top L front\r\n"
+		"camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"top       1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"front     1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"side      1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"textures  0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"entity    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"layers    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"surface   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+	},
+	{ "Floating",
+		"// eQuakEd window layout\r\n"
+		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
+		"name Floating\r\n"
+		"floating 1\r\n"
+		"camera    1 1  0.0000 0.0000 0.0000 0.0000  2 79 1034 606\r\n"
+		"top       1 1  0.0000 0.0000 0.0000 0.0000  1034 81 1916 606\r\n"
+		"front     1 1  0.0000 0.0000 0.0000 0.0000  1034 606 1916 887\r\n"
+		"side      1 1  0.0000 0.0000 0.0000 0.0000  2 606 1034 890\r\n"
+		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"console   1 0  0.0000 0.0000 0.0000 0.0000  136 711 1095 826\r\n"
+		"textures  1 1  0.0000 0.0000 0.0000 0.0000  1136 230 1689 772\r\n"
+		"entity    1 1  0.0000 0.0000 0.0000 0.0000  1916 235 2293 890\r\n"
+		"layers    1 1  0.0000 0.0000 0.0000 0.0000  1916 81 2293 235\r\n"
+		"surface   1 1  0.0000 0.0000 0.0000 0.0000  1468 142 1916 747\r\n"
+	},
+	{ "3D + Side Panel",
+		"// eQuakEd window layout\r\n"
+		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
+		"name 3D + Side Panel\r\n"
+		"floating 0\r\n"
+		"tree S v 0.8022 L camera S h 0.2192 L layers T 3 surface surface entity textures\r\n"
+		"camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"top       0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"front     0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"side      0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"textures  1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"entity    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"layers    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+	},
+	{ "4 Views + Panels",
+		"// eQuakEd window layout\r\n"
+		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
+		"name 4 Views + Panels\r\n"
+		"floating 0\r\n"
+		"tree S v 0.4053 S h 0.5542 L camera L textures S v 0.6947 S h 0.6824 L top T 2 side side front S h 0.2067 L layers T 2 surface entity surface\r\n"
+		"camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"top       1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"front     1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"side      1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"textures  1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"entity    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"layers    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+	},
+};
+
 static int WndMain_DefaultLayoutIndex(const char *name)
 {
 	for (int i = 0; i < (int)(sizeof(g_defaultLayouts) / sizeof(g_defaultLayouts[0])); i++)
@@ -3387,6 +3387,9 @@ bool WndMain_SaveWindowStates()
 	for (int i = 0; i < 3; i++)
 		axes[i] = g_wndGrid[i]->gv->GetAxis();
 	Sys_RegistrySaveInfo("GridAxes", axes, sizeof(axes));
+	float gridViews[16];
+	GridView_SaveAll(gridViews);
+	Sys_RegistrySaveInfo("GridViews", gridViews, sizeof(gridViews));
 	Sys_RegistrySaveInfo("CustomDockOn", &g_bCustomDock, sizeof(g_bCustomDock));
 	char treeBuf[1024] = {};
 	strncpy(treeBuf, Tree_ToString().c_str(), sizeof(treeBuf) - 1);
@@ -3440,6 +3443,12 @@ WndMain_WindowForPoint
 HWND WndMain_WindowForPoint(POINT point)
 {
 	HWND hwnd;
+
+	// the texture browser and wad list sit inside the Textures frame (tabbed pane or floating),
+	// so the main window's direct child under the mouse is the frame: walk up from the real one
+	for (HWND h = WindowFromPoint(point); h && h != g_hwndMain; h = GetAncestor(h, GA_PARENT))
+		if (h == g_wndTexture->wHwnd || (g_hwndTexList && h == g_hwndTexList))
+			return h;
 
 	// floating inspectors aren't children of the main window
 	hwnd = GetAncestor(WindowFromPoint(point), GA_ROOT);
@@ -3671,6 +3680,10 @@ void WndMain_CreateViews()
 		for (int i = 0; i < 3; i++)
 			if (axes[i] >= 0 && axes[i] <= 2)
 				g_wndGrid[i]->SetAxis(axes[i]);
+	float gridViews[16];	// 2D zoom + position from last time (a loaded map's own wins later)
+	lSize = sizeof(gridViews);
+	if (Sys_RegistryLoadInfo("GridViews", gridViews, &lSize) && lSize == sizeof(gridViews))
+		GridView_LoadAll(gridViews);
 	WndMain_SetInspectorMode(W_CONSOLE);
 }
 
@@ -4146,4 +4159,4 @@ void WndMain_Create()
 	ShowWindow(g_hwndMain, SW_SHOWMAXIMIZED);	// sikk - changed from "SW_SHOWDEFAULT" (personal preference)
 
 	WndMain_CreateViews();
-}
+}

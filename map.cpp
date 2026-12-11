@@ -409,6 +409,15 @@ void MapState::Store(const std::string &mapName)
 	WndTexList_GetMapState(kv);
 	if (g_wndEntity)
 		g_wndEntity->GetMapState(kv);
+	{	// 2D views' zoom + position
+		float gv[16];
+		GridView_SaveAll(gv);
+		char buf[256];
+		sprintf(buf, "%g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g",
+			gv[0], gv[1], gv[2], gv[3], gv[4], gv[5], gv[6], gv[7],
+			gv[8], gv[9], gv[10], gv[11], gv[12], gv[13], gv[14], gv[15]);
+		kv["gridviews"] = buf;
+	}
 	std::string pairs;
 	for (auto &p : kv)
 	{
@@ -445,6 +454,15 @@ void MapState::Restore(const std::string &mapName)
 	WndTexList_SetMapState(kv);
 	if (g_wndEntity)
 		g_wndEntity->SetMapState(kv);
+	auto gvIt = kv.find("gridviews");
+	if (gvIt != kv.end())
+	{
+		float gv[16];
+		if (sscanf(gvIt->second.c_str(), "%f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f",
+			&gv[0], &gv[1], &gv[2], &gv[3], &gv[4], &gv[5], &gv[6], &gv[7],
+			&gv[8], &gv[9], &gv[10], &gv[11], &gv[12], &gv[13], &gv[14], &gv[15]) == 16)
+			GridView_LoadAll(gv);
+	}
 }
 
 /*

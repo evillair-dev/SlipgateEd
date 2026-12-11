@@ -75,4 +75,8 @@ private:
 
 extern GridView	g_vGrid[4];
 
+// 2D views remember zoom + position: "scale x y z" per view (map state), floats for the registry
+void	GridView_SaveAll(float out[16]);
+void	GridView_LoadAll(const float in[16]);
+
 #endif

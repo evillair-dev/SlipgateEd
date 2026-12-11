@@ -225,6 +225,31 @@ void GridView::ResetZoom()
 	SyncViews();
 }
 
+// zoom and position of every 2D view, 4 floats each: scale, origin x/y/z
+void GridView_SaveAll(float out[16])
+{
+	for (int i = 0; i < 4; i++)
+	{
+		out[i * 4] = g_vGrid[i].GetScale();
+		for (int k = 0; k < 3; k++)
+			out[i * 4 + 1 + k] = g_vGrid[i].GetOrigin()[k];
+	}
+}
+
+void GridView_LoadAll(const float in[16])
+{
+	for (int i = 0; i < 4; i++)
+	{
+		float sc = in[i * 4];
+		if (!(sc >= 0.04f && sc <= 32.0f))	// also catches NaN
+			continue;
+		vec3 org(in[i * 4 + 1], in[i * 4 + 2], in[i * 4 + 3]);
+		if (!(fabs(org.x) < 1e6f && fabs(org.y) < 1e6f && fabs(org.z) < 1e6f))
+			continue;
+		g_vGrid[i].SetView(sc, org);	// no SyncViews: each keeps its own, linked ones already match
+	}
+}
+
 void GridView::ScaleUp() { Scale(1.25f); }	// this is zooming IN
 void GridView::ScaleDown() { Scale(0.8f); }	// this is zooming OUT
 

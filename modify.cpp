@@ -491,7 +491,7 @@ void Modify::ConnectEntities()
 						maxtarg = targetnum;
 				}
 			}
-			newtarg = "t" + (maxtarg + 1);
+			newtarg = "t" + std::to_string(maxtarg + 1);	// (was "t" + int: pointer maths, gave an empty name)
 		}
 	}
 

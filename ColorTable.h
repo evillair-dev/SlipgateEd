@@ -21,6 +21,7 @@ inline const std::vector<colorDef_t> &ColorDefs()
 	static const std::vector<colorDef_t> defs = {
 		{ 0, "Map Views",	"Brushes",			"brush",			&qecfgColors_t::brush,			vec3(0.72f), false },
 		{ 0, "Map Views",	"Selection",		"selection",		&qecfgColors_t::selection,		vec3(1.0f, 0.55f, 0.04f), false },
+		{ 0, "Map Views",	"Face selection",	"faceSelection",	&qecfgColors_t::faceSelection,	vec3(1.0f, 0.85f, 0.2f), false },
 		{ 0, "Map Views",	"Tools",			"tool",				&qecfgColors_t::tool,			vec3(0.35f, 0.7f, 1.0f), false },
 		{ 0, "Groups",		"Group wireframe",	"groupWire",		&qecfgColors_t::groupWire,		vec3(0.72f, 0.42f, 1.0f), false },
 		{ 0, "Groups",		"Selected group",	"groupSelected",	&qecfgColors_t::groupSelected,	vec3(0.86f, 0.22f, 0.22f), false },

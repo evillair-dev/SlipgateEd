@@ -1086,13 +1086,21 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 			for (face = brush->faces; face; face = face->fnext)
 				face->Draw();
 
+		// loose faces: a softer tint, pulled forward past the Quick Light pass (it draws its
+		// lightmaps with a polygon offset, which hid the tint), the outline below carries them
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glPolygonOffset(-2.0f, -2.0f);
+		GLSelectionColorAlpha(0.18f);
 		for (auto fIt = Selection::faces.begin(); fIt != Selection::faces.end(); ++fIt)
 			(*fIt)->Draw();
+		glDisable(GL_POLYGON_OFFSET_FILL);
 	}
 
 	glDisable(GL_BLEND);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	DrawFaceGrid(pList);
+	if (g_cfgUI.DrawMode != CD_GRAYBOX)
+		DrawFaceSelectionOutline();
 
 	if (g_cfgUI.DrawMode == CD_GRAYBOX)
 	{	// graybox: no tint, so a thin selection wireframe carries it (a colour for brushes, one for loose faces)
@@ -1157,6 +1165,46 @@ void CameraRenderer::DrawGrayBoxSelection(Brush *pList)
 	// visible part: depth tested (the graybox faces sit a little back, so the edges on them pass), solid
 	glEnable(GL_DEPTH_TEST);
 	edges(1.0f);
+
+	glPopAttrib();
+}
+
+/*
+==============
+CameraRenderer::DrawFaceSelectionOutline
+
+a thin outline around every loose selected face (Map Views > Face selection colour), in
+every draw mode but Gray Box (it has its own): solid where it's in sight, faint through walls.
+drawn as polygons in line mode so the polygon offset lifts it past the Quick Light pass
+==============
+*/
+void CameraRenderer::DrawFaceSelectionOutline()
+{
+	if (Selection::faces.empty())
+		return;
+	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_LINE_BIT | GL_POLYGON_BIT);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_FOG);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_FALSE);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+	glEnable(GL_POLYGON_OFFSET_LINE);
+	glPolygonOffset(-3.0f, -3.0f);
+	glLineWidth(1.0f);
+	glDepthFunc(GL_LEQUAL);
+
+	const vec3 &cf = g_colors.faceSelection;
+	glDisable(GL_DEPTH_TEST);
+	glColor4f(cf.r, cf.g, cf.b, 0.25f);
+	for (Face *f : Selection::faces)
+		f->Draw();
+	glEnable(GL_DEPTH_TEST);
+	glColor4f(cf.r, cf.g, cf.b, 1.0f);
+	for (Face *f : Selection::faces)
+		f->Draw();
 
 	glPopAttrib();
 }

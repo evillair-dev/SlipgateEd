@@ -79,6 +79,59 @@ void Renderer::DrawPathLines()
 
 /*
 ==================
+DrawChevronLine
+
+a line from a to b with 'count' chevrons along it pointing at b. each chevron has
+four prongs (two crossed V's) so it reads from any side, 3D or 2D. call inside
+glBegin(GL_LINES)
+==================
+*/
+// one four-prong chevron with its tip at 'tip', pointing along unit 'dir'. inside glBegin(GL_LINES)
+static void DrawChevron(const vec3 &tip, const vec3 &dir, float h)
+{
+	vec3 side = glm::cross(dir, vec3(0, 0, 1));
+	if (glm::length(side) < 0.01f)
+		side = vec3(1, 0, 0);
+	side = glm::normalize(side);
+	const vec3 up = glm::normalize(glm::cross(side, dir));
+	for (const vec3 &w : { side, -side, up, -up })
+	{
+		const vec3 t = tip - dir * h + w * h * 0.7f;
+		glVertex3fv(&tip.x);
+		glVertex3fv(&t.x);
+	}
+}
+
+static void DrawChevronLine(const vec3 &a, const vec3 &b, int count)
+{
+	vec3 dir = b - a;
+	const float len = glm::length(dir);
+	if (len < 1.0f)
+		return;
+	dir /= len;
+	vec3 side = glm::cross(dir, vec3(0, 0, 1));
+	if (glm::length(side) < 0.01f)
+		side = vec3(1, 0, 0);
+	side = glm::normalize(side);
+	const vec3 up = glm::normalize(glm::cross(side, dir));
+	const float h = std::min(10.0f, len * 0.1f);
+
+	glVertex3fv(&a.x);
+	glVertex3fv(&b.x);
+	for (int i = 0; i < count; i++)
+	{
+		const vec3 tip = a + dir * (len * (i + 1) / (count + 1) + h * 0.5f);
+		for (const vec3 &w : { side, -side, up, -up })
+		{
+			const vec3 t = tip - dir * h + w * h * 0.7f;
+			glVertex3fv(&tip.x);
+			glVertex3fv(&t.x);
+		}
+	}
+}
+
+/*
+==================
 Renderer::DrawLifts
 
 a func_plat is built at the top of its travel: show the column it moves through
@@ -136,22 +189,7 @@ void Renderer::DrawLifts(bool fill)
 					continue;
 				const vec3 off = dir * dist, lo = mins + off, hi = maxs + off;
 				const float al = (l == 0) ? 1.0f : 0.45f;
-				if (fill)
-				{
-					glDepthMask(GL_FALSE);
-					glColor4f(g_colors.doorTravel.r, g_colors.doorTravel.g, g_colors.doorTravel.b, 0.18f * al);
-					glBegin(GL_QUADS);
-					for (int i = 0; i < 4; i++)
-					{
-						const int j = (i + 1) % 4;
-						const vec3 a = corner(lo, hi, i, lo.z), b = corner(lo, hi, j, lo.z);
-						const vec3 c = corner(lo, hi, j, hi.z), d = corner(lo, hi, i, hi.z);
-						glVertex3fv(&a.x); glVertex3fv(&b.x); glVertex3fv(&c.x); glVertex3fv(&d.x);
-					}
-					glEnd();
-					glDepthMask(GL_TRUE);
-				}
-								if (l == 0)
+				if (l == 0)
 					glDisable(GL_DEPTH_TEST);	// only the selected one shows through walls
 				glColor4f(g_colors.doorTravel.r, g_colors.doorTravel.g, g_colors.doorTravel.b, al);
 				glBegin(GL_LINES);
@@ -166,20 +204,9 @@ void Renderer::DrawLifts(bool fill)
 					const vec3 u = corner(lo, hi, i, hi.z), d = corner(lo, hi, i, lo.z);
 					glVertex3fv(&u.x); glVertex3fv(&d.x);
 				}
-				const vec3 c0 = (mins + maxs) * 0.5f, c1 = c0 + off;
-				glVertex3fv(&c0.x); glVertex3fv(&c1.x);
-				{
-					// arrowhead at the open end
-					vec3 side = glm::cross(dir, vec3(0, 0, 1));
-					if (glm::length(side) < 0.01f) side = vec3(1, 0, 0);
-					side = glm::normalize(side);
-					const vec3 up = glm::normalize(glm::cross(side, dir));
-					const float h = std::min(8.0f, dist * 0.4f);
-					for (const vec3 &w : { side, -side, up, -up })
-					{
-						const vec3 t = c1 - dir * h + w * h * 0.5f;
-						glVertex3fv(&c1.x); glVertex3fv(&t.x);
-					}
+				{	// link line from where it sits to where it ends up, with arrows
+					const vec3 c0 = (mins + maxs) * 0.5f, c1 = c0 + off;
+					DrawChevronLine(c0, c1, 3);
 				}
 				glEnd();
 				if (l == 0)
@@ -200,26 +227,6 @@ void Renderer::DrawLifts(bool fill)
 
 			const float alpha = (l == 0) ? 1.0f : 0.45f;
 
-			if (fill)
-			{
-				// see-through sides, behind everything solid but hiding nothing
-				glDepthMask(GL_FALSE);
-				glColor4f(g_colors.platTravel.r, g_colors.platTravel.g, g_colors.platTravel.b, 0.18f * alpha);
-				glBegin(GL_QUADS);
-				for (int i = 0; i < 4; i++)
-				{
-					const int j = (i + 1) % 4;
-					const vec3 a = corner(mins, maxs, i, mins.z), b = corner(mins, maxs, j, mins.z);
-					const vec3 c = corner(mins, maxs, j, low.z), d = corner(mins, maxs, i, low.z);
-					glVertex3fv(&a.x);
-					glVertex3fv(&b.x);
-					glVertex3fv(&c.x);
-					glVertex3fv(&d.x);
-				}
-				glEnd();
-				glDepthMask(GL_TRUE);
-			}
-
 			glColor4f(g_colors.platTravel.r, g_colors.platTravel.g, g_colors.platTravel.b, alpha);
 			glBegin(GL_LINES);
 			for (int i = 0; i < 4; i++)
@@ -232,10 +239,25 @@ void Renderer::DrawLifts(bool fill)
 					glVertex3fv(&a.x);
 					glVertex3fv(&b.x);
 				}
-				const vec3 up = corner(mins, maxs, i, std::max(top, bottom));
-				const vec3 down = corner(mins, maxs, i, std::min(low.z, mins.z));
-				glVertex3fv(&up.x);
-				glVertex3fv(&down.x);
+				// the platform at the top, as built
+				for (float z : { mins.z, maxs.z })
+				{
+					const vec3 a = corner(mins, maxs, i, z), b = corner(mins, maxs, j, z);
+					glVertex3fv(&a.x);
+					glVertex3fv(&b.x);
+				}
+				// each box's own short sides (no column between the two: the middle line links them)
+				for (float z0 : { mins.z, low.z })
+				{
+					const vec3 up = corner(mins, maxs, i, z0 + (maxs.z - mins.z));
+					const vec3 down = corner(mins, maxs, i, z0);
+					glVertex3fv(&up.x);
+					glVertex3fv(&down.x);
+				}
+			}
+			{	// travel: a line down the middle from the top to where it waits, with arrows
+				const vec3 mid((mins.x + maxs.x) * 0.5f, (mins.y + maxs.y) * 0.5f, 0);
+				DrawChevronLine(vec3(mid.x, mid.y, top), vec3(mid.x, mid.y, bottom), 3);
 			}
 			glEnd();
 		}
@@ -350,19 +372,7 @@ void Renderer::DrawTrainPaths()
 			}
 			const vec3 b = pos(n);
 			glColor4f(g_colors.trainPath.r, g_colors.trainPath.g, g_colors.trainPath.b, al);
-			glVertex3fv(&a.x); glVertex3fv(&b.x);
-
-			vec3 dir = b - a;
-			const float len = glm::length(dir);
-			if (len < 1.0f)
-				continue;
-			dir /= len;
-			vec3 side = glm::cross(dir, vec3(0, 0, 1));
-			side = glm::length(side) < 0.01f ? vec3(1, 0, 0) : glm::normalize(side);
-			const vec3 m = (a + b) * 0.5f;
-			const vec3 w1 = m - dir * 8.0f + side * 5.0f, w2 = m - dir * 8.0f - side * 5.0f;
-			glVertex3fv(&m.x); glVertex3fv(&w1.x);
-			glVertex3fv(&m.x); glVertex3fv(&w2.x);
+			DrawChevronLine(a, b, 3);	// same look as the lift and door travel
 		}
 
 		// train ghosts at every corner of the chain
@@ -867,6 +877,28 @@ void Renderer::DrawPushArcs()
 		for (const vec3 &p : path)
 			glVertex3fv(&p.x);
 		glEnd();
+		{	// 3 chevrons along the arc, pointing the way the player flies
+			float total = 0;
+			for (size_t k = 1; k < path.size(); k++)
+				total += glm::length(path[k] - path[k - 1]);
+			if (total > 32)
+			{
+				glBegin(GL_LINES);
+				float walked = 0;
+				int next = 1;
+				for (size_t k = 1; k < path.size() && next <= 3; k++)
+				{
+					walked += glm::length(path[k] - path[k - 1]);
+					if (walked < total * next / 4)
+						continue;
+					vec3 d = path[k] - path[k - 1];
+					if (glm::length(d) > 0.001f)
+						DrawChevron(path[k], glm::normalize(d), std::min(14.0f, total * 0.05f));
+					next++;
+				}
+				glEnd();
+			}
+		}
 		glLineWidth(1);
 
 		if (!hit)

@@ -108,6 +108,7 @@ struct qecfgColors_t
 		trainPath = vec3(0.7f, 1.0f, 0.3f),
 		monsterHull = vec3(1.0f, 0.55f, 0.85f),
 		jumpArc = vec3(0.2f, 0.85f, 1.0f);
+	vec3 faceSelection = vec3(1.0f, 0.85f, 0.2f);	// outline of a selected face in the 3D view
 };
 
 struct qecfgProject_t
