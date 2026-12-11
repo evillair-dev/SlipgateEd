@@ -1150,6 +1150,14 @@ void ManipTool::SetupTranslate()
 	state = MT_TRANSLATE;
 }
 
+bool ManipTool::PendingOffset(vec3 &t) const
+{
+	if (!cmdTr || !cmdTr->postDrag)
+		return false;
+	t = cmdTr->trans;
+	return true;
+}
+
 void ManipTool::StartTranslate()
 {
 	if (state == MT_CLONE)

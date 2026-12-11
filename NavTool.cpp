@@ -652,3 +652,255 @@ void LightDragTool_Create()
 {
 	new LightDragTool();
 }
+
+#include "map.h"
+
+//==============================
+//	JumpPeakTool
+//
+//	With one trigger_push selected, its target (the info_notnull at the peak of
+//	the arc) is a handle: left-drag it without selecting it first. 2D: it follows
+//	the cursor in the view's plane (side views set the height). 3D: it slides
+//	level, at its height. Shift: no grid snap. One undo step; Esc or right-click
+//	cancels. Without this, a drag off the selected trigger resizes the trigger.
+//==============================
+
+class JumpPeakTool : public Tool
+{
+public:
+	JumpPeakTool() : Tool("Jump Peak Drag", false) {}
+
+	bool Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndGrid &vWnd) override
+	{
+		int x, y;
+		vec3 p;
+		switch (uMsg)
+		{
+		case WM_MOUSEMOVE:
+			vWnd.GetMsgXY(lParam, x, y);
+			if (hot)
+			{
+				if (view2D == &v)
+				{
+					v.ScreenToWorld(x, y, p);
+					vec3 o = ent->GetOrigin();
+					o[v.DimU()] = Snap(p[v.DimU()], !(wParam & MK_SHIFT));
+					o[v.DimV()] = Snap(p[v.DimV()], !(wParam & MK_SHIFT));
+					MoveTo(o);
+				}
+				return true;
+			}
+			if (!(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)) && On2D(v, x, y))
+				SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+			return false;
+
+		case WM_LBUTTONDOWN:
+			if (hot || (wParam & (MK_SHIFT | MK_CONTROL)) || AltDown())
+				return false;
+			vWnd.GetMsgXY(lParam, x, y);
+			if (!On2D(v, x, y))
+				return false;
+			view2D = &v;
+			Begin(vWnd.wHwnd);
+			return true;
+		}
+		return Common(uMsg, wParam);
+	}
+
+	bool Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, WndCamera &vWnd) override
+	{
+		int x, y;
+		switch (uMsg)
+		{
+		case WM_MOUSEMOVE:
+			vWnd.GetMsgXY(lParam, x, y);
+			if (hot)
+			{
+				vec3 ray, o = ent->GetOrigin(), org = v.GetOrigin();
+				v.PointToRay(x, y, ray);
+				if (in3D && fabs(ray.z) > 1e-4f)
+				{	// level with the peak, where the cursor's ray crosses its height
+					const float t = (o.z - org.z) / ray.z;
+					if (t > 0)
+					{
+						const vec3 h = org + ray * t;
+						const bool snap = !(wParam & MK_SHIFT);
+						MoveTo(vec3(Snap(h.x, snap), Snap(h.y, snap), o.z));
+					}
+				}
+				return true;
+			}
+			if (!(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)) && On3D(v, x, y))
+				SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+			return false;
+
+		case WM_LBUTTONDOWN:
+			if (hot || (wParam & (MK_SHIFT | MK_CONTROL)) || AltDown())
+				return false;
+			vWnd.GetMsgXY(lParam, x, y);
+			if (!On3D(v, x, y))
+				return false;
+			in3D = true;
+			Begin(vWnd.wHwnd);
+			return true;
+		}
+		return Common(uMsg, wParam);
+	}
+
+private:
+	Entity *ent = nullptr;
+	vec3 oldOrg = vec3(0);
+	GridView *view2D = nullptr;
+	bool in3D = false;
+
+	// the peak of the one selected trigger_push: its target point entity, or null
+	static Entity* Peak()
+	{
+		Entity *pad = nullptr;
+		for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		{
+			if (!b->owner || (pad && b->owner != pad))
+				return nullptr;
+			pad = b->owner;
+		}
+		if (!pad || pad->IsPoint() || pad->GetKeyValue("classname") != "trigger_push")
+			return nullptr;
+		const std::string tname = pad->GetKeyValue("target");
+		if (tname.empty())
+			return nullptr;
+		for (Entity *t = g_map.entities.Next(); t != &g_map.entities; t = t->Next())
+			if (t != pad && t->IsPoint() && t->GetKeyValue("targetname") == tname && t->brushes.ENext() != &t->brushes)
+				return t;
+		return nullptr;
+	}
+
+	static float Snap(float f, bool snap)
+	{
+		const float g = (float)g_qeglobals.d_nGridSize;
+		return snap && g > 0 ? floorf(f / g + 0.5f) * g : f;
+	}
+
+	bool On2D(GridView &v, int x, int y)
+	{
+		Entity *e = Peak();
+		if (!e)
+			return false;
+		vec3 p;
+		v.ScreenToWorld(x, y, p);
+		Brush *b = e->brushes.ENext();
+		const float slop = 4.0f / v.GetScale();
+		for (int a : { v.DimU(), v.DimV() })
+			if (p[a] < b->mins[a] - slop || p[a] > b->maxs[a] + slop)
+				return false;
+		return true;
+	}
+
+	bool On3D(CameraView &v, int x, int y)
+	{
+		Entity *e = Peak();
+		if (!e)
+			return false;
+		vec3 ray;
+		v.PointToRay(x, y, ray);
+		Brush *b = e->brushes.ENext();
+		const vec3 org = v.GetOrigin(), lo = b->mins - vec3(4), hi = b->maxs + vec3(4);
+		float t0 = 0, t1 = 1e9f;	// slab test
+		for (int a = 0; a < 3; a++)
+		{
+			if (fabs(ray[a]) < 1e-6f)
+			{
+				if (org[a] < lo[a] || org[a] > hi[a])
+					return false;
+				continue;
+			}
+			float ta = (lo[a] - org[a]) / ray[a], tb = (hi[a] - org[a]) / ray[a];
+			if (ta > tb)
+				std::swap(ta, tb);
+			t0 = std::max(t0, ta);
+			t1 = std::min(t1, tb);
+		}
+		return t0 <= t1;
+	}
+
+	void Begin(HWND wnd)
+	{
+		ent = Peak();
+		oldOrg = ent->GetOrigin();
+		hot = true;
+		SetCapture(wnd);
+		SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+	}
+
+	void MoveTo(const vec3 &o)
+	{
+		if (!ent || o == ent->GetOrigin())
+			return;
+		ent->SetOrigin(o);	// live; made official on release
+		char msg[64];
+		sprintf(msg, "peak %d %d %d", (int)o.x, (int)o.y, (int)o.z);
+		WndMain_Status(msg, 0);
+		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+	}
+
+	bool Common(UINT uMsg, WPARAM wParam)
+	{
+		switch (uMsg)
+		{
+		case WM_LBUTTONUP:
+			if (!hot)
+				return false;
+			Finish(true);
+			if (!(wParam & (MK_RBUTTON | MK_MBUTTON)))
+				ReleaseCapture();
+			return true;
+		case WM_KEYDOWN:
+			if (hot && wParam == VK_ESCAPE)
+			{
+				Finish(false);
+				ReleaseCapture();
+				return true;
+			}
+			return hot;
+		case WM_RBUTTONDOWN:
+			if (hot)
+			{
+				Finish(false);
+				ReleaseCapture();
+				return true;
+			}
+			return false;
+		}
+		return false;
+	}
+
+	void Finish(bool keep)
+	{
+		hot = false;
+		view2D = nullptr;
+		in3D = false;
+		Entity *e = ent;
+		ent = nullptr;
+		if (!e)
+			return;
+		const vec3 now = e->GetOrigin();
+		e->SetOrigin(oldOrg);	// back, then a command moves it so it can be undone
+		if (keep && now != oldOrg)
+		{
+			try
+			{
+				char val[64];
+				sprintf(val, "%d %d %d", (int)floorf(now.x + 0.5f), (int)floorf(now.y + 0.5f), (int)floorf(now.z + 0.5f));
+				CmdSetKeyvalue *cmd = new CmdSetKeyvalue("origin", val);
+				cmd->AddEntity(e);
+				g_cmdQueue.Complete(cmd);
+			}
+			catch (...) {}
+		}
+		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+	}
+};
+
+void JumpPeakTool_Create()
+{
+	new JumpPeakTool();
+}

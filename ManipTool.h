@@ -35,7 +35,8 @@ public:
 	void Rotate2D(GridView& v);
 
 	bool Draw3D(CameraRenderer &rc);
-	bool IsTranslating() const { return cmdTr != nullptr; }	// a translate drag is under way: the selection is drawn moved, but not moved yet
+	bool IsTranslating() const { return cmdTr != nullptr; }
+	bool PendingOffset(vec3 &t) const;	// a drag drawn moved but applied on release (texture lock): how far so far	// a translate drag is under way: the selection is drawn moved, but not moved yet
 	bool Draw2D(GridViewRenderer &gv);
 	bool Draw1D(ZViewRenderer &zv);
 

@@ -194,8 +194,10 @@ void QE_Init ()
 	{
 		extern void MeasureTool_Create();
 		extern void LightDragTool_Create();
+		extern void JumpPeakTool_Create();
 		MeasureTool_Create();	// Shift + right-drag ruler in the 2D views (on top: sees the drag first)
 		LightDragTool_Create();	// drag a selected light's radius rim to set its "light" key
+		JumpPeakTool_Create();	// drag a selected trigger_push's peak target without selecting it
 	}
 
 	WndMain_UpdateGridStatusBar();

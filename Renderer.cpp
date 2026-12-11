@@ -9,6 +9,8 @@
 #include "Renderer.h"
 #include "map.h"
 #include "select.h"
+#include "Tool.h"
+#include "ManipTool.h"
 #include "winding.h"
 #include "ArrayTool.h"
 #include "Bridge.h"
@@ -779,17 +781,38 @@ void Renderer::DrawPushArcs()
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
+	// a move drag with texture lock moves the selection only on release, drawn moved
+	// until then: the pads and targets in it count as where they're drawn
+	vec3 dragOfs(0);
+	for (Tool *t : Tool::stack)
+		if (ManipTool *mt = dynamic_cast<ManipTool*>(t))
+			mt->PendingOffset(dragOfs);
+	auto ofsOf = [&](Entity *ent) {
+		if (dragOfs == vec3(0))
+			return vec3(0);
+		for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+			if (b->owner == ent)
+				return dragOfs;
+		return vec3(0);
+	};
+
+	bool keysChanged = false;
 	for (Entity *e : pushes)
 	{
-		// a target: thrown so it comes down on the target, as target_push does (apex
-		// at the target's height, lands after the same fall again)
+		// a target: the info_notnull marks the peak of the arc; move it to set where
+		// the player lands
 		vec3 tpos(0);
 		bool aimed = false;
 		const std::string tname = e->GetKeyValue("target");
 		if (!tname.empty())
 			for (Entity *t = g_map.entities.Next(); t != &g_map.entities && !aimed; t = t->Next())
 				if (t != e && t->GetKeyValue("targetname") == tname && t->GetKeyValueVector("origin", tpos))
+				{
 					aimed = true;
+					// where its box is now: a move in progress only writes "origin" on release
+					if (t->IsPoint() && t->brushes.ENext() != &t->brushes)
+						tpos = (t->brushes.ENext()->mins + t->brushes.ENext()->maxs) * 0.5f + ofsOf(t);
+				}
 
 		// direction as the game reads it. with no angle at all there is no push
 		vec3 dir;
@@ -812,23 +835,6 @@ void Renderer::DrawPushArcs()
 		if (!speed)
 			speed = 1000;
 		vec3 vel = glm::clamp(dir * (speed * 10), vec3(-maxSpeed), vec3(maxSpeed));
-		vec3 aimVel(0);
-		if (aimed)
-		{
-			vec3 mn, mx;
-			ClearBounds(mn, mx);
-			for (Brush *b = e->brushes.ENext(); b != &e->brushes; b = b->ENext())
-			{
-				mn = glm::min(mn, b->mins);
-				mx = glm::max(mx, b->maxs);
-			}
-			const vec3 from = (mn + mx) * 0.5f;
-			const float apex = std::max(tpos.z - from.z, 32.0f);
-			const float up = sqrt(2 * gravity * apex);
-			const float tm = up / gravity + sqrt(2 * std::max(apex - (tpos.z - from.z), 0.0f) / gravity);
-			aimVel = vec3((tpos.x - from.x) / tm, (tpos.y - from.y) / tm, up);
-			vel = aimVel;
-		}
 
 		vec3 mins, maxs;
 		ClearBounds(mins, maxs);
@@ -837,11 +843,40 @@ void Renderer::DrawPushArcs()
 			mins = glm::min(mins, b->mins);
 			maxs = glm::max(maxs, b->maxs);
 		}
+		{	// the pad itself in a move drag
+			const vec3 po = ofsOf(e);
+			mins += po;
+			maxs += po;
+		}
 
 		// stand in the middle of the trigger, raised out of any floor
 		vec3 pos((mins.x + maxs.x) * 0.5f, (mins.y + maxs.y) * 0.5f, mins.z + 24);
 		for (int i = 0; i < 64 && PlayerBlocked(solids, pos); i++)
 			pos.z += 1;
+
+		if (aimed)
+		{	// the target is the peak of the arc: thrown from where the player stands, it
+			// passes through the target at the top of its flight, then falls to land
+			const float apex = std::max(tpos.z - pos.z, 32.0f);
+			const float up = sqrt(2 * gravity * apex);
+			const float tm = up / gravity;
+			vel = vec3((tpos.x - pos.x) / tm, (tpos.y - pos.y) / tm, up);
+
+			// the game knows nothing of the target: trigger_push throws along "angles" at
+			// "speed" x 10. keep both in step with the peak, live (derived, so undo of a
+			// move just derives them again)
+			const float horiz = sqrtf(vel.x * vel.x + vel.y * vel.y);
+			char a[64], sp[32];
+			sprintf(a, "%.1f %.1f 0", -glm::degrees(atan2f(vel.z, horiz)), horiz > 0.01f ? fmodf(glm::degrees(atan2f(vel.y, vel.x)) + 360.0f, 360.0f) : 0.0f);
+			sprintf(sp, "%.1f", glm::length(vel) / 10);
+			if (e->GetKeyValue("angles") != a || e->GetKeyValue("speed") != sp || !e->GetKeyValue("angle").empty())
+			{
+				e->SetKeyValue("angles", std::string(a));
+				e->SetKeyValue("speed", std::string(sp));
+				e->DeleteKeyValue("angle");
+				keysChanged = true;
+			}
+		}
 
 		std::vector<vec3> path;
 		path.push_back(pos);
@@ -927,6 +962,8 @@ void Renderer::DrawPushArcs()
 		glEnd();
 	}
 
+	if (keysChanged)
+		WndMain_UpdateWindows(W_ENTITY);	// the inspector shows the new angles / speed
 	glPopAttrib();
 }
 
