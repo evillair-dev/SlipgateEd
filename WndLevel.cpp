@@ -754,6 +754,10 @@ static LRESULT CALLBACK Level_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lPa
 		if (WndMain_CaptionMenu(wnd, wParam, lParam))
 			return 0;
 		break;
+	case WM_CONTEXTMENU:
+		if (wnd == g_hwndLevelFloat && WndMain_FrameContextMenu(wnd, lParam))
+			return 0;
+		break;
 	case WM_NCHITTEST:
 		if (wnd == g_hwndLevelFloat)
 			if (int hit = WndMain_FloatHitTest(wnd, lParam))
@@ -770,7 +774,15 @@ static LRESULT CALLBACK Level_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lPa
 		if (g_hwndRenameOwner == wnd)
 			Level_EndRename(false);
 		if (wnd == g_hwndLevelFloat)
+		{
+			if (!(GetWindowLong(wnd, GWL_STYLE) & WS_CHILD))
+			{
+				RECT rc;
+				GetWindowRect(wnd, &rc);
+				Sys_RegistrySaveInfo("LevelFloatPos", &rc, sizeof(rc));	// where it floats next time
+			}
 			g_hwndLevelFloat = NULL;
+		}
 		if (wnd == g_hwndLevel)
 			g_hwndLevel = NULL;
 		break;
@@ -829,12 +841,17 @@ void WndLevel_ShowFloating()
 		return;
 	}
 	Level_Register();
-	RECT m;
+	RECT m, rc;
 	GetWindowRect(g_hwndMain, &m);
+	long size = sizeof(rc);
+	bool saved = Sys_RegistryLoadInfo("LevelFloatPos", &rc, &size) && size == sizeof(rc) && MonitorFromRect(&rc, MONITOR_DEFAULTTONULL)
+		&& rc.right - rc.left >= 100 && rc.bottom - rc.top >= 80;
+	if (!saved)
+		rc = { m.right - 340, m.top + 120, m.right - 40, m.top + 540 };
 	// same frame as the other floating panels (a tool window gets the small red-filled close box)
 	g_hwndLevelFloat = CreateWindowExA(QE3_FLOAT_EXSTYLE | WS_EX_CONTROLPARENT, LEVEL_CLASS, "Level",
 		QE3_FLOAT_STYLE,
-		m.right - 340, m.top + 120, 300, 420, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
+		rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
 	Window::DarkTitleBar(g_hwndLevelFloat);	// dark caption like the other panels
 	ShowWindow(g_hwndLevelFloat, SW_SHOWNORMAL);
 }

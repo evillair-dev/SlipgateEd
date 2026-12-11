@@ -341,12 +341,12 @@ BEGIN
         MENUITEM SEPARATOR
         POPUP "Presets"
         BEGIN
-            MENUITEM "3D + &side panel",            ID_WINDOW_VIEWPORTC
-            MENUITEM "&Four views",                 ID_WINDOW_VIEWPORTA
-            MENUITEM "3D + &three views",           ID_WINDOW_VIEWPORTB
+            MENUITEM "(no layouts)",                ID_WINDOW_SPLITPANES, GRAYED
         END
-        MENUITEM "&Float Windows",              ID_WINDOW_FLOATVIEWS
         MENUITEM "Save Layout &As...",          ID_WINDOW_SAVELAYOUT
+        MENUITEM "&Edit Layouts...",            ID_WINDOW_EDITLAYOUTS
+        MENUITEM SEPARATOR
+        MENUITEM "&Link 2D Views",              ID_WINDOW_UNLOCK2D, CHECKED
     END
     POPUP "&Help"
     BEGIN
@@ -886,6 +886,17 @@ BEGIN
     LTEXT           "Enter A Name:",-1,13,13,78,12,SS_CENTERIMAGE
     EDITTEXT        IDC_EDIT_NEWNAME,13,26,126,12,ES_AUTOHSCROLL | ES_WANTRETURN
     GROUPBOX        "",-1,7,3,138,46
+END
+
+IDD_EDITLAYOUTS DIALOGEX 0, 0, 220, 130
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Edit Layouts"
+FONT 8, "MS Sans Serif", 0, 0, 0x0
+BEGIN
+    LISTBOX         IDC_EL_LIST,7,7,150,116,LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP | LBS_NOTIFY
+    PUSHBUTTON      "&Rename...",IDC_EL_RENAME,164,7,49,14
+    PUSHBUTTON      "&Delete",IDC_EL_DELETE,164,25,49,14
+    DEFPUSHBUTTON   "Close",IDCANCEL,164,109,49,14
 END
 
 IDD_CONFIG_COLOR DIALOGEX 0, 0, 322, 201
@@ -1591,7 +1602,8 @@ END
 STRINGTABLE
 BEGIN
     ID_VIEW_FILTER_POPUP    "Set View Filters"
-    ID_WINDOW_FLOATVIEWS    "Float Windows"
+    ID_WINDOW_FLOATVIEWS    "Every window floats on its own"
+    ID_WINDOW_SPLITPANES    "Windows tile into split panes; open one to split the pane under the mouse"
 END
 
 STRINGTABLE

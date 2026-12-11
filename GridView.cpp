@@ -138,8 +138,12 @@ the other grid views follow this one: same zoom, and same position on the
 world axes this view shows
 ============
 */
+bool g_bUnlock2D = false;	// Window > Unlock 2D Views: each one zooms and pans on its own
+
 void GridView::SyncViews()
 {
+	if (g_bUnlock2D)
+		return;
 	for (int i = 0; i < 4; i++)
 	{
 		GridView &gv = g_vGrid[i];

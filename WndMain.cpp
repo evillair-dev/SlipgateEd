@@ -9,6 +9,7 @@
 #include "WndMain.h"
 #include "WndCamera.h"
 #include "WndGrid.h"
+#include "GridView.h"
 #include "WndZChecker.h"
 #include "WndTexture.h"
 #include "WndEntity.h"
@@ -238,6 +239,34 @@ static void WndMain_PaintCustom(HDC dc);
 static int WndMain_CustomDividerAt(POINT p);
 static void WndMain_CustomDrag(POINT p);
 static void WndMain_CustomShow(int m, bool show);
+struct dockNode_t {
+	bool	leaf;
+	bool	vert;		// split left|right (else top/bottom)
+	float	frac;		// share of the first child
+	int		a, b;		// children
+	int		member;		// leaf: the window showing
+	int		ntabs;		// leaf: its windows, as tabs
+	int		tabs[NUM_MEMBERS];
+};
+static std::vector<dockNode_t> g_tree;
+static int	g_root = -1;
+static RECT	g_paneRect[NUM_MEMBERS];
+static int	g_nActivePane = -1;	// the docked window last clicked: its outline is orange	// from the last layout
+struct splitGap_t { int node; RECT gap, area; };
+static std::vector<splitGap_t> g_gaps;
+
+static void Tree_Sync();
+struct leafBox_t { int node; RECT r; };
+static std::vector<leafBox_t> g_leaves;	// each pane with its tab strip, from the last layout
+#define HEADER_H 20
+#define PANE_PAD 1	// the 1px outline around each pane
+#define PANE_ROUND 8
+static void Tree_DoLayout();
+static void WndMain_MemberMin(int m, int &w, int &h);
+static int WndMain_MemberOf(HWND h);
+static HWND WndMain_MemberHwnd(int m);
+static bool WndMain_MemberOpen(int m);
+static bool Tree_Has(int m);
 
 // toolbar, menu and status bar included, Z column included
 static RECT WndMain_DockAreaFull()
@@ -276,7 +305,7 @@ static void WndMain_DockPanel(Window *w, int l, int t, int r, int b)
 		return;
 
 	w->SetPosition(l, t, r, b, true);
-	RedrawWindow(w->wHwnd, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+	RedrawWindow(w->wHwnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);	// frames too: the console's scroll arrows
 }
 
 static float g_fLayersSplit = 0.16f;	// layers list height, as a fraction of the side panel
@@ -625,6 +654,10 @@ static LRESULT CALLBACK WndMain_TexFloatProc(HWND wnd, UINT msg, WPARAM wParam, 
 		if (!g_bTexFrameDocked && WndMain_CaptionMenu(wnd, wParam, lParam))
 			return 0;
 		break;
+	case WM_CONTEXTMENU:
+		if (!g_bTexFrameDocked && WndMain_FrameContextMenu(wnd, lParam))
+			return 0;
+		break;
 	case WM_NCHITTEST:
 		if (int hit = WndMain_FloatHitTest(wnd, lParam))
 			return hit;
@@ -847,8 +880,8 @@ static RECT WndMain_VisibleRect(HWND h)
 	RECT r, v;
 	GetWindowRect(h, &r);
 	LONG style = GetWindowLong(h, GWL_STYLE);
-	if (style & WS_CHILD)
-		return r;
+	if ((style & WS_CHILD) || ((style & WS_THICKFRAME) && !(style & WS_CAPTION)))
+		return r;	// docked, or our own frame (Window::FloatChrome): all of it shows
 	// DWM answers in physical pixels, which only match ours when Windows isn't scaling the app
 	if (SUCCEEDED(DwmGetWindowAttribute(h, 9, &v, sizeof(v)))	// DWMWA_EXTENDED_FRAME_BOUNDS
 		&& v.left >= r.left && v.top >= r.top && v.right <= r.right && v.bottom <= r.bottom
@@ -917,6 +950,59 @@ static Window *WndMain_MemberWindow(int m)
 }
 
 static bool WndMain_IsFrame(int m) { return m == M_TEX || m == M_LAYERS || m == M_SURF; }
+static bool WndMain_IsPanel(int m) { return m == M_TEX || m == M_ENT || m == M_LAYERS || m == M_SURF; }
+
+// clicking into a docked window lights its pane's outline
+static void WndMain_SetActivePane(POINT p)
+{
+	if (!WndMain_CustomActive())
+		return;
+	int hit = -1;
+	for (int m = 0; m < NUM_MEMBERS; m++)
+		if (PtInRect(&g_paneRect[m], p))
+			hit = m;
+	if (hit < 0 || hit == g_nActivePane)
+		return;
+	g_nActivePane = hit;
+	InvalidateRect(g_hwndMain, NULL, FALSE);	// children are clipped: just the outlines
+}
+
+// the Panels toolbar band underlines the buttons whose panel is open
+void WndMain_UpdatePanelButtons()
+{
+	HWND tb = g_hwndToolbar[2];
+	if (!tb || !g_bDockReady)
+		return;
+	static const int ids[] = { ID_VIEW_CONSOLE, ID_VIEW_ENTITY, ID_VIEW_TEXTURE, ID_TEXTURES_INSPECTOR, ID_VIEW_LEVEL };
+	static const int members[] = { M_CONSOLE, M_ENT, M_TEX, M_SURF, M_LAYERS };
+	for (int i = 0; i < 5; i++)
+	{
+		bool open = WndMain_CustomActive() ? Tree_Has(members[i]) : WndMain_MemberOpen(members[i]);	// a hidden tab is still open
+		if (members[i] == M_SURF && !open && g_hwndSurfaceDlg)
+			open = IsWindowVisible(g_hwndSurfaceDlg) != 0;	// docked in the side panel
+		bool was = (SendMessage(tb, TB_GETSTATE, ids[i], 0) & TBSTATE_CHECKED) != 0;
+		if (was != open)
+			SendMessage(tb, TB_CHECKBUTTON, ids[i], open);
+	}
+}
+
+// floating windows mode: panels stay above every view while the app is in front
+// (topmost only while active, and not while a modal dialog has the main window disabled)
+void WndMain_PanelsTopmost(bool on)
+{
+	if (!g_bDockReady)
+		return;	// still starting up
+	on = on && WndMain_ViewsFloating() && !g_bMembersDocked && IsWindowEnabled(g_hwndMain);
+	for (int m = 0; m < NUM_MEMBERS; m++)
+	{
+		HWND h = WndMain_IsPanel(m) ? WndMain_MemberHwnd(m) : NULL;
+		if (!h || (GetWindowLong(h, GWL_STYLE) & WS_CHILD))
+			continue;
+		bool is = (GetWindowLong(h, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+		if (is != on)
+			SetWindowPos(h, on ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+	}
+}
 
 static HWND WndMain_MemberHwnd(int m)
 {
@@ -926,7 +1012,8 @@ static HWND WndMain_MemberHwnd(int m)
 	case M_LAYERS:	return WndLevel_FloatHwnd();
 	case M_SURF:	return g_nLayout == LAYOUT_C ? NULL : g_hwndSurfaceDlg;	// C docks it in the side panel
 	}
-	return WndMain_MemberWindow(m)->wHwnd;
+	Window *w = WndMain_MemberWindow(m);
+	return w ? w->wHwnd : NULL;	// not made yet during startup
 }
 
 static bool WndMain_MemberOpen(int m)
@@ -947,21 +1034,7 @@ static void WndMain_MemberEnsure(int m)
 }
 
 // a pane in main window client pixels, half a gap off each inner edge
-static RECT WndMain_PanePixels(int m)
-{
-	RECT a = WndMain_DockAreaFull(), r;
-	const paneFrac_t &f = g_custom.rc[m];
-	int g = DOCK_GAP / 2, g2 = DOCK_GAP - g;
-	r.left = DockLerp(a.left, a.right, f.l);
-	r.right = DockLerp(a.left, a.right, f.r);
-	r.top = DockLerp(a.top, a.bottom, f.t);
-	r.bottom = DockLerp(a.top, a.bottom, f.b);
-	if (f.l > 0.001f) r.left += g2;
-	if (f.r < 0.999f) r.right -= g;
-	if (f.t > 0.001f) r.top += g2;
-	if (f.b < 0.999f) r.bottom -= g;
-	return r;
-}
+static RECT WndMain_PanePixels(int m);
 
 static void WndMain_FrameToChild(HWND h)
 {
@@ -1009,6 +1082,8 @@ static void WndMain_MemberDock(int m)
 // spot: visible frame in screen coordinates, or NULL for where it floated last time
 static void WndMain_MemberFloat(int m, const RECT *spot, bool show)
 {
+	if (HWND hr = WndMain_MemberHwnd(m))
+		SetWindowRgn(hr, NULL, FALSE);	// left over from builds that rounded docked windows
 	if (WndMain_IsFrame(m))
 	{
 		HWND h = WndMain_MemberHwnd(m);
@@ -1051,18 +1126,23 @@ static void WndMain_MemberFloat(int m, const RECT *spot, bool show)
 }
 
 // tile everything into the main window
+static RECT WndMain_PanePixels(int m) { return g_paneRect[m]; }
+
 static void WndMain_ApplyCustom()
 {
 	g_bMembersDocked = true;
+	Tree_Sync();
+	Tree_DoLayout();
+	SendMessage(g_hwndMain, WM_SETREDRAW, FALSE, 0);	// one repaint at the end: no flicker while dragging
 	for (int m = 0; m < NUM_MEMBERS; m++)
 	{
 		WndMain_MemberDock(m);
 		HWND h = WndMain_MemberHwnd(m);
 		if (!h)
 			continue;
-		if (!g_custom.shown[m] || !g_custom.placed[m])
+		if (!g_custom.shown[m] || !g_custom.placed[m] || IsRectEmpty(&g_paneRect[m]))
 		{
-			ShowWindow(h, SW_HIDE);
+			ShowWindow(h, SW_HIDE);	// closed, or a tab that isn't showing
 			continue;
 		}
 		RECT r = WndMain_PanePixels(m);
@@ -1082,8 +1162,8 @@ static void WndMain_ApplyCustom()
 		else
 			WndMain_DockPanel(WndMain_MemberWindow(m), r.left, r.top, r.right, r.bottom);
 	}
-	InvalidateRect(g_hwndMain, NULL, TRUE);
-	UpdateWindow(g_hwndMain);
+	SendMessage(g_hwndMain, WM_SETREDRAW, TRUE, 0);
+	RedrawWindow(g_hwndMain, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
 
 // out of the tiled layout: toFloat floats everything where it sat, otherwise a
@@ -1100,7 +1180,7 @@ static void WndMain_LeaveCustom(bool toFloat)
 		MapWindowPoints(g_hwndMain, NULL, (POINT*)&r, 2);
 		bool here = g_custom.placed[m] && (toFloat || m == M_LAYERS || m == M_SURF);	// those two have no spot of their own
 		if (toFloat || m == M_TEX || m == M_ENT || m == M_LAYERS || m == M_SURF)
-			WndMain_MemberFloat(m, here ? &r : NULL, show);
+			WndMain_MemberFloat(m, here && !IsRectEmpty(&r) ? &r : NULL, show);
 	}
 	if (!toFloat)
 	{
@@ -1169,6 +1249,26 @@ void WndMain_SnapFloating(HWND h, RECT *r, int sizingEdge)
 	if (R && abs(dxR) <= tol) r->right += dxR;
 	if (T && abs(dyT) <= tol) r->top += dyT;
 	if (B && abs(dyB) <= tol) r->bottom += dyB;
+
+	// never smaller than it can be used
+	int m = WndMain_MemberOf(h), mw, mh;
+	if (m < 0)
+		return;
+	WndMain_MemberMin(m, mw, mh);
+	RECT cr;
+	GetClientRect(h, &cr);
+	mw += (wr.right - wr.left) - cr.right;	// minimums are for the inside; r is the outer rectangle
+	mh += (wr.bottom - wr.top) - cr.bottom;
+	if (r->right - r->left < mw)
+	{
+		if (L && !R) r->left = r->right - mw;
+		else r->right = r->left + mw;
+	}
+	if (r->bottom - r->top < mh)
+	{
+		if (T && !B) r->top = r->bottom - mh;
+		else r->bottom = r->top + mh;
+	}
 }
 
 /*
@@ -1180,7 +1280,7 @@ floating windows have no close button: right-click the title bar for Close
 */
 bool WndMain_CaptionMenu(HWND h, WPARAM hit, LPARAM lParam)
 {
-	if (hit != HTCAPTION)
+	if (hit == HTCLIENT || hit == HTNOWHERE || hit == HTERROR || hit == HTTRANSPARENT)
 		return false;
 	HMENU menu = CreatePopupMenu();
 	AppendMenuA(menu, MF_STRING, 1, "&Close");
@@ -1191,138 +1291,879 @@ bool WndMain_CaptionMenu(HWND h, WPARAM hit, LPARAM lParam)
 	return true;
 }
 
-// pull each run of edges closer than tol together; the area's sides win
-static void WndMain_SnapEdges(bool x, float tol)
+// smallest a window may get, floating or tiled
+#define PANEL_MINW 300	// about the Textures frame's smallest
+static void WndMain_MemberMin(int m, int &w, int &h)
 {
-	std::vector<float*> e;
-	for (int m = 0; m < NUM_MEMBERS; m++)
+	switch (m)
 	{
-		if (!g_custom.placed[m] || !g_custom.shown[m])
-			continue;
-		paneFrac_t &f = g_custom.rc[m];
-		e.push_back(x ? &f.l : &f.t);
-		e.push_back(x ? &f.r : &f.b);
-	}
-	std::sort(e.begin(), e.end(), [](float *p, float *q) { return *p < *q; });
-	size_t i = 0;
-	while (i < e.size())
-	{
-		size_t j = i + 1;
-		while (j < e.size() && *e[j] - *e[j - 1] <= tol)
-			j++;
-		float v = 0;
-		for (size_t k = i; k < j; k++)
-			v += *e[k];
-		v /= (float)(j - i);
-		if (*e[i] <= tol)
-			v = 0;
-		else if (*e[j - 1] >= 1 - tol)
-			v = 1;
-		for (size_t k = i; k < j; k++)
-			*e[k] = v;
-		i = j;
+	case M_Z:		w = 40; h = 120; break;
+	case M_CONSOLE:	w = 160; h = 60; break;
+	case M_TEX:		w = PANEL_MINW; h = 160; break;	// the panels share one minimum width
+	case M_ENT:		w = PANEL_MINW; h = 460; break;	// keys, angles and spawnflags all visible
+	case M_LAYERS:	w = PANEL_MINW; h = 100; break;
+	case M_SURF:	w = PANEL_MINW; h = WndSurf_MinHeight(); break;
+	default:		w = 120; h = 100; break;	// views
 	}
 }
 
-// where the floating windows are now becomes the tiled layout
-static void WndMain_CaptureCustom()
+static int WndMain_MemberOf(HWND h)
 {
-	RECT a = WndMain_DockAreaFull();
-	float w = (float)max(1, (int)(a.right - a.left)), h = (float)max(1, (int)(a.bottom - a.top));
-	float minW = min(0.5f, PANE_MIN / w), minH = min(0.5f, PANE_MIN / h);
 	for (int m = 0; m < NUM_MEMBERS; m++)
+		if (h && WndMain_MemberHwnd(m) == h)
+			return m;
+	return -1;
+}
+
+// WM_CONTEXTMENU: Windows turns a right-click on the frame into this rather than WM_NCRBUTTONUP
+bool WndMain_FrameContextMenu(HWND h, LPARAM lParam)
+{
+	if (lParam == -1 || (GetWindowLong(h, GWL_STYLE) & WS_CHILD))
+		return false;	// from the keyboard, or tiled
+	WPARAM hit = (WPARAM)DefWindowProc(h, WM_NCHITTEST, 0, lParam);
+	return WndMain_CaptionMenu(h, hit, lParam);
+}
+
+/*
+==============================================================================
+
+	SPLIT TREE
+
+	the custom layout is a tree: each node splits its area left|right or
+	top/bottom, each leaf is one window. nothing can overlap, and a splitter
+	stops where a pane would get smaller than it can be used
+
+==============================================================================
+*/
+
+static int Tree_Leaf(int m)
+{
+	dockNode_t n = { true, false, 0.5f, -1, -1, m, 1, { m } };
+	g_tree.push_back(n);
+	return (int)g_tree.size() - 1;
+}
+
+static int Tree_Split(bool vert, float frac, int a, int b)
+{
+	if (a < 0) return b;
+	if (b < 0) return a;
+	dockNode_t n = { false, vert, frac, a, b, -1, 0, {} };
+	g_tree.push_back(n);
+	return (int)g_tree.size() - 1;
+}
+
+// leaf holding m, and its parent
+static int Tree_Find(int node, int m, int *parent)
+{
+	if (node < 0)
+		return -1;
+	const dockNode_t &n = g_tree[node];
+	if (n.leaf)
 	{
-		g_custom.shown[m] = WndMain_MemberOpen(m);
-		if (!g_custom.shown[m])
-			continue;
-		RECT r = WndMain_VisibleRect(WndMain_MemberHwnd(m));
-		MapWindowPoints(NULL, g_hwndMain, (POINT*)&r, 2);
-		paneFrac_t &f = g_custom.rc[m];
-		f.l = max(0.0f, min(1.0f, (r.left - a.left) / w));
-		f.r = max(0.0f, min(1.0f, (r.right - a.left) / w));
-		f.t = max(0.0f, min(1.0f, (r.top - a.top) / h));
-		f.b = max(0.0f, min(1.0f, (r.bottom - a.top) / h));
-		if (f.r - f.l < minW) { if (f.l + minW <= 1) f.r = f.l + minW; else f.l = f.r - minW; }
-		if (f.b - f.t < minH) { if (f.t + minH <= 1) f.b = f.t + minH; else f.t = f.b - minH; }
-		g_custom.placed[m] = TRUE;
+		for (int i = 0; i < n.ntabs; i++)
+			if (n.tabs[i] == m)
+				return node;
+		return -1;
 	}
-	WndMain_SnapEdges(true, SNAP_PX / w);
-	WndMain_SnapEdges(false, SNAP_PX / h);
+	int f = Tree_Find(n.a, m, parent);
+	if (f < 0)
+		f = Tree_Find(n.b, m, parent);
+	if (f >= 0 && parent && *parent < 0 && (n.a == f || n.b == f))
+		*parent = node;
+	return f;
+}
+
+static bool Tree_Has(int m) { return Tree_Find(g_root, m, NULL) >= 0; }
+
+// g_custom.shown follows the tree
+static void Tree_Sync()
+{
+	for (int m = 0; m < NUM_MEMBERS; m++)
+		g_custom.shown[m] = g_custom.placed[m] = Tree_Has(m);
+}
+
+static void Tree_Min(int node, int &w, int &h)
+{
+	const dockNode_t &n = g_tree[node];
+	if (n.leaf)
+	{
+		w = h = 0;
+		for (int i = 0; i < n.ntabs; i++)
+		{
+			int tw, th;
+			WndMain_MemberMin(n.tabs[i], tw, th);
+			w = max(w, tw);
+			h = max(h, th);
+		}
+		h += HEADER_H + PANE_PAD;
+		w += PANE_PAD * 2;
+		return;
+	}
+	int aw, ah, bw, bh;
+	Tree_Min(n.a, aw, ah);
+	Tree_Min(n.b, bw, bh);
+	w = n.vert ? aw + bw + DOCK_GAP : max(aw, bw);
+	h = n.vert ? max(ah, bh) : ah + bh + DOCK_GAP;
+}
+
+static int Tree_FirstLeaf(int node)
+{
+	while (!g_tree[node].leaf)
+		node = g_tree[node].a;
+	return node;
+}
+
+static void Tree_Layout(int node, RECT r)
+{
+	if (!g_tree[node].leaf)
+	{
+		// too small for both sides at their minimums: a leaf side becomes tabs of the other
+		dockNode_t &s = g_tree[node];
+		int aw, ah, bw, bh;
+		Tree_Min(s.a, aw, ah);
+		Tree_Min(s.b, bw, bh);
+		bool tight = s.vert ? aw + bw + DOCK_GAP > r.right - r.left : ah + bh + DOCK_GAP > r.bottom - r.top;
+		if (tight && (g_tree[s.a].leaf || g_tree[s.b].leaf))
+		{
+			int from = g_tree[s.b].leaf ? s.b : s.a;
+			int keep = from == s.b ? s.a : s.b;
+			dockNode_t f = g_tree[from];
+			g_tree[node] = g_tree[keep];
+			int into = Tree_FirstLeaf(node);
+			for (int i = 0; i < f.ntabs && g_tree[into].ntabs < NUM_MEMBERS; i++)
+				g_tree[into].tabs[g_tree[into].ntabs++] = f.tabs[i];
+		}
+	}
+	dockNode_t n = g_tree[node];
+	if (n.leaf)
+	{
+		g_leaves.push_back({ node, r });
+		RECT body = r;
+		body.top = min((int)r.bottom, (int)r.top + HEADER_H);	// tab strip
+		body.left = min((int)body.right, (int)body.left + PANE_PAD);	// room for the rounded border
+		body.right = max((int)body.left, (int)body.right - PANE_PAD);
+		body.bottom = max((int)body.top, (int)body.bottom - PANE_PAD);
+		for (int i = 0; i < n.ntabs; i++)
+			if (n.tabs[i] == n.member)
+				g_paneRect[n.tabs[i]] = body;	// the others stay empty: hidden
+		return;
+	}
+	int aw, ah, bw, bh;
+	Tree_Min(n.a, aw, ah);
+	Tree_Min(n.b, bw, bh);
+	RECT ra = r, rb = r, gap = r;
+	if (n.vert)
+	{
+		int span = r.right - r.left - DOCK_GAP;
+		int x = r.left + (int)(span * n.frac);
+		x = min(x, (int)r.right - DOCK_GAP - bw);
+		x = max(x, (int)r.left + aw);	// when it can't fit, the first one wins
+		ra.right = x;
+		rb.left = x + DOCK_GAP;
+		gap.left = x;
+		gap.right = x + DOCK_GAP;
+	}
+	else
+	{
+		int span = r.bottom - r.top - DOCK_GAP;
+		int y = r.top + (int)(span * n.frac);
+		y = min(y, (int)r.bottom - DOCK_GAP - bh);
+		y = max(y, (int)r.top + ah);
+		ra.bottom = y;
+		rb.top = y + DOCK_GAP;
+		gap.top = y;
+		gap.bottom = y + DOCK_GAP;
+	}
+	g_gaps.push_back({ node, gap, r });
+	Tree_Layout(n.a, ra);
+	Tree_Layout(n.b, rb);
+}
+
+static void Tree_DoLayout()
+{
+	g_gaps.clear();
+	g_leaves.clear();
+	memset(g_paneRect, 0, sizeof(g_paneRect));
+	if (g_root >= 0)
+		Tree_Layout(g_root, WndMain_DockAreaFull());
+}
+
+// a window opened in the custom layout takes half of the pane under the mouse, else of the biggest
+// where each closed window was, to put it back there
+struct closedSpot_t { int neighbor; int side; float frac; };	// side 0 tab, 1 left, 2 right, 3 top, 4 bottom
+static closedSpot_t g_closed[NUM_MEMBERS] = {
+	{ -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }
+};
+
+static int Tree_AnyMember(int node)
+{
+	const dockNode_t &n = g_tree[node];
+	return n.leaf ? n.member : Tree_AnyMember(n.a);
+}
+
+// can window m split this leaf's box along vert without either side going under its minimum?
+static bool Tree_Fits(int leaf, int m, bool vert)
+{
+	RECT box = { 0 };
+	bool found = false;
+	for (const leafBox_t &lb : g_leaves)
+		if (lb.node == leaf) { box = lb.r; found = true; }
+	if (!found)
+		return true;
+	int aw, ah, mw, mh;
+	Tree_Min(leaf, aw, ah);
+	WndMain_MemberMin(m, mw, mh);
+	mw += PANE_PAD * 2;
+	mh += HEADER_H + PANE_PAD;
+	int w = box.right - box.left, h = box.bottom - box.top;
+	return vert ? aw + mw + DOCK_GAP <= w && max(ah, mh) <= h
+				: ah + mh + DOCK_GAP <= h && max(aw, mw) <= w;
+}
+
+static void Tree_AddTab(int leaf, int m)
+{
+	dockNode_t &n = g_tree[leaf];
+	n.tabs[n.ntabs++] = m;
+	n.member = m;
+}
+
+static void Tree_Insert(int m)
+{
+	if (Tree_Has(m))
+		return;
+	if (g_root < 0)
+	{
+		g_root = Tree_Leaf(m);
+		return;
+	}
+	closedSpot_t c = g_closed[m];
+	int at = c.neighbor >= 0 ? Tree_Find(g_root, c.neighbor, NULL) : -1;
+	if (at >= 0)
+	{
+		// back where it was: beside, or a tab of, the window it was next to
+		if (c.side == 0 || !Tree_Fits(at, m, c.side == 1 || c.side == 2))
+		{
+			Tree_AddTab(at, m);	// no room beside it: a tab instead
+			return;
+		}
+		dockNode_t copy = g_tree[at];
+		g_tree.push_back(copy);
+		int old = (int)g_tree.size() - 1;
+		int nl = Tree_Leaf(m);
+		dockNode_t &n = g_tree[at];
+		bool first = c.side == 1 || c.side == 3;
+		n.leaf = false;
+		n.vert = c.side == 1 || c.side == 2;
+		n.frac = c.frac;
+		n.a = first ? nl : old;
+		n.b = first ? old : nl;
+		n.member = -1;
+		n.ntabs = 0;
+		return;
+	}
+	POINT p;
+	GetCursorPos(&p);
+	ScreenToClient(g_hwndMain, &p);
+	int target = -1, best = -1;
+	long bestArea = -1;
+	for (int o = 0; o < NUM_MEMBERS; o++)
+	{
+		if (o == m || !Tree_Has(o))
+			continue;
+		const RECT &r = g_paneRect[o];
+		if (PtInRect(&r, p))
+			target = o;
+		long area = (long)(r.right - r.left) * (r.bottom - r.top);
+		if (area > bestArea)
+		{
+			bestArea = area;
+			best = o;
+		}
+	}
+	if (target < 0)
+		target = best;
+	int leaf = Tree_Find(g_root, target, NULL);
+	const RECT &r = g_paneRect[target];
+	bool vert = (r.right - r.left) >= (r.bottom - r.top);
+	if (!Tree_Fits(leaf, m, vert))
+	{
+		if (!Tree_Fits(leaf, m, !vert))
+		{
+			Tree_AddTab(leaf, m);	// too small to split either way
+			return;
+		}
+		vert = !vert;
+	}
+	dockNode_t copy = g_tree[leaf];	// tabs and all
+	g_tree.push_back(copy);
+	int oldLeaf = (int)g_tree.size() - 1;
+	int newLeaf = Tree_Leaf(m);
+	dockNode_t &n = g_tree[leaf];	// the leaf becomes the split
+	n.leaf = false;
+	n.vert = vert;
+	n.frac = 0.5f;
+	n.a = oldLeaf;
+	n.b = newLeaf;
+	n.member = -1;
+	n.ntabs = 0;
+}
+
+// closing a window: its sibling takes the whole space
+static void Tree_Remove(int m)
+{
+	int parent = -1;
+	int leaf = Tree_Find(g_root, m, &parent);
+	if (leaf < 0)
+		return;
+	dockNode_t &l = g_tree[leaf];
+	if (l.ntabs > 1)
+	{
+		g_closed[m] = { l.tabs[0] == m ? l.tabs[1] : l.tabs[0], 0, 0.5f };
+		// one of several tabs: just that tab goes
+		int k = 0;
+		for (int i = 0; i < l.ntabs; i++)
+			if (l.tabs[i] != m)
+				l.tabs[k++] = l.tabs[i];
+		l.ntabs = k;
+		if (l.member == m)
+			l.member = l.tabs[0];
+		return;
+	}
+	if (parent < 0)
+	{
+		g_root = -1;
+		return;
+	}
+	const dockNode_t &p = g_tree[parent];
+	bool first = p.a == leaf;
+	int sib = first ? p.b : p.a;
+	g_closed[m] = { Tree_AnyMember(sib), p.vert ? (first ? 1 : 2) : (first ? 3 : 4), p.frac };
+	g_tree[parent] = g_tree[sib];
+}
+
+// copy of the tree without dead nodes
+static int Tree_Compact(int node, std::vector<dockNode_t> &out)
+{
+	dockNode_t n = g_tree[node];
+	if (!n.leaf)
+	{
+		n.a = Tree_Compact(n.a, out);
+		n.b = Tree_Compact(n.b, out);
+	}
+	out.push_back(n);
+	return (int)out.size() - 1;
+}
+
+static void Tree_Tidy()
+{
+	if (g_root < 0)
+	{
+		g_tree.clear();
+		return;
+	}
+	std::vector<dockNode_t> out;
+	g_root = Tree_Compact(g_root, out);
+	g_tree.swap(out);
+}
+
+static const char *g_szMemberKeys[NUM_MEMBERS] = {
+	"camera", "top", "front", "side", "z", "console", "textures", "entity", "layers", "surface"
+};
+
+// "S v 0.5000 ... ..." or "L camera", prefix order
+static void Tree_Write(int node, std::string &s)
+{
+	if (node < 0)
+		return;
+	const dockNode_t &n = g_tree[node];
+	char buf[64];
+	if (n.leaf && n.ntabs > 1)
+	{
+		sprintf(buf, "T %d %s ", n.ntabs, g_szMemberKeys[n.member]);	// count, showing, then each
+		s += buf;
+		for (int i = 0; i < n.ntabs; i++)
+		{
+			s += g_szMemberKeys[n.tabs[i]];
+			s += ' ';
+		}
+		return;
+	}
+	if (n.leaf)
+	{
+		sprintf(buf, "L %s ", g_szMemberKeys[n.member]);
+		s += buf;
+		return;
+	}
+	sprintf(buf, "S %c %.4f ", n.vert ? 'v' : 'h', n.frac);
+	s += buf;
+	Tree_Write(n.a, s);
+	Tree_Write(n.b, s);
+}
+
+static int Tree_Read(const char *&c, int &used, int depth)
+{
+	char tok[32];
+	int len;
+	if (depth > 32 || sscanf(c, "%31s%n", tok, &len) != 1)
+		return -1;
+	c += len;
+	if (!strcmp(tok, "L"))
+	{
+		if (sscanf(c, "%31s%n", tok, &len) != 1)
+			return -1;
+		c += len;
+		for (int m = 0; m < NUM_MEMBERS; m++)
+			if (!_stricmp(tok, g_szMemberKeys[m]) && !(used & (1 << m)))
+			{
+				used |= 1 << m;
+				return Tree_Leaf(m);
+			}
+		return -1;	// unknown or twice
+	}
+	if (!strcmp(tok, "T"))
+	{
+		int count;
+		char showing[32];
+		if (sscanf(c, "%d %31s%n", &count, showing, &len) != 2 || count < 1 || count > NUM_MEMBERS)
+			return -1;
+		c += len;
+		int leaf = -1;
+		for (int i = 0; i < count; i++)
+		{
+			if (sscanf(c, "%31s%n", tok, &len) != 1)
+				break;
+			c += len;
+			for (int m = 0; m < NUM_MEMBERS; m++)
+				if (!_stricmp(tok, g_szMemberKeys[m]) && !(used & (1 << m)))
+				{
+					used |= 1 << m;
+					if (leaf < 0)
+						leaf = Tree_Leaf(m);
+					else
+					{
+						dockNode_t &l = g_tree[leaf];
+						l.tabs[l.ntabs++] = m;
+					}
+					if (!_stricmp(showing, g_szMemberKeys[m]))
+						g_tree[leaf].member = m;
+				}
+		}
+		return leaf;
+	}
+	if (strcmp(tok, "S"))
+		return -1;
+	char dir[8];
+	float frac;
+	if (sscanf(c, "%7s %f%n", dir, &frac, &len) != 2)
+		return -1;
+	c += len;
+	int a = Tree_Read(c, used, depth + 1);
+	int b = Tree_Read(c, used, depth + 1);
+	return Tree_Split(dir[0] == 'v', max(0.01f, min(0.99f, frac)), a, b);
+}
+
+static std::string Tree_ToString()
+{
+	Tree_Tidy();
+	std::string s;
+	Tree_Write(g_root, s);
+	return s;
+}
+
+static bool Tree_FromString(const char *s)
+{
+	std::vector<dockNode_t> keep;
+	keep.swap(g_tree);
+	int used = 0;
+	int root = Tree_Read(s, used, 0);
+	if (root < 0)
+	{
+		g_tree.swap(keep);
+		return false;
+	}
+	g_root = root;
+	Tree_Tidy();
+	Tree_Sync();
+	return true;
+}
+
+// first split layout: the preset that's up, as a tree
+static void Tree_FromPreset()
+{
+	g_tree.clear();
+	RECT a = WndMain_DockAreaFull();
+	int *p = g_panes[g_nLayout == LAYOUT_C ? LAYOUT_B : g_nLayout];
+	int con = g_bDockConsole ? Tree_Leaf(M_CONSOLE) : -1;
+	int root;
+	if (g_nLayout == LAYOUT_A)
+	{
+		const dockSplit_t &d = g_dockA;
+		int views = Tree_Split(true, d.main,
+			Tree_Split(false, d.topgrid, Tree_Leaf(p[0]), Tree_Leaf(p[2])),
+			Tree_Split(false, d.topgrid, Tree_Leaf(p[1]), Tree_Leaf(p[3])));
+		root = Tree_Split(false, d.console, views, con);
+	}
+	else
+	{
+		const dockSplit_t &d = g_dock;
+		int left = Tree_Split(false, d.console, Tree_Leaf(p[0]), con);
+		int right = Tree_Split(false, d.topgrid, Tree_Leaf(p[1]),
+			Tree_Split(true, d.lowgrids, Tree_Leaf(p[2]), Tree_Leaf(p[3])));
+		root = Tree_Split(true, d.main, left, right);
+	}
+	if (g_bDockZ)
+		root = Tree_Split(true, (float)g_nZWidth / max(1, (int)(a.right - a.left)), Tree_Leaf(M_Z), root);
+	g_root = root;
+	Tree_Tidy();
+	Tree_Sync();
 }
 
 static int WndMain_CustomDividerAt(POINT p)
 {
-	for (int m = 0; m < NUM_MEMBERS; m++)
-	{
-		if (!g_custom.shown[m] || !g_custom.placed[m])
-			continue;
-		RECT r = WndMain_PanePixels(m);
-		const paneFrac_t &f = g_custom.rc[m];
-		if (p.y >= r.top && p.y < r.bottom)
+	for (const splitGap_t &g : g_gaps)
+		if (PtInRect(&g.gap, p))
 		{
-			if (f.l > 0.001f && p.x < r.left && p.x >= r.left - DOCK_GAP) { g_fHitEdge = f.l; return DIV_CUSTOMX; }
-			if (f.r < 0.999f && p.x >= r.right && p.x < r.right + DOCK_GAP) { g_fHitEdge = f.r; return DIV_CUSTOMX; }
+			g_fHitEdge = (float)g.node;
+			return g_tree[g.node].vert ? DIV_CUSTOMX : DIV_CUSTOMY;
 		}
-		if (p.x >= r.left && p.x < r.right)
-		{
-			if (f.t > 0.001f && p.y < r.top && p.y >= r.top - DOCK_GAP) { g_fHitEdge = f.t; return DIV_CUSTOMY; }
-			if (f.b < 0.999f && p.y >= r.bottom && p.y < r.bottom + DOCK_GAP) { g_fHitEdge = f.b; return DIV_CUSTOMY; }
-		}
-	}
 	return DIV_NONE;
 }
 
-// every pane on the dragged edge moves with it
 static void WndMain_ApplyDock();
 static void WndMain_CustomDrag(POINT p)
 {
-	RECT a = WndMain_DockAreaFull();
-	bool x = g_nDragDivider == DIV_CUSTOMX;
-	float span = (float)max(1, x ? (int)(a.right - a.left) : (int)(a.bottom - a.top));
-	float f = (x ? p.x - a.left : p.y - a.top) / span;
-	float lo = 0.0f, hi = 1.0f, minf = PANE_MIN / span;
-	for (int m = 0; m < NUM_MEMBERS; m++)
+	int node = (int)g_fDragEdge;
+	for (const splitGap_t &g : g_gaps)
 	{
-		if (!g_custom.placed[m])
+		if (g.node != node)
 			continue;
-		float &e0 = x ? g_custom.rc[m].l : g_custom.rc[m].t;
-		float &e1 = x ? g_custom.rc[m].r : g_custom.rc[m].b;
-		if (fabs(e1 - g_fDragEdge) < 1e-4f)
-			lo = max(lo, e0 + minf);
-		if (fabs(e0 - g_fDragEdge) < 1e-4f)
-			hi = min(hi, e1 - minf);
-	}
-	if (lo > hi)
+		dockNode_t &n = g_tree[node];
+		int aw, ah, bw, bh;
+		Tree_Min(n.a, aw, ah);
+		Tree_Min(n.b, bw, bh);
+		bool v = n.vert;
+		int lo = v ? g.area.left : g.area.top;
+		int span = (v ? g.area.right - g.area.left : g.area.bottom - g.area.top) - DOCK_GAP;
+		if (span <= 0)
+			return;
+		int at = (v ? p.x : p.y) - lo - DOCK_GAP / 2;
+		at = max(v ? aw : ah, min(span - (v ? bw : bh), at));
+		n.frac = (float)at / span;
+		WndMain_ApplyDock();
 		return;
-	f = max(lo, min(hi, f));
-	for (int m = 0; m < NUM_MEMBERS; m++)
-	{
-		if (!g_custom.placed[m])
-			continue;
-		float &e0 = x ? g_custom.rc[m].l : g_custom.rc[m].t;
-		float &e1 = x ? g_custom.rc[m].r : g_custom.rc[m].b;
-		if (fabs(e0 - g_fDragEdge) < 1e-4f)
-			e0 = f;
-		if (fabs(e1 - g_fDragEdge) < 1e-4f)
-			e1 = f;
 	}
-	g_fDragEdge = f;
+}
+
+static const char *WndMain_MemberTitle(int m)
+{
+	static const char *names[NUM_MEMBERS] = {
+		"Camera", "Top (XY)", "Front (XZ)", "Side (YZ)", "Z", "Console", "Textures", "Entity", "Layers", "Surface"
+	};
+	int grid = m == M_TOP ? 0 : m == M_FRONT ? 2 : m == M_SIDE ? 1 : -1;
+	if (grid >= 0)	// Tab may have changed what it shows
+	{
+		int axis = g_wndGrid[grid]->gv->GetAxis();
+		return axis == GRID_YZ ? names[M_SIDE] : axis == GRID_XZ ? names[M_FRONT] : names[M_TOP];
+	}
+	return names[m];
+}
+
+// where each tab of a leaf's strip sits
+static int WndMain_TabRects(HDC dc, const leafBox_t &lb, RECT *out)
+{
+	const dockNode_t &n = g_tree[lb.node];
+	HGDIOBJ old = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
+	int x = lb.r.left + 2;
+	for (int i = 0; i < n.ntabs; i++)
+	{
+		SIZE sz;
+		const char *t = WndMain_MemberTitle(n.tabs[i]);
+		GetTextExtentPoint32A(dc, t, (int)strlen(t), &sz);
+		if (n.ntabs > 1)
+		{
+			// several: equal widths filling the strip, 2px apart
+			int w = (lb.r.right - lb.r.left - 4 - 2 * (n.ntabs - 1)) / n.ntabs;
+			out[i] = { x, lb.r.top + 2, i == n.ntabs - 1 ? (int)lb.r.right - 2 : x + w, lb.r.top + HEADER_H };
+		}
+		else
+			out[i] = { x, lb.r.top + 2, min((int)lb.r.right - 2, x + (int)sz.cx + 18), lb.r.top + HEADER_H };
+		x = out[i].right + 2;
+	}
+	SelectObject(dc, old);
+	return n.ntabs;
+}
+
+// the tab under p: its window, and the leaf; -1 when not on a strip
+static int WndMain_TabAt(POINT p, int *leafNode)
+{
+	HDC dc = GetDC(g_hwndMain);
+	int found = -1;
+	for (const leafBox_t &lb : g_leaves)
+	{
+		RECT strip = lb.r;
+		strip.bottom = min((int)strip.bottom, (int)strip.top + HEADER_H);
+		if (!PtInRect(&strip, p))
+			continue;
+		*leafNode = lb.node;
+		RECT tabs[NUM_MEMBERS];
+		int n = WndMain_TabRects(dc, lb, tabs);
+		found = g_tree[lb.node].member;	// the empty part of the strip: the showing one
+		for (int i = 0; i < n; i++)
+			if (PtInRect(&tabs[i], p))
+				found = g_tree[lb.node].tabs[i];
+		break;
+	}
+	ReleaseDC(g_hwndMain, dc);
+	return found;
+}
+
+// a grip on each splitter, like the built-in layouts, and a tab strip on each pane
+static void WndMain_PaintCustom(HDC dc)
+{
+	for (const splitGap_t &g : g_gaps)
+	{
+		const RECT &r = g.gap;
+		Theme::Grip(dc, (r.left + r.right) / 2, (r.top + r.bottom) / 2, g_tree[g.node].vert);
+	}
+	SetBkMode(dc, TRANSPARENT);
+	for (const leafBox_t &lb : g_leaves)
+	{
+		RECT strip = lb.r;
+		strip.bottom = min((int)strip.bottom, (int)strip.top + HEADER_H);
+		// 1px outline like VS, orange around the pane last clicked
+		Theme::Fill(dc, lb.r, Theme::Panel);
+		bool active = g_tree[lb.node].member == g_nActivePane;
+		HBRUSH edge = CreateSolidBrush(active ? Theme::Accent : Theme::Hot);
+		FrameRect(dc, &lb.r, edge);
+		DeleteObject(edge);
+		RECT tabs[NUM_MEMBERS];
+		int n = WndMain_TabRects(dc, lb, tabs);
+		const dockNode_t &node = g_tree[lb.node];
+		HGDIOBJ old = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
+		for (int i = 0; i < n; i++)
+		{
+			bool on = node.tabs[i] == node.member;
+			RECT t = tabs[i];
+			if (n > 1)
+			{
+				// like the side panel's tabs: dark when idle, lit with an orange top line when on
+				Theme::Fill(dc, t, on ? Theme::Panel : Theme::Hot);
+				if (on)
+				{
+					RECT bar = { t.left, t.top, t.right, t.top + 2 };
+					Theme::Fill(dc, bar, Theme::Accent);
+				}
+			}
+			SetTextColor(dc, on ? Theme::Text : RGB(150, 150, 150));
+			UINT align = n > 1 ? DT_CENTER : DT_LEFT;
+			if (n == 1)
+				t.left += 9;
+			DrawTextA(dc, WndMain_MemberTitle(node.tabs[i]), -1, &t, DT_SINGLELINE | DT_VCENTER | align | DT_NOPREFIX | DT_END_ELLIPSIS);
+		}
+		SelectObject(dc, old);
+	}
+}
+
+/*
+==================
+tab dragging
+
+drag a pane's tab onto another pane: its middle adds it as a tab, its sides
+split it. near the main window's edges it docks along the whole side
+==================
+*/
+static int	g_nTabDrag = -1;		// the window being dragged
+static bool	g_bTabDragging;
+static POINT g_ptTabDown;
+static HWND	g_hwndDropHint;
+struct dropTarget_t { int member; int side; };	// member -1: the whole area. side 0 middle, 1 left, 2 right, 3 top, 4 bottom
+
+static dropTarget_t WndMain_DropAt(POINT p, RECT *hint)
+{
+	dropTarget_t none = { -1, -1 };
+	RECT a = WndMain_DockAreaFull();
+	if (!PtInRect(&a, p))
+		return none;
+	const int edge = 24;
+	int w = a.right - a.left, h = a.bottom - a.top;
+	if (p.x < a.left + edge) { *hint = { a.left, a.top, a.left + w / 4, a.bottom }; return { -1, 1 }; }
+	if (p.x >= a.right - edge) { *hint = { a.right - w / 4, a.top, a.right, a.bottom }; return { -1, 2 }; }
+	if (p.y < a.top + edge) { *hint = { a.left, a.top, a.right, a.top + h / 4 }; return { -1, 3 }; }
+	if (p.y >= a.bottom - edge) { *hint = { a.left, a.bottom - h / 4, a.right, a.bottom }; return { -1, 4 }; }
+	for (const leafBox_t &lb : g_leaves)
+	{
+		if (!PtInRect(&lb.r, p))
+			continue;
+		const dockNode_t &n = g_tree[lb.node];
+		bool mine = false;
+		for (int i = 0; i < n.ntabs; i++)
+			mine |= n.tabs[i] == g_nTabDrag;
+		if (mine && n.ntabs == 1)
+			return none;	// onto itself
+		RECT r = lb.r;
+		float fx = (float)(p.x - r.left) / max(1, (int)(r.right - r.left));
+		float fy = (float)(p.y - r.top) / max(1, (int)(r.bottom - r.top));
+		int side = 0;
+		if (fx < 0.3f || fx > 0.7f || fy < 0.3f || fy > 0.7f)
+		{
+			float d[4] = { fx, 1 - fx, fy, 1 - fy };
+			int k = 0;
+			for (int i = 1; i < 4; i++)
+				if (d[i] < d[k])
+					k = i;
+			side = k + 1;
+		}
+		if (side == 0 && mine)
+			return none;	// already one of its tabs
+		*hint = r;
+		if (side == 1) hint->right = (r.left + r.right) / 2;
+		if (side == 2) hint->left = (r.left + r.right) / 2;
+		if (side == 3) hint->bottom = (r.top + r.bottom) / 2;
+		if (side == 4) hint->top = (r.top + r.bottom) / 2;
+		return { n.member == g_nTabDrag ? n.tabs[n.tabs[0] == g_nTabDrag ? 1 : 0] : n.member, side };
+	}
+	return none;
+}
+
+static void WndMain_ShowDropHint(const RECT *r)
+{
+	if (!r)
+	{
+		if (g_hwndDropHint)
+			ShowWindow(g_hwndDropHint, SW_HIDE);
+		return;
+	}
+	if (!g_hwndDropHint)
+	{
+		WNDCLASSA wc = {};
+		wc.lpfnWndProc = DefWindowProcA;
+		wc.hInstance = g_qeglobals.d_hInstance;
+		wc.hbrBackground = CreateSolidBrush(Theme::Accent);
+		wc.lpszClassName = "eqdDropHint";
+		RegisterClassA(&wc);
+		g_hwndDropHint = CreateWindowExA(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+			"eqdDropHint", "", WS_POPUP, 0, 0, 10, 10, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
+		SetLayeredWindowAttributes(g_hwndDropHint, 0, 70, LWA_ALPHA);
+	}
+	RECT s = *r;
+	MapWindowPoints(g_hwndMain, NULL, (POINT*)&s, 2);
+	SetWindowPos(g_hwndDropHint, HWND_TOPMOST, s.left, s.top, s.right - s.left, s.bottom - s.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+static void WndMain_DoDrop(int m, dropTarget_t t)
+{
+	Tree_Remove(m);
+	if (g_root < 0)
+		g_root = Tree_Leaf(m);
+	else if (t.member < 0)
+	{
+		bool vert = t.side == 1 || t.side == 2, first = t.side == 1 || t.side == 3;
+		int nl = Tree_Leaf(m);
+		g_root = first ? Tree_Split(vert, 0.25f, nl, g_root) : Tree_Split(vert, 0.75f, g_root, nl);
+	}
+	else
+	{
+		int leaf = Tree_Find(g_root, t.member, NULL);
+		if (leaf < 0)
+			Tree_Insert(m);
+		else if (t.side == 0)
+		{
+			dockNode_t &n = g_tree[leaf];
+			n.tabs[n.ntabs++] = m;
+			n.member = m;
+		}
+		else
+		{
+			dockNode_t copy = g_tree[leaf];
+			g_tree.push_back(copy);
+			int old = (int)g_tree.size() - 1;
+			int nl = Tree_Leaf(m);
+			dockNode_t &n = g_tree[leaf];
+			bool first = t.side == 1 || t.side == 3;
+			n.leaf = false;
+			n.vert = t.side == 1 || t.side == 2;
+			n.frac = 0.5f;
+			n.a = first ? nl : old;
+			n.b = first ? old : nl;
+			n.member = -1;
+			n.ntabs = 0;
+		}
+	}
+	Tree_Tidy();
+	Tree_Sync();
 	WndMain_ApplyDock();
 }
 
-// a grip on each pane's inner right and bottom edges, like the built-in layouts
-static void WndMain_PaintCustom(HDC dc)
+// main window mouse, split panes only: true if it was for a tab strip
+static bool WndMain_TabMouse(UINT msg, POINT p)
 {
-	for (int m = 0; m < NUM_MEMBERS; m++)
+	if (!WndMain_CustomActive())
+		return false;
+	int leaf = -1;
+	switch (msg)
 	{
-		if (!g_custom.shown[m] || !g_custom.placed[m])
-			continue;
-		RECT r = WndMain_PanePixels(m);
-		if (g_custom.rc[m].r < 0.999f)
-			Theme::Grip(dc, r.right + DOCK_GAP / 2, (r.top + r.bottom) / 2, true);
-		if (g_custom.rc[m].b < 0.999f)
-			Theme::Grip(dc, (r.left + r.right) / 2, r.bottom + DOCK_GAP / 2, false);
+	case WM_LBUTTONDOWN:
+	{
+		int m = WndMain_TabAt(p, &leaf);
+		if (m < 0)
+			return false;
+		if (g_tree[leaf].member != m)
+		{
+			g_tree[leaf].member = m;	// show that tab
+			WndMain_ApplyDock();
+			if (m == M_TEX)
+				g_wndTexture->texv->Refresh();
+		}
+		g_nTabDrag = m;
+		g_bTabDragging = false;
+		g_ptTabDown = p;
+		SetCapture(g_hwndMain);
+		return true;
 	}
+	case WM_MOUSEMOVE:
+	{
+		if (g_nTabDrag < 0)
+			return false;
+		if (!g_bTabDragging && abs(p.x - g_ptTabDown.x) + abs(p.y - g_ptTabDown.y) < 6)
+			return true;
+		g_bTabDragging = true;
+		RECT hint;
+		dropTarget_t t = WndMain_DropAt(p, &hint);
+		WndMain_ShowDropHint(t.side >= 0 ? &hint : NULL);
+		SetCursor(LoadCursor(NULL, t.side >= 0 ? IDC_SIZEALL : IDC_NO));
+		return true;
+	}
+	case WM_LBUTTONUP:
+	{
+		if (g_nTabDrag < 0)
+			return false;
+		int m = g_nTabDrag;
+		bool dragging = g_bTabDragging;
+		g_nTabDrag = -1;
+		ReleaseCapture();
+		WndMain_ShowDropHint(NULL);
+		RECT hint;
+		dropTarget_t t = WndMain_DropAt(p, &hint);
+		if (dragging && t.side >= 0)
+			WndMain_DoDrop(m, t);
+		return true;
+	}
+	case WM_RBUTTONUP:
+	{
+		int m = WndMain_TabAt(p, &leaf);
+		if (m < 0)
+			return false;
+		HMENU menu = CreatePopupMenu();
+		AppendMenuA(menu, MF_STRING, 1, "&Close");
+		POINT s = p;
+		ClientToScreen(g_hwndMain, &s);
+		if (TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, s.x, s.y, 0, g_hwndMain, NULL) == 1)
+			WndMain_CustomShow(m, false);
+		DestroyMenu(menu);
+		return true;
+	}
+	}
+	return false;
 }
 
 static void WndMain_UpdateFloatButton()
@@ -1494,21 +2335,15 @@ void WndMain_CyclePane()
 	GetCursorPos(&p);
 	HWND under = WndMain_WindowForPoint(p);
 
-	if (WndMain_CustomActive())
+	if (WndMain_CustomActive() || WndMain_ViewsFloating())
 	{
-		// the view under the mouse trades places with the next one
-		int m = -1;
-		for (int v = 0; v < NUM_VIEWS; v++)
-			if (WndMain_ViewWindow(v)->wHwnd == under)
-				m = v;
-		if (m < 0)
-			return;
-		int n = (m + 1) % NUM_VIEWS;
-		std::swap(g_custom.rc[m], g_custom.rc[n]);
-		std::swap(g_custom.shown[m], g_custom.shown[n]);
-		std::swap(g_custom.placed[m], g_custom.placed[n]);
-		WndMain_ApplyDock();
-		WndMain_UpdateWindows(W_XY | W_CAMERA);
+		// just the 2D view under the mouse moves on to the next axis; two can show the same one
+		for (int i = 0; i < 3; i++)
+			if (g_wndGrid[i]->wHwnd == under)
+			{
+				g_wndGrid[i]->CycleAxis();
+				WndMain_UpdateWindows(W_XY);
+			}
 		return;
 	}
 
@@ -1842,20 +2677,40 @@ not in 3D + side panel
 */
 void WndMain_ToggleFloatViews()
 {
-	if (g_nLayout == LAYOUT_C)
-		return;
 	g_szCurPreset[0] = 0;
 	if (g_bFloatViews)
+		return;
+	if (g_nLayout == LAYOUT_C)
 	{
-		WndMain_CaptureCustom();
-		g_bCustomDock = true;
-		g_bFloatViews = false;
+		g_nLayout = LAYOUT_A;	// the side panel's inspectors float too
+		WndMain_ApplyDock();
 	}
-	else
-	{
-		WndMain_LeaveCustom(true);	// everything floats where it sat
-		g_bFloatViews = true;
-	}
+	WndMain_LeaveCustom(true);	// from split panes everything floats where it sat
+	g_bFloatViews = true;
+	WndMain_ApplyDock();
+	WndMain_PanelsTopmost(true);
+}
+
+/*
+==============
+WndMain_SplitLayout
+
+Window > Presets > Split Panes: the custom tree, started from the preset that's up
+=============
+*/
+void WndMain_SplitLayout()
+{
+	g_szCurPreset[0] = 0;
+	if (WndMain_CustomActive())
+		return;
+	bool wasSplit = g_bFloatViews && g_bCustomDock && g_root >= 0;	// floated out of split panes: back to them
+	WndMain_PanelsTopmost(false);
+	g_bFloatViews = false;
+	if (!wasSplit)
+		Tree_FromPreset();
+	if (g_nLayout == LAYOUT_C)
+		g_nLayout = LAYOUT_A;	// the inspectors become panes
+	g_bCustomDock = true;
 	WndMain_ApplyDock();
 }
 
@@ -1870,14 +2725,14 @@ open or close a pane of the custom layout; one that never had a spot gets the mi
 */
 static void WndMain_CustomShow(int m, bool show)
 {
-	g_custom.shown[m] = show;
 	if (show)
-		WndMain_MemberEnsure(m);
-	if (show && !g_custom.placed[m])
 	{
-		g_custom.rc[m] = { 0.3f, 0.3f, 0.7f, 0.7f };
-		g_custom.placed[m] = TRUE;
+		WndMain_MemberEnsure(m);
+		Tree_Insert(m);
 	}
+	else
+		Tree_Remove(m);
+	Tree_Sync();
 	WndMain_ApplyDock();
 	if (show && m == M_CONSOLE)
 		g_wndConsole->ScrollToEnd();
@@ -1934,15 +2789,13 @@ struct layoutPreset_t {
 	char			name[32];
 	customDock_t	dock;		// tiled
 	BOOL			floating;	// saved while floating: screen holds the windows instead
+	char			tree[1024];	// split panes
 	RECT			screen[NUM_MEMBERS];	// visible frames
 };
 static layoutPreset_t g_presets[MAX_PRESETS];
 static int	g_nPresets;
 
 // one text file per layout in "layouts" next to the exe, to copy and share
-static const char *g_szMemberKeys[NUM_MEMBERS] = {
-	"camera", "top", "front", "side", "z", "console", "textures", "entity", "layers", "surface"
-};
 
 static std::string WndMain_LayoutDir()
 {
@@ -1967,9 +2820,11 @@ static bool WndMain_WriteLayout(const layoutPreset_t &p)
 	if (!f)
 		return false;
 	fprintf(f, "// eQuakEd window layout\n");
-	fprintf(f, "// pane: shown placed  tiled l t r b (0-1 of the view area)  floating l t r b (screen pixels)\n");
+	fprintf(f, "// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\n");
 	fprintf(f, "name %s\n", p.name);
 	fprintf(f, "floating %d\n", p.floating ? 1 : 0);
+	if (!p.floating)
+		fprintf(f, "tree %s\n", p.tree);
 	for (int m = 0; m < NUM_MEMBERS; m++)
 	{
 		const paneFrac_t &r = p.dock.rc[m];
@@ -1994,6 +2849,11 @@ static bool WndMain_ParseLayout(const std::string &path, layoutPreset_t &p)
 		if (!strncmp(line, "name ", 5))
 		{
 			strncpy(p.name, line + 5, sizeof(p.name) - 1);
+			continue;
+		}
+		if (!strncmp(line, "tree ", 5))
+		{
+			strncpy(p.tree, line + 5, sizeof(p.tree) - 1);
 			continue;
 		}
 		int v;
@@ -2027,8 +2887,107 @@ static bool WndMain_ParseLayout(const std::string &path, layoutPreset_t &p)
 }
 
 // the layouts folder, read again each time the menu opens so copied-in files show up
+// the layouts that ship with the editor, written to layouts\ once if missing
+static const char *g_defaultLayouts[][2] = {
+	{ "4 Views",
+		"// eQuakEd window layout\r\n"
+		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
+		"name 4 Views\r\n"
+		"floating 0\r\n"
+		"tree S v 0.4932 S h 0.5492 L camera L side S h 0.6750 L top L front\r\n"
+		"camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"top       1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"front     1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"side      1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"textures  0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"entity    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"layers    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"surface   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+	},
+	{ "Floating",
+		"// eQuakEd window layout\r\n"
+		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
+		"name Floating\r\n"
+		"floating 1\r\n"
+		"camera    1 1  0.0000 0.0000 0.0000 0.0000  2 79 1034 606\r\n"
+		"top       1 1  0.0000 0.0000 0.0000 0.0000  1034 81 1916 606\r\n"
+		"front     1 1  0.0000 0.0000 0.0000 0.0000  1034 606 1916 887\r\n"
+		"side      1 1  0.0000 0.0000 0.0000 0.0000  2 606 1034 890\r\n"
+		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"console   1 0  0.0000 0.0000 0.0000 0.0000  136 711 1095 826\r\n"
+		"textures  1 1  0.0000 0.0000 0.0000 0.0000  1136 230 1689 772\r\n"
+		"entity    1 1  0.0000 0.0000 0.0000 0.0000  1916 235 2293 890\r\n"
+		"layers    1 1  0.0000 0.0000 0.0000 0.0000  1916 81 2293 235\r\n"
+		"surface   1 1  0.0000 0.0000 0.0000 0.0000  1468 142 1916 747\r\n"
+	},
+	{ "3D + Side Panel",
+		"// eQuakEd window layout\r\n"
+		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
+		"name 3D + Side Panel\r\n"
+		"floating 0\r\n"
+		"tree S v 0.8022 L camera S h 0.2192 L layers T 3 surface surface entity textures\r\n"
+		"camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"top       0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"front     0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"side      0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"textures  1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"entity    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"layers    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+	},
+	{ "4 Views + Panels",
+		"// eQuakEd window layout\r\n"
+		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
+		"name 4 Views + Panels\r\n"
+		"floating 0\r\n"
+		"tree S v 0.4053 S h 0.5542 L camera L textures S v 0.6947 S h 0.6824 L top T 2 side side front S h 0.2067 L layers T 2 surface entity surface\r\n"
+		"camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"top       1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"front     1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"side      1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"textures  1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"entity    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"layers    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+	},
+};
+
+static int WndMain_DefaultLayoutIndex(const char *name)
+{
+	for (int i = 0; i < (int)(sizeof(g_defaultLayouts) / sizeof(g_defaultLayouts[0])); i++)
+		if (!_stricmp(name, g_defaultLayouts[i][0]))
+			return i;
+	return -1;
+}
+
 static void WndMain_ReadPresets()
 {
+	BOOL added = FALSE;
+	LONG addSize = sizeof(added);
+	if (!Sys_RegistryLoadInfo("DefaultLayoutsAdded", &added, &addSize) || !added)
+	{
+		std::string dir = WndMain_LayoutDir();
+		CreateDirectoryA(dir.c_str(), NULL);
+		for (auto &d : g_defaultLayouts)
+		{
+			std::string path = dir + d[0] + ".layout";
+			if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
+				continue;	// the user's own copy wins
+			if (FILE *f = fopen(path.c_str(), "wb"))
+			{
+				fwrite(d[1], 1, strlen(d[1]), f);
+				fclose(f);
+			}
+		}
+		added = TRUE;	// once: deleting one later keeps it gone
+		Sys_RegistrySaveInfo("DefaultLayoutsAdded", &added, sizeof(added));
+	}
 	// layouts saved by earlier builds in the registry move to files once
 	BOOL imported = FALSE;
 	LONG lSize = sizeof(imported);
@@ -2062,10 +3021,17 @@ static void WndMain_ReadPresets()
 			g_nPresets++;
 	} while (g_nPresets < MAX_PRESETS && FindNextFileA(find, &fd));
 	FindClose(find);
-	std::sort(g_presets, g_presets + g_nPresets, [](const layoutPreset_t &a, const layoutPreset_t &b) { return _stricmp(a.name, b.name) < 0; });
+	// shipped ones first in their own order, then the user's alphabetically
+	std::sort(g_presets, g_presets + g_nPresets, [](const layoutPreset_t &a, const layoutPreset_t &b) {
+		int da = WndMain_DefaultLayoutIndex(a.name), db = WndMain_DefaultLayoutIndex(b.name);
+		if (da != db)
+			return (unsigned)da < (unsigned)db;	// -1 (custom) sorts last
+		return _stricmp(a.name, b.name) < 0;
+	});
 }
 
 static char g_szLayoutName[32];
+static const char *g_szLayoutDlgTitle = "Save Layout As";
 
 static INT_PTR CALLBACK WndMain_LayoutNameDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
@@ -2076,7 +3042,7 @@ static INT_PTR CALLBACK WndMain_LayoutNameDlgProc(HWND hwndDlg, UINT uMsg, WPARA
 	switch (uMsg)
 	{
 	case WM_INITDIALOG:
-		SetWindowTextA(hwndDlg, "Save Layout As");
+		SetWindowTextA(hwndDlg, g_szLayoutDlgTitle);
 		SendDlgItemMessage(hwndDlg, IDC_EDIT_NEWNAME, EM_LIMITTEXT, sizeof(g_szLayoutName) - 1, 0);
 		SetDlgItemTextA(hwndDlg, IDC_EDIT_NEWNAME, g_szLayoutName);
 		SendDlgItemMessage(hwndDlg, IDC_EDIT_NEWNAME, EM_SETSEL, 0, -1);
@@ -2118,6 +3084,8 @@ void WndMain_SaveLayoutAs()
 	strcpy(p.name, g_szLayoutName);
 	p.dock = g_custom;
 	p.floating = floating;
+	if (!floating)
+		strncpy(p.tree, Tree_ToString().c_str(), sizeof(p.tree) - 1);
 	if (floating)
 		for (int m = 0; m < NUM_MEMBERS; m++)
 		{
@@ -2136,6 +3104,119 @@ void WndMain_SaveLayoutAs()
 
 /*
 ==============
+WndMain_EditLayouts
+
+Window > Edit Layouts...: rename or delete the user's own layouts. the shipped
+ones can't be changed
+==============
+*/
+static void WndMain_FillLayoutList(HWND dlg)
+{
+	HWND list = GetDlgItem(dlg, IDC_EL_LIST);
+	SendMessage(list, LB_RESETCONTENT, 0, 0);
+	WndMain_ReadPresets();
+	for (int i = 0; i < g_nPresets; i++)
+	{
+		if (WndMain_DefaultLayoutIndex(g_presets[i].name) >= 0)
+			continue;	// the shipped ones can't be changed: not listed
+		std::string s = g_presets[i].name;
+		int at = (int)SendMessageA(list, LB_ADDSTRING, 0, (LPARAM)s.c_str());
+		SendMessage(list, LB_SETITEMDATA, at, i);
+	}
+}
+
+static void WndMain_EditLayoutButtons(HWND dlg)
+{
+	int sel = (int)SendDlgItemMessage(dlg, IDC_EL_LIST, LB_GETCURSEL, 0, 0);
+	bool own = sel >= 0 && WndMain_DefaultLayoutIndex(g_presets[SendDlgItemMessage(dlg, IDC_EL_LIST, LB_GETITEMDATA, sel, 0)].name) < 0;
+	EnableWindow(GetDlgItem(dlg, IDC_EL_RENAME), own);
+	EnableWindow(GetDlgItem(dlg, IDC_EL_DELETE), own);
+}
+
+static INT_PTR CALLBACK WndMain_EditLayoutsDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+
+	switch (uMsg)
+	{
+	case WM_INITDIALOG:
+		WndMain_FillLayoutList(hwndDlg);
+		WndMain_EditLayoutButtons(hwndDlg);
+		return TRUE;
+	case WM_COMMAND:
+	{
+		int sel = (int)SendDlgItemMessage(hwndDlg, IDC_EL_LIST, LB_GETCURSEL, 0, 0);
+		int n = sel >= 0 ? (int)SendDlgItemMessage(hwndDlg, IDC_EL_LIST, LB_GETITEMDATA, sel, 0) : -1;
+		switch (LOWORD(wParam))
+		{
+		case IDC_EL_LIST:
+			if (HIWORD(wParam) == LBN_SELCHANGE)
+				WndMain_EditLayoutButtons(hwndDlg);
+			break;
+		case IDC_EL_RENAME:
+		{
+			if (n < 0 || WndMain_DefaultLayoutIndex(g_presets[n].name) >= 0)
+				break;
+			layoutPreset_t p = g_presets[n];
+			strcpy(g_szLayoutName, p.name);
+			g_szLayoutDlgTitle = "Rename Layout";
+			INT_PTR ok = DialogBox(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_NEWNAME), hwndDlg, WndMain_LayoutNameDlgProc);
+			g_szLayoutDlgTitle = "Save Layout As";
+			if (ok != 1 || !strcmp(g_szLayoutName, p.name))
+				break;
+			if (WndMain_DefaultLayoutIndex(g_szLayoutName) >= 0)
+			{
+				Theme::Message(hwndDlg, "That name belongs to a built-in layout.", "Rename Layout", MB_OK | MB_ICONWARNING);
+				break;
+			}
+			std::string oldFile = WndMain_LayoutFile(p.name);
+			strcpy(p.name, g_szLayoutName);
+			if (WndMain_WriteLayout(p))
+			{
+				if (_stricmp(oldFile.c_str(), WndMain_LayoutFile(p.name).c_str()))
+					DeleteFileA(oldFile.c_str());
+				if (!_stricmp(g_szCurPreset, g_presets[n].name))
+					strcpy(g_szCurPreset, p.name);
+			}
+			WndMain_FillLayoutList(hwndDlg);
+			WndMain_EditLayoutButtons(hwndDlg);
+			break;
+		}
+		case IDC_EL_DELETE:
+		{
+			if (n < 0 || WndMain_DefaultLayoutIndex(g_presets[n].name) >= 0)
+				break;
+			char msg[96];
+			sprintf(msg, "Delete the layout \"%s\"?", g_presets[n].name);
+			if (Theme::Message(hwndDlg, msg, "Edit Layouts", MB_YESNO | MB_ICONQUESTION) != IDYES)
+				break;
+			DeleteFileA(WndMain_LayoutFile(g_presets[n].name).c_str());
+			if (!_stricmp(g_szCurPreset, g_presets[n].name))
+				g_szCurPreset[0] = 0;
+			WndMain_FillLayoutList(hwndDlg);
+			WndMain_EditLayoutButtons(hwndDlg);
+			break;
+		}
+		case IDCANCEL:
+		case IDOK:
+			EndDialog(hwndDlg, 0);
+			break;
+		}
+		return 0;
+	}
+	}
+	return 0;
+}
+
+void WndMain_EditLayouts()
+{
+	DialogBox(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_EDITLAYOUTS), g_hwndMain, WndMain_EditLayoutsDlgProc);
+}
+
+/*
+==============
 WndMain_LoadLayout
 ==============
 */
@@ -2148,8 +3229,7 @@ void WndMain_LoadLayout(int n)
 		g_nLayout = LAYOUT_A;	// the side panel goes; the inspectors become panes
 	if (p.floating)
 	{
-		if (!g_bFloatViews)
-			WndMain_ToggleFloatViews();
+		WndMain_ToggleFloatViews();
 		for (int m = 0; m < NUM_MEMBERS; m++)
 		{
 			bool show = p.dock.shown[m] != FALSE;
@@ -2163,7 +3243,8 @@ void WndMain_LoadLayout(int n)
 	}
 	else
 	{
-		g_custom = p.dock;
+		if (!Tree_FromString(p.tree))
+			return;
 		g_bCustomDock = true;
 		g_bFloatViews = false;
 		WndMain_ApplyDock();
@@ -2206,21 +3287,26 @@ static HMENU WndMain_FindSubMenu(HMENU menu, UINT id)
 
 void WndMain_FillPresetMenu(HMENU hMenu)
 {
-	HMENU presets = WndMain_FindSubMenu(hMenu, ID_WINDOW_VIEWPORTC);
+	HMENU presets = WndMain_FindSubMenu(hMenu, ID_WINDOW_SPLITPANES);
+	for (int i = 0; !presets && i < MAX_PRESETS; i++)
+		presets = WndMain_FindSubMenu(hMenu, ID_WINDOW_PRESET0 + i);	// the note was swapped for layouts
 	if (!presets)
 		return;
 	WndMain_ReadPresets();
-	while (GetMenuItemCount(presets) > 3)
-		DeleteMenu(presets, 3, MF_BYPOSITION);
-	bool sep = false;
+	while (GetMenuItemCount(presets) > 1)
+		DeleteMenu(presets, 1, MF_BYPOSITION);	// the first item stays: it's how the popup is found
+	// the anchor: hidden when there are layouts, a greyed note when there are none
+	ModifyMenuA(presets, 0, MF_BYPOSITION | MF_STRING | MF_GRAYED, ID_WINDOW_SPLITPANES, "(no layouts)");
+	bool dropNote = g_nPresets > 0;
 	for (int i = 0; i < g_nPresets; i++)
 	{
-		if (!sep)
-			AppendMenuA(presets, MF_SEPARATOR, 0, NULL);
-		sep = true;
+		if (i > 0 && WndMain_DefaultLayoutIndex(g_presets[i].name) < 0 && WndMain_DefaultLayoutIndex(g_presets[i - 1].name) >= 0)
+			AppendMenuA(presets, MF_SEPARATOR, 0, NULL);	// the user's own below the shipped ones
 		bool on = !_stricmp(g_presets[i].name, g_szCurPreset) && (WndMain_CustomActive() || WndMain_ViewsFloating());
 		AppendMenuA(presets, MF_STRING | (on ? MF_CHECKED : MF_UNCHECKED), ID_WINDOW_PRESET0 + i, g_presets[i].name);
 	}
+	if (dropNote)
+		DeleteMenu(presets, 0, MF_BYPOSITION);
 }
 
 /*
@@ -2237,6 +3323,9 @@ void WndMain_DefaultLayout(int nStyle)
 	bool wasOwn = WndMain_CustomActive() || WndMain_ViewsFloating();
 	g_bCustomDock = false;		// a built-in preset docks everything its own way
 	g_bFloatViews = false;
+	for (int i = 0; i < 3; i++)
+		if (g_wndGrid[i]->gv->GetAxis() != (i + 2) % 3)
+			g_wndGrid[i]->SetAxis((i + 2) % 3);	// Tab may have changed them; the presets swap panes instead
 	g_szCurPreset[0] = 0;
 	if (layout == g_nLayout && !wasOwn)
 	{
@@ -2280,6 +3369,8 @@ bool WndMain_SaveWindowStates()
 	Sys_RegistrySaveInfo("DockZ", &g_bDockZ, sizeof(g_bDockZ));
 	Sys_RegistrySaveInfo("DockZWidth", &g_nZWidth, sizeof(g_nZWidth));
 	Sys_RegistrySaveInfo("FloatViews", &g_bFloatViews, sizeof(g_bFloatViews));
+	BOOL unlock2D = g_bUnlock2D;
+	Sys_RegistrySaveInfo("Unlock2D", &unlock2D, sizeof(unlock2D));
 	if (WndMain_ViewsFloating())
 	{
 		g_bDockZ = g_wndZ->IsOpen();
@@ -2292,8 +3383,14 @@ bool WndMain_SaveWindowStates()
 		g_savedShown[m] = WndMain_CustomActive() ? g_custom.shown[m] : WndMain_MemberOpen(m);
 	}
 	Sys_RegistrySaveInfo("PanelsShown", g_savedShown, sizeof(g_savedShown));
+	int axes[3];
+	for (int i = 0; i < 3; i++)
+		axes[i] = g_wndGrid[i]->gv->GetAxis();
+	Sys_RegistrySaveInfo("GridAxes", axes, sizeof(axes));
 	Sys_RegistrySaveInfo("CustomDockOn", &g_bCustomDock, sizeof(g_bCustomDock));
-	Sys_RegistrySaveInfo("CustomDock", &g_custom, sizeof(g_custom));
+	char treeBuf[1024] = {};
+	strncpy(treeBuf, Tree_ToString().c_str(), sizeof(treeBuf) - 1);
+	Sys_RegistrySaveInfo("CustomTree", treeBuf, sizeof(treeBuf));
 	Sys_RegistrySaveInfo("CustomPresetName", g_szCurPreset, sizeof(g_szCurPreset));
 	WndMain_TexFloatSave();
 	for (auto wvIt = Window::windex.begin(); wvIt != Window::windex.end(); ++wvIt)
@@ -2505,16 +3602,18 @@ void WndMain_CreateViews()
 	if (Sys_RegistryLoadInfo("DockZ", &shown, &lSize))
 		g_bDockZ = shown;
 	lSize = sizeof(shown);
+	lSize = sizeof(shown);
+	if (Sys_RegistryLoadInfo("Unlock2D", &shown, &lSize))
+		g_bUnlock2D = shown != 0;
+	lSize = sizeof(shown);
 	if (Sys_RegistryLoadInfo("FloatViews", &shown, &lSize))
 		g_bFloatViews = shown;
 	lSize = sizeof(shown);
 	if (Sys_RegistryLoadInfo("CustomDockOn", &shown, &lSize))
 		g_bCustomDock = shown;
-	customDock_t cd;
-	lSize = sizeof(cd);
-	if (Sys_RegistryLoadInfo("CustomDock", &cd, &lSize) && lSize == sizeof(cd))
-		g_custom = cd;
-	else
+	char treeBuf[1024] = {};
+	lSize = sizeof(treeBuf);
+	if (!Sys_RegistryLoadInfo("CustomTree", treeBuf, &lSize) || lSize != sizeof(treeBuf) || (treeBuf[1023] = 0, !Tree_FromString(treeBuf)))
 		g_bCustomDock = false;
 	char curPreset[sizeof(g_szCurPreset)];
 	lSize = sizeof(curPreset);
@@ -2531,8 +3630,16 @@ void WndMain_CreateViews()
 	lSize = sizeof(zw);
 	if (Sys_RegistryLoadInfo("DockZWidth", &zw, &lSize))
 		g_nZWidth = max(ZCOL_MIN, min(600, zw));
+	bool firstRun = !g_bCustomDock && !g_bFloatViews && !g_szCurPreset[0];
 	g_bDockReady = true;
 	WndMain_ApplyDock();
+	if (firstRun)
+	{
+		WndMain_ReadPresets();	// also writes the shipped layouts
+		for (int i = 0; i < g_nPresets; i++)
+			if (!_stricmp(g_presets[i].name, "3D + Side Panel"))
+				WndMain_LoadLayout(i);
+	}
 	if (!WndMain_CustomActive() && g_nLayout != LAYOUT_C)
 	{
 		// the floating inspectors come back as they were
@@ -2558,6 +3665,12 @@ void WndMain_CreateViews()
 		WndMain_ApplyDock();
 	}
 	g_bStartupShown = false;
+	int axes[3];
+	lSize = sizeof(axes);
+	if ((WndMain_CustomActive() || WndMain_ViewsFloating()) && Sys_RegistryLoadInfo("GridAxes", axes, &lSize) && lSize == sizeof(axes))
+		for (int i = 0; i < 3; i++)
+			if (axes[i] >= 0 && axes[i] <= 2)
+				g_wndGrid[i]->SetAxis(axes[i]);
 	WndMain_SetInspectorMode(W_CONSOLE);
 }
 
@@ -2700,9 +3813,33 @@ LONG WINAPI WMain_WndProc(
 		return 0;
 	}
 
+	case WM_PARENTNOTIFY:
+		if (LOWORD(wParam) == WM_LBUTTONDOWN || LOWORD(wParam) == WM_RBUTTONDOWN || LOWORD(wParam) == WM_MBUTTONDOWN)
+		{
+			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			WndMain_SetActivePane(p);
+		}
+		break;
+	case WM_ACTIVATEAPP:
+		WndMain_PanelsTopmost(wParam != 0);
+		break;
+	case WM_ENABLE:	// a modal dialog: let it come above the panels
+		WndMain_PanelsTopmost(wParam != 0 && GetForegroundWindow() != NULL);
+		break;
+
+	case WM_RBUTTONUP:
+	{
+		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		if (WndMain_TabMouse(uMsg, p))
+			return 0;
+		break;
+	}
+
 	case WM_LBUTTONDOWN:
 	{
 		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		if (WndMain_TabMouse(uMsg, p))
+			return 0;
 		if (g_nLayout == LAYOUT_C)
 		{
 			for (int i = 0; i < NUM_SIDETABS; i++)
@@ -2733,13 +3870,23 @@ LONG WINAPI WMain_WndProc(
 	}
 
 	case WM_LBUTTONUP:
+	{
+		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		if (WndMain_TabMouse(uMsg, p))
+			return 0;
 		if (g_nDragDivider == DIV_NONE)
 			break;
 		ReleaseCapture();
 		return 0;
+	}
 
 	case WM_CAPTURECHANGED:
 		g_nDragDivider = DIV_NONE;
+		if (g_nTabDrag >= 0 && (HWND)lParam != hWnd)
+		{
+			g_nTabDrag = -1;	// lost the mouse: no drop
+			WndMain_ShowDropHint(NULL);
+		}
 		break;
 
 	case WM_SYSCOMMAND:
@@ -2831,6 +3978,12 @@ LONG WINAPI WMain_WndProc(
 			return QE_KeyUp(wParam);
 		*/
 	case WM_MOUSEMOVE:
+		if (g_nTabDrag >= 0)
+		{
+			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			WndMain_TabMouse(uMsg, p);
+			return 0;
+		}
 		if (g_nDragDivider != DIV_NONE)
 		{
 			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
@@ -2841,9 +3994,14 @@ LONG WINAPI WMain_WndProc(
 			return 0;
 		return 1;
 	case WM_COMMAND:
+	{
 		if (Tool::HandleInput(uMsg, wParam, lParam))
 			return 0;
-		return WndMain_Command(hWnd, wParam, lParam);
+		LRESULT r = WndMain_Command(hWnd, wParam, lParam);
+		WndMain_PanelsTopmost(GetForegroundWindow() != NULL);	// a panel may have just opened
+		WndMain_UpdatePanelButtons();
+		return r;
+	}
 	default:
 		break;
 	}

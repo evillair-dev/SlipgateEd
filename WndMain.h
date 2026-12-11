@@ -39,15 +39,18 @@ void WndMain_TexFloatSave();
 bool WndMain_ConsoleShown();
 void WndMain_ToggleZ();
 bool WndMain_ZShown();
-void WndMain_ToggleFloatViews();
+void WndMain_ToggleFloatViews();	// the Floating windows preset
+void WndMain_SplitLayout();		// the Split panes preset
 bool WndMain_FloatViewsOn();
 bool WndMain_CanSaveLayout();
 bool WndMain_CustomLayoutOn();
 bool WndMain_CustomToggleCmd(int cmd);
 void WndMain_SnapFloating(HWND h, RECT *r, int sizingEdge);	// WM_MOVING (0) / WM_SIZING (WMSZ_)
 bool WndMain_CaptionMenu(HWND h, WPARAM hit, LPARAM lParam);	// WM_NCRBUTTONUP: Close
+bool WndMain_FrameContextMenu(HWND h, LPARAM lParam);	// WM_CONTEXTMENU on the frame: Close
 int  WndMain_FloatHitTest(HWND h, LPARAM lParam);	// WM_NCHITTEST: wider sizing edges, 0 for default
 void WndMain_SaveLayoutAs();
+void WndMain_EditLayouts();
 void WndMain_LoadLayout(int n);
 void WndMain_FillPresetMenu(HMENU hMenu);
 enum { LAYOUT_A, LAYOUT_B, LAYOUT_C, NUM_LAYOUTS };	// viewport layouts
@@ -102,5 +105,8 @@ class WndMain {	// sooon
 	WndMain();
 	~WndMain() {};
 };
+
+void WndMain_PanelsTopmost(bool on);
+void WndMain_UpdatePanelButtons();
 
 #endif

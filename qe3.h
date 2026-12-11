@@ -72,6 +72,7 @@ extern HWND		g_hwndMain;
 ** global declarations
 */
 extern bool	g_bSnapCheck;
+extern bool	g_bUnlock2D;	// GridView.cpp
 
 //========================================================================
 

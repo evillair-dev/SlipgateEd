@@ -235,6 +235,13 @@
 #define ID_VIEW_GRAYLIGHT               41002
 #define ID_WINDOW_FLOATVIEWS            41003
 #define ID_WINDOW_SAVELAYOUT            41005
+#define ID_WINDOW_EDITLAYOUTS           41007
+#define ID_WINDOW_UNLOCK2D              41008
+#define IDD_EDITLAYOUTS                 205
+#define IDC_EL_LIST                     1331
+#define IDC_EL_RENAME                   1332
+#define IDC_EL_DELETE                   1333
+#define ID_WINDOW_SPLITPANES            41006
 #define ID_WINDOW_PRESET0               41010	// to 41041: saved layouts (layouts folder)
 #define ID_SELECTION_DROPLIFT           40988
 #define ID_PRIMITIVES_TELEPORTER        40987
@@ -428,9 +435,9 @@
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        205
+#define _APS_NEXT_RESOURCE_VALUE        206
 #define _APS_NEXT_COMMAND_VALUE         40593
-#define _APS_NEXT_CONTROL_VALUE         1331
+#define _APS_NEXT_CONTROL_VALUE         1334
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

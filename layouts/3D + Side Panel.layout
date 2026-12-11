@@ -1,0 +1,15 @@
+// eQuakEd window layout
+// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)
+name 3D + Side Panel
+floating 0
+tree S v 0.8022 L camera S h 0.2192 L layers T 3 surface surface entity textures
+camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+top       0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+front     0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+side      0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+z         0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+textures  1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+entity    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+layers    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0

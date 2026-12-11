@@ -76,6 +76,97 @@ LONG WINAPI Window::BaseWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM l
 Window::DarkTitleBar
 ==================
 */
+// floating panels: no Windows frame at all. a header drawn like a docked pane's
+// tab strip, and a 1px border like the panes': orange while the window is active
+#define FLOAT_EDGE 6	// grab width for sizing, inside the window
+
+static bool FloatChromeOn(HWND hwnd)
+{
+	LONG style = GetWindowLong(hwnd, GWL_STYLE);
+	return !(style & (WS_CHILD | WS_CAPTION)) && (style & WS_THICKFRAME);
+}
+
+static void FloatPaintFrame(HWND hwnd, bool active)
+{
+	HDC dc = GetWindowDC(hwnd);
+	RECT w;
+	GetWindowRect(hwnd, &w);
+	OffsetRect(&w, -w.left, -w.top);
+	RECT head = { 1, 1, w.right - 1, 1 + QE3_FLOAT_HEADER };
+	Theme::Fill(dc, head, Theme::Panel);
+	HBRUSH edge = CreateSolidBrush(active ? Theme::Accent : Theme::Hot);
+	FrameRect(dc, &w, edge);
+	DeleteObject(edge);
+	char title[64];
+	GetWindowTextA(hwnd, title, sizeof(title));
+	SetBkMode(dc, TRANSPARENT);
+	SetTextColor(dc, active ? Theme::Text : RGB(150, 150, 150));
+	HGDIOBJ old = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
+	head.left += 8;
+	DrawTextA(dc, title, -1, &head, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX | DT_END_ELLIPSIS);
+	SelectObject(dc, old);
+	ReleaseDC(hwnd, dc);
+}
+
+static LRESULT CALLBACK FloatChromeProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
+{
+	if (!FloatChromeOn(hwnd))
+		return DefSubclassProc(hwnd, msg, wParam, lParam);
+	switch (msg)
+	{
+	case WM_NCCALCSIZE:
+	{
+		// the client fills the window but for our border and header: no invisible frame
+		RECT *rc = wParam ? &((NCCALCSIZE_PARAMS*)lParam)->rgrc[0] : (RECT*)lParam;
+		rc->left += 1;
+		rc->right -= 1;
+		rc->bottom -= 1;
+		rc->top = min((int)rc->bottom, (int)rc->top + 1 + QE3_FLOAT_HEADER);
+		return 0;
+	}
+	case WM_NCHITTEST:
+	{
+		RECT w;
+		GetWindowRect(hwnd, &w);
+		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		bool l = p.x < w.left + FLOAT_EDGE, r = p.x >= w.right - FLOAT_EDGE;
+		bool t = p.y < w.top + 4, b = p.y >= w.bottom - FLOAT_EDGE;
+		if (t) return l ? HTTOPLEFT : r ? HTTOPRIGHT : HTTOP;
+		if (b) return l ? HTBOTTOMLEFT : r ? HTBOTTOMRIGHT : HTBOTTOM;
+		if (l) return HTLEFT;
+		if (r) return HTRIGHT;
+		if (p.y < w.top + 1 + QE3_FLOAT_HEADER)
+			return HTCAPTION;
+		return DefSubclassProc(hwnd, msg, wParam, lParam);
+	}
+	case WM_NCPAINT:
+		FloatPaintFrame(hwnd, GetActiveWindow() == hwnd);
+		return 0;
+	case WM_NCACTIVATE:
+		FloatPaintFrame(hwnd, wParam != 0);
+		return TRUE;	// nothing of Windows' own frame to draw
+	case WM_SETTEXT:
+	{
+		LRESULT res = DefSubclassProc(hwnd, msg, wParam, lParam);
+		FloatPaintFrame(hwnd, GetActiveWindow() == hwnd);
+		return res;
+	}
+	}
+	return DefSubclassProc(hwnd, msg, wParam, lParam);
+}
+
+void Window::FloatChrome(HWND hwnd)
+{
+	SetWindowSubclass(hwnd, FloatChromeProc, 0x51E0, 0);	// does nothing while it's docked or has a real caption
+	int policy = 1;	// DWMNCRP_DISABLED: DWM would paint over our header and border with its own frame
+	DwmSetWindowAttribute(hwnd, 2, &policy, sizeof(policy));	// DWMWA_NCRENDERING_POLICY
+	int square = 1;	// DWMWCP_DONOTROUND: our own border, so no rounding or DWM border
+	DwmSetWindowAttribute(hwnd, 33, &square, sizeof(square));
+	COLORREF none = 0xFFFFFFFE;	// DWMWA_COLOR_NONE
+	DwmSetWindowAttribute(hwnd, 34, &none, sizeof(none));
+	SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
 void Window::DarkTitleBar(HWND hwnd)
 {
 	BOOL dark = TRUE;
@@ -84,8 +175,16 @@ void Window::DarkTitleBar(HWND hwnd)
 	{
 		COLORREF border = RGB(96, 98, 102);	// floating windows get a visible frame (Windows 11; ignored before)
 		DwmSetWindowAttribute(hwnd, 34, &border, sizeof(border));	// DWMWA_BORDER_COLOR
+		// look like the docked panes: rounded corners, title bar in the tab strip's colours
+		int round = 2;	// DWMWCP_ROUND
+		DwmSetWindowAttribute(hwnd, 33, &round, sizeof(round));	// DWMWA_WINDOW_CORNER_PREFERENCE
+		COLORREF caption = Theme::Panel, text = Theme::Text;
+		DwmSetWindowAttribute(hwnd, 35, &caption, sizeof(caption));	// DWMWA_CAPTION_COLOR
+		DwmSetWindowAttribute(hwnd, 36, &text, sizeof(text));	// DWMWA_TEXT_COLOR
 	}
 	AppIcon(hwnd);	// every themed title bar shows the eQuakEd icon, not the blank window one
+	if (hwnd != g_hwndMain && !(GetWindowLong(hwnd, GWL_STYLE) & WS_CAPTION))
+		FloatChrome(hwnd);	// floating panels and views
 }
 
 /*
@@ -355,7 +454,7 @@ void Window::SetFloating(bool on, const RECT *spot, bool show)
 	else
 	{
 		RECT frame = { 0, 0, 0, 0 };
-		AdjustWindowRectEx(&frame, QE3_FLOAT_STYLE, FALSE, QE3_FLOAT_EXSTYLE);
+		frame = { -1, -1 - QE3_FLOAT_HEADER, 1, 1 };	// our own frame, see FloatChrome
 		rc.left += frame.left;
 		rc.top += frame.top;
 		rc.right += frame.right;
@@ -364,6 +463,7 @@ void Window::SetFloating(bool on, const RECT *spot, bool show)
 			rc = { 200, 200, 680, 600 };
 	}
 	SetPosition(rc.left, rc.top, rc.right, rc.bottom, show);
+	RedrawWindow(wHwnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_ERASE | RDW_ALLCHILDREN);	// child scroll bars repaint too
 }
 
 /*
@@ -556,6 +656,11 @@ int Window::WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 	case WM_NCRBUTTONUP:
 		if (floating && WndMain_CaptionMenu(wHwnd, wParam, lParam))
+			return 0;
+		break;
+
+	case WM_CONTEXTMENU:
+		if (floating && WndMain_FrameContextMenu(wHwnd, lParam))
 			return 0;
 		break;
 

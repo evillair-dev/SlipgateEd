@@ -2109,7 +2109,7 @@ static void WndSurf_Layout()
 	// and angle (each with its spinner step at the end); flip and justify
 	// buttons; fit size; projection. labels keep a gap before their fields
 	const int m = 10, label = 54, lgap = 8, H = 24, P = 30, gap = 6, groupGap = 12;
-	int w = max(320, min(560, (int)rc.right)) - m * 2;
+	int w = max(280, min(560, (int)rc.right)) - m * 2;	// fits the 300 px panel minimum
 	int x = max(m, ((int)rc.right - w) / 2);
 	int y = 6;
 	int fx = x + label + lgap;		// where fields start after a label
@@ -2211,11 +2211,12 @@ INT_PTR CALLBACK SurfaceDlgProc(
 		Theme::DarkDialog(hwndDlg);
 		WndSurf_CreateUVView(hwndDlg);	// after theming, which would give it a border
 		SetWindowLong(hwndDlg, GWL_EXSTYLE, GetWindowLong(hwndDlg, GWL_EXSTYLE) | QE3_FLOAT_EXSTYLE);	// thin title bar like the other floating panels
-		SetWindowLong(hwndDlg, GWL_STYLE, (GetWindowLong(hwndDlg, GWL_STYLE) & ~WS_SYSMENU) | WS_THICKFRAME);	// no close button, and it sizes
+		SetWindowLong(hwndDlg, GWL_STYLE, (GetWindowLong(hwndDlg, GWL_STYLE) & ~(WS_SYSMENU | WS_CAPTION | DS_MODALFRAME)) | WS_THICKFRAME);	// our own header, and it sizes
 		Window::DarkTitleBar(hwndDlg);
 		{
 			RECT r = { 0, 0, SURF_WIDTH, SURF_HEIGHT };
-			AdjustWindowRectEx(&r, GetWindowLong(hwndDlg, GWL_STYLE), FALSE, GetWindowLong(hwndDlg, GWL_EXSTYLE));
+			r.left -= 1; r.right += 1; r.bottom += 1;
+			r.top -= 1 + QE3_FLOAT_HEADER;	// our own frame, see Window::FloatChrome
 			SetWindowPos(hwndDlg, NULL, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED);
 		}
 		WndSurf_Layout();
@@ -2270,6 +2271,11 @@ INT_PTR CALLBACK SurfaceDlgProc(
 
 	case WM_NCRBUTTONUP:
 		if (WndMain_CaptionMenu(hwndDlg, wParam, lParam))
+			return TRUE;
+		break;
+
+	case WM_CONTEXTMENU:
+		if (!g_bSurfDocked && WndMain_FrameContextMenu(hwndDlg, lParam))
 			return TRUE;
 		break;
 
@@ -2371,6 +2377,11 @@ void WndSurf_Close()
 int WndSurf_Height()
 {
 	return SURF_HEIGHT;
+}
+
+int WndSurf_Width()
+{
+	return SURF_WIDTH;
 }
 
 int WndSurf_MinHeight()

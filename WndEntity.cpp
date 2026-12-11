@@ -1615,6 +1615,11 @@ int WndEntity::WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam)
 			return 0;
 		break;
 
+	case WM_CONTEXTMENU:
+		if (floating && WndMain_FrameContextMenu(wHwnd, lParam))
+			return 0;
+		break;
+
 	case WM_NCHITTEST:
 		if (floating)
 			if (int hit = WndMain_FloatHitTest(wHwnd, lParam))

@@ -12,7 +12,7 @@
 // builds, off in Release (define QE_SHOW_FPS 1 in the project to see it there too)
 #ifndef QE_SHOW_FPS
 #ifdef _DEBUG
-#define QE_SHOW_FPS 0
+#define QE_SHOW_FPS 1
 #else
 #define QE_SHOW_FPS 0
 #endif
@@ -32,7 +32,8 @@ extern std::string g_qePath;
 #define QE3_MAIN_STYLE (WS_OVERLAPPEDWINDOW | WS_CLIPSIBLINGS |	WS_CLIPCHILDREN)
 #define QE3_CHILD_STYLE (WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_CHILD)
 #define QE3_DOCKED_STYLE (WS_BORDER | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_CHILD)
-#define QE3_FLOAT_STYLE (WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_CLIPCHILDREN)	// no system menu: no close button
+#define QE3_FLOAT_STYLE (WS_POPUP | WS_THICKFRAME | WS_CLIPCHILDREN)	// no Windows caption: Window::FloatChrome draws a tab-strip header
+#define QE3_FLOAT_HEADER 20	// that header's height, same as a docked pane's tab strip
 #define QE3_FLOAT_EXSTYLE WS_EX_TOOLWINDOW	// thin title bar
 // toolbars stay where they are: no grippers, no reordering, no double-click resizing
 #define QE3_REBAR_STYLE (WS_CHILD | WS_BORDER | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_VISIBLE | RBS_AUTOSIZE | RBS_FIXEDORDER | RBS_TOOLTIPS)

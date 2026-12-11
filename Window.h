@@ -29,6 +29,7 @@ public:
 	void	Unpark();
 	void	SetFloating(bool on, const RECT *spot = NULL, bool show = true);	// a docked view becomes its own top-level window, or goes back
 	static void DarkTitleBar(HWND hwnd);	// also gives it the app icon
+	static void FloatChrome(HWND hwnd);	// tab-strip style header on a captionless floating window
 	static void AppIcon(HWND hwnd);
 
 	inline void BringToTop()	{ BringWindowToTop(wHwnd); }
