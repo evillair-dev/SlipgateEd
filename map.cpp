@@ -375,88 +375,6 @@ one line per map in eqd_maps.cfg: the path, then key=value pairs, tab separated
 
 static std::string MapState_File() { return g_qePath + "\\eqd_maps.cfg"; }
 
-//========================================================================
-
-struct camMark_t { bool set; vec3 org, ang; };
-static camMark_t g_camMarks[9];
-
-void CamBookmarks::Clear()
-{
-	for (auto &m : g_camMarks)
-		m.set = false;
-}
-
-bool CamBookmarks::IsSet(int i)
-{
-	return i >= 0 && i < 9 && g_camMarks[i].set;
-}
-
-void CamBookmarks::Save(int i)
-{
-	if (i < 0 || i >= 9)
-		return;
-	g_camMarks[i].set = true;
-	g_camMarks[i].org = g_vCamera.GetOrigin();
-	g_camMarks[i].ang = g_vCamera.GetAngles();
-	char msg[64];
-	sprintf(msg, "Camera bookmark %d saved", i + 1);
-	Log::Print(_S("%s\n") << msg);
-	WndMain_Status(msg, 0);
-	if (g_map.hasFilename)
-		MapState::Store(g_map.name);	// written now, so a crash doesn't lose it
-}
-
-bool CamBookmarks::Go(int i)
-{
-	if (i < 0 || i >= 9)
-		return false;
-	char msg[80];
-	if (!g_camMarks[i].set)
-	{
-		sprintf(msg, "Camera bookmark %d is empty (Ctrl+Shift+%d saves one)", i + 1, i + 1);
-		WndMain_Status(msg, 0);
-		return false;
-	}
-	g_vCamera.SetView(g_camMarks[i].org, g_camMarks[i].ang);
-	sprintf(msg, "Camera bookmark %d", i + 1);
-	WndMain_Status(msg, 0);
-	WndMain_UpdateWindows(W_SCENE);
-	return true;
-}
-
-static std::string CamBookmarks_ToString()
-{
-	std::string s;
-	char buf[128];
-	for (int i = 0; i < 9; i++)
-	{
-		const camMark_t &m = g_camMarks[i];
-		if (!m.set)
-			continue;
-		sprintf(buf, "%d %g %g %g %g %g %g;", i, m.org[0], m.org[1], m.org[2], m.ang[0], m.ang[1], m.ang[2]);
-		s += buf;
-	}
-	return s;
-}
-
-static void CamBookmarks_FromString(const std::string &s)
-{
-	CamBookmarks::Clear();
-	std::stringstream ss(s);
-	std::string item;
-	while (std::getline(ss, item, ';'))
-	{
-		int i;
-		vec3 o, a;
-		if (sscanf(item.c_str(), "%d %f %f %f %f %f %f", &i, &o[0], &o[1], &o[2], &a[0], &a[1], &a[2]) == 7 && i >= 0 && i < 9)
-		{
-			g_camMarks[i].set = true;
-			g_camMarks[i].org = o;
-			g_camMarks[i].ang = a;
-		}
-	}
-}
-
 static std::string MapState_Key(const std::string &mapName)
 {
 	std::string k = mapName;
@@ -499,11 +417,6 @@ void MapState::Store(const std::string &mapName)
 			gv[0], gv[1], gv[2], gv[3], gv[4], gv[5], gv[6], gv[7],
 			gv[8], gv[9], gv[10], gv[11], gv[12], gv[13], gv[14], gv[15]);
 		kv["gridviews"] = buf;
-	}
-	{	// camera bookmarks
-		std::string cm = CamBookmarks_ToString();
-		if (!cm.empty())
-			kv["cammarks"] = cm;
 	}
 	std::string pairs;
 	for (auto &p : kv)
@@ -550,9 +463,6 @@ void MapState::Restore(const std::string &mapName)
 			&gv[8], &gv[9], &gv[10], &gv[11], &gv[12], &gv[13], &gv[14], &gv[15]) == 16)
 			GridView_LoadAll(gv);
 	}
-	auto cmIt = kv.find("cammarks");
-	if (cmIt != kv.end())
-		CamBookmarks_FromString(cmIt->second);
 }
 
 /*
@@ -566,7 +476,6 @@ void Map::Free()
 {
 	if (hasFilename)
 		MapState::Store(name);	// the browsers as this map leaves them
-	CamBookmarks::Clear();		// the next map brings its own
 	valve220 = false;
 	g_cfgUI.ViewFilter &= ~BFL_ISOLATED;
 	Pointfile_Clear();

@@ -5,8 +5,8 @@
 #ifndef __QEDEFS_H__
 #define __QEDEFS_H__
 
-// the one place to change the version: next beta is "3.3.b3"
-#define QE_VERSION_STRING	"3.3.b2"
+// the one place to change the version: next beta is "3.3.b4"
+#define QE_VERSION_STRING	"3.3.b3"
 
 // fps readout in the 3D view, with the camera kept redrawing to feed it: on in Debug
 // builds, off in Release (define QE_SHOW_FPS 1 in the project to see it there too)
