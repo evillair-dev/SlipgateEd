@@ -2472,11 +2472,33 @@ void WndMain_ShowView(int view)
 ==================
 WndMain_ShowSideTab
 
-viewport C only
+viewport C, or a custom layout that has that panel docked as a tab
 ==================
 */
 void WndMain_ShowSideTab(int tab, bool focus)
 {
+	if (WndMain_CustomActive())
+	{
+		int m = tab == SIDE_ENTITIES ? M_ENT : tab == SIDE_SURFACES ? M_SURF : M_TEX;
+		int leaf = Tree_Find(g_root, m, NULL);
+		if (leaf < 0)
+			return;		// not docked in this layout
+		if (g_tree[leaf].member != m)
+		{
+			g_tree[leaf].member = m;	// bring that tab forward
+			WndMain_ApplyDock();
+			if (m == M_TEX)
+				g_wndTexture->texv->Refresh();
+		}
+		if (focus)
+		{
+			if (m == M_ENT)
+				g_wndEntity->Focus();
+			else if (m == M_SURF && g_hwndSurfaceDlg)
+				SetFocus(g_hwndSurfaceDlg);
+		}
+		return;
+	}
 	if (g_nLayout != LAYOUT_C || !g_bSideDocked)
 		return;
 
@@ -2521,7 +2543,8 @@ void WndMain_FoldLayers(bool fold)
 WndMain_SelectionChanged
 
 switch the panel when a different sort of thing gets selected: faces open
-Surfaces, entities open Entities. otherwise the tab stays where it is
+Surfaces, entities open Entities, plain world brushes open Textures.
+otherwise the tab stays where it is
 ==================
 */
 void WndMain_SelectionChanged()
@@ -2531,8 +2554,16 @@ void WndMain_SelectionChanged()
 
 	if (Selection::NumFaces())
 		tab = SIDE_SURFACES;
-	else if (Selection::HasBrushes() && !g_brSelectedBrushes.Next()->owner->IsWorld())
-		tab = SIDE_ENTITIES;
+	else if (Selection::HasBrushes())
+	{
+		tab = SIDE_TEXTURES;
+		for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+			if (!b->owner->IsWorld())
+			{
+				tab = SIDE_ENTITIES;	// any entity in the selection wins
+				break;
+			}
+	}
 
 	// picking faces to texture them leaves the Textures tab where it is
 	if (tab != last && tab != -1 && !(tab == SIDE_SURFACES && g_nSideTab == SIDE_TEXTURES))
