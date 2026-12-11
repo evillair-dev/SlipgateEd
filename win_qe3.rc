@@ -53,6 +53,7 @@ BEGIN
         MENUITEM "&Cut\tCtrl+X",                ID_EDIT_CUT
         MENUITEM "C&opy\tCtrl+C",               ID_EDIT_COPY
         MENUITEM "&Paste\tCtrl+V",              ID_EDIT_PASTE
+        MENUITEM "Paste at Poin&ter\tCtrl+Shift+V", ID_EDIT_PASTEATPOINTER
         MENUITEM SEPARATOR
         MENUITEM "&Clone\tSpace",               ID_SELECTION_CLONE
         MENUITEM "Drop to Floo&r\tShift+D",      ID_SELECTION_DROPTOFLOOR
@@ -242,6 +243,7 @@ BEGIN
         POPUP "CS&G"
         BEGIN
             MENUITEM "CSG &Hollow\tAlt+H",          ID_SELECTION_CSGHOLLOW
+            MENUITEM "CSG Hollow (&No Overlap)\tAlt+Shift+H", ID_SELECTION_CSGHOLLOWNOOVERLAP
             MENUITEM "CSG &Subtract\tAlt+S",        ID_SELECTION_CSGSUBTRACT
             MENUITEM "CSG &Merge\tM",               ID_SELECTION_CSGMERGE
         END
@@ -380,6 +382,7 @@ BEGIN
         POPUP "CSG"
         BEGIN
             MENUITEM "CSG Hollow",                  ID_SELECTION_CSGHOLLOW
+            MENUITEM "CSG Hollow (No Overlap)",     ID_SELECTION_CSGHOLLOWNOOVERLAP
             MENUITEM "CSG Subtract",                ID_SELECTION_CSGSUBTRACT
             MENUITEM "CSG Merge",                   ID_SELECTION_CSGMERGE
         END
@@ -1079,6 +1082,8 @@ BEGIN
     "I",            ID_SELECTION_SELECTINSIDE, VIRTKEY, ALT, NOINVERT
     "E",            ID_SELECTION_SELECTMATCHINGKEYVALUE, VIRTKEY, CONTROL, NOINVERT
     "E",            ID_SELECTION_SELECTCONNECTED, VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "H",            ID_SELECTION_CSGHOLLOWNOOVERLAP, VIRTKEY, SHIFT, ALT, NOINVERT
+    "V",            ID_EDIT_PASTEATPOINTER, VIRTKEY, SHIFT, CONTROL, NOINVERT
     "G",            ID_SELECTION_SNAPTOGRID, VIRTKEY, ALT, NOINVERT
     "T",            ID_SELECTION_SELECTMATCHINGTEXTURES, VIRTKEY, CONTROL, NOINVERT
     "P",            ID_SELECTION_SELECTPARTIALTALL, VIRTKEY, ALT, NOINVERT

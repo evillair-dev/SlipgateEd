@@ -191,6 +191,10 @@ void QE_Init ()
 	new SelectTool();
 	new TextureTool();
 	new ManipTool();
+	{
+		extern void MeasureTool_Create();
+		MeasureTool_Create();	// Shift + right-drag ruler in the 2D views (on top: sees the drag first)
+	}
 
 	WndMain_UpdateGridStatusBar();
 

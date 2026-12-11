@@ -952,6 +952,15 @@ static Window *WndMain_MemberWindow(int m)
 static bool WndMain_IsFrame(int m) { return m == M_TEX || m == M_LAYERS || m == M_SURF; }
 static bool WndMain_IsPanel(int m) { return m == M_TEX || m == M_ENT || m == M_LAYERS || m == M_SURF; }
 
+// the orange active outline only means something with more than one 2D/3D view open
+bool WndMain_SeveralViews()
+{
+	int n = 0;
+	for (int m = M_CAM; m <= M_SIDE; m++)
+		n += WndMain_CustomActive() ? Tree_Has(m) : WndMain_MemberOpen(m);
+	return n > 1;
+}
+
 // clicking into a docked window lights its pane's outline
 static void WndMain_SetActivePane(POINT p)
 {
@@ -1932,7 +1941,7 @@ static void WndMain_PaintCustom(HDC dc)
 		strip.bottom = min((int)strip.bottom, (int)strip.top + HEADER_H);
 		// 1px outline like VS, orange around the pane last clicked
 		Theme::Fill(dc, lb.r, Theme::Panel);
-		bool active = g_tree[lb.node].member == g_nActivePane;
+		bool active = g_tree[lb.node].member == g_nActivePane && WndMain_SeveralViews();
 		HBRUSH edge = CreateSolidBrush(active ? Theme::Accent : Theme::Hot);
 		FrameRect(dc, &lb.r, edge);
 		DeleteObject(edge);
@@ -2956,6 +2965,23 @@ static const char *g_defaultLayouts[][2] = {
 		"layers    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
+	{ "Radiant",
+		"// eQuakEd window layout\r\n"
+		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
+		"name Radiant\r\n"
+		"floating 0\r\n"
+		"tree S h 0.8991 S v 0.4932 S v 0.0492 L z L top S h 0.7199 L camera L textures L console\r\n"
+		"camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"top       1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"front     0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"side      0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"z         1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"console   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"textures  1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"entity    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"layers    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"surface   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+	},
 };
 
 static int WndMain_DefaultLayoutIndex(const char *name)
@@ -2968,14 +2994,23 @@ static int WndMain_DefaultLayoutIndex(const char *name)
 
 static void WndMain_ReadPresets()
 {
-	BOOL added = FALSE;
+	// each shipped layout is written once; a count, so ones added in later builds still arrive
+	const int numDefaults = (int)(sizeof(g_defaultLayouts) / sizeof(g_defaultLayouts[0]));
+	int added = 0;
 	LONG addSize = sizeof(added);
-	if (!Sys_RegistryLoadInfo("DefaultLayoutsAdded", &added, &addSize) || !added)
+	if (!Sys_RegistryLoadInfo("DefaultLayoutsCount", &added, &addSize))
+	{
+		BOOL old = FALSE;
+		addSize = sizeof(old);
+		added = Sys_RegistryLoadInfo("DefaultLayoutsAdded", &old, &addSize) && old ? 4 : 0;	// builds that shipped the first four
+	}
+	if (added < numDefaults)
 	{
 		std::string dir = WndMain_LayoutDir();
 		CreateDirectoryA(dir.c_str(), NULL);
-		for (auto &d : g_defaultLayouts)
+		for (int i = max(0, added); i < numDefaults; i++)
 		{
+			const char *const *d = g_defaultLayouts[i];
 			std::string path = dir + d[0] + ".layout";
 			if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
 				continue;	// the user's own copy wins
@@ -2985,8 +3020,8 @@ static void WndMain_ReadPresets()
 				fclose(f);
 			}
 		}
-		added = TRUE;	// once: deleting one later keeps it gone
-		Sys_RegistrySaveInfo("DefaultLayoutsAdded", &added, sizeof(added));
+		added = numDefaults;	// once: deleting one later keeps it gone
+		Sys_RegistrySaveInfo("DefaultLayoutsCount", &added, sizeof(added));
 	}
 	// layouts saved by earlier builds in the registry move to files once
 	BOOL imported = FALSE;

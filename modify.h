@@ -10,7 +10,8 @@ namespace Modify  {
 
 void	Delete();
 void	Clone();
-void	SnapToGrid();	// Radiant-style: move the selected brushes' vertices onto the current grid
+void	SnapToGrid();
+void	PasteAtPointer();	// Ctrl+Shift+V: on the surface under the 3D cursor, or under the mouse in a 2D view	// Radiant-style: move the selected brushes' vertices onto the current grid
 
 void	Ungroup();
 void	InsertBrush();

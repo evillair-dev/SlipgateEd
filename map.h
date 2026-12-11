@@ -23,6 +23,15 @@ namespace MapState
 	void	Restore(const std::string &mapName);	// nothing saved: the browsers stay as they are
 }
 
+// camera bookmarks: Ctrl+Shift+1-9 saves the 3D camera, Ctrl+1-9 jumps back; kept per map
+namespace CamBookmarks
+{
+	void	Save(int i);	// 0-8
+	bool	Go(int i);
+	bool	IsSet(int i);
+	void	Clear();
+}
+
 class Map
 {
 public:

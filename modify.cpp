@@ -25,6 +25,7 @@
 #include "CmdCompound.h"
 #include "CmdPaste.h"
 #include "CmdBrushMod.h"
+#include "CmdTranslate.h"
 #include <sstream>
 #include <algorithm>
 
@@ -137,6 +138,78 @@ static bool Clone_MouseDir(vec3 &dir)
 		return true;
 	}
 	return false;
+}
+
+/*
+================
+Modify::PasteAtPointer
+
+Radiant-style paste at the pointer: over the 3D view the paste rests on the
+surface under the cursor (like the right-click Paste Here); over a 2D view it
+is centred on the mouse in that view's plane, keeping its depth; anywhere else
+it is a plain paste. Moves are grid steps, so pasted brushes stay on the grid.
+================
+*/
+void WndCamera_PasteHere(const vec3 hit, const vec3 normal);
+
+void Modify::PasteAtPointer()
+{
+	POINT pt;
+	HWND hw = GetCursorPos(&pt) ? WindowFromPoint(pt) : NULL;
+
+	if (hw && g_hwndCamera && (hw == g_hwndCamera || IsChild(g_hwndCamera, hw)))
+	{
+		POINT c = pt;
+		ScreenToClient(g_hwndCamera, &c);
+		RECT cr;
+		GetClientRect(g_hwndCamera, &cr);
+		vec3 ray;
+		g_vCamera.PointToRay(c.x, (int)cr.bottom - c.y, ray);	// y from the bottom, like Clone
+		trace_t t = Selection::TestRay(g_vCamera.GetOrigin(), ray, SF_NOFIXEDSIZE | SF_CAMERA);
+		if (t.brush && t.face)
+			WndCamera_PasteHere(g_vCamera.GetOrigin() + ray * t.dist, vec3(t.face->plane.normal));
+		else	// nothing under the cursor: a little way out along the ray, resting on nothing
+			WndCamera_PasteHere(g_vCamera.GetOrigin() + ray * 256.0f, -ray);
+		return;
+	}
+
+	for (int i = 0; hw && i < 4; i++)
+	{
+		if (!g_hwndGrid[i] || (hw != g_hwndGrid[i] && !IsChild(g_hwndGrid[i], hw)))
+			continue;
+		POINT c = pt;
+		ScreenToClient(g_hwndGrid[i], &c);
+		RECT cr;
+		GetClientRect(g_hwndGrid[i], &cr);
+		vec3 w(0.0f);
+		g_vGrid[i].ScreenToWorld(c.x, (int)cr.bottom - c.y, w);
+		int u = g_vGrid[i].DimU(), v = g_vGrid[i].DimV();
+
+		CmdPaste *cmdP = new CmdPaste();
+		if (!g_cmdQueue.Complete(cmdP) || !Selection::HasBrushes())
+			return;
+		Selection::CalcBounds();	// the cached bounds lag a frame behind
+		vec3 mins, maxs;
+		if (!Selection::GetBounds(mins, maxs))
+			return;
+		vec3 center = (mins + maxs) * 0.5f;
+		vec3 delta(0.0f);
+		delta[u] = w[u] - center[u];
+		delta[v] = w[v] - center[v];
+		delta = pointOnGrid(delta);
+		delta[g_vGrid[i].GetAxis()] = 0;
+		if (delta == vec3(0))
+			return;
+		CmdTranslate *cmd = new CmdTranslate();
+		cmd->UseBrushes(&g_brSelectedBrushes);
+		cmd->TextureLock(g_qeglobals.d_bTextureLock);
+		cmd->Translate(delta, true);
+		g_cmdQueue.Complete(cmd);
+		WndMain_UpdateWindows(W_SCENE);
+		return;
+	}
+
+	g_map.Paste();
 }
 
 void Modify::Clone()

@@ -662,9 +662,9 @@ void CSG::Subtract ()
 CSG::Hollow
 ==============
 */
-void CSG::Hollow()
+void CSG::Hollow(bool noOverlap)
 {
-	Log::Print("CSG Hollowing...\n");
+	Log::Print(noOverlap ? "CSG Hollowing (no overlap)...\n" : "CSG Hollowing...\n");
 
 	if (!Selection::HasBrushes())
 	{
@@ -672,7 +672,7 @@ void CSG::Hollow()
 		return;
 	}
 
-	CmdHollow *cmdH = new CmdHollow();
+	CmdHollow *cmdH = new CmdHollow(noOverlap);
 	cmdH->UseBrushes(&g_brSelectedBrushes);
 	g_cmdQueue.Complete(cmdH);
 	//cmdH->Select();

@@ -362,6 +362,12 @@ static void Ctx_PasteHere(const vec3 hit, const vec3 normal)
 	WndMain_UpdateWindows(W_SCENE);
 }
 
+// Paste at Pointer (Ctrl+Shift+V) over the 3D view
+void WndCamera_PasteHere(const vec3 hit, const vec3 normal)
+{
+	Ctx_PasteHere(hit, normal);
+}
+
 static vec3 Ctx_PointEntityOrigin(const EntClass *ec, const vec3 hit, const vec3 normal, bool haveHit)
 {
 	if (haveHit)
@@ -535,6 +541,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 	{
 		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 		AppendMenuA(menu, MF_STRING, ID_SELECTION_CSGHOLLOW, "CSG Hollow\tAlt+H");
+		AppendMenuA(menu, MF_STRING, ID_SELECTION_CSGHOLLOWNOOVERLAP, "CSG Hollow (No Overlap)\tAlt+Shift+H");
 		AppendMenuA(menu, MF_STRING, ID_SELECTION_CSGSUBTRACT, "CSG Subtract\tAlt+S");
 		AppendMenuA(menu, on(Selection::NumBrushes() > 1), ID_SELECTION_CSGMERGE, "CSG Merge\tM");
 	}

@@ -108,5 +108,6 @@ class WndMain {	// sooon
 
 void WndMain_PanelsTopmost(bool on);
 void WndMain_UpdatePanelButtons();
+bool WndMain_SeveralViews();
 
 #endif

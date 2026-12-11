@@ -14,7 +14,7 @@ namespace CSG
 	Brush *BrushMergeListPairs (Brush *brushlist, bool onlyshape);
 
 	void Subtract();
-	void Hollow();
+	void Hollow(bool noOverlap = false);	// noOverlap: walls meet at the corners instead of overlapping
 	void Merge();
 	void Bridge();
 }

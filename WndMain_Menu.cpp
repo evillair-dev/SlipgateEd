@@ -787,6 +787,13 @@ LONG WINAPI WndMain_Command(
 	case ID_SELECTION_SNAPTOGRID:
 		Modify::SnapToGrid();
 		break;
+	case ID_SELECTION_CSGHOLLOWNOOVERLAP:
+		CSG::Hollow(true);
+		break;
+	case ID_EDIT_PASTEATPOINTER:
+		if (!g_wndEntity->TryPaste())
+			Modify::PasteAtPointer();
+		break;
 	case ID_SELECTION_UNGROUPENTITY:
 		Modify::Ungroup();
 		break;

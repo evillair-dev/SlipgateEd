@@ -94,7 +94,7 @@ static void FloatPaintFrame(HWND hwnd, bool active)
 	OffsetRect(&w, -w.left, -w.top);
 	RECT head = { 1, 1, w.right - 1, 1 + QE3_FLOAT_HEADER };
 	Theme::Fill(dc, head, Theme::Panel);
-	HBRUSH edge = CreateSolidBrush(active ? Theme::Accent : Theme::Hot);
+	HBRUSH edge = CreateSolidBrush(active && WndMain_SeveralViews() ? Theme::Accent : Theme::Hot);
 	FrameRect(dc, &w, edge);
 	DeleteObject(edge);
 	char title[64];

@@ -7,7 +7,7 @@
 #include "csg.h"
 #include "CmdHollow.h"
 
-CmdHollow::CmdHollow() : Command("CSG Hollow")
+CmdHollow::CmdHollow(bool noOverlapIn) : Command(noOverlapIn ? "CSG Hollow (No Overlap)" : "CSG Hollow"), noOverlap(noOverlapIn)
 {
 	selectOnDo = true;
 	selectOnUndo = true;
@@ -44,17 +44,29 @@ void CmdHollow::Do_Impl()
 	for (auto brIt = brHollowed.begin(); brIt != brHollowed.end(); ++brIt)
 	{
 		Brush *br = *brIt;
+		Brush *rest = nullptr;	// noOverlap: the part no wall has claimed yet (not in the scene)
 		for (f = br->faces; f; f = f->fnext)
 		{
 			split = f->Clone();
 			move = f->plane.normal * (double)g_qeglobals.d_nGridSize;
 			split->plane.Translate(-move);
 
-			CSG::SplitBrushByFace(br, split, &front);
+			if (noOverlap)
+			{
+				Brush *back = nullptr;
+				CSG::SplitBrushByFace(rest ? rest : br, split, &front, &back);
+				delete rest;
+				rest = back;
+			}
+			else
+				CSG::SplitBrushByFace(br, split, &front);
 			delete split;
 			if (front)
 				cmdAR.AddedBrush(front);
+			if (noOverlap && !rest)
+				break;	// nothing left inside: the walls already fill the brush
 		}
+		delete rest;
 		cmdAR.RemovedBrush(br);
 	}
 	cmdAR.Do();

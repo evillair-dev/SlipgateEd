@@ -323,3 +323,152 @@ WPARAM NavTool::FilterWParam(const WPARAM wpIn, const int mbtn)
 	int filt = (VK_LBUTTON | VK_MBUTTON | VK_RBUTTON) - mbtn;
 	return wpIn - (wpIn & filt);
 }
+
+//==============================
+//	MeasureTool
+//
+//	Radiant-style ruler: Shift + right-drag in a 2D view draws a line from the
+//	press point (snapped to the grid) with its length and per-axis deltas. Nothing
+//	is added to the map; the ruler goes on release and the result is printed to
+//	the console. Always on (not modal), created last so it sees the drag first.
+//==============================
+
+#include "GridViewRenderer.h"
+#include "WndMain.h"
+
+class MeasureTool : public Tool
+{
+public:
+	MeasureTool() : Tool("Measure", false) {}
+
+	bool Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndGrid &vWnd) override
+	{
+		int x, y;
+		switch (uMsg)
+		{
+		case WM_RBUTTONDOWN:
+			if (hot || !(wParam & MK_SHIFT) || (wParam & (MK_LBUTTON | MK_MBUTTON | MK_CONTROL)))
+				return false;
+			vWnd.GetMsgXY(lParam, x, y);
+			v.ScreenToWorldSnapped(x, y, start);
+			end = start;
+			view = &v;
+			hot = true;
+			SetCapture(vWnd.wHwnd);
+			Report();
+			return true;
+
+		case WM_MOUSEMOVE:
+			if (!hot || view != &v)
+				return false;
+			vWnd.GetMsgXY(lParam, x, y);
+			v.ScreenToWorldSnapped(x, y, end);
+			Report();
+			WndMain_UpdateWindows(W_XY);
+			return true;
+
+		case WM_RBUTTONUP:
+			if (!hot)
+				return false;
+			if (end != start)
+			{
+				char label[96];
+				Label(label, sizeof(label));
+				Log::Print(_S("Measure: %s\n") << label);
+			}
+			Finish();
+			if (!(wParam & (MK_LBUTTON | MK_MBUTTON)))
+				ReleaseCapture();
+			return true;	// no context menu after a measure
+
+		case WM_KEYDOWN:
+			if (hot && wParam == VK_ESCAPE)
+			{
+				Finish();
+				ReleaseCapture();
+				return true;
+			}
+			return hot;
+
+		case WM_LBUTTONDOWN:
+		case WM_MBUTTONDOWN:
+			return hot;	// swallow other buttons mid-measure
+		}
+		return false;
+	}
+
+	bool Draw2D(GridViewRenderer &gr) override
+	{
+		if (!hot || !view || gr.GetDisplayView() != (DisplayView*)view)
+			return false;
+
+		const int u = view->DimU(), w = view->DimV();
+		const float px = 1.0f / view->GetScale();	// one screen pixel in map units
+
+		glPushAttrib(GL_ENABLE_BIT | GL_LINE_BIT | GL_CURRENT_BIT);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_TEXTURE_2D);
+		glColor3f(1.0f, 0.85f, 0.2f);	// stands out from selection red and tool blue
+		glLineWidth(1.0f);
+
+		vec3 dir = end - start;
+		vec3 side(0.0f);
+		float len2 = dir[u] * dir[u] + dir[w] * dir[w];
+		if (len2 > 0)
+		{
+			float l = sqrtf(len2);
+			side[u] = -dir[w] / l * 5.0f * px;
+			side[w] = dir[u] / l * 5.0f * px;
+		}
+
+		glBegin(GL_LINES);
+		glVertex3fv(&start.x);	glVertex3fv(&end.x);
+		vec3 a = start + side, b = start - side, c = end + side, d = end - side;
+		glVertex3fv(&a.x);	glVertex3fv(&b.x);
+		glVertex3fv(&c.x);	glVertex3fv(&d.x);
+		glEnd();
+
+		char label[96];
+		Label(label, sizeof(label));
+		vec3 mid = (start + end) * 0.5f;
+		mid[u] += 8.0f * px;
+		mid[w] += 8.0f * px;
+		glRasterPos3fv(&mid.x);
+		glCallLists((GLsizei)strlen(label), GL_UNSIGNED_BYTE, label);
+
+		glPopAttrib();
+		return false;	// the selection still draws
+	}
+
+private:
+	vec3 start, end;
+	GridView *view = nullptr;
+
+	void Label(char *buf, size_t n)
+	{
+		static const char axisName[3] = { 'x', 'y', 'z' };
+		const int u = view->DimU(), w = view->DimV();
+		float du = fabsf(end[u] - start[u]), dw = fabsf(end[w] - start[w]);
+		snprintf(buf, n, "%g  (%c %g, %c %g)", sqrtf(du * du + dw * dw), axisName[u], du, axisName[w], dw);
+	}
+
+	void Report()
+	{
+		char label[96], msg[128];
+		Label(label, sizeof(label));
+		snprintf(msg, sizeof(msg), "Measure: %s", label);
+		WndMain_Status(msg, 0);
+	}
+
+	void Finish()
+	{
+		hot = false;
+		view = nullptr;
+		WndMain_UpdateWindows(W_XY);
+	}
+};
+
+void MeasureTool_Create()
+{
+	new MeasureTool();
+}
