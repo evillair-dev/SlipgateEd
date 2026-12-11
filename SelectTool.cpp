@@ -642,6 +642,9 @@ bool SelectTool::InputCommand(WPARAM w)
 	case ID_SELECTION_SELECTMATCHINGKEYVALUE:	// sikk - Select Matching Key/Value
 		DoFindKeyValue();
 		return true;
+	case ID_SELECTION_SELECTCONNECTED:	// Radiant-style: whole target chain
+		Selection::Connected();
+		return true;
 	}
 	return false;
 }

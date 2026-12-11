@@ -10,6 +10,7 @@ namespace Modify  {
 
 void	Delete();
 void	Clone();
+void	SnapToGrid();	// Radiant-style: move the selected brushes' vertices onto the current grid
 
 void	Ungroup();
 void	InsertBrush();

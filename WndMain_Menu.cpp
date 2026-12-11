@@ -784,6 +784,9 @@ LONG WINAPI WndMain_Command(
 	case ID_SELECTION_CONNECT:
 		Modify::ConnectEntities();
 		break;
+	case ID_SELECTION_SNAPTOGRID:
+		Modify::SnapToGrid();
+		break;
 	case ID_SELECTION_UNGROUPENTITY:
 		Modify::Ungroup();
 		break;

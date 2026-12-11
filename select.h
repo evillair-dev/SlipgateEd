@@ -99,6 +99,7 @@ namespace Selection
 
 	void	Invert();
 	void	AllType();	// sikk - Select All Type
+	void	Connected();	// Radiant-style: the whole target/targetname chain
 
 	void	CompleteTall();
 	void	PartialTall();

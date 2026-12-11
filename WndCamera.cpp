@@ -502,6 +502,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(selMenu, on(brushes), ID_SELECTION_SELECTINSIDE, "Inside\tAlt+I");
 	AppendMenuA(selMenu, on(brushes), ID_SELECTION_SELECTALLTYPE, "All of Type\tCtrl+Shift+A");
 	AppendMenuA(selMenu, on(sel), ID_SELECTION_SELECTMATCHINGTEXTURES, "Matching Textures\tCtrl+T");
+	AppendMenuA(selMenu, on(brushes && !worldOnly), ID_SELECTION_SELECTCONNECTED, "Connected\tCtrl+Shift+E");
 	AppendMenuA(menu, MF_POPUP, (UINT_PTR)selMenu, "Select");
 	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDESELECTED, "Hide Selected\tH");
 	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDEUNSELECTED, "Hide Unselected\tShift+H");
@@ -509,6 +510,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	AppendMenuA(menu, on(brushes), ID_SELECTION_CLONE, "Clone\tSpace");
 	AppendMenuA(menu, on(brushes), ID_SELECTION_DROPTOFLOOR, "Drop to Floor\tShift+D");
+	AppendMenuA(menu, on(brushes && !pointOnly), ID_SELECTION_SNAPTOGRID, "Snap to Grid\tAlt+G");
 	AppendMenuA(menu, on(brushes && !worldOnly && !pointOnly), ID_SELECTION_DROPLIFT, "Drop Lift to Floor\tCtrl+Shift+D");
 
 	// the face under the cursor

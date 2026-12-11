@@ -35,11 +35,16 @@ LAYOUT
 ========================================================================
 */
 
+// only the docked side-panel copy draws its own "Layers" heading (it carries the fold
+// triangle); the pane/floating copy already has "Layers" in its header
+static int Level_Head(HWND wnd) { return wnd == g_hwndLevel ? LEVEL_HEAD : 0; }
+
 static RECT Level_ListRect(HWND wnd)
 {
 	RECT c;
 	GetClientRect(wnd, &c);
-	RECT r = { c.left, c.top + LEVEL_HEAD, c.right, max((int)c.top + LEVEL_HEAD, (int)c.bottom - LEVEL_BAR) };
+	const int head = Level_Head(wnd);
+	RECT r = { c.left, c.top + head, c.right, max((int)c.top + head, (int)c.bottom - LEVEL_BAR) };
 	return r;
 }
 
@@ -282,7 +287,8 @@ static void Level_Paint(HWND wnd, HDC dc)
 		DeleteObject(pen);
 	}
 	SetTextColor(dc, Theme::Text);
-	DrawText(dc, "Layers", -1, &head, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+	if (docked)
+		DrawText(dc, "Layers", -1, &head, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 	if (folded)
 	{
 		SelectObject(dc, oldFont);

@@ -682,7 +682,8 @@ void WndCfg_ColorComboChanged()
 */
 
 #define PREF_W			780
-#define PREF_H			724		// tall enough for the Editor and UI pages
+#define PREF_H			724		// most the dialog can be; it shrinks to fit the tallest page
+static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define PREF_TABS_H		56
 #define PREF_FOOTER_H	56
 #define PREF_PAGES		4
@@ -879,7 +880,7 @@ static void Pref_PaintFrame(HWND dlg, HDC dc)
 	// dividers under the tabs and above the footer
 	RECT line = { 0, PREF_TABS_H, PREF_W, PREF_TABS_H + 1 };
 	Theme::Fill(dc, line, Theme::Edge);
-	line.top = PREF_H - PREF_FOOTER_H;
+	line.top = g_prefH - PREF_FOOTER_H;
 	line.bottom = line.top + 1;
 	Theme::Fill(dc, line, Theme::Edge);
 }
@@ -1601,7 +1602,8 @@ static void Pref_LayoutColors(HWND p)
 // the dialog itself: size, tab strip and footer buttons
 static void Pref_LayoutFrame(HWND dlg)
 {
-	RECT wr = { 0, 0, PREF_W, PREF_H };
+	g_prefH = PREF_H;	// laid out full height, then Pref_FitHeight trims it once the pages exist
+	RECT wr = { 0, 0, PREF_W, g_prefH };
 	AdjustWindowRectEx(&wr, GetWindowLong(dlg, GWL_STYLE), FALSE, GetWindowLong(dlg, GWL_EXSTYLE));
 	int w = wr.right - wr.left, h = wr.bottom - wr.top;
 	RECT around;
@@ -1628,7 +1630,7 @@ static void Pref_LayoutFrame(HWND dlg)
 	ShowWindow(GetDlgItem(dlg, IDC_CONFIG_LIST), SW_HIDE);
 
 	// footer: Restore Defaults on the left, OK / Cancel / Apply on the right
-	const int bw = 88, bh = 28, gap = 8, by = PREF_H - PREF_FOOTER_H + (PREF_FOOTER_H - bh) / 2;
+	const int bw = 88, bh = 28, gap = 8, by = g_prefH - PREF_FOOTER_H + (PREF_FOOTER_H - bh) / 2;
 	HWND close = GetDlgItem(dlg, IDCLOSE);
 	SetWindowLongPtr(close, GWLP_ID, IDCANCEL);
 	SetWindowTextA(close, "Cancel");
@@ -1670,7 +1672,7 @@ static void Pref_LayoutFrame(HWND dlg)
 
 static void Pref_PlacePage(HWND page)
 {
-	SetWindowPos(page, HWND_TOP, 0, PREF_TABS_H + 1, PREF_W, PREF_H - PREF_TABS_H - PREF_FOOTER_H - 1,
+	SetWindowPos(page, HWND_TOP, 0, PREF_TABS_H + 1, PREF_W, g_prefH - PREF_TABS_H - PREF_FOOTER_H - 1,
 		SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOZORDER);
 }
 
@@ -2744,6 +2746,64 @@ bool WndCfg_OnClose()
 
 /*
 ============
+Pref_FitHeight
+
+shrinks the dialog to the tallest page's content, so no page has a blank
+band above the footer; the footer buttons and pages follow the new height
+============
+*/
+static void Pref_FitHeight(HWND dlg)
+{
+	HWND pages[] = { hwndCfgEditor, hwndCfgUI, hwndCfgProject, hwndCfgColor };
+	int bottom = 0;
+	for (HWND p : pages)
+	{
+		if (!p)
+			continue;
+		for (HWND c = GetWindow(p, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
+		{
+			if (!(GetWindowLong(c, GWL_STYLE) & WS_VISIBLE))
+				continue;
+			RECT r;
+			GetWindowRect(c, &r);	// a dropdown combo reports its closed height
+			MapWindowPoints(NULL, p, (POINT*)&r, 2);
+			bottom = max(bottom, (int)r.bottom);
+		}
+	}
+	if (bottom <= 0)
+		return;
+
+	int h = PREF_TABS_H + 1 + bottom + 24 + PREF_FOOTER_H;
+	h = max(360, min(h, PREF_H));
+	int delta = h - g_prefH;
+	if (!delta)
+		return;
+	g_prefH = h;
+
+	RECT wr;
+	GetWindowRect(dlg, &wr);
+	SetWindowPos(dlg, NULL, wr.left, wr.top - delta / 2, wr.right - wr.left, wr.bottom - wr.top + delta,
+		SWP_NOZORDER | SWP_NOACTIVATE);
+
+	const int footer[] = { IDOK, IDCANCEL, IDAPPLY, IDC_PREF_DEFAULTS };
+	for (int id : footer)
+	{
+		HWND b = GetDlgItem(dlg, id);
+		if (!b)
+			continue;
+		RECT r;
+		GetWindowRect(b, &r);
+		MapWindowPoints(NULL, dlg, (POINT*)&r, 2);
+		SetWindowPos(b, NULL, r.left, r.top + delta, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+	}
+	for (HWND p : pages)
+		if (p)
+			Pref_PlacePage(p);
+	InvalidateRect(dlg, NULL, TRUE);
+}
+
+/*
+============
 ConfigDlgProc
 ============
 */
@@ -2760,6 +2820,7 @@ INT_PTR CALLBACK ConfigDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lP
 		GetCurrentDirectory(MAX_PATH, g_szCurrentDirectory);
 		Pref_LayoutFrame(hwndDlg);
 		WndCfg_CreateWnd(hwndDlg);
+		Pref_FitHeight(hwndDlg);
 		return TRUE;
 
 	case WM_PAINT:

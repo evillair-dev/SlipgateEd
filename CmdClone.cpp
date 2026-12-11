@@ -9,6 +9,9 @@
 #include "map.h"
 #include "select.h"
 #include <glm/gtc/matrix_transform.hpp>
+#include <map>
+#include <set>
+#include <algorithm>
 
 CmdClone::CmdClone(Brush *brList, const vec3 offset) : Command("Clone")
 {
@@ -39,6 +42,7 @@ void CmdClone::Clone(Brush *brList, const vec3 offset)
 	Brush	*n;
 	Entity	*e, *laste;
 	std::map<int, int> made;	// a copy of a group is a group of its own
+	std::vector<std::pair<Entity*, Entity*>> pairs;	// original -> copy
 
 	laste = nullptr;
 
@@ -55,6 +59,7 @@ void CmdClone::Clone(Brush *brList, const vec3 offset)
 			{
 				e = b->owner->Clone();
 				cmdAR.AddedEntity(e);
+				pairs.push_back({ b->owner, e });
 			}
 			laste = b->owner;
 		}
@@ -65,8 +70,6 @@ void CmdClone::Clone(Brush *brList, const vec3 offset)
 
 		if (e->IsPoint())
 		{
-			if (chain)
-				ChainLink(b->owner, e);
 			if (e->brushes.ENext() == &e->brushes)
 			{	// a fresh copy has no marker brush yet: move the origin key, then build it
 				vec3 org = glm::round(vec3(mat * glm::vec4(b->owner->GetOrigin(), 1)));
@@ -89,17 +92,20 @@ void CmdClone::Clone(Brush *brList, const vec3 offset)
 			cmdAR.AddedBrush(n);
 		}
 	}
+
+	// a single path_corner extends its path (t1 -> t2); otherwise names that are
+	// defined inside the cloned set get fresh ones, so a cloned button + door
+	// pair works on its own instead of still firing the original door
+	if (chain && pairs.size() == 1 && ChainLink(pairs[0].first, pairs[0].second))
+		return;
+	RenameInternal(pairs);
 }
 
-// cloning a path_corner named t1 gives t2, t1 now targets t2, and t2 targets what t1 did
-bool CmdClone::ChainLink(Entity* orig, Entity* copy)
-{
-	if (orig->GetKeyValue("classname") != "path_corner")
-		return false;
-	std::string name = orig->GetKeyValue("targetname");
-	if (name.empty())
-		return false;
+static const char* s_nameKeys[] = { "targetname", "target", "killtarget", "target2", "target3", "target4" };
 
+// door1 -> door2 (or the next free number); t1 -> t5 when t2-t4 are taken
+std::string CmdClone::NextFreeName(const std::string& name)
+{
 	std::string base = name;
 	while (!base.empty() && isdigit((unsigned char)base.back()))
 		base.pop_back();
@@ -111,11 +117,61 @@ bool CmdClone::ChainLink(Entity* orig, Entity* copy)
 		cand = base + std::to_string(n);
 		bool used = std::find(newNames.begin(), newNames.end(), cand) != newNames.end();
 		for (Entity* e = g_map.entities.Next(); e != &g_map.entities && !used; e = e->Next())
-			used = (e->GetKeyValue("targetname") == cand);
+			for (const char* k : s_nameKeys)
+				if (e->GetKeyValue(k) == cand) { used = true; break; }
 		if (!used)
 			break;
 	}
 	newNames.push_back(cand);
+	return cand;
+}
+
+void CmdClone::RenameInternal(std::vector<std::pair<Entity*, Entity*>>& pairs)
+{
+	// names that some original in the set answers to AND some original in the set fires;
+	// a lone door keeps its name, so the outside button still opens both doors
+	std::set<std::string> fired;
+	for (auto& p : pairs)
+		for (int k = 1; k < 6; k++)
+		{
+			std::string v = p.first->GetKeyValue(s_nameKeys[k]);
+			if (!v.empty())
+				fired.insert(v);
+		}
+	std::map<std::string, std::string> remap;
+	for (auto& p : pairs)
+	{
+		std::string tn = p.first->GetKeyValue("targetname");
+		if (!tn.empty() && fired.count(tn) && !remap.count(tn))
+			remap[tn] = "";
+	}
+	if (remap.empty())
+		return;
+	for (auto& r : remap)
+		r.second = NextFreeName(r.first);
+
+	for (auto& p : pairs)
+	{
+		for (const char* k : s_nameKeys)
+		{
+			std::string v = p.second->GetKeyValue(k);
+			auto it = v.empty() ? remap.end() : remap.find(v);
+			if (it != remap.end())
+				p.second->SetKeyValue(k, it->second);
+		}
+	}
+}
+
+// cloning a path_corner named t1 gives t2, t1 now targets t2, and t2 targets what t1 did
+bool CmdClone::ChainLink(Entity* orig, Entity* copy)
+{
+	if (orig->GetKeyValue("classname") != "path_corner")
+		return false;
+	std::string name = orig->GetKeyValue("targetname");
+	if (name.empty())
+		return false;
+
+	std::string cand = NextFreeName(name);
 
 	const std::string oldTarget = orig->GetKeyValue("target");
 	copy->SetKeyValue("targetname", cand);

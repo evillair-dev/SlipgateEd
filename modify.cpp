@@ -24,7 +24,9 @@
 #include "CmdSphere.h"
 #include "CmdCompound.h"
 #include "CmdPaste.h"
+#include "CmdBrushMod.h"
 #include <sstream>
+#include <algorithm>
 
 
 /*
@@ -162,6 +164,140 @@ void Modify::Clone()
 }
 
 
+
+/*
+================
+Modify::SnapToGrid
+
+Radiant-style snap: each face plane is rebuilt through three of its own vertices
+rounded to the current grid, so off-grid vertices left by rotations, imports or
+vertex edits land back on the grid. A brush that would collapse is left alone.
+================
+*/
+class CmdSnapToGrid : public Command
+{
+public:
+	CmdSnapToGrid(int gridIn, int* snappedOut, int* failedOut) : Command("Snap to Grid"),
+		grid(gridIn > 0 ? gridIn : 1), pSnapped(snappedOut), pFailed(failedOut) {}
+	void UseBrush(Brush* b) { brushes.push_back(b); state = LIVE; }
+private:
+	int *pSnapped, *pFailed;	// reported back to the caller during Do only (the queue may delete a no-op command)
+	int snapped = 0, failed = 0;
+	CmdBrushMod cmdBM;
+	std::vector<Brush*> brushes;
+	int grid;
+
+	bool SnapFace(Face* f)	// returns true if the plane changed
+	{
+		Winding& w = f->GetWinding();
+		int n = w.Count();
+		if (n < 3)
+			return false;
+
+		std::vector<vec3> sp(n);
+		for (int i = 0; i < n; i++)
+			sp[i] = glm::round(w[i]->point / (float)grid) * (float)grid;
+
+		// the snapped triangle that best keeps the face's facing
+		dvec3 on = f->plane.normal;
+		double best = 0;
+		int bi = -1, bj = 0, bk = 0;
+		for (int i = 0; i < n; i++)
+			for (int j = i + 1; j < n; j++)
+				for (int k = j + 1; k < n; k++)
+				{
+					dvec3 c = CrossProduct(dvec3(sp[j] - sp[i]), dvec3(sp[k] - sp[i]));
+					double d = fabs(DotProduct(c, on));
+					if (d > best) { best = d; bi = i; bj = j; bk = k; }
+				}
+		if (bi < 0 || best < 0.5)
+			return false;
+
+		Plane p = f->plane;
+		if (!p.FromPoints(sp[bi], sp[bj], sp[bk]))
+			return false;
+		if (DotProduct(p.normal, on) < 0 && !p.FromPoints(sp[bi], sp[bk], sp[bj]))
+			return false;
+		if (DotProduct(p.normal, on) < 0.5)	// would flip or swing the face too far
+			return false;
+
+		bool same = fabs(p.dist - f->plane.dist) < 0.001 &&
+			fabs(DotProduct(p.normal, on) - 1.0) < 1e-9;
+		f->plane = p;
+		return !same;
+	}
+
+	void Do_Impl()
+	{
+		for (Brush* b : brushes)
+		{
+			cmdBM.ModifyBrush(b);
+			bool changed = false;
+			for (Face* f = b->faces; f; f = f->fnext)
+				changed |= SnapFace(f);
+
+			if (!changed)
+			{
+				cmdBM.RevertBrush(b);	// already on the grid
+				continue;
+			}
+			bool ok = b->Build();
+			if (ok)
+			{
+				b->RemoveEmptyFaces();
+				ok = b->NumFaces() >= 4;
+			}
+			if (!ok)
+			{
+				cmdBM.RevertBrush(b);
+				failed++;
+				continue;
+			}
+			snapped++;
+		}
+		cmdBM.Do();
+		if (pSnapped) *pSnapped = snapped;
+		if (pFailed) *pFailed = failed;
+		pSnapped = pFailed = nullptr;
+		if (cmdBM.state == NOOP)
+			state = NOOP;	// nothing moved: don't leave an empty undo step
+	}
+	void Undo_Impl() { cmdBM.Undo(); }
+	void Redo_Impl() { cmdBM.Redo(); }
+};
+
+void Modify::SnapToGrid()
+{
+	std::vector<Brush*> list;
+	for (Brush* b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		if (!b->owner->IsPoint())
+			list.push_back(b);
+	if (list.empty())	// face selection: snap the faces' brushes
+		for (Face* f : Selection::faces)
+			if (f->owner && !f->owner->owner->IsPoint() &&
+				std::find(list.begin(), list.end(), f->owner) == list.end())
+				list.push_back(f->owner);
+	if (list.empty())
+	{
+		Log::Warning("Select some brushes to snap.");
+		return;
+	}
+
+	int snapped = 0, failed = 0;
+	CmdSnapToGrid* cmd = new CmdSnapToGrid(g_qeglobals.d_nGridSize, &snapped, &failed);
+	for (Brush* b : list)
+		cmd->UseBrush(b);
+	g_cmdQueue.Complete(cmd);
+
+	if (snapped)
+		Log::Print(_S("Snapped %i brushes to grid %i\n") << snapped << g_qeglobals.d_nGridSize);
+	else
+		Log::Print("Selection is already on the grid\n");
+	if (failed)
+		Log::Warning(_S("%i brushes would collapse on this grid and were left alone") << failed);
+	Selection::Changed();
+	WndMain_UpdateWindows(W_SCENE);
+}
 
 /*
 ================================================================================

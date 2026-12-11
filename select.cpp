@@ -8,6 +8,7 @@
 #include "Layers.h"
 #include "Groups.h"
 #include <set>
+#include <algorithm>
 #include "map.h"
 #include "TextureView.h"
 #include "Tool.h"
@@ -45,11 +46,45 @@ void Selection::HandleChange()
 		CalcBounds();
 		vSize = g_vMaxs - g_vMins;
 
-		WndMain_Status(
-			(_S("Selected: %s (%0)")
-			<< g_brSelectedBrushes.Next()->owner->GetKeyValue("classname")
-			<< vSize), 
-			3);
+		// Radiant-style summary: brush and entity counts, plus the selection's size
+		int nBrushes = 0;
+		std::set<Entity*> ents;
+		for (Brush* b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		{
+			if (!b->owner->IsPoint())
+				nBrushes++;
+			if (!b->owner->IsWorld())
+				ents.insert(b->owner);
+		}
+
+		std::string line = "Selected:";
+		if (nBrushes)
+			line += " " + std::to_string(nBrushes) + (nBrushes == 1 ? " brush" : " brushes");
+		if (!ents.empty())
+		{
+			int nEnts = (int)ents.size();
+			line += (nBrushes ? ", " : " ") + std::to_string(nEnts) + (nEnts == 1 ? " entity" : " entities");
+			if (nEnts == 1)
+				line += " (" + (*ents.begin())->GetKeyValue("classname") + ")";
+		}
+		char sz[96];
+		snprintf(sz, sizeof(sz), "   Size: %g x %g x %g", vSize[0], vSize[1], vSize[2]);
+		line += sz;
+		WndMain_Status(line.c_str(), 3);
+	}
+	else if (!faces.empty())
+	{
+		vec3 mins, maxs;
+		ClearBounds(mins, maxs);
+		for (Face* f : faces)
+			f->AddBounds(mins, maxs);
+		vSize = maxs - mins;
+
+		char line[128];
+		int nf = (int)faces.size();
+		snprintf(line, sizeof(line), "Selected: %d face%s   Size: %g x %g x %g",
+			nf, nf == 1 ? "" : "s", vSize[0], vSize[1], vSize[2]);
+		WndMain_Status(line, 3);
 	}
 	else
 	{
@@ -1370,6 +1405,83 @@ void Selection::AllType()
 	}
 }
 // <---sikk
+
+/*
+===============
+Selection::Connected
+
+Radiant-style "select connected": grows the selection along every
+target/targetname link (target, killtarget, target2-4), both ways,
+until the whole chain of the selected entities is selected
+===============
+*/
+void Selection::Connected()
+{
+	static const char* outKeys[] = { "target", "killtarget", "target2", "target3", "target4" };
+	std::set<Entity*> found;
+	std::vector<Entity*> queue;
+
+	for (Brush* b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		if (!b->owner->IsWorld() && found.insert(b->owner).second)
+			queue.push_back(b->owner);
+
+	if (queue.empty())
+	{
+		Log::Warning("Select an entity first.");
+		return;
+	}
+
+	while (!queue.empty())
+	{
+		Entity* e = queue.back();
+		queue.pop_back();
+
+		std::vector<std::string> outs;
+		for (const char* k : outKeys)
+		{
+			std::string v = e->GetKeyValue(k);
+			if (!v.empty())
+				outs.push_back(v);
+		}
+		std::string myName = e->GetKeyValue("targetname");
+		if (outs.empty() && myName.empty())
+			continue;
+
+		for (Entity* o = g_map.entities.Next(); o != &g_map.entities; o = o->Next())
+		{
+			if (found.count(o))
+				continue;
+
+			bool link = false;
+			std::string oName = o->GetKeyValue("targetname");
+			if (!oName.empty())
+				link = std::find(outs.begin(), outs.end(), oName) != outs.end();	// e fires o
+			for (int k = 0; !link && !myName.empty() && k < 5; k++)
+				link = (o->GetKeyValue(outKeys[k]) == myName);					// o fires e
+
+			if (link)
+			{
+				found.insert(o);
+				queue.push_back(o);
+			}
+		}
+	}
+
+	int added = 0;
+	for (Entity* e : found)
+	{
+		for (Brush* b = e->brushes.ENext(); b != &e->brushes; b = b->ENext())
+		{
+			if (b->IsFiltered() || IsBrushSelected(b))
+				continue;
+			SelectBrushSorted(b);
+			added++;
+		}
+	}
+	Log::Print(_S("Select Connected: %i entities in the chain\n") << (int)found.size());
+	if (added)
+		Selection::Changed();
+}
 
 /*
 ===============
