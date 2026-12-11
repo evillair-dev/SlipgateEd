@@ -173,6 +173,21 @@ static void TexList_ViewMenu(HWND owner, RECT anchor)
 	AppendMenuA(m, MF_STRING | (g_texShowAll ? MF_CHECKED : 0), VM_SHOWALL, "Show all .wads");
 	AppendMenuA(m, MF_STRING | (g_vTexture.FixedSize() ? MF_CHECKED : 0), VM_FIXED, "Fixed Size");
 	AppendMenuA(m, MF_STRING | (!g_texListHidden ? MF_CHECKED : 0), VM_LIST, "Show Wad List");
+	// preview size lives here now: the strip's slider was cut off when the panel is narrow
+	enum { VM_SIZE = 100 };	// + steps of 25%
+	static const int sizes[] = { 1, 2, 3, 4, 6, 8, 12 };	// 25% .. 300%
+	const int cur = min(max(TL_SIZE_MIN, (int)lroundf(g_vTexture.GetScale() * 4)), TL_SIZE_MAX);
+	HMENU sizeMenu = CreatePopupMenu();
+	for (int s : sizes)
+	{
+		char label[16];
+		sprintf(label, "%d%%", s * 25);
+		AppendMenuA(sizeMenu, MF_STRING, VM_SIZE + s, label);
+		if (s == cur)
+			CheckMenuRadioItem(sizeMenu, VM_SIZE + s, VM_SIZE + s, VM_SIZE + s, MF_BYCOMMAND);
+	}
+	AppendMenuA(m, MF_SEPARATOR, 0, NULL);
+	AppendMenuA(m, MF_POPUP, (UINT_PTR)sizeMenu, "Preview Size");
 	POINT p = { anchor.left, anchor.bottom };
 	ClientToScreen(owner, &p);
 	int cmd = TrackPopupMenu(m, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, owner, NULL);
@@ -187,6 +202,11 @@ static void TexList_ViewMenu(HWND owner, RECT anchor)
 	else if (cmd == VM_FIXED)
 	{
 		g_vTexture.SetFixedSize(!g_vTexture.FixedSize());
+		WndMain_UpdateWindows(W_TEXTURE);
+	}
+	else if (cmd > VM_SIZE && cmd <= VM_SIZE + TL_SIZE_MAX)
+	{
+		g_vTexture.SetSize((cmd - VM_SIZE) * 0.25f);
 		WndMain_UpdateWindows(W_TEXTURE);
 	}
 	else if (cmd == VM_LIST)
@@ -579,8 +599,12 @@ static void TexStrip_Layout(HWND wnd, RECT rc[TS_COUNT], RECT &search)
 			GetTextExtentPoint32A(dc, tsLabels[i], (int)strlen(tsLabels[i]), &s);
 			w = s.cx + 16;
 		}
-		else if (i == TS_SIZE) w = 150;	// "Size", track, value
-		if (i == TS_USAGE || i == TS_SIZE)
+		else if (i == TS_SIZE)
+		{	// moved to the eye menu (Preview Size): no slot on the strip
+			rc[i] = { x, top, x, top };
+			continue;
+		}
+		if (i == TS_USAGE)
 			x += 9;	// a divider before each group
 		rc[i] = { x, top, x + w, top + 24 };
 		x += w + 2;
@@ -739,8 +763,10 @@ static void TexStrip_Paint(HWND wnd, HDC dc)
 	for (int i = 0; i < TS_COUNT; i++)
 	{
 		RECT r = rc[i];
-		bool hot = i == g_texStripHot && i != TS_SIZE, on = TexStrip_On(i);
-		if (i == TS_USAGE || i == TS_SIZE)
+		if (i == TS_SIZE)
+			continue;	// in the eye menu now
+		bool hot = i == g_texStripHot, on = TexStrip_On(i);
+		if (i == TS_USAGE)
 		{	// divider before the group
 			RECT div = { r.left - 6, r.top + 4, r.left - 5, r.bottom - 4 };
 			Theme::Fill(dc, div, Theme::Edge);
