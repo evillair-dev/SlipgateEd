@@ -472,3 +472,183 @@ void MeasureTool_Create()
 {
 	new MeasureTool();
 }
+
+//==============================
+//	LightDragTool
+//
+//	NetRadiant-style light power drag: with one light selected and Show Light
+//	Radius on, the rim of its reach in a 2D view is a handle. Left-drag it to
+//	set the "light" key (radius x wait, steps of 5; hold Shift for steps of 1).
+//	One undo step per drag. Everything off the rim is left to the other tools.
+//==============================
+
+#include "CmdSetKeyvalue.h"
+
+class LightDragTool : public Tool
+{
+public:
+	LightDragTool() : Tool("Light Drag", false) {}
+
+	bool Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndGrid &vWnd) override
+	{
+		int x, y;
+		switch (uMsg)
+		{
+		case WM_MOUSEMOVE:
+			vWnd.GetMsgXY(lParam, x, y);
+			if (hot)
+			{
+				SetRadius(v, x, y, !!(wParam & MK_SHIFT));
+				return true;
+			}
+			if (!(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)) && OnRim(v, x, y))
+				SetCursor(LoadCursor(NULL, IDC_SIZEALL));	// a hint that the rim can be grabbed
+			return false;
+
+		case WM_LBUTTONDOWN:
+			if (hot || (wParam & (MK_SHIFT | MK_CONTROL)) || AltDown())
+				return false;
+			vWnd.GetMsgXY(lParam, x, y);
+			if (!OnRim(v, x, y))
+				return false;
+			ent = TheLight();
+			oldValue = ent->GetKeyValue("light");
+			view = &v;
+			hot = true;
+			SetCapture(vWnd.wHwnd);
+			SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+			return true;
+
+		case WM_LBUTTONUP:
+			if (!hot)
+				return false;
+			Finish(true);
+			if (!(wParam & (MK_RBUTTON | MK_MBUTTON)))
+				ReleaseCapture();
+			return true;
+
+		case WM_KEYDOWN:
+			if (hot && wParam == VK_ESCAPE)
+			{
+				Finish(false);
+				ReleaseCapture();
+				return true;
+			}
+			return hot;
+
+		case WM_RBUTTONDOWN:
+			if (hot)
+			{	// right-click cancels, like other drags
+				Finish(false);
+				ReleaseCapture();
+				return true;
+			}
+			return false;
+		}
+		return false;
+	}
+
+private:
+	Entity *ent = nullptr;
+	std::string oldValue;
+	GridView *view = nullptr;
+
+	// the one selected light whose reach is drawn, or null
+	static Entity* TheLight()
+	{
+		if (!g_cfgUI.ShowLightRadius || !Selection::HasBrushes())
+			return nullptr;
+		Brush *b = g_brSelectedBrushes.Next();
+		if (b->Next() != &g_brSelectedBrushes)
+			return nullptr;	// more than one thing selected
+		Entity *e = b->owner;
+		if (!e->IsPoint() || !(e->eclass->showFlags & EFL_LIGHT) || !e->GetKeyValue("_surface").empty())
+			return nullptr;
+		return e;
+	}
+
+	static float Wait(Entity *e)
+	{
+		float w = e->GetKeyValueFloat("wait");
+		return w > 0 ? w : 1.0f;
+	}
+
+	static float Reach(Entity *e)
+	{
+		float r = e->GetKeyValueFloat("light");
+		if (!r)
+			r = 300;
+		return r / Wait(e);
+	}
+
+	static vec3 Center(Entity *e)
+	{
+		Brush *b = e->brushes.ENext();
+		return (b->mins + b->maxs) * 0.5f;	// where the 2D reach is drawn from
+	}
+
+	bool OnRim(GridView &v, int x, int y)
+	{
+		Entity *e = TheLight();
+		if (!e)
+			return false;
+		vec3 p;
+		v.ScreenToWorld(x, y, p);
+		vec3 c = Center(e);
+		int u = v.DimU(), w = v.DimV();
+		float d = sqrtf((p[u] - c[u]) * (p[u] - c[u]) + (p[w] - c[w]) * (p[w] - c[w]));
+		return fabsf(d - Reach(e)) * v.GetScale() <= 5.0f;	// within 5 pixels of the rim
+	}
+
+	void SetRadius(GridView &v, int x, int y, bool fine)
+	{
+		if (!ent || view != &v)
+			return;
+		vec3 p;
+		v.ScreenToWorld(x, y, p);
+		vec3 c = Center(ent);
+		int u = v.DimU(), w = v.DimV();
+		float d = sqrtf((p[u] - c[u]) * (p[u] - c[u]) + (p[w] - c[w]) * (p[w] - c[w]));
+		int step = fine ? 1 : 5;
+		int value = (int)(floorf(d * Wait(ent) / step + 0.5f) * step);
+		if (value < 10)
+			value = 10;
+		ent->SetKeyValue("light", value);	// live, made official on release
+		char msg[64];
+		sprintf(msg, "light %d", value);
+		WndMain_Status(msg, 0);
+		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+	}
+
+	void Finish(bool keep)
+	{
+		hot = false;
+		Entity *e = ent;
+		ent = nullptr;
+		view = nullptr;
+		if (!e)
+			return;
+		std::string newValue = e->GetKeyValue("light");
+		// put the old value back, then let a command make the change so it can be undone
+		if (oldValue.empty())
+			e->DeleteKeyValue("light");
+		else
+			e->SetKeyValue("light", oldValue);
+		if (keep && newValue != oldValue)
+		{
+			try
+			{
+				CmdSetKeyvalue *cmd = new CmdSetKeyvalue("light", newValue);
+				cmd->AddEntity(e);
+				g_cmdQueue.Complete(cmd);
+			}
+			catch (...) {}
+		}
+		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+	}
+};
+
+void LightDragTool_Create()
+{
+	new LightDragTool();
+}

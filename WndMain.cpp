@@ -264,6 +264,7 @@ static std::vector<leafBox_t> g_leaves;	// each pane with its tab strip, from th
 static void Tree_DoLayout();
 static void WndMain_MemberMin(int m, int &w, int &h);
 static int WndMain_MemberOf(HWND h);
+static void WndMain_ViewTrade(int from, int to, int axis);
 static HWND WndMain_MemberHwnd(int m);
 static bool WndMain_MemberOpen(int m);
 static bool Tree_Has(int m);
@@ -2332,6 +2333,60 @@ static void WndMain_SwapPanes(int i, int j)
 
 /*
 ==================
+WndMain_ViewTrade
+
+custom and floating layouts: view window 'to' takes the place of 'from'. when both
+are up they swap places; otherwise 'from' closes. axis >= 0 sets a 2D view's axis
+==================
+*/
+static int	g_nCamStandIn = -1;	// the 2D view that took the 3D view's place on Tab: past its last axis 3D comes back
+
+static void WndMain_ViewTrade(int from, int to, int axis)
+{
+	if (to >= M_TOP && to <= M_SIDE && axis >= 0)
+		g_wndGrid[to == M_TOP ? 0 : to == M_FRONT ? 2 : 1]->SetAxis(axis);	// members top, front, side are grids 0, 2, 1
+	if (WndMain_CustomActive())
+	{
+		int la = Tree_Find(g_root, from, NULL), lb = Tree_Find(g_root, to, NULL);
+		if (la < 0)
+			return;
+		for (int i = 0; i < g_tree[la].ntabs; i++)
+			if (g_tree[la].tabs[i] == from)
+				g_tree[la].tabs[i] = to;
+		if (g_tree[la].member == from)
+			g_tree[la].member = to;
+		if (lb >= 0 && lb != la)
+		{
+			for (int i = 0; i < g_tree[lb].ntabs; i++)
+				if (g_tree[lb].tabs[i] == to)
+					g_tree[lb].tabs[i] = from;
+			if (g_tree[lb].member == to)
+				g_tree[lb].member = from;
+		}
+		WndMain_ApplyDock();
+	}
+	else
+	{
+		HWND hf = WndMain_MemberHwnd(from), ht = WndMain_MemberHwnd(to);
+		if (!hf)
+			return;
+		RECT rf = WndMain_VisibleRect(hf);
+		bool bothUp = ht && IsWindowVisible(ht);
+		RECT rt = bothUp ? WndMain_VisibleRect(ht) : rf;
+		WndMain_MemberFloat(to, &rf, true);
+		if (bothUp)
+			WndMain_MemberFloat(from, &rt, true);
+		else
+			ShowWindow(hf, SW_HIDE);
+	}
+	g_nCamStandIn = (from == M_CAM) ? to : (to == M_CAM ? -1 : g_nCamStandIn);
+	g_nActivePane = to;
+	InvalidateRect(g_hwndMain, NULL, FALSE);
+	WndMain_UpdateWindows(W_XY | W_CAMERA);
+}
+
+/*
+==================
 WndMain_CyclePane
 
 the pane under the mouse moves on to the next view: perspective, top, front,
@@ -2346,12 +2401,36 @@ void WndMain_CyclePane()
 
 	if (WndMain_CustomActive() || WndMain_ViewsFloating())
 	{
-		// just the 2D view under the mouse moves on to the next axis; two can show the same one
+		// just the view under the mouse moves on to the next axis; two can show the same one
+		int m = WndMain_MemberOf(under);
+		if (m == M_CAM)
+		{
+			// 3D -> a 2D view not already up, top first; then its axes, then back to 3D
+			for (int g = M_TOP; g <= M_SIDE; g++)
+			{
+				HWND h = WndMain_MemberHwnd(g);
+				bool up = WndMain_CustomActive() ? Tree_Has(g) : (h && IsWindowVisible(h));
+				if (!up)
+				{
+					WndMain_ViewTrade(M_CAM, g, GRID_XY);
+					break;
+				}
+			}
+			return;
+		}
 		for (int i = 0; i < 3; i++)
 			if (g_wndGrid[i]->wHwnd == under)
 			{
-				g_wndGrid[i]->CycleAxis();
-				WndMain_UpdateWindows(W_XY);
+				int gm = i == 0 ? M_TOP : i == 2 ? M_FRONT : M_SIDE;
+				if (gm == g_nCamStandIn && g_wndGrid[i]->gv->GetAxis() == GRID_XZ)
+					WndMain_ViewTrade(gm, M_CAM, -1);	// been through top, side, front (XY, YZ, XZ): 3D again
+				else
+				{
+					g_wndGrid[i]->CycleAxis();
+					WndMain_UpdateWindows(W_XY);
+				}
+				RedrawWindow(under, NULL, NULL, RDW_FRAME | RDW_INVALIDATE);	// floating header title
+				InvalidateRect(g_hwndMain, NULL, FALSE);	// docked tab title
 			}
 		return;
 	}
@@ -2456,6 +2535,18 @@ WndMain_SwapGridCam
 */
 void WndMain_SwapGridCam()
 {
+	if (WndMain_CustomActive() || WndMain_ViewsFloating())
+	{
+		// Shift+Tab over the 3D view (or the top view standing in for it): 3D <-> top
+		POINT p;
+		GetCursorPos(&p);
+		int m = WndMain_MemberOf(WndMain_WindowForPoint(p));
+		if (m == M_CAM)
+			WndMain_ViewTrade(M_CAM, M_TOP, GRID_XY);
+		else if (m == M_TOP)
+			WndMain_ViewTrade(M_TOP, M_CAM, -1);
+		return;
+	}
 	WndMain_SwapPanes(WndMain_PaneShowing(VIEW_PERSPECTIVE), WndMain_PaneShowing(VIEW_TOP));
 }
 

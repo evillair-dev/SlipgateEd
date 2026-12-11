@@ -495,7 +495,7 @@ LONG WINAPI WndMain_Command(
 		g_bFenceAlpha = !g_bFenceAlpha;
 		Sys_RegistrySaveInfo("FenceAlpha", &g_bFenceAlpha, sizeof(g_bFenceAlpha));
 		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
-		WndMain_UpdateWindows(W_CAMERA);
+		WndMain_UpdateWindows(W_CAMERA | W_TEXTURE);	// the texture browser cuts fences out too
 		break;
 	case ID_VIEW_GRAYLIGHT:
 		g_bGrayLight = !g_bGrayLight;

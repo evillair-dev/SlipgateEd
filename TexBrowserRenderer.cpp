@@ -120,6 +120,13 @@ void TexBrowserRenderer::Draw()
 			// Draw the texture
 			glColor3f(1, 1, 1);
 			Textures::Frame(thumb->tex, true)->glTex.Bind();
+			extern bool g_bFenceAlpha;	// View > Show Alpha Transparency, same cutout as the 3D view
+			const bool fence = g_bFenceAlpha && !thumb->tex->name.empty() && thumb->tex->name[0] == '{';
+			if (fence)
+			{
+				glAlphaFunc(GL_GREATER, 0.5f);
+				glEnable(GL_ALPHA_TEST);
+			}
 			glBegin(GL_QUADS);
 			glTexCoord2f(0, 0);
 			glVertex2f(thumb->x, yTop - FONT_HEIGHT);
@@ -130,6 +137,8 @@ void TexBrowserRenderer::Draw()
 			glTexCoord2f(0, 1);
 			glVertex2f(thumb->x, yTop - FONT_HEIGHT - thumb->h);
 			glEnd();
+			if (fence)
+				glDisable(GL_ALPHA_TEST);
 
 			// draw the selection border
 			if (g_qeglobals.d_workTexDef.Tex() == thumb->tex)

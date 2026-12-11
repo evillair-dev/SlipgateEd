@@ -193,7 +193,9 @@ void QE_Init ()
 	new ManipTool();
 	{
 		extern void MeasureTool_Create();
+		extern void LightDragTool_Create();
 		MeasureTool_Create();	// Shift + right-drag ruler in the 2D views (on top: sees the drag first)
+		LightDragTool_Create();	// drag a selected light's radius rim to set its "light" key
 	}
 
 	WndMain_UpdateGridStatusBar();
