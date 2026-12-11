@@ -642,8 +642,25 @@ bool SelectTool::InputCommand(WPARAM w)
 	case ID_SELECTION_SELECTMATCHINGKEYVALUE:	// sikk - Select Matching Key/Value
 		DoFindKeyValue();
 		return true;
-	case ID_SELECTION_SELECTCONNECTED:	// Radiant-style: whole target chain
-		Selection::Connected();
+	case ID_SELECTION_SELECTCONNECTED:	// Radiant-style: whole target chain; with faces selected, their surface
+		if (!Selection::faces.empty())
+			Selection::ConnectedFaces(false);
+		else
+			Selection::Connected();
+		return true;
+	case ID_SELECTION_CONNECTEDFACESTEX:
+		Selection::ConnectedFaces(true);
+		return true;
+	case ID_SELECTION_CONNECTEDSURFACE:
+		Selection::ConnectedFaces(false);
+		return true;
+	case ID_SELECTION_GROWFACES:	// from a menu: Shift held when clicking means any texture
+		Selection::GrowFaces(GetKeyState(VK_SHIFT) < 0);
+		WndMain_UpdateWindows(W_SCENE | W_SURF);
+		return true;
+	case ID_SELECTION_SHRINKFACES:
+		Selection::ShrinkFaces(GetKeyState(VK_SHIFT) < 0);
+		WndMain_UpdateWindows(W_SCENE | W_SURF);
 		return true;
 	}
 	return false;

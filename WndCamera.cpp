@@ -303,6 +303,8 @@ enum {
 	CTX_APPLYTEX,
 	CTX_SELECTTEX,
 	CTX_FINDREPLACETEX,
+	CTX_CONNFACESTEX,
+	CTX_CONNSURFACE,
 	CTX_POINTENT = 50000,	// + index into the class list
 	CTX_BRUSHENT = 51000,
 	CTX_ENTMAX = 999
@@ -492,11 +494,14 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(menu, on(clip && haveHit), CTX_PASTEHERE, "Paste Here");
 	AppendMenuA(menu, on(brushes), ID_SELECTION_DELETE, "Delete\tDel");
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
-	AppendMenuA(menu, on(Groups::CanGroup()), ID_SELECTION_GROUP, "Group Selected Objects\tCtrl+G");
-	AppendMenuA(menu, on(Groups::CanUngroup()), ID_SELECTION_UNGROUP, "Ungroup Selected Objects\tCtrl+Shift+G");
-	AppendMenuA(menu, on(Groups::CanMerge()), ID_SELECTION_MERGEGROUPS, "Merge Groups");
-	AppendMenuA(menu, on(Groups::CanRename()), ID_SELECTION_RENAMEGROUPS, "Rename Selected Groups\tCtrl+Alt+G");
-	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+	{	// groups in one submenu, like Texture
+		HMENU grpMenu = CreatePopupMenu();
+		AppendMenuA(grpMenu, on(Groups::CanGroup()), ID_SELECTION_GROUP, "Group Selected Objects\tCtrl+G");
+		AppendMenuA(grpMenu, on(Groups::CanUngroup()), ID_SELECTION_UNGROUP, "Ungroup Selected Objects\tCtrl+Shift+G");
+		AppendMenuA(grpMenu, on(Groups::CanMerge()), ID_SELECTION_MERGEGROUPS, "Merge Groups");
+		AppendMenuA(grpMenu, on(Groups::CanRename()), ID_SELECTION_RENAMEGROUPS, "Rename Selected Groups\tCtrl+Alt+G");
+		AppendMenuA(menu, MF_POPUP, (UINT_PTR)grpMenu, "Group");
+	}
 	WndLevel_AddToLayerMenu(menu, brushes ? 0 : MF_GRAYED);
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	HMENU selMenu = CreatePopupMenu();
@@ -507,9 +512,50 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(selMenu, on(brushes), ID_SELECTION_SELECTTOUCHING, "Touching\tAlt+T");
 	AppendMenuA(selMenu, on(brushes), ID_SELECTION_SELECTINSIDE, "Inside\tAlt+I");
 	AppendMenuA(selMenu, on(brushes), ID_SELECTION_SELECTALLTYPE, "All of Type\tCtrl+Shift+A");
-	AppendMenuA(selMenu, on(sel), ID_SELECTION_SELECTMATCHINGTEXTURES, "Matching Textures\tCtrl+T");
 	AppendMenuA(selMenu, on(brushes && !worldOnly), ID_SELECTION_SELECTCONNECTED, "Connected\tCtrl+Shift+E");
 	AppendMenuA(menu, MF_POPUP, (UINT_PTR)selMenu, "Select");
+
+	// everything about textures in one place: the face under the cursor first, then the selection
+	std::string texName;
+	{
+		HMENU texMenu = CreatePopupMenu();
+		const bool faceSel = Selection::NumFaces() > 0;
+		if (haveHit)
+		{
+			texName = t.face->texdef.Name();
+			std::string shown = texName.size() > 32 ? texName.substr(0, 32) + "..." : texName;
+			for (size_t i = 0; (i = shown.find('&', i)) != std::string::npos; i += 2)
+				shown.insert(i, "&");	// & would underline the next letter
+			bool entTex = !texName.empty() && texName[0] == '#';
+			AppendMenuA(texMenu, on(!entTex), CTX_REVEALTEX, ("Reveal " + shown + " in Texture Browser").c_str());
+			AppendMenuA(texMenu, MF_STRING, CTX_COPYTEXNAME, "Copy Texture Name");
+			AppendMenuA(texMenu, MF_STRING, CTX_APPLYTEX, "Apply Current Texture Here");
+			AppendMenuA(texMenu, MF_SEPARATOR, 0, NULL);
+			AppendMenuA(texMenu, on(!entTex), CTX_SELECTTEX, ("Select Faces Using " + shown).c_str());
+			AppendMenuA(texMenu, MF_STRING, CTX_CONNFACESTEX, "Select Connected Faces (Same Texture)\tCtrl+Shift+T");
+			AppendMenuA(texMenu, MF_STRING, CTX_CONNSURFACE, "Select Connected Surface");
+		}
+		else
+		{	// nothing under the cursor: the same, from the selection
+			AppendMenuA(texMenu, on(sel), ID_SELECTION_SELECTMATCHINGTEXTURES, "Select Matching Textures\tCtrl+T");
+			AppendMenuA(texMenu, on(faceSel), ID_SELECTION_CONNECTEDFACESTEX, "Select Connected Faces (Same Texture)\tCtrl+Shift+T");
+			AppendMenuA(texMenu, on(faceSel), ID_SELECTION_CONNECTEDSURFACE, "Select Connected Surface");
+		}
+		AppendMenuA(texMenu, on(faceSel), ID_SELECTION_GROWFACES, "Grow Face Selection\t= (Shift: any texture)");
+		AppendMenuA(texMenu, on(faceSel), ID_SELECTION_SHRINKFACES, "Shrink Face Selection\t- (Shift: any texture)");
+		AppendMenuA(texMenu, MF_SEPARATOR, 0, NULL);
+		if (haveHit && !(texName.size() && texName[0] == '#'))
+		{
+			std::string shown = texName.size() > 32 ? texName.substr(0, 32) + "..." : texName;
+			for (size_t i = 0; (i = shown.find('&', i)) != std::string::npos; i += 2)
+				shown.insert(i, "&");
+			AppendMenuA(texMenu, MF_STRING, CTX_FINDREPLACETEX, ("Find / Replace " + shown + "...\tCtrl+R").c_str());
+		}
+		else
+			AppendMenuA(texMenu, MF_STRING, ID_TEXTURES_REPLACEALL, "Find / Replace...\tCtrl+R");
+		AppendMenuA(texMenu, MF_STRING, ID_TEXTURES_INSPECTOR, "Surface Inspector\tS");
+		AppendMenuA(menu, MF_POPUP, (UINT_PTR)texMenu, "Texture");
+	}
 	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDESELECTED, "Hide Selected\tH");
 	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDEUNSELECTED, "Hide Unselected\tShift+H");
 	AppendMenuA(menu, MF_STRING, ID_VIEW_HIDESHOW_SHOWHIDDEN, "Show Hidden\tCtrl+H");
@@ -518,24 +564,6 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(menu, on(brushes), ID_SELECTION_DROPTOFLOOR, "Drop to Floor\tShift+D");
 	AppendMenuA(menu, on(brushes && !pointOnly), ID_SELECTION_SNAPTOGRID, "Snap to Grid\tAlt+G");
 	AppendMenuA(menu, on(brushes && !worldOnly && !pointOnly), ID_SELECTION_DROPLIFT, "Drop Lift to Floor\tCtrl+Shift+D");
-
-	// the face under the cursor
-	std::string texName;
-	if (haveHit)
-	{
-		texName = t.face->texdef.Name();
-		std::string shown = texName.size() > 32 ? texName.substr(0, 32) + "..." : texName;
-		for (size_t i = 0; (i = shown.find('&', i)) != std::string::npos; i += 2)
-			shown.insert(i, "&");	// & would underline the next letter
-		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
-		bool entTex = !texName.empty() && texName[0] == '#';
-		AppendMenuA(menu, on(!entTex), CTX_REVEALTEX, ("Reveal " + shown + " in Texture Browser").c_str());
-		AppendMenuA(menu, MF_STRING, CTX_COPYTEXNAME, "Copy Texture Name");
-		AppendMenuA(menu, MF_STRING, CTX_APPLYTEX, "Apply Current Texture Here");
-		AppendMenuA(menu, on(!entTex), CTX_SELECTTEX, ("Select Faces Using " + shown).c_str());
-		AppendMenuA(menu, on(!entTex), CTX_FINDREPLACETEX, ("Find / Replace " + shown + "...\tCtrl+R").c_str());
-		AppendMenuA(menu, MF_STRING, ID_TEXTURES_INSPECTOR, "Surface Inspector\tS");
-	}
 
 	if (brushes && !pointOnly)
 	{
@@ -604,6 +632,11 @@ void WndCamera::DoPopupMenu(int x, int y)
 	case CTX_SELECTTEX:
 		Selection::MatchingTextures(t.face->texdef.Tex());
 		WndMain_UpdateWindows(W_SCENE);
+		break;
+	case CTX_CONNFACESTEX:
+	case CTX_CONNSURFACE:
+		Selection::ConnectedFaces(cmd == CTX_CONNFACESTEX, t.face);
+		WndMain_UpdateWindows(W_SCENE | W_SURF);
 		break;
 	case CTX_FINDREPLACETEX:
 		g_texTool->FindTextureDialog(t.face->texdef.Tex());

@@ -246,6 +246,20 @@ bool QE_KeyDown(int key, int parms)
 	// commands which we allow to repeat if the user holds the button down
 	switch (key)
 	{
+	case VK_OEM_PLUS:	// with faces selected: grow over touching faces (Shift: any texture)
+	case VK_ADD:
+		if (Selection::faces.empty())
+			break;
+		Selection::GrowFaces(shift);
+		WndMain_UpdateWindows(W_SCENE | W_SURF);
+		return true;
+	case VK_OEM_MINUS:	// with faces selected: shrink back (Shift: any texture)
+	case VK_SUBTRACT:
+		if (Selection::faces.empty())
+			break;
+		Selection::ShrinkFaces(shift);
+		WndMain_UpdateWindows(W_SCENE | W_SURF);
+		return true;
 	case VK_UP:
 		if (shift || ctrl)
 		{

@@ -100,6 +100,9 @@ namespace Selection
 	void	Invert();
 	void	AllType();	// sikk - Select All Type
 	void	Connected();	// Radiant-style: the whole target/targetname chain
+	void	ConnectedFaces(bool sameTexture, Face* seed = nullptr);	// the flat surface the selected faces are part of
+	void	GrowFaces(bool anyTexture);		// + : add touching faces (same texture unless anyTexture)
+	void	ShrinkFaces(bool anyTexture);	// - : undo the last grow, else peel the surface's edge
 
 	void	CompleteTall();
 	void	PartialTall();

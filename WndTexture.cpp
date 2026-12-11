@@ -225,6 +225,8 @@ void WndTexture::DoPopupMenu(int x, int y)
 
 	Texture* tx = texv->TexAtCursorPos(x, y);
 	TextureGroup* tg = texv->TexGroupAtCursorPos(x, y);
+	if (tg && tg->id == -2)
+		tg = nullptr;	// the Recent row is no wad: no Reload / Remove for it
 	
 	if (tx) mnum = 2;
 	else if (tg) mnum = 1;

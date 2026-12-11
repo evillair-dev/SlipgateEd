@@ -15,6 +15,28 @@
 TextureView g_vTexture;
 int g_texBarHeight = TEXBAR_FULL;
 
+// "Recent" row at the top of the browser: the last textures picked, newest first.
+// Kept by name, since wads can be reloaded under it; shown when grouped, with no search
+static TextureGroup g_recentGroup;
+static std::vector<std::string> g_recentNames;
+static const size_t RECENT_MAX = 12;
+
+static bool IsRecentGroup(const TextureGroup *tg) { return tg == &g_recentGroup; }
+
+static void Recent_Add(const std::string &name)
+{
+	if (name.empty() || name == "none" || name[0] == '#')
+		return;
+	auto it = std::find(g_recentNames.begin(), g_recentNames.end(), name);
+	if (it == g_recentNames.begin())
+		return;	// already first
+	if (it != g_recentNames.end())
+		g_recentNames.erase(it);
+	g_recentNames.insert(g_recentNames.begin(), name);
+	if (g_recentNames.size() > RECENT_MAX)
+		g_recentNames.resize(RECENT_MAX);
+}
+
 TextureView::TextureView() : 
 	stale(true), scale(0.5f), 	// 50% until a map says otherwise
 	scroll(0), layoutLength(0)
@@ -164,7 +186,7 @@ void TextureView::ArrangeGroup(TextureGroup &txGrp, std::vector<Texture*> &textu
 	if (textures.empty())
 		return;		// nothing displayed, hide it
 
-	if (sortByUsage)
+	if (sortByUsage && !IsRecentGroup(&txGrp))
 	{
 		std::map<const Texture*, int> count;
 		CountUsage(g_map.brActive, count);
@@ -276,6 +298,20 @@ void TextureView::Arrange()
 	layoutGroups.clear();
 	std::vector<Texture*> textures;
 	TextureGroup *first = nullptr;
+
+	if (grouped && onlyGroup.empty() && search.empty() && !g_recentNames.empty())
+	{
+		g_recentGroup.name = "Recent";
+		g_recentGroup.id = -2;	// keeps its fold state like a wad
+		for (const std::string &n : g_recentNames)
+		{
+			auto tm = Textures::texMap.find(n);
+			if (tm != Textures::texMap.end() && tm->second)
+				textures.push_back(tm->second);
+		}
+		ArrangeGroup(g_recentGroup, textures);
+		textures.clear();
+	}
 	for (auto tgIt = Textures::groups.begin(); tgIt != Textures::groups.end(); tgIt++)
 	{
 		if (!onlyGroup.empty() && (*tgIt)->name != onlyGroup)
@@ -562,7 +598,7 @@ void TextureView::ChooseFirstTexture()
 	Texture* tex = nullptr;
 	for (auto twgIt = layoutGroups.begin(); twgIt != layoutGroups.end(); ++twgIt)
 	{
-		if (twgIt->tg == &Textures::group_unknown) continue;
+		if (twgIt->tg == &Textures::group_unknown || IsRecentGroup(twgIt->tg)) continue;
 		
 		tex = twgIt->tg->first;// layout.front().tex;
 		break;
@@ -590,11 +626,33 @@ void TextureView::ChooseTexture(TexDef *texdef)
 
 	// scroll origin so the texture is completely on screen
 	Texture* tx = texdef->Tex();
+	Recent_Add(texdef->Name());
+	stale = true;	// the Recent row changed
 	Arrange();
 	texWndItem_t* twi;
+
+	// already on screen somewhere (its wad or the Recent row): leave the scroll alone
+	for (auto twgIt = layoutGroups.begin(); twgIt != layoutGroups.end(); ++twgIt)
+	{
+		if (twgIt->folded)
+			continue;
+		for (auto twpIt = twgIt->layout.begin(); twpIt != twgIt->layout.end(); ++twpIt)
+		{
+			if (twpIt->tex != tx)
+				continue;
+			int top = twpIt->y + twgIt->top, bottom = top - (int)twpIt->h - 2 * FONT_HEIGHT;
+			if (top <= scroll && bottom >= scroll - height + TEXBAR_HEIGHT)
+			{
+				UpdateStatus(texdef);
+				return;
+			}
+		}
+	}
 	
 	for (auto twgIt = layoutGroups.begin(); twgIt != layoutGroups.end(); ++twgIt)
 	{
+		if (IsRecentGroup(twgIt->tg))
+			continue;	// scroll to the texture's own wad
 		for (auto twpIt = twgIt->layout.begin(); twpIt != twgIt->layout.end(); ++twpIt)
 		{
 			if (twpIt->tex == tx)

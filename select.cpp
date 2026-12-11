@@ -1485,6 +1485,209 @@ void Selection::Connected()
 
 /*
 ===============
+face neighbours, for Select Connected Faces and grow/shrink
+
+two faces touch when an edge of one lies along an edge of the other for
+some length (so T-junctions between brushes count too)
+===============
+*/
+static bool Face_SharesEdge(Face* a, Face* b)
+{
+	Winding &wa = a->GetWinding(), &wb = b->GetWinding();
+	const int na = wa.Count(), nb = wb.Count();
+	for (int i = 0; i < na; i++)
+	{
+		vec3 p0 = wa[i]->point, p1 = wa[(i + 1) % na]->point;
+		vec3 d = p1 - p0;
+		float len = glm::length(d);
+		if (len < 0.01f)
+			continue;
+		vec3 dn = d / len;
+		for (int j = 0; j < nb; j++)
+		{
+			vec3 q0 = wb[j]->point, q1 = wb[(j + 1) % nb]->point;
+			vec3 r0 = q0 - p0, r1 = q1 - p0;
+			float t0 = glm::dot(r0, dn), t1 = glm::dot(r1, dn);
+			if (glm::length(r0 - dn * t0) > 0.05f || glm::length(r1 - dn * t1) > 0.05f)
+				continue;	// not on the same line
+			if (t0 > t1)
+				std::swap(t0, t1);
+			if (std::min(len, t1) - std::max(0.0f, t0) > 0.1f)
+				return true;
+		}
+	}
+	return false;
+}
+
+static bool Face_Coplanar(Face* a, Face* b)
+{
+	return DotProduct(a->plane.normal, b->plane.normal) > 0.9999 && fabs(a->plane.dist - b->plane.dist) < 0.05;
+}
+
+static void Face_Neighbours(Face* f, std::vector<Face*>& out)
+{
+	vec3 mins, maxs;
+	ClearBounds(mins, maxs);
+	f->AddBounds(mins, maxs);
+	mins -= vec3(1);
+	maxs += vec3(1);
+	Brush* lists[2] = { &g_map.brActive, &g_brSelectedBrushes };
+	for (Brush* list : lists)
+	{
+		for (Brush* b = list->Next(); b != list; b = b->Next())
+		{
+			if (b->IsFiltered() || b->owner->IsPoint())
+				continue;
+			if (b->maxs[0] < mins[0] || b->mins[0] > maxs[0] ||
+				b->maxs[1] < mins[1] || b->mins[1] > maxs[1] ||
+				b->maxs[2] < mins[2] || b->mins[2] > maxs[2])
+				continue;
+			for (Face* g = b->faces; g; g = g->fnext)
+				if (g != f && g->HasWinding() && Face_SharesEdge(f, g))
+					out.push_back(g);
+		}
+	}
+}
+
+/*
+===============
+Selection::ConnectedFaces
+
+grows from each seed across touching faces on the same plane: with sameTexture
+only over faces wearing the seed's texture (a floor made of many brushes),
+otherwise over any texture (the whole flat surface)
+===============
+*/
+void Selection::ConnectedFaces(bool sameTexture, Face* seed)
+{
+	std::vector<Face*> seeds;
+	if (seed)
+	{
+		DeselectAll();
+		seeds.push_back(seed);
+	}
+	else
+		seeds = faces;
+	if (seeds.empty())
+	{
+		Log::Warning("Select a face first.");
+		return;
+	}
+
+	std::set<Face*> found(faces.begin(), faces.end());
+	std::vector<Face*> added;
+	for (Face* s : seeds)
+	{
+		found.insert(s);
+		if (seed)
+			added.push_back(s);
+		std::vector<Face*> queue(1, s), adj;
+		while (!queue.empty())
+		{
+			Face* f = queue.back();
+			queue.pop_back();
+			adj.clear();
+			Face_Neighbours(f, adj);
+			for (Face* n : adj)
+			{
+				if (found.count(n) || !Face_Coplanar(n, s))
+					continue;
+				if (sameTexture && n->texdef.Tex() != s->texdef.Tex())
+					continue;
+				found.insert(n);
+				added.push_back(n);
+				queue.push_back(n);
+			}
+		}
+	}
+	for (Face* f : added)
+		if (!IsFaceSelected(f))
+			SelectFace(f);
+	Log::Print(_S("Selected %i connected faces\n") << (int)faces.size());
+}
+
+// the last grows, so - can take them back in order; dropped when the selection changes otherwise
+static std::vector<std::vector<Face*>> s_growSteps;
+static std::vector<Face*> s_afterGrow;
+
+static std::vector<Face*> SortedFaces()
+{
+	std::vector<Face*> v = Selection::faces;
+	std::sort(v.begin(), v.end());
+	return v;
+}
+
+void Selection::GrowFaces(bool anyTexture)
+{
+	if (faces.empty())
+		return;
+	if (SortedFaces() != s_afterGrow)
+		s_growSteps.clear();
+
+	std::set<Texture*> texs;
+	for (Face* f : faces)
+		texs.insert(f->texdef.Tex());
+	std::set<Face*> sel(faces.begin(), faces.end());
+	std::vector<Face*> step, adj;
+	for (Face* f : std::vector<Face*>(faces))
+	{
+		adj.clear();
+		Face_Neighbours(f, adj);
+		for (Face* n : adj)
+		{
+			if (sel.count(n) || (!anyTexture && !texs.count(n->texdef.Tex())))
+				continue;
+			sel.insert(n);
+			step.push_back(n);
+		}
+	}
+	if (step.empty())
+		return;
+	for (Face* n : step)
+		SelectFace(n);
+	s_growSteps.push_back(step);
+	s_afterGrow = SortedFaces();
+}
+
+void Selection::ShrinkFaces(bool anyTexture)
+{
+	if (faces.empty())
+		return;
+	if (!s_growSteps.empty() && SortedFaces() == s_afterGrow)
+	{	// take back the last grow
+		for (Face* f : s_growSteps.back())
+			DeselectFace(f);
+		s_growSteps.pop_back();
+		s_afterGrow = SortedFaces();
+		return;
+	}
+	s_growSteps.clear();
+
+	// otherwise peel the edge: faces touching an unselected face on their own plane
+	std::set<Face*> sel(faces.begin(), faces.end());
+	std::vector<Face*> edge, adj;
+	for (Face* f : faces)
+	{
+		adj.clear();
+		Face_Neighbours(f, adj);
+		for (Face* n : adj)
+		{
+			if (sel.count(n) || !Face_Coplanar(n, f))
+				continue;
+			if (!anyTexture && n->texdef.Tex() != f->texdef.Tex())
+				continue;
+			edge.push_back(f);
+			break;
+		}
+	}
+	if (edge.size() == faces.size())
+		return;	// would empty the selection
+	for (Face* f : edge)
+		DeselectFace(f);
+}
+
+/*
+===============
 Selection::CompleteTall
 ===============
 */
