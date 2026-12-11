@@ -730,6 +730,8 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_TBALIGN	4951	// toolbar alignment: Left, Center, Right
 #define IDC_PREF_QBLEND	4955	// quick light blend slider: 0-10 = 0-100%
 #define IDC_PREF_QBLENDVAL	4956
+#define IDC_PREF_TOOLALPHA	4957	// tool brush opacity slider: 1-10 = 10-100%
+#define IDC_PREF_TOOLALPHAVAL	4958
 #define IDC_PREF_SHADOWS	4933	// light preview shadows: Off, Low, High
 
 // texture filtering choices and the g_textureModes entry each one uses
@@ -1418,6 +1420,8 @@ static void Pref_LayoutUI(HWND p)
 		slider(0, "Gamma", IDC_SLIDER_GAMMA, IDC_PREF_GAMMAVAL, 0, 20, 2, false);
 		slider(1, "Brightness", IDC_SLIDER_BRIGHTNESS, IDC_PREF_BRIGHTVAL, 0, 20, 2, false);
 		L.Next(rowPitch);
+		slider(0, "Tool Brush Opacity", IDC_PREF_TOOLALPHA, IDC_PREF_TOOLALPHAVAL, 1, 10, 1, true);
+		L.Next(rowPitch);
 
 		// everything the toolbar's Enhanced 3D Lighting button switches, in one place
 		L.Heading("Enhanced 3D Lighting");
@@ -1472,6 +1476,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_SKYAMB, "Extra flat light from the map's _sunlight, _sunlight2 and _minlight keys. 30% is the normal amount." },
 		{ IDC_PREF_CONTRAST, "Darkens the areas no light reaches. Only available while Light Preview is on." },
 		{ IDC_PREF_LIGHT, "Preview lighting from light entities in the 3D view. Off turns it off." },
+		{ IDC_PREF_TOOLALPHA, "How solid clip, hint, trigger and skip brushes look in the 3D view, textured and Gray Box. Water, slime and lava are not affected." },
 		{ IDC_PREF_SHADE, "How strongly faces are shaded by direction in the 3D view." },
 		{ IDC_SLIDER_GAMMA, "Left is lighter. Applies to the textures right away." },
 		{ IDC_SLIDER_BRIGHTNESS, "Texture brightness. Applies to the textures right away." },
@@ -1732,6 +1737,9 @@ static void Pref_UpdateSliderValues()
 	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10);
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_SKYAMBVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_SKYAMB), NULL, FALSE);
+	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TOOLALPHA, TBM_GETPOS, 0, 0) * 10);
+	SetDlgItemTextA(hwndCfgUI, IDC_PREF_TOOLALPHAVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_TOOLALPHA), NULL, FALSE);
 	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_GETPOS, 0, 0) * 10);
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_QBLENDVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_QBLEND), NULL, FALSE);
@@ -1863,6 +1871,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_SETPOS, TRUE, min(max(11, ui.UIFontSize), 18));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_SETPOS, TRUE, min(max(0, (ui.SkyAmbient + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_SETPOS, TRUE, min(max(0, (ui.QuickBlend + 5) / 10), 10));
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TOOLALPHA, TBM_SETPOS, TRUE, min(max(1, (ui.ToolOpacity + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_CONTRAST, TBM_SETPOS, TRUE, min(max(0, (ui.Contrast + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_SETCURSEL, ui.Antialiasing >= 8 ? 3 : ui.Antialiasing >= 4 ? 2 : ui.Antialiasing >= 2 ? 1 : 0, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_SETPOS, (WPARAM)TRUE, (LPARAM)lroundf(ui.Gamma * 10));
@@ -1996,6 +2005,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.UIFontSize = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_GETPOS, 0, 0);
 	cfgUI.SkyAmbient = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.QuickBlend = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_GETPOS, 0, 0) * 10;
+	cfgUI.ToolOpacity = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TOOLALPHA, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.Contrast = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_CONTRAST, TBM_GETPOS, 0, 0) * 10;
 	{
 		int m = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_GETCURSEL, 0, 0);
@@ -2375,7 +2385,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			return TRUE;
 		}
 		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_ANISO) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOV) ||
-			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOG) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CONTRAST) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SKYAMB) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_QBLEND) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FONTSIZE) ||
+			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOG) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CONTRAST) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SKYAMB) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_QBLEND) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_TOOLALPHA) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FONTSIZE) ||
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_GAMMA) || 
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_BRIGHTNESS))
 		{

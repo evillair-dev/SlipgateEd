@@ -718,6 +718,12 @@ static void Brush_GrayEnv(bool on)
 	glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE0_ALPHA, GL_PRIMARY_COLOR);
 }
 
+// Prefs > Tool Brush Opacity: how solid clip, hint, trigger and skip brushes draw in the 3D view
+static float Brush_ToolAlpha()
+{
+	return std::min(1.0f, std::max(0.05f, g_cfgUI.ToolOpacity * 0.01f));
+}
+
 // graybox: tool brushes (trigger, clip, hint, skip) get a flat translucent colour instead of the grid
 // shade: trigger yellow, clip red, hint green, skip purple. false for any other face
 static bool Brush_GrayToolColor(Face *f, const Entity *owner, float c[3])
@@ -943,13 +949,15 @@ void Brush::Draw ()
 		else if (grayFace && Brush_GrayToolColor(face, owner, toolCol))
 		{	// tool brush: its colour, shaded, see-through
 			const float sh = FakeShade(vec3(face->plane.normal)) * dim;
-			aoCol[0] = toolCol[0] * sh; aoCol[1] = toolCol[1] * sh; aoCol[2] = toolCol[2] * sh; aoCol[3] = 0.45f;
+			aoCol[0] = toolCol[0] * sh; aoCol[1] = toolCol[1] * sh; aoCol[2] = toolCol[2] * sh; aoCol[3] = Brush_ToolAlpha();
 			glColor4fv(aoCol);
 		}
 		else
 		{
 			aoCol[0] = face->d_color[0] * dim; aoCol[1] = face->d_color[1] * dim; aoCol[2] = face->d_color[2] * dim;
-			aoCol[3] = (gray && !(showFlags & BFL_TRANS)) ? 1.0f : 0.6f;
+			aoCol[3] = !(showFlags & BFL_TRANS) ? (gray ? 1.0f : 0.6f)
+				: (face->texdef.Tex() && (face->texdef.Tex()->showflags & BFL_LIQUID)) ? 0.6f	// liquids keep their own see-through
+				: Brush_ToolAlpha();	// clip, hint, trigger: Prefs > Tool Brush Opacity
 			glColor4fv(aoCol);
 		}	// lunaran TODO: pref for alpha (graybox: the plain faces of a brush blended for its tool faces stay solid)
 		if (g_cfgUI.DrawMode == CD_TEXTURED && g_cfgUI.EnhancedLighting && face->texdef.Tex() && !_strnicmp(face->texdef.Tex()->name.c_str(), "*lava", 5))

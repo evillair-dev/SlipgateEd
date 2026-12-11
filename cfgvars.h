@@ -17,6 +17,7 @@ struct qecfgUI_t
 	int		FogDist;		// where the fog is solid, in units (when the map has no fog key)
 	int		EnhancedLighting;	// the toolbar toggle: the light preview, shadows and contrast only apply while on
 	int		UIFontSize;		// pixel height of the UI font (needs a restart)
+	int		ToolOpacity;	// 3D view: opacity of clip, hint, trigger and skip brushes, percent (textured and Gray Box)
 	int		QuickBlend;		// Quick Light: 0 = lightmaps only, 100 = the enhanced lighting only, percent
 	int		SkyAmbient;		// extra flat light from the map's sky keys, percent (30 = default)
 	int		Contrast;		// light preview: how much the areas no light reaches are darkened, percent
