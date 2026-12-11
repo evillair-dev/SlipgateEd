@@ -729,8 +729,7 @@ static int WndSurf_UVHit(POINT p)
 		if (fabs(p.x - k.x) <= 6 && fabs(p.y - k.y) <= 6)
 			return UVHIT_SCALEX + i;
 	}
-	if (g_uv.face->texdef.valve)
-		for (int i = 2; i < 4; i++)	// bottom and left only
+	for (int i = 2; i < 4; i++)	// bottom and left only; on a Standard face the first drag offers Valve220
 		{
 			glm::dvec2 k = WndSurf_UVCompass(i);
 			if (fabs(p.x - k.x) <= 6 && fabs(p.y - k.y) <= 6)
@@ -927,7 +926,7 @@ static void WndSurf_UVDrawHandles(int w, int h)
 	}
 
 	// skew squares on the ring, top/right/bottom/left; the arcs between them rotate
-	if (!g_uv.rotating && !g_uv.scaling && !g_uv.pivoting && !g_uv.shifting && g_uv.face && g_uv.face->texdef.valve)
+	if (!g_uv.rotating && !g_uv.scaling && !g_uv.pivoting && !g_uv.shifting && g_uv.face)
 		for (int i = 2; i < 4; i++)
 		{
 			bool lit = (g_uv.skewing && g_uv.skewEdge == i) || (!g_uv.skewing && g_uv.hover == UVHIT_EDGE + i);
@@ -1002,7 +1001,7 @@ static void WndSurf_UVRender(int w, int h)
 		{	// a new face: fit it, with some texture around it
 			g_uv.face = f;
 			g_uv.panX = g_uv.panY = 0;
-			Log::Print(f->texdef.valve ? "UV view: Valve220 face (skew grips on)\n" : g_map.valve220 ? "UV view: face without Valve220 axes in a Valve220 map\n" : "UV view: Standard face (no skew grips)\n");
+			Log::Print(f->texdef.valve ? "UV view: Valve220 face\n" : g_map.valve220 ? "UV view: face without Valve220 axes in a Valve220 map\n" : "UV view: Standard face (skew offers Valve220)\n");
 			// pivot on the lower left corner of the tile under the face's center
 			double uc = b.a[0][0] * center.x + b.a[0][1] * center.y + b.a[0][2];
 			double vc = b.a[1][0] * center.x + b.a[1][1] * center.y + b.a[1][2];
@@ -1957,8 +1956,25 @@ static void WndSurf_UVSkewFace(Face *f, int)
 static void WndSurf_UVSkewBegin(POINT p, int edge)
 {
 	Face *f = WndSurf_UVFace();
-	if (!f || f != g_uv.face || !f->texdef.valve || !Selection::NumFaces())
+	if (!f || f != g_uv.face || !Selection::NumFaces())
 		return;
+	if (!f->texdef.valve)
+	{	// skewing needs Valve220 axes: a Standard map is offered the (exact) conversion,
+		// a face without axes in a Valve220 map just gets them. The button came up during
+		// the message box, so the drag starts again on the next click
+		if (!g_map.valve220)
+		{
+			if (Theme::Message(g_hwndMain, "Skewing needs Valve220 texture axes, which Standard maps don't have.\n\nConvert this map to Valve220? Textures stay exactly as they are.",
+					"Skew Texture", MB_YESNO | MB_ICONQUESTION) != IDYES || !g_map.SetFormat(true))
+				return;
+			Log::Print("Map converted to Valve220: drag the grip again to skew\n");
+		}
+		else
+			f->NormalizeProjection();
+		InvalidateRect(g_uv.wnd, NULL, FALSE);
+		if (!f->texdef.valve || GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) >= 0)
+			return;
+	}
 	SurfUVBasis b = WndSurf_UVBasis(f);
 	glm::dvec2 m, e;
 	if (!b.ok || edge < 2 || edge > 3)
