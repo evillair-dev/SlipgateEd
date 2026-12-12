@@ -57,9 +57,27 @@ INT_PTR CALLBACK SplashDlgProc(
 	LPARAM	lParam 	// second message parameter
 )
 {
+	static HBITMAP splash = NULL;	// splash.bmp at full size, scaled down to the window when painted
 	switch (uMsg)
 	{
 	case WM_INITDIALOG:
+		// the window keeps the template's width (341 dialog units, so it follows the screen's scaling)
+		// and takes the image's aspect for its height
+		splash = (HBITMAP)LoadImageA(g_qeglobals.d_hInstance, MAKEINTRESOURCEA(IDB_SPLASH), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+		if (splash)
+		{
+			BITMAP bm;
+			GetObject(splash, sizeof(bm), &bm);
+			RECT rc;
+			GetClientRect(hwndDlg, &rc);
+			RECT wr = { 0, 0, rc.right, MulDiv(rc.right, bm.bmHeight, bm.bmWidth) };
+			AdjustWindowRectEx(&wr, GetWindowLong(hwndDlg, GWL_STYLE), FALSE, GetWindowLong(hwndDlg, GWL_EXSTYLE));
+			const int ww = wr.right - wr.left, wh = wr.bottom - wr.top;
+			MONITORINFO mi = { sizeof(mi) };
+			GetMonitorInfo(MonitorFromWindow(hwndDlg, MONITOR_DEFAULTTONEAREST), &mi);
+			SetWindowPos(hwndDlg, NULL, (mi.rcWork.left + mi.rcWork.right - ww) / 2, (mi.rcWork.top + mi.rcWork.bottom - wh) / 2,
+				ww, wh, SWP_NOZORDER | SWP_NOACTIVATE);
+		}
 		ShowWindow(hwndDlg, SW_SHOW);
 		InvalidateRect(hwndDlg, NULL, FALSE);
 		UpdateWindow(hwndDlg);
@@ -72,6 +90,36 @@ INT_PTR CALLBACK SplashDlgProc(
 		return FALSE;
 	case WM_CLOSE:
 		KillTimer(hwndDlg, QE_TIMERSPLASH);
+		return FALSE;
+
+	case WM_ERASEBKGND:
+		return splash != NULL;	// WM_PAINT covers the whole window
+
+	case WM_PAINT:
+		if (splash)
+		{	// scaled with HALFTONE, which averages the pixels instead of dropping them
+			PAINTSTRUCT ps;
+			HDC dc = BeginPaint(hwndDlg, &ps);
+			RECT rc;
+			GetClientRect(hwndDlg, &rc);
+			BITMAP bm;
+			GetObject(splash, sizeof(bm), &bm);
+			HDC mem = CreateCompatibleDC(dc);
+			HGDIOBJ old = SelectObject(mem, splash);
+			SetStretchBltMode(dc, HALFTONE);
+			SetBrushOrgEx(dc, 0, 0, NULL);
+			StretchBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, bm.bmWidth, bm.bmHeight, SRCCOPY);
+			SelectObject(mem, old);
+			DeleteDC(mem);
+			EndPaint(hwndDlg, &ps);
+			return TRUE;
+		}
+		return FALSE;
+
+	case WM_DESTROY:
+		if (splash)
+			DeleteObject(splash);
+		splash = NULL;
 		return FALSE;
 	}
 	return 0;

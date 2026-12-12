@@ -337,6 +337,13 @@ bool Config::ParseProject(ConfigReader& cfgFile)
 
 	cfgFile.ReadBool("extTargets", proj.extTargets);
 
+	// paths saved before the rename say $EQD (or $QE3): shown and saved as $SGE from now on
+	for (std::string *path : { &proj.basePath, &proj.mapPath, &proj.autosaveFile, &proj.entityFiles, &proj.entityFiles2,
+		&proj.wadPath, &proj.defaultWads, &proj.fallbackWad, &proj.paletteFile })
+		for (const char *old : { "$EQD", "$QE3" })
+			for (size_t at = path->find(old); at != std::string::npos; at = path->find(old, at + 4))
+				path->replace(at, 4, "$SGE");
+
 	projectPresets.push_back(proj);
 	return false;
 }

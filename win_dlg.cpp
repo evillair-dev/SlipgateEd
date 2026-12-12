@@ -599,6 +599,38 @@ INT_PTR CALLBACK AboutDlgProc(
     LPARAM	lParam 	// second message parameter
    )
 {
+	static HFONT titleFont = NULL;
+	static HBITMAP header = NULL;
+	static int headerH = 0;	// pixels: the header spans the dialog's width at the image's aspect
+	if (uMsg == WM_PAINT && header)
+	{	// the header image across the top, scaled smoothly
+		PAINTSTRUCT ps;
+		HDC dc = BeginPaint(hwndDlg, &ps);
+		RECT rc;
+		GetClientRect(hwndDlg, &rc);
+		BITMAP bm;
+		GetObject(header, sizeof(bm), &bm);
+		HDC mem = CreateCompatibleDC(dc);
+		HGDIOBJ old = SelectObject(mem, header);
+		SetStretchBltMode(dc, HALFTONE);
+		SetBrushOrgEx(dc, 0, 0, NULL);
+		StretchBlt(dc, 0, 0, rc.right, headerH, mem, 0, 0, bm.bmWidth, bm.bmHeight, SRCCOPY);
+		SelectObject(mem, old);
+		DeleteDC(mem);
+		EndPaint(hwndDlg, &ps);
+		return TRUE;
+	}
+	if (uMsg == WM_CTLCOLORSTATIC)
+	{	// the GPU and licence lines dimmed
+		const int id = GetDlgCtrlID((HWND)lParam);
+		if (id == IDC_ABOUT_GLRENDERER || id == IDC_ABOUT_GLVERSION || id == IDC_ABOUT_GLVENDOR || id == IDC_ABOUT_GLEXTENSIONS)
+		{
+			HDC dc = (HDC)wParam;
+			SetTextColor(dc, RGB(150, 150, 150));
+			SetBkColor(dc, Theme::Panel);
+			return (INT_PTR)Theme::Brush(Theme::Panel);
+		}
+	}
 	INT_PTR themed;
 	if (Theme::DialogMessage(hwndDlg, uMsg, wParam, lParam, themed))
 		return themed;
@@ -612,32 +644,48 @@ INT_PTR CALLBACK AboutDlgProc(
     {
 	case WM_INITDIALOG:
 	{
-		char	szTemp[1024];
-		char	szExtensions[16384];	// lunaran: was 4096, this should work for another few years
-		char	szExtensionscopy[16384];
-		char	*psz;
-
-		SetDialogText(hwndDlg, IDC_ABOUT_APPNAME, g_qeAppName);
-
-		sprintf(szTemp, "Renderer:\t%s", glGetString(GL_RENDERER));
-		SetDlgItemText(hwndDlg, IDC_ABOUT_GLRENDERER, szTemp);
-
-		sprintf(szTemp, "Version:\t\t%s", glGetString(GL_VERSION));
-		SetDlgItemText(hwndDlg, IDC_ABOUT_GLVERSION, szTemp);
-
-		sprintf(szTemp, "Vendor:\t\t%s", glGetString(GL_VENDOR));
-		SetDlgItemText(hwndDlg, IDC_ABOUT_GLVENDOR, szTemp);
-
-		strncpy(szExtensions, (char*)glGetString(GL_EXTENSIONS), 8192);
-		szExtensionscopy[0] = 0;
-
-		for (psz = strtok(szExtensions, " \n\t"); psz; psz = strtok(NULL, " \n"))
+		// a slightly bigger, bold title (after DarkDialog, which gives every control the UI font)
+		if (!titleFont)
 		{
-			strcat(szExtensionscopy, psz);
-			strcat(szExtensionscopy, "\r\n");
+			LOGFONTA lf = {};
+			GetObjectA(Theme::UIFont(), sizeof(lf), &lf);
+			lf.lfHeight = lf.lfHeight * 5 / 4;
+			lf.lfWeight = FW_BOLD;
+			titleFont = CreateFontIndirectA(&lf);
 		}
 
-		SetDlgItemText(hwndDlg, IDC_ABOUT_GLEXTENSIONS, szExtensionscopy);
+		// room for the header: every control moves down by its height, and the dialog grows by it
+		if (!header)
+			header = (HBITMAP)LoadImageA(g_qeglobals.d_hInstance, MAKEINTRESOURCEA(IDB_ABOUT), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+		headerH = 0;
+		if (header)
+		{
+			BITMAP bm;
+			GetObject(header, sizeof(bm), &bm);
+			RECT rc;
+			GetClientRect(hwndDlg, &rc);
+			headerH = MulDiv(rc.right, bm.bmHeight, bm.bmWidth);
+			for (HWND c = GetWindow(hwndDlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
+			{
+				RECT r;
+				GetWindowRect(c, &r);
+				MapWindowPoints(NULL, hwndDlg, (POINT*)&r, 2);
+				SetWindowPos(c, NULL, r.left, r.top + headerH, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+			}
+			RECT w, p;
+			GetWindowRect(hwndDlg, &w);
+			GetWindowRect(GetParent(hwndDlg) ? GetParent(hwndDlg) : GetDesktopWindow(), &p);
+			const int ww = w.right - w.left, wh = w.bottom - w.top + headerH;
+			SetWindowPos(hwndDlg, NULL, (p.left + p.right - ww) / 2, (p.top + p.bottom - wh) / 2, ww, wh, SWP_NOZORDER | SWP_NOACTIVATE);
+		}
+		SendDlgItemMessage(hwndDlg, IDC_ABOUT_APPNAME, WM_SETFONT, (WPARAM)titleFont, FALSE);
+		SetDialogText(hwndDlg, IDC_ABOUT_APPNAME, g_qeAppName);
+
+		char	szTemp[1024];
+		snprintf(szTemp, sizeof(szTemp), "%s  (%s)", (const char*)glGetString(GL_RENDERER), (const char*)glGetString(GL_VENDOR));
+		SetDlgItemTextA(hwndDlg, IDC_ABOUT_GLRENDERER, szTemp);
+		snprintf(szTemp, sizeof(szTemp), "OpenGL %s", (const char*)glGetString(GL_VERSION));
+		SetDlgItemTextA(hwndDlg, IDC_ABOUT_GLVERSION, szTemp);
 		return TRUE;
 	}
 	case WM_CLOSE:

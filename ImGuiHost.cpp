@@ -438,13 +438,19 @@ public:
 		SetWindowPos(wHwnd, edit, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_FRAMECHANGED);
 	}
 protected:
-	std::string text;
+	std::string text, shown;
 	void Draw() override
 	{
 		int len = GetWindowTextLengthA(edit);
 		text.resize(len + 1);
 		GetWindowTextA(edit, &text[0], len + 1);
 		text.resize(len);
+		if (text != shown)
+		{	// new text (set after the view was made, like the About box's): draw a few more frames so it settles
+			shown = text;
+			if (framesLeft < 2)
+				framesLeft = 2;
+		}
 
 		const ImVec2 full = ImGui::GetIO().DisplaySize;
 		ImGui::SetNextWindowPos(ImVec2(0, 0));

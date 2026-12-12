@@ -648,27 +648,23 @@ BEGIN
     CTEXT           "Sides:",IDC_STATIC,10,15,25,12,SS_CENTERIMAGE
 END
 
-IDD_ABOUT DIALOGEX 0, 0, 297, 297
+IDD_ABOUT DIALOGEX 0, 0, 280, 152
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "About SlipgateEd"
 FONT 8, "MS Sans Serif", 0, 0, 0x1
 BEGIN
-    CTEXT           "SlipgateEd",IDC_ABOUT_APPNAME,4,8,289,10
-    CTEXT           "A fork of QuakeED 3.2 by evillair",IDC_STATIC,4,19,289,10
-    CTEXT           "Original QE4 code: id Software",IDC_STATIC,4,36,289,10
-    CTEXT           "QuakeEd 3.1: Basil 'eerie' Nikityuk",IDC_STATIC,4,46,289,10
-    CTEXT           "Further development: sikkpin",IDC_STATIC,4,56,289,10
-    CTEXT           "QuakeED 3.2: Lunaran",IDC_STATIC,4,66,289,10
-    CTEXT           "With code from QERadiant, QuakeEd 5 (M. 'Incubus' Milley) and TrenchBroom",IDC_STATIC,4,76,289,10
-    CTEXT           "Copyright (C) 1997-2019 id Software, Inc.",IDC_STATIC,4,93,289,10
-    CTEXT           "GNU General Public License. See LICENSE.txt and README.md.",IDC_STATIC,4,103,289,10
-    GROUPBOX        "OpenGL Properties",IDC_STATIC,4,118,289,45
-    LTEXT           "Vendor:\t\tWHOEVER",IDC_ABOUT_GLVENDOR,13,129,270,10
-    LTEXT           "Version:\t\t1.1",IDC_ABOUT_GLVERSION,13,139,270,10
-    LTEXT           "Renderer:\tWHATEVER",IDC_ABOUT_GLRENDERER,13,149,270,10
-    GROUPBOX        "OpenGL Extensions",IDC_STATIC,4,169,289,102
-    EDITTEXT        IDC_ABOUT_GLEXTENSIONS,10,180,276,86,ES_MULTILINE | ES_READONLY | WS_VSCROLL
-    DEFPUSHBUTTON   "OK",IDOK,123,277,50,14
+    CTEXT           "SlipgateEd",IDC_ABOUT_APPNAME,4,6,272,13
+    CTEXT           "A fork of QuakeED 3.2 by evillair",IDC_STATIC,4,21,272,9
+    CTEXT           "Original QE4 code: id Software",IDC_STATIC,4,34,272,9
+    CTEXT           "QuakeEd 3.1: Basil 'eerie' Nikityuk",IDC_STATIC,4,43,272,9
+    CTEXT           "Further development: sikkpin",IDC_STATIC,4,52,272,9
+    CTEXT           "QuakeED 3.2: Lunaran",IDC_STATIC,4,61,272,9
+    CTEXT           "With code from QERadiant, QuakeEd 5 (M. 'Incubus' Milley) and TrenchBroom",IDC_STATIC,4,70,272,9
+    CTEXT           "Renderer",IDC_ABOUT_GLRENDERER,4,86,272,9
+    CTEXT           "OpenGL",IDC_ABOUT_GLVERSION,4,95,272,9
+    CTEXT           "Copyright (C) 1997-2019 id Software, Inc.",IDC_ABOUT_GLVENDOR,4,110,272,9
+    CTEXT           "GNU General Public License. See LICENSE.txt and README.md.",IDC_ABOUT_GLEXTENSIONS,4,119,272,9
+    DEFPUSHBUTTON   "OK",IDOK,115,134,50,13
 END
 
 IDD_SURFACE DIALOGEX 0, 0, 141, 227
@@ -703,7 +699,6 @@ STYLE DS_SYSMODAL | DS_SETFONT | DS_CENTER | WS_POPUP | WS_VISIBLE | WS_CLIPSIBL
 EXSTYLE WS_EX_TOPMOST
 FONT 8, "MS Sans Serif", 0, 0, 0x0
 BEGIN
-    CONTROL         IDB_SPLASH,IDC_STATIC,"Static",SS_BITMAP | SS_CENTERIMAGE | SS_RIGHTJUST | SS_REALSIZEIMAGE,0,0,341,236
 END
 
 IDD_MAPINFO DIALOGEX 0, 0, 352, 188
@@ -1140,6 +1135,8 @@ IDB_FIND                BITMAP                  "find.bmp"
 
 IDB_SPLASH              BITMAP                  "splash.bmp"
 
+IDB_ABOUT               BITMAP                  "about_header.bmp"
+
 IDR_TOOLBAR2            BITMAP                  "toolbar2.bmp"
 
 IDB_TOOLBAR48           BITMAP                  "toolbar48.bmp"
@@ -1194,9 +1191,9 @@ BEGIN
     IDD_ABOUT, DIALOG
     BEGIN
         LEFTMARGIN, 4
-        RIGHTMARGIN, 293
+        RIGHTMARGIN, 276
         TOPMARGIN, 3
-        BOTTOMMARGIN, 230
+        BOTTOMMARGIN, 147
     END
 
     IDD_SURFACE, DIALOG
