@@ -251,6 +251,7 @@ struct dockNode_t {
 static std::vector<dockNode_t> g_tree;
 static int	g_root = -1;
 static RECT	g_paneRect[NUM_MEMBERS];
+static int	g_nHoverTab = -1;	// the tab under the mouse: its text brightens
 static int	g_nActivePane = -1;	// the docked window last clicked: its outline is orange	// from the last layout
 struct splitGap_t { int node; RECT gap, area; };
 static std::vector<splitGap_t> g_gaps;
@@ -1992,7 +1993,7 @@ static void WndMain_PaintCustom(HDC dc)
 					Theme::Fill(dc, under, Theme::Hot);
 				}
 			}
-			SetTextColor(dc, on ? Theme::Text : RGB(112, 112, 112));
+			SetTextColor(dc, on ? Theme::Text : node.tabs[i] == g_nHoverTab ? RGB(170, 170, 170) : RGB(112, 112, 112));
 			UINT align = n > 1 ? DT_CENTER : DT_LEFT;
 			if (n == 1)
 				t.left += 9;
@@ -2003,11 +2004,26 @@ static void WndMain_PaintCustom(HDC dc)
 		int vl = lb.r.left + PANE_PAD, vt = lb.r.top + HEADER_H + PANE_TOP, vr = lb.r.right - PANE_PAD, vb = lb.r.bottom - PANE_PAD;
 		if (vr > vl && vb > vt)
 		{
-			RECT innerTop = { vl - 1, vt - 1, vr, vt };
-			RECT innerLeft = { vl - 1, vt - 1, vl, vb };
+			// panels (not views): no top line under the shown tab, so the tab runs on into the panel
+			int m = node.member, gapL = vr + 1, gapR = vr + 1;
+			if (m == M_TEX || m == M_ENT || m == M_LAYERS || m == M_SURF)
+			{
+				gapL = vl - 1;	// a single pane: none at all
+				if (n > 1)
+					for (int i = 0; i < n; i++)
+						if (node.tabs[i] == m)
+						{
+							gapL = tabs[i].left;
+							gapR = tabs[i].right;
+						}
+			}
+			RECT innerTop = { vl - 1, vt - 1, max(vl - 1, gapL), vt };
 			Theme::Fill(dc, innerTop, Theme::Edge);
+			innerTop = { min(vr + 1, gapR), vt - 1, vr + 1, vt };
+			Theme::Fill(dc, innerTop, Theme::Edge);
+			RECT innerLeft = { vl - 1, vt, vl, vb };
 			Theme::Fill(dc, innerLeft, Theme::Edge);
-			RECT innerRight = { vr, vt - 1, vr + 1, vb + 1 };	// right and bottom too: a dark frame all round the view
+			RECT innerRight = { vr, vt, vr + 1, vb + 1 };	// right and bottom too: a dark frame all round the view
 			RECT innerBottom = { vl - 1, vb, vr + 1, vb + 1 };
 			Theme::Fill(dc, innerRight, Theme::Edge);
 			Theme::Fill(dc, innerBottom, Theme::Edge);
@@ -2222,6 +2238,23 @@ static bool WndMain_TabMouse(UINT msg, POINT p)
 	}
 	}
 	return false;
+}
+
+// an unselected tab's text brightens while the mouse is over it
+static void WndMain_TabHover(POINT *p)
+{
+	int m = -1, leaf = -1;
+	if (p && WndMain_CustomActive())
+		m = WndMain_TabAt(*p, &leaf);
+	if (m == g_nHoverTab)
+		return;
+	g_nHoverTab = m;
+	InvalidateRect(g_hwndMain, NULL, FALSE);
+	if (m >= 0)
+	{
+		TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, g_hwndMain, 0 };
+		TrackMouseEvent(&tme);	// WM_MOUSELEAVE clears it
+	}
 }
 
 static void WndMain_UpdateFloatButton()
@@ -4159,9 +4192,16 @@ LONG WINAPI WMain_WndProc(
 			WndMain_DragDivider(p);
 			return 0;
 		}
+		{
+			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			WndMain_TabHover(&p);
+		}
 		if (Tool::HandleInput(uMsg, wParam, lParam))
 			return 0;
 		return 1;
+	case WM_MOUSELEAVE:
+		WndMain_TabHover(NULL);
+		return 0;
 	case WM_COMMAND:
 	{
 		if (Tool::HandleInput(uMsg, wParam, lParam))

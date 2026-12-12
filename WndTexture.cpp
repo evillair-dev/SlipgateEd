@@ -136,9 +136,13 @@ LRESULT WndTexture::ScrollbarProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lPa
 		Theme::Fill(dc, r, RGB(23, 23, 23));
 		if (t.range)
 		{
+			// a thin, rounded, mid-gray pill
 			int mid = r.right / 2;
-			RECT thumb = { mid - 3, t.top, mid + 3, t.top + t.length };
-			Theme::Fill(dc, thumb, RGB(159, 159, 159));
+			HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
+			HGDIOBJ oldBrush = SelectObject(dc, Theme::Brush(RGB(100, 100, 100)));
+			RoundRect(dc, mid - 2, t.top, mid + 3, t.top + t.length + 1, 5, 5);	// the null pen leaves off the right and bottom pixel
+			SelectObject(dc, oldBrush);
+			SelectObject(dc, oldPen);
 		}
 		EndPaint(wnd, &ps);
 		return 0;
@@ -325,7 +329,7 @@ int WndTexture::OnMessage(UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 int WndTexture::OnResized()
 {
-	int bar = GetSystemMetrics(SM_CXVSCROLL);
+	int bar = 9;	// thinner than the system's scrollbar
 	int width = max(1, (int)clientRect.right - bar);
 	texv->extraWidth = bar;
 	texv->Resize(width, clientRect.bottom);

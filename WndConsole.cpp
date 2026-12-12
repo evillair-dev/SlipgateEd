@@ -34,6 +34,108 @@ static bool ConsoleLineAt(HWND wnd, POINT screen, std::string &out)
 	return true;
 }
 
+/*
+==================
+scrollbar: the same thin one as the texture browser (the system one stays wide and light)
+==================
+*/
+#define CONSCROLL_W 9
+static HWND g_hwndConScroll;
+
+struct conThumb_t { int top, length, track, range, first; };
+static conThumb_t ConThumb(HWND bar)
+{
+	RECT r, cr;
+	GetClientRect(bar, &r);
+	GetClientRect(g_hwndConsole, &cr);
+	conThumb_t t;
+	int ends = r.right;	// left empty, like the texture browser's
+	t.track = max(0, (int)r.bottom - 2 * ends);
+	int lines = max(1, (int)SendMessage(g_hwndConsole, EM_GETLINECOUNT, 0, 0));
+	t.first = (int)SendMessage(g_hwndConsole, EM_GETFIRSTVISIBLELINE, 0, 0);
+	POINTL bottom = { 0, max(0, (int)cr.bottom - 1) };
+	int last = (int)SendMessage(g_hwndConsole, EM_LINEFROMCHAR, (WPARAM)SendMessage(g_hwndConsole, EM_CHARFROMPOS, 0, (LPARAM)&bottom), 0);
+	int page = max(1, last - t.first + 1);
+	t.range = max(0, lines - page);
+	t.length = t.range ? max(24, t.track * page / lines) : t.track;
+	t.length = min(t.length, t.track);
+	t.top = ends + (t.range ? (t.track - t.length) * min(t.first, t.range) / t.range : 0);
+	return t;
+}
+
+static LRESULT CALLBACK ConScrollProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	static int grabY, grabFirst;
+	static bool dragging;
+	int y = (short)HIWORD(lParam);
+	switch (msg)
+	{
+	case WM_ERASEBKGND:
+		return 1;
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		RECT r;
+		HDC dc = BeginPaint(wnd, &ps);
+		GetClientRect(wnd, &r);
+		Theme::Fill(dc, r, RGB(23, 23, 23));
+		if (g_hwndConsole)
+		{
+			conThumb_t t = ConThumb(wnd);
+			if (t.range)
+			{
+				int mid = r.right / 2;
+				HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
+				HGDIOBJ oldBrush = SelectObject(dc, Theme::Brush(RGB(100, 100, 100)));
+				RoundRect(dc, mid - 2, t.top, mid + 3, t.top + t.length + 1, 5, 5);
+				SelectObject(dc, oldBrush);
+				SelectObject(dc, oldPen);
+			}
+		}
+		EndPaint(wnd, &ps);
+		return 0;
+	}
+	case WM_LBUTTONDOWN:
+	{
+		conThumb_t t = ConThumb(wnd);
+		if (y < t.top)
+			SendMessage(g_hwndConsole, EM_SCROLL, SB_PAGEUP, 0);
+		else if (y >= t.top + t.length)
+			SendMessage(g_hwndConsole, EM_SCROLL, SB_PAGEDOWN, 0);
+		else
+		{
+			dragging = true;
+			grabY = y;
+			grabFirst = t.first;
+			SetCapture(wnd);
+		}
+		InvalidateRect(wnd, NULL, FALSE);
+		return 0;
+	}
+	case WM_MOUSEMOVE:
+	{
+		if (!dragging)
+			return 0;
+		conThumb_t t = ConThumb(wnd);
+		if (t.track > t.length)
+		{
+			int to = max(0, min(t.range, grabFirst + (y - grabY) * t.range / (t.track - t.length)));
+			SendMessage(g_hwndConsole, EM_LINESCROLL, 0, to - t.first);
+		}
+		InvalidateRect(wnd, NULL, FALSE);
+		return 0;
+	}
+	case WM_LBUTTONUP:
+		if (dragging)
+			ReleaseCapture();
+		return 0;
+	case WM_CAPTURECHANGED:
+		dragging = false;
+		return 0;
+	}
+	return DefWindowProc(wnd, msg, wParam, lParam);
+}
+
 // double click on a line runs the hook (the map checker selects what the line names)
 static LRESULT CALLBACK ConsoleLineProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
 {
@@ -87,6 +189,12 @@ static LRESULT CALLBACK ConsoleLineProc(HWND wnd, UINT msg, WPARAM wParam, LPARA
 		}
 		return 0;
 	}
+	if (msg == WM_PAINT && g_hwndConScroll)
+	{	// any scroll repaints the text: the bar follows
+		LRESULT res = DefSubclassProc(wnd, msg, wParam, lParam);
+		InvalidateRect(g_hwndConScroll, NULL, FALSE);
+		return res;
+	}
 	return DefSubclassProc(wnd, msg, wParam, lParam);
 }
 
@@ -114,8 +222,8 @@ void WndConsole::Initialize()
 	w_hwndCons = CreateWindowEx(0,
 		richLib ? "RICHEDIT50W" : "EDIT",
 		NULL,
-		ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_CHILD | WS_TABSTOP | WS_VISIBLE | WS_VSCROLL,
-		clientRect.left, clientRect.top, clientRect.right - clientRect.left, clientRect.bottom - clientRect.top,
+		ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_CHILD | WS_TABSTOP | WS_VISIBLE,	// our own scrollbar beside it
+		clientRect.left, clientRect.top, max(0, (int)(clientRect.right - clientRect.left) - CONSCROLL_W), clientRect.bottom - clientRect.top,
 		wHwnd,
 		(HMENU)IDC_E_STATUS,
 		g_qeglobals.d_hInstance,
@@ -127,12 +235,22 @@ void WndConsole::Initialize()
 	HFONT font = CreateFont(-(Theme::uiFontSize - 1), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
 	SendMessage(w_hwndCons, WM_SETFONT, (WPARAM)font, (LPARAM)TRUE);
-	SetWindowTheme(w_hwndCons, L"DarkMode_Explorer", NULL);		// dark scrollbar
+	SetWindowTheme(w_hwndCons, L"DarkMode_Explorer", NULL);
 	if (richLib)
 		SendMessage(w_hwndCons, EM_SETBKGNDCOLOR, 0, (LPARAM)Theme::Console);
 	SetWindowSubclass(w_hwndCons, ConsoleLineProc, 1, 0);
 
 	g_hwndConsole = w_hwndCons;
+
+	WNDCLASSA wc = {};
+	wc.lpfnWndProc = ConScrollProc;
+	wc.hInstance = g_qeglobals.d_hInstance;
+	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+	wc.lpszClassName = "EqdConScroll";
+	RegisterClassA(&wc);
+	g_hwndConScroll = CreateWindowA("EqdConScroll", "", WS_CHILD | WS_VISIBLE,
+		max(0, (int)clientRect.right - CONSCROLL_W), clientRect.top, CONSCROLL_W, clientRect.bottom - clientRect.top,
+		wHwnd, NULL, g_qeglobals.d_hInstance, NULL);
 }
 
 #define SCROLLBACK_MAX_LINES	600 // PGM
@@ -222,7 +340,10 @@ void WndConsole::AddText()
 int WndConsole::OnResized()
 {
 	GetClientRect(wHwnd, &clientRect);
-	MoveWindow(w_hwndCons, clientRect.left, clientRect.top, clientRect.right - clientRect.left, clientRect.bottom - clientRect.top, false);
+	int w = max(0, (int)(clientRect.right - clientRect.left) - CONSCROLL_W);
+	MoveWindow(w_hwndCons, clientRect.left, clientRect.top, w, clientRect.bottom - clientRect.top, false);
+	if (g_hwndConScroll)
+		MoveWindow(g_hwndConScroll, clientRect.left + w, clientRect.top, CONSCROLL_W, clientRect.bottom - clientRect.top, TRUE);
 	return 1;
 }
 

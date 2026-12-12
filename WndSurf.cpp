@@ -555,6 +555,7 @@ static struct
 	int		skewEdge = 0;
 	dvec3	skewE, skewN, skewQ;		// edge direction, inward normal, a point on the fixed far line (world)
 	glm::dvec2	skewE2, skewGrab;		// edge direction and the cursor at the start, on the face
+	glm::dvec2	skewM2;					// pivot out to the grip at the start, on the face
 	double	skewD = 1, skewK = 0;		// face depth across the edge, and the skew applied (shear per unit)
 
 	// left drag: shift the texture
@@ -676,7 +677,7 @@ static RECT WndSurf_UVFitRect()
 	return r;
 }
 #define SURF_UVRING		44		// ring radius, in pixels
-#define SURF_UVSCALE	26		// scale knobs, from the pivot: well inside the ring
+#define SURF_UVSCALE	58		// scale knobs, from the pivot: outside the ring
 
 // the texture's Y on screen, from the basis
 static glm::dvec2 WndSurf_UVDirV(const SurfUVBasis &b)
@@ -702,14 +703,23 @@ static glm::dvec2 WndSurf_UVFromScreen(POINT p)
 	return glm::dvec2(g_uv.cx + (p.x - g_uv.w * 0.5) / g_uv.zoom, g_uv.cy + (p.y - g_uv.h * 0.5) / g_uv.zoom);
 }
 
-// the four skew squares sit on the ring: top, right, bottom, left. m points from the
-// pivot out to the square (screen = face axes); the texture shears along e, across m
+// the skew squares sit on the ring, opposite the scale bars so they follow the texture's
+// turn: 2 is against the texture's Y (shears along X), 3 against its X (shears along Y).
+// m points from the pivot out to the square (screen = face axes); the texture shears along e.
+// While a grip is dragged it keeps the directions it started with
 static glm::dvec2 WndSurf_UVCompass(int i, glm::dvec2 *m = nullptr, glm::dvec2 *e = nullptr)
 {
 	static const glm::dvec2 dirs[4] = { glm::dvec2(0, -1), glm::dvec2(1, 0), glm::dvec2(0, 1), glm::dvec2(-1, 0) };
-	if (m) *m = dirs[i];
-	if (e) *e = glm::dvec2(fabs(dirs[i].y), fabs(dirs[i].x));
-	return glm::floor(WndSurf_UVToScreen(g_uv.pivot) + dirs[i] * (double)SURF_UVRING) + 0.5;
+	glm::dvec2 mm = dirs[i], ee(fabs(dirs[i].y), fabs(dirs[i].x));
+	if (g_uv.skewing && i == g_uv.skewEdge)
+		mm = g_uv.skewM2, ee = g_uv.skewE2;
+	else if (i == 2)
+		mm = -g_uv.vDir, ee = g_uv.uDir;
+	else if (i == 3)
+		mm = -g_uv.uDir, ee = g_uv.vDir;
+	if (m) *m = mm;
+	if (e) *e = ee;
+	return glm::floor(WndSurf_UVToScreen(g_uv.pivot) + mm * (double)SURF_UVRING) + 0.5;
 }
 
 static int WndSurf_UVHit(POINT p)
@@ -925,7 +935,7 @@ static void WndSurf_UVDrawHandles(int w, int h)
 		WndSurf_UVSquare(knobs[i], lit ? 4.5 : 3.5, fill, line);
 	}
 
-	// skew squares on the ring, top/right/bottom/left; the arcs between them rotate
+	// skew squares on the ring, opposite the scale bars; the arcs between them rotate
 	if (!g_uv.rotating && !g_uv.scaling && !g_uv.pivoting && !g_uv.shifting && g_uv.face)
 		for (int i = 2; i < 4; i++)
 		{
@@ -1120,15 +1130,9 @@ static void WndSurf_UVRender(int w, int h)
 			glPopMatrix();
 		}
 
-		// face outline, with a dark edge under it so it reads on light textures
-		glLineWidth(4);
-		WndSurf_UVColor(Theme::Field, 1, 0.6f);
-		glBegin(GL_LINE_LOOP);
-		for (int i = 0; i < count; i++)
-			glVertex2d(pts[i].x, pts[i].y);
-		glEnd();
-		glLineWidth(2);
-		WndSurf_UVColor(Theme::Accent);
+		// face outline: thin white
+		glLineWidth(1);
+		WndSurf_UVColor(RGB(255, 255, 255));
 		glBegin(GL_LINE_LOOP);
 		for (int i = 0; i < count; i++)
 			glVertex2d(pts[i].x, pts[i].y);
@@ -1322,8 +1326,13 @@ static HCURSOR WndSurf_UVCursorFor(int hit)
 	case UVHIT_SCALEY:	return LoadCursor(NULL, along(g_uv.vDir));
 	case UVHIT_SCALEXY:	return LoadCursor(NULL, along(g_uv.uDir + g_uv.vDir));
 	case UVHIT_FIT:		return LoadCursor(NULL, IDC_HAND);
-	case UVHIT_EDGE + 2:	return LoadCursor(NULL, IDC_SIZEWE);
-	case UVHIT_EDGE + 3:	return LoadCursor(NULL, IDC_SIZENS);
+	case UVHIT_EDGE + 2:
+	case UVHIT_EDGE + 3:
+	{
+		glm::dvec2 e;
+		WndSurf_UVCompass(hit - UVHIT_EDGE, nullptr, &e);
+		return LoadCursor(NULL, along(e));
+	}
 	}
 	return LoadCursor(NULL, IDC_ARROW);
 }
@@ -1980,12 +1989,18 @@ static void WndSurf_UVSkewBegin(POINT p, int edge)
 	if (!b.ok || edge < 2 || edge > 3)
 		return;
 	WndSurf_UVCompass(edge, &m, &e);
+	// the shear moves along e, so it grows across e: the grip's depth is m's part across e
+	glm::dvec2 across = m - glm::dot(m, e) * e;
+	if (glm::length(across) < 1e-3)
+		return;
+	across = glm::normalize(across);
 	g_uv.skewEdge = edge;
 	g_uv.skewE2 = e;
+	g_uv.skewM2 = m;
 	g_uv.skewE = b.ex * e.x + b.ey * e.y;
-	g_uv.skewN = -(b.ex * m.x + b.ey * m.y);
+	g_uv.skewN = -(b.ex * across.x + b.ey * across.y);
 	g_uv.skewQ = b.origin + b.ex * g_uv.pivot.x + b.ey * g_uv.pivot.y;
-	g_uv.skewD = SURF_UVRING / (double)g_uv.zoom;
+	g_uv.skewD = SURF_UVRING * glm::dot(m, across) / (double)g_uv.zoom;
 	g_uv.skewK = 0;
 	g_uv.skewGrab = WndSurf_UVFromScreen(p);
 	g_uv.origTex.clear();
