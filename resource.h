@@ -357,7 +357,6 @@
 #define ID_TOGGLE_HIDEDETAIL            40510
 #define ID_TOGGLE_SHOWSKIP              40511
 #define ID_TOGGLE_HIDEHINT              40590
-#define ID_TOOLS_QUARRY                 40591
 #define IDC_PREF_ENHANCED               40592
 #define ID_VIEW_LIGHTPREVIEW            40512
 #define ID_VIEW_SHOWBOXES               40514

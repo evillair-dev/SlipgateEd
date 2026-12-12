@@ -31,7 +31,6 @@ extern bool g_bGrayLight;
 #include "Validate.h"
 #include "QuickLight.h"
 #include "EntFilter.h"
-#include "Quarry.h"
 #include "ArrayTool.h"
 #include "Bridge.h"
 #include "WndSurf.h"
@@ -969,9 +968,6 @@ LONG WINAPI WndMain_Command(
 	//===================================
 	// Misc menu
 	//===================================
-	case ID_TOOLS_QUARRY:
-		Quarry::Show();
-		break;
 	case ID_MISC_COMPILEONLY:
 	case ID_FILE_QUICKLIGHT:
 		QuickLight::Run();

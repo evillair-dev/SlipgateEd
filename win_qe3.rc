@@ -274,7 +274,6 @@ BEGIN
             MENUITEM "&Lift",                       ID_GENERATE_LIFT
             MENUITEM "&Moving Platform",            ID_GENERATE_MOVINGPLAT
         END
-        MENUITEM "&Quarry (Prefabs)...",        ID_TOOLS_QUARRY
     END
     POPUP "&Grid"
     BEGIN
