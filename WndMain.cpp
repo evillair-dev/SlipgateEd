@@ -259,7 +259,8 @@ static void Tree_Sync();
 struct leafBox_t { int node; RECT r; };
 static std::vector<leafBox_t> g_leaves;	// each pane with its tab strip, from the last layout
 #define HEADER_H 20
-#define PANE_PAD 1	// the 1px outline around each pane
+#define PANE_PAD 3	// the 1px outline around each pane + a 2px border in the header color
+#define PANE_TOP 2	// the same border between the tab strip and the view
 #define PANE_ROUND 8
 static void Tree_DoLayout();
 static void WndMain_MemberMin(int m, int &w, int &h);
@@ -1417,7 +1418,7 @@ static void Tree_Min(int node, int &w, int &h)
 			w = max(w, tw);
 			h = max(h, th);
 		}
-		h += HEADER_H + PANE_PAD;
+		h += HEADER_H + PANE_TOP + PANE_PAD;
 		w += PANE_PAD * 2;
 		return;
 	}
@@ -1461,7 +1462,7 @@ static void Tree_Layout(int node, RECT r)
 	{
 		g_leaves.push_back({ node, r });
 		RECT body = r;
-		body.top = min((int)r.bottom, (int)r.top + HEADER_H);	// tab strip
+		body.top = min((int)r.bottom, (int)r.top + HEADER_H + PANE_TOP);	// tab strip + border
 		body.left = min((int)body.right, (int)body.left + PANE_PAD);	// room for the rounded border
 		body.right = max((int)body.left, (int)body.right - PANE_PAD);
 		body.bottom = max((int)body.top, (int)body.bottom - PANE_PAD);
@@ -1536,7 +1537,7 @@ static bool Tree_Fits(int leaf, int m, bool vert)
 	Tree_Min(leaf, aw, ah);
 	WndMain_MemberMin(m, mw, mh);
 	mw += PANE_PAD * 2;
-	mh += HEADER_H + PANE_PAD;
+	mh += HEADER_H + PANE_TOP + PANE_PAD;
 	int w = box.right - box.left, h = box.bottom - box.top;
 	return vert ? aw + mw + DOCK_GAP <= w && max(ah, mh) <= h
 				: ah + mh + DOCK_GAP <= h && max(aw, mw) <= w;
@@ -1939,6 +1940,8 @@ static int WndMain_TabAt(POINT p, int *leafNode)
 	return found;
 }
 
+#define SHOW_ACTIVE_PANE 0	// off for now: no colored frame on the pane last clicked
+
 // a grip on each splitter, like the built-in layouts, and a tab strip on each pane
 static void WndMain_PaintCustom(HDC dc)
 {
@@ -1952,12 +1955,15 @@ static void WndMain_PaintCustom(HDC dc)
 	{
 		RECT strip = lb.r;
 		strip.bottom = min((int)strip.bottom, (int)strip.top + HEADER_H);
-		// 1px outline like VS, orange around the pane last clicked
+		// 1px outline like VS; SHOW_ACTIVE_PANE: an orange frame around the view of the pane last clicked
 		Theme::Fill(dc, lb.r, Theme::Panel);
 		bool active = g_tree[lb.node].member == g_nActivePane && WndMain_SeveralViews();
-		HBRUSH edge = CreateSolidBrush(active ? Theme::Accent : Theme::Hot);
-		FrameRect(dc, &lb.r, edge);
-		DeleteObject(edge);
+		Theme::Frame(dc, lb.r, Theme::Hot);
+		// right and bottom a little darker: a slight 3D look
+		RECT rightEdge = { lb.r.right - 1, lb.r.top, lb.r.right, lb.r.bottom };
+		RECT bottomEdge = { lb.r.left, lb.r.bottom - 1, lb.r.right, lb.r.bottom };
+		Theme::Fill(dc, rightEdge, RGB(50, 51, 52));
+		Theme::Fill(dc, bottomEdge, RGB(50, 51, 52));
 		RECT tabs[NUM_MEMBERS];
 		int n = WndMain_TabRects(dc, lb, tabs);
 		const dockNode_t &node = g_tree[lb.node];
@@ -1968,21 +1974,51 @@ static void WndMain_PaintCustom(HDC dc)
 			RECT t = tabs[i];
 			if (n > 1)
 			{
-				// like the side panel's tabs: dark when idle, lit with an orange top line when on
-				Theme::Fill(dc, t, on ? Theme::Panel : Theme::Hot);
+				// flat: the shown tab lighter (pane color), the others dark, covering the outline above and beside them
 				if (on)
+					Theme::Fill(dc, t, Theme::Panel);
+				else
 				{
-					RECT bar = { t.left, t.top, t.right, t.top + 2 };
-					Theme::Fill(dc, bar, Theme::Accent);
+					RECT d = t;
+					d.top = lb.r.top;
+					if (i == 0)
+						d.left = lb.r.left;
+					if (i == n - 1)
+						d.right = lb.r.right;
+					else if (node.tabs[i + 1] != node.member)
+						d.right = tabs[i + 1].left;	// no pane-colored gap between two dark tabs
+					Theme::Fill(dc, d, Theme::Edge);
+					RECT under = { d.left, t.bottom, d.right, t.bottom + 1 };	// thin line under it, on top of the view's border
+					Theme::Fill(dc, under, Theme::Hot);
 				}
 			}
-			SetTextColor(dc, on ? Theme::Text : RGB(150, 150, 150));
+			SetTextColor(dc, on ? Theme::Text : RGB(112, 112, 112));
 			UINT align = n > 1 ? DT_CENTER : DT_LEFT;
 			if (n == 1)
 				t.left += 9;
 			DrawTextA(dc, WndMain_MemberTitle(node.tabs[i]), -1, &t, DT_SINGLELINE | DT_VCENTER | align | DT_NOPREFIX | DT_END_ELLIPSIS);
 		}
 		SelectObject(dc, old);
+		// a dark 1px frame just outside the view, inside the 2px border
+		int vl = lb.r.left + PANE_PAD, vt = lb.r.top + HEADER_H + PANE_TOP, vr = lb.r.right - PANE_PAD, vb = lb.r.bottom - PANE_PAD;
+		if (vr > vl && vb > vt)
+		{
+			RECT innerTop = { vl - 1, vt - 1, vr, vt };
+			RECT innerLeft = { vl - 1, vt - 1, vl, vb };
+			Theme::Fill(dc, innerTop, Theme::Edge);
+			Theme::Fill(dc, innerLeft, Theme::Edge);
+			RECT innerRight = { vr, vt - 1, vr + 1, vb + 1 };	// right and bottom too: a dark frame all round the view
+			RECT innerBottom = { vl - 1, vb, vr + 1, vb + 1 };
+			Theme::Fill(dc, innerRight, Theme::Edge);
+			Theme::Fill(dc, innerBottom, Theme::Edge);
+		}
+		if (SHOW_ACTIVE_PANE && active)
+		{
+			// tight around the view: its sides and bottom are the outline's, its top the header's last row
+			RECT view = { lb.r.left + PANE_PAD - 1, min((int)lb.r.bottom, (int)lb.r.top + HEADER_H + PANE_TOP) - 1,
+				lb.r.right - PANE_PAD + 1, lb.r.bottom - PANE_PAD + 1 };
+			Theme::Frame(dc, view, Theme::Accent);
+		}
 	}
 }
 

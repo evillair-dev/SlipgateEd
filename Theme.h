@@ -471,6 +471,23 @@ namespace Theme
 		return DefSubclassProc(wnd, msg, wParam, lParam);
 	}
 
+	// a dark 1px frame (WS_BORDER's own is light), like the one round the docked views
+	inline LRESULT CALLBACK DarkBorderProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
+	{
+		if (msg == WM_NCPAINT)
+		{
+			HDC dc = GetWindowDC(wnd);
+			RECT w;
+			GetWindowRect(wnd, &w);
+			OffsetRect(&w, -w.left, -w.top);
+			Frame(dc, w, Edge);
+			ReleaseDC(wnd, dc);
+			return 0;
+		}
+		return DefSubclassProc(wnd, msg, wParam, lParam);
+	}
+	inline void DarkBorder(HWND wnd) { SetWindowSubclass(wnd, DarkBorderProc, 0xDB0, 0); }
+
 	inline LRESULT CALLBACK StatusProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
 	{
 		if (msg == WM_ERASEBKGND)
@@ -484,6 +501,10 @@ namespace Theme
 			Fill(dc, r, Panel);
 			RECT top = { r.left, r.top, r.right, r.top + 2 };	// the panels above end here, edge to edge
 			Fill(dc, top, Edge);
+			RECT lit = { r.left, r.top + 2, r.right, r.top + 3 };	// a soft highlight along the top and bottom
+			Fill(dc, lit, Button);
+			lit = { r.left, r.bottom - 1, r.right, r.bottom };
+			Fill(dc, lit, Button);
 			HGDIOBJ old = SelectObject(dc, (HFONT)SendMessage(wnd, WM_GETFONT, 0, 0));
 			SetBkMode(dc, TRANSPARENT);
 			SetTextColor(dc, Text);
@@ -898,9 +919,15 @@ namespace Theme
 	// a draggable gap: dark strip with a short grip in the middle
 	inline void Grip(HDC dc, int x, int y, bool vertical)
 	{
-		int w = vertical ? 2 : 24, h = vertical ? 24 : 2;
-		RECT grip = { x - w, y - h, x + w, y + h };
-		Fill(dc, grip, Hot);
+		// one row of 7 small mid-gray dots
+		const int dots = 7, step = 4;
+		int start = -(dots * step - 2) / 2;
+		for (int i = 0; i < dots; i++)
+		{
+			int o = start + i * step;
+			RECT dot = vertical ? RECT{ x - 1, y + o, x + 1, y + o + 2 } : RECT{ x + o, y - 1, x + o + 2, y + 1 };
+			Fill(dc, dot, RGB(112, 112, 112));
+		}
 	}
 
 	//	dialogs

@@ -931,10 +931,11 @@ static void EntPreview_Create(HWND parent)
 	wc.hCursor = LoadCursor(NULL, IDC_HAND);	// it can be grabbed: turned, or dragged out to a view
 	wc.lpszClassName = "EqdEntPreview";
 	RegisterClassA(&wc);
-	g_ep.wnd = CreateWindowExA(0, "EqdEntPreview", "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+	g_ep.wnd = CreateWindowExA(0, "EqdEntPreview", "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_BORDER,
 		0, 0, 10, 10, parent, NULL, g_qeglobals.d_hInstance, NULL);
 	if (!g_ep.wnd)
 		return;
+	Theme::DarkBorder(g_ep.wnd);	// dark 1px frame, like the views'
 	// the animation picker sits under the preview (a sibling: GL would paint over a child)
 	g_ep.combo = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
 		4, 4, 100, 300, parent, NULL, g_qeglobals.d_hInstance, NULL);
@@ -977,7 +978,7 @@ LRESULT WndEntity::SplitterProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 		RECT r;
 		HDC dc = BeginPaint(wnd, &ps);
 		GetClientRect(wnd, &r);
-		Theme::Fill(dc, r, Theme::Edge);
+		Theme::Fill(dc, r, Theme::Panel);	// same as the panel around it
 		Theme::Grip(dc, r.right / 2, r.bottom / 2, GetWindowLongPtr(wnd, GWLP_USERDATA) == 2);
 		EndPaint(wnd, &ps);
 		return 0;

@@ -1,4 +1,4 @@
-# (touched so Visual Studio re-scans the source list: QuickLight.cpp is new)
+# (touched so Visual Studio re-scans the source list: ImGuiHost.cpp and imgui/ are removed)
 cmake_minimum_required(VERSION 3.25)
 project(quaked3 LANGUAGES CXX RC)
 

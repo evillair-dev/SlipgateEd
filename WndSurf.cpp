@@ -2088,6 +2088,7 @@ static void WndSurf_CreateUVView(HWND dlg)
 	SetWindowLong(dlg, GWL_STYLE, GetWindowLong(dlg, GWL_STYLE) | WS_CLIPCHILDREN);
 	g_uv.wnd = CreateWindowA(SURF_UVCLASS, "", WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER,	// thin frame like the Entities boxes
 		0, 0, 10, 10, dlg, (HMENU)SI_UVVIEW, g_qeglobals.d_hInstance, NULL);
+	Theme::DarkBorder(g_uv.wnd);	// dark, like the views' frames
 }
 
 /*
