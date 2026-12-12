@@ -266,7 +266,7 @@ static void CP_Paint(HWND dlg, colorPick_t *cp, HDC dc)
 	Theme::Fill(dc, r, Theme::Panel);
 	RECT footer = r;
 	footer.top = r.bottom - CP_FOOTER;
-	Theme::Fill(dc, footer, Theme::Edge);
+	Theme::Fill(dc, footer, Theme::Panel);	// no darker band under the buttons: like the ImGui panels
 	SetBkMode(dc, TRANSPARENT);
 	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
 

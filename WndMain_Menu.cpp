@@ -1046,6 +1046,9 @@ LONG WINAPI WndMain_Command(
 	case ID_WINDOW_EDITLAYOUTS:
 		WndMain_EditLayouts();
 		break;
+	case ID_WINDOW_STYLEEDITOR:
+		WndMain_ToggleStyleEditor();
+		break;
 	case ID_WINDOW_UNLOCK2D:
 		g_bUnlock2D = !g_bUnlock2D;
 		break;

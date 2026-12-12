@@ -7,6 +7,7 @@
 #include "qe3.h"
 #include "Theme.h"
 #include "WndMain.h"
+#include "ImGuiHost.h"
 #include "WndCamera.h"
 #include "WndGrid.h"
 #include "GridView.h"
@@ -255,6 +256,8 @@ static int	g_nHoverTab = -1;	// the tab under the mouse: its text brightens
 static int	g_nActivePane = -1;	// the docked window last clicked: its outline is orange	// from the last layout
 struct splitGap_t { int node; RECT gap, area; };
 static std::vector<splitGap_t> g_gaps;
+static ImGuiShell *g_shell;	// draws the pane headers, tabs and grips over the dock area
+static bool WndMain_ShellOn() { return g_shell && g_shell->wHwnd && IsWindowVisible(g_shell->wHwnd); }
 
 static void Tree_Sync();
 struct leafBox_t { int node; RECT r; };
@@ -375,7 +378,8 @@ static void WndMain_PaintDividers(HDC dc)
 
 	if (WndMain_CustomActive())
 	{
-		WndMain_PaintCustom(dc);
+		if (!WndMain_ShellOn())
+			WndMain_PaintCustom(dc);
 		return;
 	}
 	if (WndMain_ViewsFloating())
@@ -516,11 +520,14 @@ static void WndMain_LayoutTexPanel(RECT a)
 		SetWindowPos(g_hwndTexList, HWND_TOP, a.left, a.top, listW, a.bottom - a.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 		WndTexList_Refresh();
 	}
-	{	// docked, the browser gets the thin frame the Entities boxes have
+	{	// docked, the browser gets the thin frame the Entities boxes have: drawn by its GL
+		// renderer, not a Windows border (that one lags behind when the panes move)
+		extern bool g_texBrowserFrame;
 		LONG style = GetWindowLong(g_wndTexture->wHwnd, GWL_STYLE);
-		if (!(style & WS_BORDER))
+		if (!g_texBrowserFrame || (style & WS_BORDER))
 		{
-			SetWindowLong(g_wndTexture->wHwnd, GWL_STYLE, style | WS_BORDER);
+			g_texBrowserFrame = true;
+			SetWindowLong(g_wndTexture->wHwnd, GWL_STYLE, style & ~WS_BORDER);
 			SetWindowPos(g_wndTexture->wHwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 			RECT c;	// its client shrank: lay out again
 			GetClientRect(g_wndTexture->wHwnd, &c);
@@ -977,6 +984,8 @@ static void WndMain_SetActivePane(POINT p)
 		return;
 	g_nActivePane = hit;
 	InvalidateRect(g_hwndMain, NULL, FALSE);	// children are clipped: just the outlines
+	if (WndMain_ShellOn())
+		g_shell->Redraw();
 }
 
 // the Panels toolbar band underlines the buttons whose panel is open
@@ -1151,12 +1160,17 @@ static void WndMain_MemberFloat(int m, const RECT *spot, bool show)
 // tile everything into the main window
 static RECT WndMain_PanePixels(int m) { return g_paneRect[m]; }
 
+// all panels move in one batch (DeferWindowPos), without Windows copying their old pixels
+// (GL views smear when it does), then the gaps and only the panels that moved are redrawn
 static void WndMain_ApplyCustom()
 {
 	g_bMembersDocked = true;
 	Tree_Sync();
 	Tree_DoLayout();
-	SendMessage(g_hwndMain, WM_SETREDRAW, FALSE, 0);	// one repaint at the end: no flicker while dragging
+
+	struct moved_t { int m; HWND h; bool show; };
+	std::vector<moved_t> moved;
+	HDWP batch = BeginDeferWindowPos(NUM_MEMBERS);
 	for (int m = 0; m < NUM_MEMBERS; m++)
 	{
 		WndMain_MemberDock(m);
@@ -1165,28 +1179,46 @@ static void WndMain_ApplyCustom()
 			continue;
 		if (!g_custom.shown[m] || !g_custom.placed[m] || IsRectEmpty(&g_paneRect[m]))
 		{
-			ShowWindow(h, SW_HIDE);	// closed, or a tab that isn't showing
+			if (IsWindowVisible(h))
+				ShowWindow(h, SW_HIDE);	// closed, or a tab that isn't showing
 			continue;
 		}
 		RECT r = WndMain_PanePixels(m);
-		if (WndMain_IsFrame(m))
-		{
-			RECT now;
-			GetWindowRect(h, &now);
-			MapWindowPoints(NULL, g_hwndMain, (POINT*)&now, 2);
-			if (!EqualRect(&now, &r) || !IsWindowVisible(h))
-			{
-				MoveWindow(h, r.left, r.top, r.right - r.left, r.bottom - r.top, TRUE);
-				ShowWindow(h, SW_SHOWNA);
-				if (m == M_TEX)
-					WndMain_TexFloatLayout();
-			}
-		}
+		RECT now;
+		GetWindowRect(h, &now);
+		MapWindowPoints(NULL, GetParent(h), (POINT*)&now, 2);
+		bool vis = IsWindowVisible(h) != FALSE;
+		if (vis && EqualRect(&now, &r))
+			continue;		// untouched by this change: stays still
+		if (batch)
+			batch = DeferWindowPos(batch, h, NULL, r.left, r.top, r.right - r.left, r.bottom - r.top,
+				SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
 		else
-			WndMain_DockPanel(WndMain_MemberWindow(m), r.left, r.top, r.right, r.bottom);
+			SetWindowPos(h, NULL, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+		moved.push_back({ m, h, !vis });
 	}
-	SendMessage(g_hwndMain, WM_SETREDRAW, TRUE, 0);
-	RedrawWindow(g_hwndMain, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
+	if (batch)
+		EndDeferWindowPos(batch);
+
+	for (const moved_t &mv : moved)
+	{
+		if (!mv.show)
+			continue;
+		if (WndMain_IsFrame(mv.m))
+			ShowWindow(mv.h, SW_SHOWNA);
+		else
+			WndMain_MemberWindow(mv.m)->Show();
+	}
+	for (const moved_t &mv : moved)
+		if (mv.m == M_TEX)
+			WndMain_TexFloatLayout();
+
+	if (WndMain_ShellOn())
+		RedrawWindow(g_shell->wHwnd, NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW);	// the gaps first: nothing stale shows in them
+	for (const moved_t &mv : moved)
+		RedrawWindow(mv.h, NULL, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
+	if (!WndMain_ShellOn())
+		InvalidateRect(g_hwndMain, NULL, FALSE);	// GDI headers
 }
 
 // out of the tiled layout: toFloat floats everything where it sat, otherwise a
@@ -1896,7 +1928,7 @@ static const char *WndMain_MemberTitle(int m)
 static int WndMain_TabRects(HDC dc, const leafBox_t &lb, RECT *out)
 {
 	const dockNode_t &n = g_tree[lb.node];
-	HGDIOBJ old = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
+	HGDIOBJ old = SelectObject(dc, Theme::UIFont());	// the font the ImGui shell draws the titles in
 	int x = lb.r.left + 2;
 	for (int i = 0; i < n.ntabs; i++)
 	{
@@ -2036,6 +2068,67 @@ static void WndMain_PaintCustom(HDC dc)
 			Theme::Frame(dc, view, Theme::Accent);
 		}
 	}
+}
+
+// what the ImGui shell draws: each pane with its header and tabs, and the splitter gaps.
+// the same layout WndMain_PaintCustom draws with GDI
+bool WndMain_ShellPanes(std::vector<shellPane_t> &panes, std::vector<shellGap_t> &gaps, RECT &area)
+{
+	panes.clear();
+	gaps.clear();
+	if (!g_bDockReady || !WndMain_CustomActive())
+		return false;
+	area = WndMain_DockAreaFull();
+	HDC dc = GetDC(g_hwndMain);
+	for (const leafBox_t &lb : g_leaves)
+	{
+		const dockNode_t &n = g_tree[lb.node];
+		shellPane_t p = {};
+		p.box = lb.r;
+		p.header = lb.r;
+		p.header.bottom = min((int)lb.r.bottom, (int)lb.r.top + HEADER_H);
+		p.active = n.member == g_nActivePane && WndMain_SeveralViews();
+		p.panel = WndMain_IsPanel(n.member);
+		p.view = { lb.r.left + PANE_PAD, lb.r.top + HEADER_H + PANE_TOP, lb.r.right - PANE_PAD, lb.r.bottom - PANE_PAD };
+		RECT tabs[NUM_MEMBERS];
+		int k = WndMain_TabRects(dc, lb, tabs);
+		for (int i = 0; i < k && i < 12; i++)
+			p.tabs[p.ntabs++] = { WndMain_MemberTitle(n.tabs[i]), n.tabs[i] == n.member, tabs[i] };
+		panes.push_back(p);
+	}
+	ReleaseDC(g_hwndMain, dc);
+	for (const splitGap_t &g : g_gaps)
+		gaps.push_back({ g.gap, g_tree[g.node].vert,
+			(g_nDragDivider == DIV_CUSTOMX || g_nDragDivider == DIV_CUSTOMY) && (int)g_fDragEdge == g.node });
+	return true;
+}
+
+// the shell covers the dock area under the panels while the tiled layout is on
+static void WndMain_PlaceShell()
+{
+	if (!g_shell || !g_shell->wHwnd)
+		return;
+	bool editing = g_shell->Editing();	// the Style Editor covers the dock area in any layout
+	if (!WndMain_CustomActive() && !editing)
+	{
+		if (IsWindowVisible(g_shell->wHwnd))
+			ShowWindow(g_shell->wHwnd, SW_HIDE);
+		return;
+	}
+	RECT a = WndMain_DockAreaFull();
+	SetWindowPos(g_shell->wHwnd, editing ? HWND_TOP : HWND_BOTTOM, a.left, a.top, a.right - a.left, a.bottom - a.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+	g_shell->Redraw();
+}
+
+// Window > ImGui Style Editor: open or close it
+void WndMain_ToggleStyleEditor()
+{
+	if (!g_shell || !g_shell->wHwnd)
+		return;
+	g_shell->SetEditing(!g_shell->Editing());
+	WndMain_PlaceShell();
+	if (!g_shell->Editing())
+		RedrawWindow(g_hwndMain, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);	// the panels it covered
 }
 
 /*
@@ -2244,6 +2337,8 @@ static bool WndMain_TabMouse(UINT msg, POINT p)
 static void WndMain_TabHover(POINT *p)
 {
 	int m = -1, leaf = -1;
+	if (WndMain_ShellOn())
+		return;	// the shell lights the tab under the mouse itself
 	if (p && WndMain_CustomActive())
 		m = WndMain_TabAt(*p, &leaf);
 	if (m == g_nHoverTab)
@@ -2270,6 +2365,7 @@ static void WndMain_ApplyDock()
 	if (!g_bDockReady || IsIconic(g_hwndMain))
 		return;
 
+	WndMain_PlaceShell();
 	if (WndMain_CustomActive())
 	{
 		WndMain_ParkInspectors(false);
@@ -3724,6 +3820,9 @@ void WndMain_CreateViews()
 	g_wndEntity = new WndEntity();
 	g_wndEntity->Initialize();
 
+	g_shell = new ImGuiShell();	// pane headers and tabs, under the panels
+	g_shell->Initialize();
+
 	/*
 	// this could happen just fine in window create, but delaying wglShareLists fixes
 	// troubles in some contexts (namely the GLX emulation in WINE)
@@ -4012,6 +4111,8 @@ LONG WINAPI WMain_WndProc(
 		WndMain_PaintDividers(dc);
 		WndMain_PaintSideTabs(dc);
 		EndPaint(hWnd, &ps);
+		if (WndMain_ShellOn())
+			g_shell->Redraw();	// a tab title or the lit pane may have changed
 		return 0;
 	}
 
@@ -4068,6 +4169,8 @@ LONG WINAPI WMain_WndProc(
 		if (g_nDragDivider == DIV_NONE)
 			break;
 		SetCapture(hWnd);
+		if (WndMain_ShellOn())
+			g_shell->Redraw();	// its grip lights up
 		return 0;
 	}
 
@@ -4084,6 +4187,8 @@ LONG WINAPI WMain_WndProc(
 
 	case WM_CAPTURECHANGED:
 		g_nDragDivider = DIV_NONE;
+		if (WndMain_ShellOn())
+			g_shell->Redraw();	// the grip goes back
 		if (g_nTabDrag >= 0 && (HWND)lParam != hWnd)
 		{
 			g_nTabDrag = -1;	// lost the mouse: no drop

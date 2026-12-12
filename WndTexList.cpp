@@ -13,6 +13,9 @@
 #include <algorithm>
 #include "resource.h"
 #include "IO.h"
+#include "ImGuiHost.h"
+#include "imgui/imgui.h"
+#include "imgui/imgui_internal.h"
 
 HWND g_hwndTexList;
 bool g_texListHidden;
@@ -1023,6 +1026,89 @@ static LRESULT CALLBACK TexSearch_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 	return DefWindowProc(wnd, msg, wParam, lParam);
 }
 
+/*
+==================
+TexSearchPanel
+
+the search box under the browser, drawn by ImGui so it moves with the panes
+without leaving old pixels behind. the browser's own (hidden) search box
+still does the filtering: this shows its text and types into it
+==================
+*/
+class TexSearchPanel : public ImGuiHost
+{
+public:
+	TexSearchPanel() { name = "TexSearchPanel"; vbits = 0; minWidth = minHeight = 1; }
+	void Initialize(HWND parent)
+	{
+		Create();
+		SetWindowLong(wHwnd, GWL_EXSTYLE, 0);
+		SetWindowLong(wHwnd, GWL_STYLE, WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_TABSTOP);	// hidden until placed
+		SetParent(wHwnd, parent);
+		SetWindowPos(wHwnd, NULL, 0, 0, 100, TEXSEARCH_H, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+	}
+
+protected:
+	char	buf[64] = "";
+	std::string	pending;		// typed text, handed to the browser after the frame
+	bool	hasPending = false;
+
+	void Draw() override;
+	int WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam) override
+	{
+		if (uMsg == WM_GETDLGCODE)
+			return DLGC_WANTALLKEYS | DLGC_WANTCHARS | DLGC_WANTARROWS;
+		if (uMsg == WM_APP + 8)
+		{	// the browser refilters (and may draw) outside of our frame
+			if (hasPending && g_wndTexture && g_wndTexture->w_hwndSearch)
+				SetWindowTextA(g_wndTexture->w_hwndSearch, pending.c_str());
+			hasPending = false;
+			return 0;
+		}
+		return ImGuiHost::WindowProcedure(uMsg, wParam, lParam);
+	}
+};
+static TexSearchPanel *s_texSearch;
+
+void TexSearchPanel::Draw()
+{
+	const ImVec2 full = ImGui::GetIO().DisplaySize;
+	ImGui::SetNextWindowPos(ImVec2(0, 0));
+	ImGui::SetNextWindowSize(full);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+	ImGui::Begin("##texsearch", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove
+		| ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBringToFrontOnFocus);
+	ImGui::PopStyleVar();
+	ImDrawList *dl = ImGui::GetWindowDrawList();
+	dl->AddRectFilled(ImVec2(0, 0), ImVec2(full.x, 1), IM_COL32(GetRValue(Theme::Edge), GetGValue(Theme::Edge), GetBValue(Theme::Edge), 255));
+
+	ImGuiID id = ImGui::GetID("##search");
+	if (ImGui::GetActiveID() != id && !hasPending && g_wndTexture && g_wndTexture->w_hwndSearch)
+		GetWindowTextA(g_wndTexture->w_hwndSearch, buf, sizeof(buf));
+
+	// the same field box as before: 6 in from the sides, as tall as the Entities filter
+	float left = 6, right = max(left + 60, full.x - 6), top = 5, bottom = full.y - 4;
+	float h = min(bottom - top, ImGui::GetFontSize() + 8);
+	float y = floorf((top + bottom - h) * 0.5f) + 1;
+	ImGui::SetCursorPos(ImVec2(left, y));
+	ImGui::SetNextItemWidth(right - left);
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(24, max(0.0f, floorf((h - ImGui::GetFontSize()) * 0.5f))));
+	if (ImGui::InputTextWithHint("##search", "Search...", buf, sizeof(buf), ImGuiInputTextFlags_EscapeClearsAll))
+	{
+		pending = buf;
+		hasPending = true;
+		PostMessage(wHwnd, WM_APP + 8, 0, 0);
+	}
+	ImGui::PopStyleVar();
+
+	// the magnifier in the left margin
+	const ImU32 ink = IM_COL32(150, 152, 155, 255);
+	ImVec2 o(left + 4, y + floorf((h - 16) * 0.5f));
+	dl->AddCircle(ImVec2(o.x + 6.5f, o.y + 6.5f), 4.4f, ink, 0, 1.6f);
+	dl->AddLine(ImVec2(o.x + 9.8f, o.y + 9.8f), ImVec2(o.x + 13.4f, o.y + 13.4f), ink, 2.4f);
+	ImGui::End();
+}
+
 void WndTexStrip_Create()
 {
 	if (g_hwndTexStrip)
@@ -1033,8 +1119,17 @@ void WndTexStrip_Create()
 	sc.hCursor = LoadCursor(NULL, IDC_IBEAM);
 	sc.lpszClassName = "EqdTexSearch";
 	RegisterClassA(&sc);
-	g_hwndTexSearchBar = CreateWindowExA(0, "EqdTexSearch", "", WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
-		0, 0, 100, TEXSEARCH_H, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
+	s_texSearch = new TexSearchPanel();
+	s_texSearch->Initialize(g_hwndMain);
+	if (s_texSearch->wHwnd)
+		g_hwndTexSearchBar = s_texSearch->wHwnd;
+	else
+	{	// no GL for it: the Win32 search bar
+		delete s_texSearch;
+		s_texSearch = nullptr;
+		g_hwndTexSearchBar = CreateWindowExA(0, "EqdTexSearch", "", WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+			0, 0, 100, TEXSEARCH_H, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
+	}
 	WNDCLASSA wc = {};
 	wc.lpfnWndProc = TexStrip_Proc;
 	wc.hInstance = g_qeglobals.d_hInstance;
@@ -1044,7 +1139,7 @@ void WndTexStrip_Create()
 	g_hwndTexStrip = CreateWindowExA(0, "EqdTexStrip", "", WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
 		0, 0, 100, TEXSTRIP_H, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
 	// start with whatever the browser was already searching for
-	if (g_wndTexture && g_wndTexture->w_hwndSearch)
+	if (!s_texSearch && g_wndTexture && g_wndTexture->w_hwndSearch)
 	{
 		char text[64] = "";
 		GetWindowTextA(g_wndTexture->w_hwndSearch, text, sizeof(text));

@@ -10,6 +10,10 @@
 
 static void Color(COLORREF c) { glColor3ub(GetRValue(c), GetGValue(c), GetBValue(c)); }
 
+// docked in the Textures tab the browser has a thin frame. drawn here rather than as a
+// Windows border, which is painted apart from the GL picture and lags when the panes move
+bool g_texBrowserFrame;
+
 // a renderer is bound to one view for its entire lifetime
 TexBrowserRenderer::TexBrowserRenderer(TextureView &view) : tv(view) {}
 TexBrowserRenderer::~TexBrowserRenderer() {}
@@ -183,6 +187,23 @@ void TexBrowserRenderer::Draw()
 	glRectf(0, bottom, (float)full, bottom + TEXBAR_HEIGHT);
 
 	// the buttons and search box on top of it are Windows controls (WndTexture)
+
+	if (g_texBrowserFrame)
+	{	// 1 px all round, the color Windows gave the border (the scrollbar sits inside it)
+		glMatrixMode(GL_PROJECTION);
+		glLoadIdentity();
+		glOrtho(0, full, 0, tvh, -100, 100);
+		glMatrixMode(GL_MODELVIEW);
+		glPushMatrix();
+		glLoadIdentity();
+		Color(RGB(100, 100, 100));
+		glRectf(0, 0, (float)full, 1);
+		glRectf(0, (float)tvh - 1, (float)full, (float)tvh);
+		glRectf(0, 0, 1, (float)tvh);
+		glRectf((float)full - 1, 0, (float)full, (float)tvh);
+		glPopMatrix();
+		glMatrixMode(GL_PROJECTION);
+	}
 
 	// reset the current texture
 	glBindTexture(GL_TEXTURE_2D, 0);

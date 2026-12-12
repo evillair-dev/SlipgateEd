@@ -11,6 +11,7 @@
 #include "select.h"
 #include "TextureTool.h"
 #include "WndMain.h"
+#include "ImGuiHost.h"
 #include "WndCamera.h"
 #include "WndConsole.h"
 #include "WndSurf.h"
@@ -199,6 +200,7 @@ void Main_Init()
 
 		g_qeconfig.Load();
 		Theme::uiFontSize = min(max(11, g_cfgUI.UIFontSize), 18);
+		ImGuiHost::ThemeFromStyle();	// Win32 colors from the ImGui style, before any window exists
 
 		WndMain_Create();
 
@@ -262,7 +264,8 @@ void Main_Loop()
 					// sikk - We don't want QE3 to handle accelerator shortcuts when editing text in the Entity & Console Windows
 					bool searching = (g_wndTexture && msg.hwnd == g_wndTexture->w_hwndSearch)
 						|| (g_wndEntity && msg.hwnd == g_wndEntity->w_hwndFilter)
-						|| (g_hwndTexPick && (msg.hwnd == g_hwndTexPick || IsChild(g_hwndTexPick, msg.hwnd)));
+						|| (g_hwndTexPick && (msg.hwnd == g_hwndTexPick || IsChild(g_hwndTexPick, msg.hwnd)))
+						|| ImGuiHost::FocusedWantsTyping();	// typing in an ImGui panel
 					if (searching && msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
 						SetWindowText(msg.hwnd, "");
 					if (searching || !TranslateAccelerator(g_hwndMain, accelerators, &msg))

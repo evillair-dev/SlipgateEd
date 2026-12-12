@@ -10,6 +10,7 @@
 #include "strlib.h"
 #include "IO.h"
 #include "Theme.h"
+#include "ImGuiHost.h"
 #include "Command.h"
 #include "CameraView.h"
 #include "BuildDlg.h"
@@ -74,18 +75,15 @@ SelectDir
 */
 bool SelectDir(HWND h, bool format, char* title)
 {
-	BROWSEINFO bi = { 0 };
-	LPITEMIDLIST pidl;
-	
-	bi.hwndOwner = h;
-	bi.lpszTitle = title;
-	pidl = SHBrowseForFolder(&bi);
-
-	if (pidl != 0)
+	// the Explorer folder picker (dark with Windows' dark mode), like the other file pickers
+	char current[MAX_PATH] = "";
+	GetWindowTextA(h, current, sizeof(current));
+	std::string chosen;
+	if (FilePick::Show(GetAncestor(h, GA_ROOT), FilePick::FOLDER, chosen, current, NULL, title))
 	{
 		char DirName[MAX_PATH];
-
-		if (SHGetPathFromIDList(pidl, DirName))
+		strncpy(DirName, chosen.c_str(), MAX_PATH - 1);
+		DirName[MAX_PATH - 1] = 0;
 		{
 			SetStr(szDirName, DirName, "\\", NULL, NULL);
 			if (format)
@@ -94,8 +92,6 @@ bool SelectDir(HWND h, bool format, char* title)
 				Path_Convert(DirName, '\\', szDirName);
 			SetWindowText(h, DirName);
 		}
-
-		GlobalFree(pidl);
 		return true;
 	}
 	return false;
@@ -758,7 +754,7 @@ static int prefPage = 0, prefTabHot = -1;
 
 static HFONT Pref_BoldFont()
 {
-	static HFONT font = CreateFontA(-Theme::uiFontSize, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+	static HFONT font = CreateFontA(-Theme::UIFontEm(), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Source Sans Pro");
 	return font;
 }
@@ -1470,7 +1466,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_ANISO, "Sharper textures at a slant. Off is fastest." },
 		{ IDC_PREF_SHADOWS, "Shadows from light entities in the 3D view." },
 		{ IDC_PREF_FOG, "How far the 3D view fogs out. Fog is switched on in View > Toggle > Fog." },
-		{ IDC_PREF_FONTSIZE, "Size of the text in the editor's panels and dialogs, in pixels (the menu bar keeps the system size). Applies after a restart." },
+		{ IDC_PREF_FONTSIZE, "Size of the text in the editor's panels and dialogs, in pixels (the menu bar keeps the system size). The Surface, Entity and Textures panels change at once, the rest after a restart." },
 		{ IDC_PREF_ENHANCED, "Shows the light preview, shadows and contrast below in the 3D view. Off gives the plain viewport lighting. Same as the sphere button in the Toggle Band and View > Toggle > Enhanced 3D Lighting." },
 		{ IDC_PREF_QBLEND, "Quick Light (the compiled lightmaps) against the Enhanced lighting. 0% shows the lightmaps only, 100% the Enhanced lighting only, in between mixes them. Faces edited since the compile always use the Enhanced lighting when it is on." },
 		{ IDC_PREF_SKYAMB, "Extra flat light from the map's _sunlight, _sunlight2 and _minlight keys. 30% is the normal amount." },
@@ -2003,6 +1999,11 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.LightShadows = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_GETCURSEL, 0, 0)), 2);
 	cfgUI.EnhancedLighting = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.UIFontSize = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_GETPOS, 0, 0);
+	if (Theme::uiFontSize != min(max(11, cfgUI.UIFontSize), 18))
+	{	// the ImGui panels take the new size now; Win32 text after a restart
+		Theme::uiFontSize = min(max(11, cfgUI.UIFontSize), 18);
+		ImGuiHost::UIFontChanged();
+	}
 	cfgUI.SkyAmbient = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.QuickBlend = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.ToolOpacity = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TOOLALPHA, TBM_GETPOS, 0, 0) * 10;

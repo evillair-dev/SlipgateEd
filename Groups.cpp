@@ -521,7 +521,7 @@ namespace
 			GetClientRect(dlg, &r);
 			footer = r;
 			footer.top = r.bottom - footerH;
-			Theme::Fill(dc, footer, Theme::Edge);
+			Theme::Fill(dc, footer, Theme::Panel);	// no darker band under the buttons: like the ImGui panels
 			EndPaint(dlg, &ps);
 			return TRUE;
 		}

@@ -1,4 +1,4 @@
-# (touched so Visual Studio re-scans the source list: ImGuiHost.cpp and imgui/ are removed)
+# (touched so Visual Studio re-scans the source list: ImGuiHost.cpp and the imgui/ folder are new)
 cmake_minimum_required(VERSION 3.25)
 project(quaked3 LANGUAGES CXX RC)
 
@@ -14,6 +14,13 @@ file(GLOB SOURCES CONFIGURE_DEPENDS "*.cpp" "*.h")
 list(FILTER SOURCES EXCLUDE REGEX "/(CmdTransform|build|win_proj|WndView)\\.cpp$")
 add_executable(quaked3 WIN32 ${SOURCES} win_qe3.rc)
 set_target_properties(quaked3 PROPERTIES OUTPUT_NAME eQuakEd)
+
+# Dear ImGui (docking branch, v1.93.1-docking), vendored in imgui/ with its Win32 + OpenGL3 backends.
+# listed here because the glob above only looks at this folder
+file(GLOB IMGUI_SOURCES CONFIGURE_DEPENDS "imgui/*.cpp" "imgui/*.h")
+target_sources(quaked3 PRIVATE ${IMGUI_SOURCES})
+target_include_directories(quaked3 PRIVATE "${CMAKE_SOURCE_DIR}/imgui")
+source_group("imgui" FILES ${IMGUI_SOURCES})
 
 target_compile_definitions(quaked3 PRIVATE GLM_ENABLE_EXPERIMENTAL GLM_FORCE_CTOR_INIT _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(quaked3 PRIVATE GLEW::GLEW glm::glm opengl32 glu32 comctl32 dwmapi uxtheme)

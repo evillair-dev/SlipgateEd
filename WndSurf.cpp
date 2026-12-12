@@ -16,6 +16,8 @@
 #include "Window.h"
 #include "CmdTextureMod.h"
 #include "WindowGL.h"
+#include "ImGuiHost.h"
+#include "imgui/imgui.h"
 
 
 /*
@@ -151,8 +153,10 @@ WndSurf_SetField
 only touch a field that is really changing, to keep the window from flickering
 ==============
 */
+static void WndSurf_PanelRedraw();
 static void WndSurf_SetField(int id, const std::string &text)
 {
+	WndSurf_PanelRedraw();	// the ImGui panel shows these fields
 	if (GetDialogText(g_hwndSurfaceDlg, id) != text)
 		SetDialogText(g_hwndSurfaceDlg, id, text);
 	SendDlgItemMessage(g_hwndSurfaceDlg, id, EM_SETMODIFY, FALSE, 0);
@@ -2107,6 +2111,237 @@ static void WndSurf_CreateUVView(HWND dlg)
 }
 
 /*
+==============================================================================
+
+SurfPanel
+
+the Surface Inspector's fields and buttons, drawn by Dear ImGui in one GL child
+under the UV view, so resizing the panel redraws in one go instead of control by
+control. the old Win32 controls still exist, hidden: they hold the values, and all
+the code that reads and applies them (WndSurf_ApplyField, _Spin, _Button) is unchanged
+
+==============================================================================
+*/
+class SurfPanel : public ImGuiHost
+{
+public:
+	SurfPanel() { name = "SurfPanel"; vbits = 0; minWidth = minHeight = 1; }
+	void Initialize(HWND dlg)
+	{
+		Create();
+		SetWindowLong(wHwnd, GWL_EXSTYLE, 0);
+		SetWindowLong(wHwnd, GWL_STYLE, WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_TABSTOP);
+		SetParent(wHwnd, dlg);
+		SetWindowPos(wHwnd, HWND_TOP, 0, 0, 10, 10, SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+	}
+
+protected:
+	char	buf[64][96] = {};	// each text field, by id - SI_TEXTURE
+	int		editing = -1;		// the field being typed in: not refreshed from the hidden control
+
+	void Draw() override;
+	int WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam) override
+	{
+		if (uMsg == WM_GETDLGCODE)
+			return DLGC_WANTALLKEYS | DLGC_WANTCHARS | DLGC_WANTARROWS | DLGC_WANTTAB;	// the dialog keeps none of our keys
+		return ImGuiHost::WindowProcedure(uMsg, wParam, lParam);
+	}
+
+	void Label(const char *text, float x, float y, float h, bool right = false, float w = 0);
+	void Field(int id, float x, float y, float w, float h);
+	void Spinner(int spin, int field, float x, float y, float w, float h);
+	bool Push(const char *text, int id, float x, float y, float w, float h);
+};
+static SurfPanel *s_panel;
+
+static void WndSurf_PanelRedraw()
+{
+	if (s_panel)
+		s_panel->Redraw();
+}
+
+void SurfPanel::Label(const char *text, float x, float y, float h, bool right, float w)
+{
+	ImVec2 sz = ImGui::CalcTextSize(text);
+	ImGui::SetCursorPos(ImVec2(right ? x + w - sz.x : x, y + floorf((h - sz.y) * 0.5f)));
+	ImGui::TextUnformatted(text);
+}
+
+// a text field mirroring a hidden edit control; typing applies on Enter or on leaving it
+void SurfPanel::Field(int id, float x, float y, float w, float h)
+{
+	char *b = buf[(id - SI_TEXTURE) & 63];
+	if (editing != id)
+		strncpy(b, GetDialogText(g_hwndSurfaceDlg, id).c_str(), 95);
+	ImGui::SetCursorPos(ImVec2(x, y));
+	ImGui::SetNextItemWidth(max(1.0f, w));
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, max(0.0f, floorf((h - ImGui::GetFontSize()) * 0.5f))));
+	ImGui::PushID(id);
+	ImGui::InputText("##f", b, 96);
+	ImGui::PopID();
+	ImGui::PopStyleVar();
+	if (ImGui::IsItemActive())
+		editing = id;
+	else if (editing == id)
+		editing = -1;
+	if (ImGui::IsItemDeactivatedAfterEdit())
+	{
+		SetDialogText(g_hwndSurfaceDlg, id, b);
+		SendDlgItemMessage(g_hwndSurfaceDlg, id, EM_SETMODIFY, TRUE, 0);
+		WndSurf_ApplyField(id);	// values; the step and fit boxes are read when used
+		editing = -1;
+	}
+}
+
+// up and down halves beside a number field; the wheel over the field steps it too
+void SurfPanel::Spinner(int spin, int field, float x, float y, float w, float h)
+{
+	bool fieldHovered = ImGui::IsItemHovered();	// the field just drawn
+	ImDrawList *dl = ImGui::GetWindowDrawList();
+	const ImVec2 o = ImGui::GetWindowPos();
+	for (int half = 0; half < 2; half++)
+	{
+		float top = y + half * floorf(h * 0.5f), bot = half ? y + h : y + floorf(h * 0.5f);
+		ImGui::SetCursorPos(ImVec2(x, top));
+		ImGui::PushID(spin * 2 + half);
+		ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+		bool hit = ImGui::InvisibleButton("##spin", ImVec2(w, max(1.0f, bot - top)));
+		ImGui::PopItemFlag();
+		ImGui::PopID();
+		ImU32 bg = ImGui::GetColorU32(ImGui::IsItemActive() ? ImGuiCol_ButtonActive : ImGui::IsItemHovered() ? ImGuiCol_ButtonHovered : ImGuiCol_Button);
+		ImVec2 a(o.x + x, o.y + top), c(o.x + x + w, o.y + bot);
+		dl->AddRectFilled(a, c, bg, ImGui::GetStyle().FrameRounding, half ? ImDrawFlags_RoundCornersBottomRight : ImDrawFlags_RoundCornersTopRight);
+		float cx = floorf((a.x + c.x) * 0.5f), cy = floorf((a.y + c.y) * 0.5f);
+		ImU32 tc = ImGui::GetColorU32(ImGuiCol_Text);
+		if (half)
+			dl->AddTriangleFilled(ImVec2(cx - 3, cy - 1), ImVec2(cx + 4, cy - 1), ImVec2(cx + 0.5f, cy + 2.5f), tc);
+		else
+			dl->AddTriangleFilled(ImVec2(cx - 3, cy + 2), ImVec2(cx + 4, cy + 2), ImVec2(cx + 0.5f, cy - 1.5f), tc);
+		if (hit)
+			WndSurf_Spin(spin, half ? 1 : -1);	// up raises the value (an up-down control's delta is reversed)
+	}
+	float wheel = ImGui::GetIO().MouseWheel;
+	if (fieldHovered && wheel != 0 && editing != field)
+		WndSurf_Spin(spin, wheel > 0 ? -1 : 1);
+}
+
+bool SurfPanel::Push(const char *text, int id, float x, float y, float w, float h)
+{
+	ImGui::SetCursorPos(ImVec2(x, y));
+	ImGui::PushID(id);
+	bool hit = ImGui::Button(text, ImVec2(max(1.0f, w), h));
+	ImGui::PopID();
+	if (hit)
+		WndSurf_Button(id);
+	return hit;
+}
+
+/*
+==================
+SurfPanel::Draw
+
+the same rows, sizes and gaps WndSurf_Layout gave the Win32 controls
+==================
+*/
+void SurfPanel::Draw()
+{
+	const ImVec2 full = ImGui::GetIO().DisplaySize;
+	ImGui::SetNextWindowPos(ImVec2(0, 0));
+	ImGui::SetNextWindowSize(full);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+	ImGui::Begin("##surf", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove
+		| ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBringToFrontOnFocus);
+	ImGui::PopStyleVar();
+
+	const float m = 10, label = 54, lgap = 8, H = 24, P = 30, gap = 6, groupGap = 12;
+	float w = max(280.0f, min(560.0f, full.x)) - m * 2;
+	float x = max(m, floorf((full.x - w) / 2));
+	float y = 6;
+	float fx = x + label + lgap, fw = w - label - lgap;
+
+	// Texture  [name ...........]  64 x 64
+	Label("Texture", x, y, H);
+	Field(SI_TEXTURE, fx, y, fw - 80 - gap, H);
+	Label(GetDialogText(g_hwndSurfaceDlg, SI_SIZE).c_str(), x + w - 80, y, H, true, 80);
+	y += P + groupGap;
+
+	// Offset / Scale / Angle rows: [value(s)]  step [n]
+	const float stepW = 48, stepL = 34;
+	float valW = fw - gap * 2 - stepL - stepW;
+	float half = floorf((valW - gap) / 2);
+	float stepX = x + w - stepW;
+	static const char *rows[3] = { "Offset", "Scale", "Angle" };
+	for (int row = 0; row < 3; row++)
+	{
+		Label(rows[row], x, y, H);
+		if (row < 2)
+		{
+			int e = SI_SHIFTX + row * 2;
+			Field(e, fx, y, half - 17, H);
+			Spinner(e - SI_SHIFTX + SI_SPINSHIFTX, e, fx + half - 17, y, 17, H);
+			Field(e + 1, fx + half + gap, y, half - 17, H);
+			Spinner(e + 1 - SI_SHIFTX + SI_SPINSHIFTX, e + 1, fx + half + gap + half - 17, y, 17, H);
+		}
+		else
+		{	// Angle [value] [-90][+90]
+			Field(SI_ANGLE, fx, y, half - 17, H);
+			Spinner(SI_SPINANGLE, SI_ANGLE, fx + half - 17, y, 17, H);
+			float bw = floorf((half - gap) / 2);
+			Push("-90\xC2\xB0", SI_ROTLEFT, fx + half + gap, y, bw, H);
+			Push("+90\xC2\xB0", SI_ROTRIGHT, fx + half + gap * 2 + bw, y, half - bw - gap, H);
+		}
+		Label("step", stepX - gap - stepL, y, H);
+		Field(SI_STEPSHIFT + row, stepX, y, stepW, H);
+		y += P;
+	}
+	y += groupGap;
+
+	// [Flip H][Flip V][Reset][Match Grid], and Justify's row: equal widths, 4 apart
+	auto row = [&](const char *const *names, const int *ids, int count, float rx, float rw) {
+		for (int i = 0; i < count; i++)
+		{
+			float l = rx + floorf((rw + 4) * i / count), r = rx + floorf((rw + 4) * (i + 1) / count) - 4;
+			Push(names[i], ids[i], l, y, r - l, H);
+		}
+	};
+	static const char *flipN[] = { "Flip H", "Flip V", "Reset", "Match Grid" };
+	static const int flipI[] = { SI_FLIPH, SI_FLIPV, SI_RESET, SI_MATCHGRID };
+	row(flipN, flipI, 4, x, w);
+	y += P;
+	static const char *justN[] = { "Left", "Right", "Top", "Bottom", "Center" };
+	static const int justI[] = { SI_LEFT, SI_RIGHT, SI_TOP, SI_BOTTOM, SI_CENTER };
+	Label("Justify", x, y, H);
+	row(justN, justI, 5, fx, fw);
+	y += P + groupGap;
+
+	// [Fit]  W [n]  H [n]
+	const float fitB = 44, wl = 18;
+	float num = max(50.0f, floorf((w - fitB - gap * 3 - wl * 2) / 2));
+	float cx = x;
+	Push("Fit", SI_FIT, cx, y, fitB, H);			cx += fitB + gap * 2;
+	Label("W", cx, y, H);							cx += wl;
+	Field(SI_FITW, cx, y, num - 17, H);
+	Spinner(SI_SPINFITW, SI_FITW, cx + num - 17, y, 17, H);	cx += num + gap;
+	Label("H", cx, y, H);							cx += wl;
+	float hw = max(40.0f, x + w - cx);
+	Field(SI_FITH, cx, y, hw - 17, H);
+	Spinner(SI_SPINFITH, SI_FITH, cx + hw - 17, y, 17, H);
+	y += P;
+
+	// Projection  (o) Axial  (o) Face
+	Label("Projection", x, y, H);
+	int proj = g_cfgEditor.TexProjectionMode == TEX_PROJECT_FACE ? 1 : 0;
+	ImGui::SetCursorPos(ImVec2(fx + 24, y + floorf((H - ImGui::GetFrameHeight()) * 0.5f)));
+	if (ImGui::RadioButton("Axial", proj == 0))
+		WndSurf_Button(SI_AXIAL);
+	ImGui::SetCursorPos(ImVec2(fx + 24 + 76 + gap * 2, y + floorf((H - ImGui::GetFrameHeight()) * 0.5f)));
+	if (ImGui::RadioButton("Face", proj == 1))
+		WndSurf_Button(SI_FACE);
+
+	ImGui::End();
+}
+
+/*
 =================
 WndSurf_Layout
 =================
@@ -2154,6 +2389,14 @@ static void WndSurf_Layout()
 		MoveWindow(g_uv.wnd, 4, 4, max(0, (int)rc.right - 8), viewH, TRUE);
 		ShowWindow(g_uv.wnd, SW_SHOWNA);
 		y = 4 + viewH + 10;
+	}
+	if (s_panel && s_panel->wHwnd)
+	{	// the ImGui panel draws every field and button under the UV view
+		int top = y - 6;	// its first row sits 6 down, where the old first row was
+		MoveWindow(s_panel->wHwnd, 0, top, (int)rc.right, max(1, (int)rc.bottom - top), TRUE);
+		RedrawWindow(g_hwndSurfaceDlg, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_NOCHILDREN);
+		s_panel->Redraw();
+		return;
 	}
 
 	// Texture  [name ...........]  64 x 64
@@ -2242,6 +2485,13 @@ INT_PTR CALLBACK SurfaceDlgProc(
 		WndSurf_CreateControls(hwndDlg);
 		Theme::DarkDialog(hwndDlg);
 		WndSurf_CreateUVView(hwndDlg);	// after theming, which would give it a border
+		{	// the fields and buttons: one ImGui panel. the Win32 controls stay, hidden, holding the values
+			for (HWND c = GetWindow(hwndDlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
+				if (c != g_uv.wnd)
+					ShowWindow(c, SW_HIDE);
+			s_panel = new SurfPanel();
+			s_panel->Initialize(hwndDlg);
+		}
 		SetWindowLong(hwndDlg, GWL_EXSTYLE, GetWindowLong(hwndDlg, GWL_EXSTYLE) | QE3_FLOAT_EXSTYLE);	// thin title bar like the other floating panels
 		SetWindowLong(hwndDlg, GWL_STYLE, (GetWindowLong(hwndDlg, GWL_STYLE) & ~(WS_SYSMENU | WS_CAPTION | DS_MODALFRAME)) | WS_THICKFRAME);	// our own header, and it sizes
 		Window::DarkTitleBar(hwndDlg);
@@ -2294,6 +2544,17 @@ INT_PTR CALLBACK SurfaceDlgProc(
 	case WM_CLOSE:
 		WndSurf_Close();
 		return TRUE;
+
+	case WM_DESTROY:
+		if (s_panel)
+		{	// the dialog goes (it's remade when opened again): its ImGui panel with it
+			SurfPanel *p = s_panel;
+			s_panel = nullptr;
+			if (p->wHwnd)
+				DestroyWindow(p->wHwnd);
+			delete p;
+		}
+		return FALSE;
 
 	case WM_MOVING:
 	case WM_SIZING:

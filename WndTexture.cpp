@@ -333,8 +333,10 @@ int WndTexture::OnResized()
 	int width = max(1, (int)clientRect.right - bar);
 	texv->extraWidth = bar;
 	texv->Resize(width, clientRect.bottom);
+	extern bool g_texBrowserFrame;
+	const int inset = g_texBrowserFrame ? 1 : 0;	// inside the frame the renderer draws
 	if (w_hwndScroll)	// stops above the filter bar
-		MoveWindow(w_hwndScroll, width, 0, bar, max(0, (int)clientRect.bottom - TEXBAR_HEIGHT), TRUE);
+		MoveWindow(w_hwndScroll, width - inset, inset, bar, max(0, (int)clientRect.bottom - TEXBAR_HEIGHT - 2 * inset), TRUE);
 	for (int i = 0; i < TEXBTN_COUNT; i++)
 		if (w_hwndButtons[i])
 			MoveWindow(w_hwndButtons[i], MARGIN_X + i * TEXBTN_STEP, clientRect.bottom - TEXBAR_HEIGHT + 4,

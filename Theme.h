@@ -11,14 +11,24 @@
 
 namespace Theme
 {
-	const COLORREF Panel	= RGB(57, 58, 59);
-	const COLORREF Field	= RGB(31, 32, 33);
-	const COLORREF Console	= RGB(27, 27, 27);
-	const COLORREF Button	= RGB(74, 76, 78);
-	const COLORREF Hot		= RGB(88, 90, 92);
-	const COLORREF Edge		= RGB(40, 41, 42);
-	const COLORREF Text		= RGB(214, 214, 214);
-	const COLORREF Accent	= RGB(255, 141, 10);
+	// the defaults; at startup they're taken from the ImGui style (ImGuiHost::ThemeFromStyle),
+	// so the Win32 panels and dialogs match the ImGui ones
+	inline COLORREF Panel	= RGB(57, 58, 59);
+	inline COLORREF Field	= RGB(31, 32, 33);
+	inline COLORREF Console	= RGB(27, 27, 27);
+	inline COLORREF Button	= RGB(74, 76, 78);
+	inline COLORREF Hot		= RGB(88, 90, 92);
+	inline COLORREF Edge		= RGB(40, 41, 42);
+	inline COLORREF Text		= RGB(214, 214, 214);
+	inline COLORREF Accent	= RGB(255, 141, 10);
+	inline COLORREF Check	= RGB(255, 141, 10);	// checkbox tick and radio dot
+	inline int		Rounding = 0;					// corner radius of fields and buttons, px
+	inline COLORREF ScrollTrack = RGB(31, 32, 33);	// scrollbars, as ImGui draws them
+	inline COLORREF ScrollGrab = RGB(79, 79, 79);
+	inline COLORREF ScrollGrabHot = RGB(105, 105, 105);
+	inline COLORREF Select = RGB(66, 68, 70);
+	// set by ImGuiHost: puts an ImGui view of a read-only multi-line edit over it (the edit keeps the text)
+	inline HWND (*TextViewHook)(HWND edit) = nullptr;	// selected row in tree and list views (ImGui Header)
 
 	// Source Sans Pro is built into the exe (see win_qe3.rc)
 	inline void LoadFonts(HINSTANCE inst)
@@ -34,9 +44,13 @@ namespace Theme
 
 	inline int uiFontSize = 15;	// pixel height, set from the config at startup
 
+	// GDI sizes a font by its em, ImGui by its whole line (about 1.26 em for Source Sans Pro):
+	// this em makes Win32 text the size of the ImGui panels' (uiFontSize + 2 px)
+	inline int UIFontEm() { return (int)((uiFontSize + 2) / 1.257f + 0.5f); }
+
 	inline HFONT UIFont()
 	{
-		static HFONT font = CreateFontA(-uiFontSize, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+		static HFONT font = CreateFontA(-UIFontEm(), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Source Sans Pro");
 		return font;
 	}
@@ -63,6 +77,693 @@ namespace Theme
 
 	inline void Fill(HDC dc, const RECT &r, COLORREF c) { FillRect(dc, &r, Brush(c)); }
 	inline void Frame(HDC dc, const RECT &r, COLORREF c) { FrameRect(dc, &r, Brush(c)); }
+
+	inline COLORREF Mix(COLORREF a, COLORREF b, int alpha256)	// a over b
+	{
+		return RGB((GetRValue(a) * alpha256 + GetRValue(b) * (256 - alpha256)) >> 8,
+			(GetGValue(a) * alpha256 + GetGValue(b) * (256 - alpha256)) >> 8,
+			(GetBValue(a) * alpha256 + GetBValue(b) * (256 - alpha256)) >> 8);
+	}
+
+	// a filled box with rounded corners (smooth, like ImGui's), on bg.
+	// left/right: which side's corners are round
+	inline void RoundFill(HDC dc, const RECT &r, int rad, COLORREF fill, COLORREF bg, bool left = true, bool right = true)
+	{
+		int w = r.right - r.left, h = r.bottom - r.top;
+		if (rad > w / 2) rad = w / 2;
+		if (rad > h / 2) rad = h / 2;
+		if (rad <= 0 || w <= 0 || h <= 0)
+		{
+			Fill(dc, r, fill);
+			return;
+		}
+		RECT mid = { r.left + (left ? rad : 0), r.top, r.right - (right ? rad : 0), r.bottom };
+		Fill(dc, mid, fill);
+		if (left)
+		{
+			RECT side = { r.left, r.top + rad, r.left + rad, r.bottom - rad };
+			Fill(dc, side, fill);
+		}
+		if (right)
+		{
+			RECT side = { r.right - rad, r.top + rad, r.right, r.bottom - rad };
+			Fill(dc, side, fill);
+		}
+		for (int corner = 0; corner < 4; corner++)
+		{
+			bool isRight = (corner & 1) != 0, isBottom = (corner & 2) != 0;
+			if ((isRight && !right) || (!isRight && !left))
+				continue;
+			int x0 = isRight ? r.right - rad : r.left, y0 = isBottom ? r.bottom - rad : r.top;
+			float cx = isRight ? (float)(r.right - rad) : (float)(r.left + rad);
+			float cy = isBottom ? (float)(r.bottom - rad) : (float)(r.top + rad);
+			for (int y = 0; y < rad; y++)
+				for (int x = 0; x < rad; x++)
+				{
+					int hits = 0;
+					for (int s = 0; s < 4; s++)
+					{
+						float px = x0 + x + 0.25f + 0.5f * (s & 1), py = y0 + y + 0.25f + 0.5f * (s >> 1);
+						if ((px - cx) * (px - cx) + (py - cy) * (py - cy) <= (float)(rad * rad))
+							hits++;
+					}
+					SetPixel(dc, x0 + x, y0 + y, hits == 4 ? fill : hits == 0 ? bg : Mix(fill, bg, hits * 64));
+				}
+		}
+	}
+
+	// a Windows scrollbar painted over as ImGui's: a dark track and a thin rounded grab, no arrows.
+	// Windows still does the clicking and dragging (the arrows' ends just look like track)
+	inline void PaintScrollbar(HWND wnd, LONG which)
+	{
+		SCROLLBARINFO sbi = { sizeof(sbi) };
+		if (!GetScrollBarInfo(wnd, which, &sbi) || (sbi.rgstate[0] & (STATE_SYSTEM_INVISIBLE | STATE_SYSTEM_OFFSCREEN)))
+			return;
+		RECT wr, bar = sbi.rcScrollBar;
+		GetWindowRect(wnd, &wr);
+		OffsetRect(&bar, -wr.left, -wr.top);
+		if (bar.right <= bar.left || bar.bottom <= bar.top)
+			return;
+		const bool vertical = which == OBJID_VSCROLL;
+		HDC dc = GetWindowDC(wnd);
+		Fill(dc, bar, ScrollTrack);
+		if (!(sbi.rgstate[0] & STATE_SYSTEM_UNAVAILABLE) && sbi.xyThumbBottom > sbi.xyThumbTop)
+		{
+			POINT cur;
+			GetCursorPos(&cur);
+			const bool hot = PtInRect(&sbi.rcScrollBar, cur) != 0;
+			const int inset = 3;
+			RECT grab = vertical
+				? RECT{ bar.left + inset, bar.top + sbi.xyThumbTop, bar.right - inset, bar.top + sbi.xyThumbBottom }
+				: RECT{ bar.left + sbi.xyThumbTop, bar.top + inset, bar.left + sbi.xyThumbBottom, bar.bottom - inset };
+			int thick = vertical ? grab.right - grab.left : grab.bottom - grab.top;
+			RoundFill(dc, grab, thick / 2, hot ? ScrollGrabHot : ScrollGrab, ScrollTrack);
+		}
+		ReleaseDC(wnd, dc);
+	}
+	inline void PaintScrollbars(HWND wnd)
+	{
+		LONG style = GetWindowLong(wnd, GWL_STYLE);
+		if (style & WS_VSCROLL)
+			PaintScrollbar(wnd, OBJID_VSCROLL);
+		if (style & WS_HSCROLL)
+			PaintScrollbar(wnd, OBJID_HSCROLL);
+	}
+
+	// a 1 px rounded outline (smooth corners), leaving the inside alone
+	inline void RoundFrame(HDC dc, const RECT &r, int rad, COLORREF line, COLORREF bg)
+	{
+		int w = r.right - r.left, h = r.bottom - r.top;
+		if (rad > w / 2) rad = w / 2;
+		if (rad > h / 2) rad = h / 2;
+		if (rad <= 1)
+		{
+			Frame(dc, r, line);
+			return;
+		}
+		RECT t = { r.left + rad, r.top, r.right - rad, r.top + 1 }, b = { r.left + rad, r.bottom - 1, r.right - rad, r.bottom };
+		RECT lft = { r.left, r.top + rad, r.left + 1, r.bottom - rad }, rgt = { r.right - 1, r.top + rad, r.right, r.bottom - rad };
+		Fill(dc, t, line);
+		Fill(dc, b, line);
+		Fill(dc, lft, line);
+		Fill(dc, rgt, line);
+		for (int corner = 0; corner < 4; corner++)
+		{
+			bool isRight = (corner & 1) != 0, isBottom = (corner & 2) != 0;
+			int x0 = isRight ? r.right - rad : r.left, y0 = isBottom ? r.bottom - rad : r.top;
+			float cx = isRight ? (float)(r.right - rad) : (float)(r.left + rad);
+			float cy = isBottom ? (float)(r.bottom - rad) : (float)(r.top + rad);
+			const float outer = (float)rad, inner = (float)rad - 1;
+			for (int y = 0; y < rad; y++)
+				for (int x = 0; x < rad; x++)
+				{
+					int hits = 0;
+					for (int s = 0; s < 4; s++)
+					{
+						float px = x0 + x + 0.25f + 0.5f * (s & 1), py = y0 + y + 0.25f + 0.5f * (s >> 1);
+						float d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
+						if (d2 <= outer * outer && d2 >= inner * inner)
+							hits++;
+					}
+					if (hits)	// the rest of the corner is the inside or outside: left as it is
+						SetPixel(dc, x0 + x, y0 + y, Mix(line, bg, hits * 64));
+				}
+		}
+	}
+
+	// text boxes and listboxes draw their own vertical scrollbar, as ImGui's: Windows' one is taken
+	// away (it painted itself over ours on every scroll, which flickered). the bar sits in the frame
+	const int FieldRing = 2;	// the rounded frame round fields and lists, px
+	const int OwnBarW = 10;
+	struct ownScroll_t { int first, total, visible; };
+	inline bool OwnBar(HWND wnd) { return GetPropA(wnd, "EqdOwnVS") != NULL; }
+	inline bool OwnScrollInfo(HWND wnd, ownScroll_t &s)
+	{
+		char cls[16] = "";
+		GetClassNameA(wnd, cls, sizeof(cls));
+		RECT c;
+		GetClientRect(wnd, &c);
+		if (!_stricmp(cls, "Edit"))
+		{
+			s.first = (int)SendMessage(wnd, EM_GETFIRSTVISIBLELINE, 0, 0);
+			s.total = (int)SendMessage(wnd, EM_GETLINECOUNT, 0, 0);
+			HDC dc = GetDC(wnd);
+			HGDIOBJ old = SelectObject(dc, (HFONT)SendMessage(wnd, WM_GETFONT, 0, 0));
+			TEXTMETRICA tm;
+			GetTextMetricsA(dc, &tm);
+			SelectObject(dc, old);
+			ReleaseDC(wnd, dc);
+			s.visible = max(1, (int)c.bottom / max(1, (int)tm.tmHeight));
+		}
+		else
+		{
+			s.first = (int)SendMessage(wnd, LB_GETTOPINDEX, 0, 0);
+			s.total = (int)SendMessage(wnd, LB_GETCOUNT, 0, 0);
+			int ih = (int)SendMessage(wnd, LB_GETITEMHEIGHT, 0, 0);
+			s.visible = max(1, (int)c.bottom / max(1, ih));
+		}
+		return s.total > 0;
+	}
+	inline void OwnScrollTo(HWND wnd, int first)
+	{
+		ownScroll_t s;
+		if (!OwnScrollInfo(wnd, s))
+			return;
+		first = max(0, min(first, s.total - s.visible));
+		if (first == s.first)
+			return;
+		char cls[16] = "";
+		GetClassNameA(wnd, cls, sizeof(cls));
+		if (!_stricmp(cls, "Edit"))
+			SendMessage(wnd, EM_LINESCROLL, 0, first - s.first);
+		else
+			SendMessage(wnd, LB_SETTOPINDEX, first, 0);
+	}
+	inline RECT OwnBarRect(HWND wnd)	// window coordinates
+	{
+		RECT w;
+		GetWindowRect(wnd, &w);
+		OffsetRect(&w, -w.left, -w.top);
+		RECT b = { w.right - FieldRing - OwnBarW, w.top + FieldRing, w.right - FieldRing, w.bottom - FieldRing };
+		return b;
+	}
+	inline bool OwnGrab(HWND wnd, RECT &grab, ownScroll_t &s)
+	{
+		RECT bar = OwnBarRect(wnd);
+		if (!OwnScrollInfo(wnd, s) || s.total <= s.visible)
+			return false;
+		int h = bar.bottom - bar.top - 4, len = max(20, h * s.visible / s.total);
+		len = min(len, h);
+		int top = bar.top + 2 + (h - len) * min(s.first, s.total - s.visible) / max(1, s.total - s.visible);
+		grab = { bar.left + 2, top, bar.right - 2, top + len };
+		return true;
+	}
+	inline HWND ownDragWnd;
+	inline int ownDragOffset;
+	inline void PaintOwnBar(HWND wnd)
+	{
+		RECT bar = OwnBarRect(wnd), grab;
+		ownScroll_t s;
+		HDC dc = GetWindowDC(wnd);
+		Fill(dc, bar, ScrollTrack);
+		if (OwnGrab(wnd, grab, s))
+		{
+			POINT p;
+			GetCursorPos(&p);
+			RECT w;
+			GetWindowRect(wnd, &w);
+			p.x -= w.left;
+			p.y -= w.top;
+			bool hot = ownDragWnd == wnd || PtInRect(&bar, p);
+			RoundFill(dc, grab, (grab.right - grab.left) / 2, hot ? ScrollGrabHot : ScrollGrab, ScrollTrack);
+		}
+		ReleaseDC(wnd, dc);
+	}
+	inline void OwnDragTo(HWND wnd, int y)	// y in window coordinates
+	{
+		RECT bar = OwnBarRect(wnd), grab;
+		ownScroll_t s;
+		if (!OwnGrab(wnd, grab, s))
+			return;
+		int h = bar.bottom - bar.top - 4, len = grab.bottom - grab.top;
+		int top = y - ownDragOffset - (bar.top + 2);
+		OwnScrollTo(wnd, (int)((long long)top * (s.total - s.visible) / max(1, h - len) + 0) );
+	}
+
+	// tree and list views keep Windows' scrollbars (they need them to scroll), but those are cut away with a window
+	// region and a small window of ours sits in their place, drawn as ImGui's. Windows 11's dark bars repaint and
+	// fade by themselves, so painting over them never held
+	struct sbOverlay_t
+	{
+		HWND target;
+		int bar;			// SB_VERT or SB_HORZ
+		int corner;			// px at the end that is the size box, not track
+		SCROLLINFO last;
+		bool hot, drag;
+		int dragOffset;
+	};
+	inline bool OverlayGrab(sbOverlay_t *o, const RECT &c, RECT &grab, SCROLLINFO &si)
+	{
+		si = { sizeof(si), SIF_ALL };
+		if (!GetScrollInfo(o->target, o->bar, &si))
+			return false;
+		const bool v = o->bar == SB_VERT;
+		int len = (v ? c.bottom : c.right) - o->corner - 4;
+		int range = si.nMax - si.nMin + 1, page = max(1, (int)si.nPage);
+		if (len <= 0 || range <= page)
+			return false;
+		int glen = min(len, max(20, (int)((long long)len * page / range)));
+		int off = (int)((long long)(len - glen) * (si.nPos - si.nMin) / max(1, range - page));
+		const int in = max(2, (v ? c.right : c.bottom) / 4);	// a slim pill down the middle, as ImGui's
+		grab = v ? RECT{ in, 2 + off, c.right - in, 2 + off + glen } : RECT{ 2 + off, in, 2 + off + glen, c.bottom - in };
+		return true;
+	}
+	inline void OverlayScrollTo(sbOverlay_t *o, int target)
+	{	// line steps until there: works whatever units the control counts in
+		const UINT msg = o->bar == SB_VERT ? WM_VSCROLL : WM_HSCROLL;
+		for (int i = 0; i < 2000; i++)
+		{
+			SCROLLINFO si = { sizeof(si), SIF_POS };
+			GetScrollInfo(o->target, o->bar, &si);
+			if (si.nPos == target)
+				break;
+			SendMessage(o->target, msg, si.nPos < target ? SB_LINEDOWN : SB_LINEUP, 0);
+			SCROLLINFO after = { sizeof(after), SIF_POS };
+			GetScrollInfo(o->target, o->bar, &after);
+			if (after.nPos == si.nPos || (si.nPos < target) != (after.nPos < target))
+				break;	// stuck, or stepped past it
+		}
+		SendMessage(o->target, msg, SB_ENDSCROLL, 0);
+	}
+	inline LRESULT CALLBACK OverlayProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
+	{
+		sbOverlay_t *o = (sbOverlay_t*)GetWindowLongPtr(wnd, GWLP_USERDATA);
+		if (!o)
+			return DefWindowProc(wnd, msg, wParam, lParam);
+		RECT c;
+		GetClientRect(wnd, &c);
+		const bool v = o->bar == SB_VERT;
+		switch (msg)
+		{
+		case WM_NCDESTROY:
+			delete o;
+			SetWindowLongPtr(wnd, GWLP_USERDATA, 0);
+			break;
+		case WM_ERASEBKGND:
+			return TRUE;
+		case WM_PAINT:
+		{
+			PAINTSTRUCT ps;
+			HDC out = BeginPaint(wnd, &ps);
+			// drawn off screen and copied in one go: track then grab straight on screen showed in between
+			HDC dc = CreateCompatibleDC(out);
+			HBITMAP bmp = CreateCompatibleBitmap(out, max(1, (int)c.right), max(1, (int)c.bottom));
+			HGDIOBJ oldBmp = SelectObject(dc, bmp);
+			Fill(dc, c, ScrollTrack);
+			RECT grab;
+			SCROLLINFO si;
+			if (OverlayGrab(o, c, grab, si))
+				RoundFill(dc, grab, (v ? grab.right - grab.left : grab.bottom - grab.top) / 2,
+					(o->hot || o->drag) ? ScrollGrabHot : ScrollGrab, ScrollTrack);
+			BitBlt(out, 0, 0, c.right, c.bottom, dc, 0, 0, SRCCOPY);
+			SelectObject(dc, oldBmp);
+			DeleteObject(bmp);
+			DeleteDC(dc);
+			EndPaint(wnd, &ps);
+			return 0;
+		}
+		case WM_LBUTTONDOWN:
+		case WM_LBUTTONDBLCLK:
+		{
+			int p = v ? (short)HIWORD(lParam) : (short)LOWORD(lParam);
+			RECT grab;
+			SCROLLINFO si;
+			if (OverlayGrab(o, c, grab, si))
+			{
+				int g0 = v ? grab.top : grab.left, g1 = v ? grab.bottom : grab.right;
+				if (p >= g0 && p < g1)
+				{
+					o->drag = true;
+					o->dragOffset = p - g0;
+					SetCapture(wnd);
+				}
+				else
+					SendMessage(o->target, v ? WM_VSCROLL : WM_HSCROLL, p < g0 ? SB_PAGEUP : SB_PAGEDOWN, 0);
+			}
+			InvalidateRect(wnd, NULL, FALSE);
+			return 0;
+		}
+		case WM_MOUSEMOVE:
+			if (!o->hot)
+			{
+				o->hot = true;
+				TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, wnd, 0 };
+				TrackMouseEvent(&tme);
+				InvalidateRect(wnd, NULL, FALSE);
+			}
+			if (o->drag)
+			{
+				RECT grab;
+				SCROLLINFO si;
+				if (OverlayGrab(o, c, grab, si))
+				{
+					int len = (v ? c.bottom : c.right) - o->corner - 4;
+					int glen = v ? grab.bottom - grab.top : grab.right - grab.left;
+					int at = (v ? (short)HIWORD(lParam) : (short)LOWORD(lParam)) - o->dragOffset - 2;
+					int range = si.nMax - si.nMin + 1, page = max(1, (int)si.nPage);
+					int pos = si.nMin + (int)((long long)at * (range - page) / max(1, len - glen));
+					OverlayScrollTo(o, max(si.nMin, min(pos, si.nMin + range - page)));
+				}
+				InvalidateRect(wnd, NULL, FALSE);
+				UpdateWindow(wnd);
+			}
+			return 0;
+		case WM_MOUSELEAVE:
+			o->hot = false;
+			InvalidateRect(wnd, NULL, FALSE);
+			return 0;
+		case WM_LBUTTONUP:
+			if (o->drag)
+				ReleaseCapture();
+			return 0;
+		case WM_CAPTURECHANGED:
+			o->drag = false;
+			InvalidateRect(wnd, NULL, FALSE);
+			return 0;
+		case WM_MOUSEWHEEL:
+		case WM_MOUSEHWHEEL:
+			return SendMessage(o->target, msg, wParam, lParam);
+		}
+		return DefWindowProc(wnd, msg, wParam, lParam);
+	}
+	inline HWND OverlayFor(HWND target, int bar)
+	{
+		HWND ov = (HWND)GetPropA(target, bar == SB_VERT ? "EqdOvV" : "EqdOvH");
+		if (ov && IsWindow(ov))
+			return ov;
+		static ATOM atom = 0;
+		if (!atom)
+		{
+			WNDCLASSA wc = {};
+			wc.style = CS_DBLCLKS;
+			wc.lpfnWndProc = OverlayProc;
+			wc.hInstance = GetModuleHandle(NULL);
+			wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+			wc.lpszClassName = "EqdSBOverlay";
+			atom = RegisterClassA(&wc);
+		}
+		ov = CreateWindowExA(0, "EqdSBOverlay", "", WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 0, 0,
+			GetParent(target), NULL, GetModuleHandle(NULL), NULL);
+		sbOverlay_t *o = new sbOverlay_t{};
+		o->target = target;
+		o->bar = bar;
+		SetWindowLongPtr(ov, GWLP_USERDATA, (LONG_PTR)o);
+		SetPropA(target, bar == SB_VERT ? "EqdOvV" : "EqdOvH", ov);
+		return ov;
+	}
+	// puts the overlays where Windows' bars are now and cuts those out of the control; cheap when nothing changed
+	inline void OverlaySync(HWND wnd)
+	{
+		if (GetPropA(wnd, "EqdOvBusy"))
+			return;
+		SetPropA(wnd, "EqdOvBusy", (HANDLE)1);
+		RECT wr;
+		GetWindowRect(wnd, &wr);
+		const bool shown = IsWindowVisible(wnd) != 0;
+		// where Windows' bars are: between the client area and our ring (GetScrollBarInfo gave listboxes wrong)
+		RECT bars[2] = {};
+		bool has[2] = {};
+		{
+			const LONG style = GetWindowLong(wnd, GWL_STYLE);
+			RECT c;
+			GetClientRect(wnd, &c);
+			MapWindowPoints(wnd, NULL, (POINT*)&c, 2);	// screen
+			RECT v = { c.right, c.top, wr.right - FieldRing, c.bottom };
+			RECT h = { c.left, c.bottom, c.right, wr.bottom - FieldRing };
+			has[0] = shown && (style & WS_VSCROLL) && v.right > v.left && v.bottom > v.top;
+			has[1] = shown && (style & WS_HSCROLL) && h.right > h.left && h.bottom > h.top;
+			bars[0] = v;
+			bars[1] = h;
+		}
+		int corner = 0;
+		if (has[0] && has[1])
+		{	// the size box between them goes to the vertical one
+			corner = bars[1].bottom - bars[1].top;
+			bars[0].bottom += corner;
+		}
+		// the region: the window without the bars
+		RECT cut[2];
+		for (int i = 0; i < 2; i++)
+		{
+			cut[i] = has[i] ? bars[i] : RECT{};
+			OffsetRect(&cut[i], -wr.left, -wr.top);
+		}
+		RECT *saved = (RECT*)GetPropA(wnd, "EqdOvCut");
+		if (!saved)
+		{
+			saved = new RECT[3]{};
+			SetPropA(wnd, "EqdOvCut", saved);
+		}
+		RECT size = { 0, 0, wr.right - wr.left, wr.bottom - wr.top };
+		if (memcmp(&saved[0], &cut[0], sizeof(RECT)) || memcmp(&saved[1], &cut[1], sizeof(RECT)) || memcmp(&saved[2], &size, sizeof(RECT)))
+		{
+			saved[0] = cut[0];
+			saved[1] = cut[1];
+			saved[2] = size;
+			if (has[0] || has[1])
+			{
+				HRGN rgn = CreateRectRgnIndirect(&size);
+				for (int i = 0; i < 2; i++)
+					if (has[i])
+					{
+						HRGN hole = CreateRectRgnIndirect(&cut[i]);
+						CombineRgn(rgn, rgn, hole, RGN_DIFF);
+						DeleteObject(hole);
+					}
+				SetWindowRgn(wnd, rgn, TRUE);
+			}
+			else
+				SetWindowRgn(wnd, NULL, TRUE);
+		}
+		const int sb[2] = { SB_VERT, SB_HORZ };
+		for (int i = 0; i < 2; i++)
+		{
+			HWND ov = (HWND)GetPropA(wnd, i ? "EqdOvH" : "EqdOvV");
+			if (!has[i])
+			{
+				if (ov && IsWindowVisible(ov))
+					ShowWindow(ov, SW_HIDE);
+				continue;
+			}
+			ov = OverlayFor(wnd, sb[i]);
+			sbOverlay_t *o = (sbOverlay_t*)GetWindowLongPtr(ov, GWLP_USERDATA);
+			o->corner = i == 0 ? corner : 0;
+			RECT r = bars[i];
+			MapWindowPoints(NULL, GetParent(wnd), (POINT*)&r, 2);
+			RECT cur;
+			GetWindowRect(ov, &cur);
+			MapWindowPoints(NULL, GetParent(wnd), (POINT*)&cur, 2);
+			if (!EqualRect(&cur, &r) || !IsWindowVisible(ov))
+				SetWindowPos(ov, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+			SCROLLINFO si = { sizeof(si), SIF_ALL };
+			GetScrollInfo(wnd, sb[i], &si);
+			if (si.nPos != o->last.nPos || si.nPage != o->last.nPage || si.nMax != o->last.nMax || si.nMin != o->last.nMin)
+			{
+				o->last = si;
+				InvalidateRect(ov, NULL, FALSE);
+				UpdateWindow(ov);
+			}
+		}
+		RemovePropA(wnd, "EqdOvBusy");
+	}
+
+	// fields and lists: a rounded box of the field color round the control, in place of WS_BORDER's light line.
+	// the frame is 2 px of non-client area, so the square client sits inside the rounded corners
+	inline LRESULT FieldFrameMsg(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id);
+	inline LRESULT CALLBACK FieldFrameProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
+	{
+		if (msg == WM_NCDESTROY || !GetPropA(wnd, "EqdOverlay"))
+			return FieldFrameMsg(wnd, msg, wParam, lParam, id);
+		LRESULT res = FieldFrameMsg(wnd, msg, wParam, lParam, id);
+		OverlaySync(wnd);	// Windows may have moved, shown or hidden its bars
+		return res;
+	}
+	inline LRESULT FieldFrameMsg(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id)
+	{
+		const bool own = OwnBar(wnd);
+		switch (msg)
+		{
+		case WM_NCDESTROY:
+			RemovePropA(wnd, "EqdOwnVS");
+			RemovePropA(wnd, "EqdOverlay");
+			RemovePropA(wnd, "EqdOvV");
+			RemovePropA(wnd, "EqdOvH");
+			delete[] (RECT*)RemovePropA(wnd, "EqdOvCut");
+			RemoveWindowSubclass(wnd, FieldFrameProc, id);
+			break;
+		case WM_NCCALCSIZE:
+		{
+			RECT *r = wParam ? &((NCCALCSIZE_PARAMS*)lParam)->rgrc[0] : (RECT*)lParam;
+			InflateRect(r, -FieldRing, -FieldRing);
+			if (own)
+				r->right -= OwnBarW;
+			return DefSubclassProc(wnd, msg, wParam, lParam);	// scrollbars inside the ring
+		}
+		case WM_STYLECHANGING:
+			if (own && wParam == GWL_STYLE)	// keep Windows' scrollbar away
+				((STYLESTRUCT*)lParam)->styleNew &= ~WS_VSCROLL;
+			break;
+		case WM_NCPAINT:
+		{
+			LRESULT res = DefSubclassProc(wnd, msg, wParam, lParam);	// scrollbars
+			HDC dc = GetWindowDC(wnd);
+			RECT w;
+			GetWindowRect(wnd, &w);
+			OffsetRect(&w, -w.left, -w.top);
+			RECT in = w;
+			InflateRect(&in, -FieldRing, -FieldRing);
+			int saved = SaveDC(dc);
+			ExcludeClipRect(dc, in.left, in.top, in.right, in.bottom);
+			RoundFill(dc, w, Rounding, Field, Panel);
+			RestoreDC(dc, saved);
+			ReleaseDC(wnd, dc);
+			if (own)
+				PaintOwnBar(wnd);
+			else
+				PaintScrollbars(wnd);
+			return res;
+		}
+		case WM_NCHITTEST:
+			if (own)
+			{
+				POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+				RECT w, bar = OwnBarRect(wnd);
+				GetWindowRect(wnd, &w);
+				p.x -= w.left;
+				p.y -= w.top;
+				if (PtInRect(&bar, p))
+					return HTVSCROLL;
+			}
+			break;
+		case WM_NCLBUTTONDOWN:
+		case WM_NCLBUTTONDBLCLK:
+			if (own && wParam == HTVSCROLL)
+			{	// on the grab: drag it; above or below it: a page
+				POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+				RECT w, grab;
+				GetWindowRect(wnd, &w);
+				p.x -= w.left;
+				p.y -= w.top;
+				ownScroll_t s;
+				if (OwnGrab(wnd, grab, s))
+				{
+					if (p.y >= grab.top && p.y < grab.bottom)
+					{
+						ownDragWnd = wnd;
+						ownDragOffset = p.y - grab.top;
+						SetCapture(wnd);
+					}
+					else
+						OwnScrollTo(wnd, s.first + (p.y < grab.top ? -s.visible : s.visible));
+				}
+				PaintOwnBar(wnd);
+				return 0;
+			}
+			break;
+		case WM_MOUSEMOVE:
+			if (own && ownDragWnd == wnd)
+			{
+				POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+				ClientToScreen(wnd, &p);
+				RECT w;
+				GetWindowRect(wnd, &w);
+				OwnDragTo(wnd, p.y - w.top);
+				PaintOwnBar(wnd);
+				return 0;
+			}
+			break;
+		case WM_LBUTTONUP:
+			if (own && ownDragWnd == wnd)
+			{
+				ReleaseCapture();
+				return 0;
+			}
+			break;
+		case WM_CAPTURECHANGED:
+			if (ownDragWnd == wnd)
+			{
+				ownDragWnd = NULL;
+				PaintOwnBar(wnd);
+			}
+			break;
+		case WM_MOUSEWHEEL:
+			if (own)
+			{
+				UINT lines = 3;
+				SystemParametersInfoA(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
+				ownScroll_t s;
+				if (OwnScrollInfo(wnd, s))
+				{
+					int notches = GET_WHEEL_DELTA_WPARAM(wParam) / WHEEL_DELTA;
+					int step = lines == WHEEL_PAGESCROLL ? s.visible : (int)lines;
+					OwnScrollTo(wnd, s.first - notches * step);
+				}
+				PaintOwnBar(wnd);
+				return 0;
+			}
+			break;
+		}
+		switch (msg)
+		{
+		// these can scroll (or Windows draws its scrollbar straight away on them): show where it is now
+		case WM_PAINT: case WM_VSCROLL: case WM_HSCROLL: case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL:
+		case WM_KEYDOWN: case WM_KEYUP: case WM_CHAR: case WM_SIZE: case WM_SETTEXT: case WM_TIMER:
+		case WM_NCMOUSEMOVE: case WM_NCMOUSELEAVE: case WM_NCLBUTTONDOWN: case WM_NCLBUTTONUP: case WM_NCLBUTTONDBLCLK:
+		case WM_LBUTTONUP: case WM_MOUSELEAVE: case WM_CAPTURECHANGED:
+		case EM_REPLACESEL: case EM_SCROLLCARET: case EM_LINESCROLL: case EM_SCROLL: case EM_SETSEL:
+		case LB_SETTOPINDEX: case LB_SETCURSEL: case LB_RESETCONTENT: case LB_DELETESTRING: case LB_ADDSTRING: case LB_INSERTSTRING:
+		{
+			LRESULT res = DefSubclassProc(wnd, msg, wParam, lParam);
+			if (own)
+				PaintOwnBar(wnd);
+			else
+				PaintScrollbars(wnd);
+			return res;
+		}
+		case WM_MOUSEMOVE:
+		{	// dragging a selection can scroll
+			LRESULT res = DefSubclassProc(wnd, msg, wParam, lParam);
+			if (wParam & MK_LBUTTON)
+			{
+				if (own)
+					PaintOwnBar(wnd);
+				else
+					PaintScrollbars(wnd);
+			}
+			return res;
+		}
+		}
+		return DefSubclassProc(wnd, msg, wParam, lParam);
+	}
+	inline void FieldFrame(HWND wnd)
+	{
+		SetWindowLong(wnd, GWL_EXSTYLE, GetWindowLong(wnd, GWL_EXSTYLE) & ~(WS_EX_CLIENTEDGE | WS_EX_STATICEDGE));
+		LONG style = GetWindowLong(wnd, GWL_STYLE) & ~WS_BORDER;
+		char cls[16] = "";
+		GetClassNameA(wnd, cls, sizeof(cls));
+		// (an empty listbox has already dropped WS_VSCROLL, so go by the class too)
+		if ((style & (WS_VSCROLL | WS_HSCROLL)) || !_stricmp(cls, "ListBox") || (!_stricmp(cls, "Edit") && (style & ES_MULTILINE))
+			|| !_stricmp(cls, "SysTreeView32") || !_stricmp(cls, "SysListView32"))
+		{	// Windows' bars cut away, ours on top (see OverlaySync); never drawn over our bars
+			SetPropA(wnd, "EqdOverlay", (HANDLE)1);
+			style |= WS_CLIPSIBLINGS;
+		}
+		SetWindowLong(wnd, GWL_STYLE, style);
+		SetWindowSubclass(wnd, FieldFrameProc, 0xFF0, 0);
+		SetWindowPos(wnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+		if (GetPropA(wnd, "EqdOverlay"))
+			OverlaySync(wnd);
+	}
 
 	// dark popup and context menus. uses unnamed uxtheme exports (Windows 10 1903+)
 	inline void DarkMenus()
@@ -656,30 +1357,22 @@ namespace Theme
 		bool radio = type == BS_RADIOBUTTON || type == BS_AUTORADIOBUTTON;
 		RECT box = { r.left, (r.top + r.bottom - size) / 2, r.left + size, 0 };
 		box.bottom = box.top + size;
+		// like ImGui's: a rounded box (a circle for radio buttons) of the field color, no outline
+		const COLORREF boxFill = (push & BST_PUSHED) ? Hot : Field;
 		if (radio)
 		{
-			HPEN ring = CreatePen(PS_SOLID, 1, (push & BST_FOCUS) ? Accent : Hot);
-			HGDIOBJ oldPen = SelectObject(dc, ring);
-			HGDIOBJ oldBrush = SelectObject(dc, Brush((push & BST_PUSHED) ? Hot : Field));
-			Ellipse(dc, box.left, box.top, box.right, box.bottom);
+			RoundFill(dc, box, size / 2 + 1, boxFill, Panel);
 			if (state == BST_CHECKED)
 			{
-				SelectObject(dc, GetStockObject(NULL_PEN));
-				SelectObject(dc, Brush(enabled ? Accent : ink));
-				Ellipse(dc, box.left + 4, box.top + 4, box.right - 3, box.bottom - 3);
+				RECT dot = { box.left + 4, box.top + 4, box.right - 4, box.bottom - 4 };
+				RoundFill(dc, dot, size, enabled ? Check : ink, boxFill);
 			}
-			SelectObject(dc, oldBrush);
-			SelectObject(dc, oldPen);
-			DeleteObject(ring);
 		}
 		else
-		{
-			Fill(dc, box, (push & BST_PUSHED) ? Hot : Field);
-			Frame(dc, box, (push & BST_FOCUS) ? Accent : Hot);
-		}
+			RoundFill(dc, box, Rounding, boxFill, Panel);
 		if (!radio && state == BST_CHECKED)
 		{
-			HPEN pen = CreatePen(PS_SOLID, 2, enabled ? Accent : ink);
+			HPEN pen = CreatePen(PS_SOLID, 2, enabled ? Check : ink);
 			HGDIOBJ old = SelectObject(dc, pen);
 			MoveToEx(dc, box.left + 3, box.top + 7, NULL);
 			LineTo(dc, box.left + 6, box.top + 10);
@@ -690,7 +1383,7 @@ namespace Theme
 		else if (!radio && state == BST_INDETERMINATE)
 		{
 			RECT mark = { box.left + 4, box.top + 4, box.right - 4, box.bottom - 4 };
-			Fill(dc, mark, enabled ? Accent : ink);
+			RoundFill(dc, mark, Rounding / 2, enabled ? Check : ink, boxFill);
 		}
 
 		HGDIOBJ oldFont = SelectObject(dc, (HFONT)SendMessage(wnd, WM_GETFONT, 0, 0));
@@ -708,11 +1401,15 @@ namespace Theme
 		char text[128] = "";
 		GetClientRect(wnd, &r);
 		GetWindowTextA(wnd, text, sizeof(text));
+		if (!text[0])
+		{	// an unnamed group box only framed a few fields: no line, like ImGui (draws nothing: the labels may sit under it)
+			return;
+		}
 		HGDIOBJ oldFont = SelectObject(dc, (HFONT)SendMessage(wnd, WM_GETFONT, 0, 0));
 		SIZE s = { 0, 0 };
 		GetTextExtentPoint32A(dc, text, (int)strlen(text), &s);
 		RECT frame = { r.left, r.top + s.cy / 2, r.right, r.bottom };
-		Frame(dc, frame, Hot);
+		RoundFrame(dc, frame, Rounding, Edge, Panel);	// a quiet rounded line, like ImGui's child borders
 		SetBkMode(dc, OPAQUE);
 		SetBkColor(dc, Panel);
 		SetTextColor(dc, Text);
@@ -732,8 +1429,7 @@ namespace Theme
 			if (GetComboBoxInfo(wnd, &info))
 				ExcludeClipRect(dc, info.rcItem.left, info.rcItem.top, info.rcItem.right, info.rcItem.bottom);
 		}
-		Fill(dc, r, Field);
-		Frame(dc, r, GetFocus() == wnd ? Accent : Hot);
+		RoundFill(dc, r, Rounding, Field, Panel);	// like ImGui's combo: rounded, no outline
 
 		char text[256] = "";
 		int i = (int)SendMessageA(wnd, CB_GETCURSEL, 0, 0);
@@ -791,10 +1487,9 @@ namespace Theme
 		RECT r;
 		GetClientRect(wnd, &r);
 		int mid = (r.top + r.bottom) / 2, x = (r.left + r.right) / 2;
-		Fill(dc, r, Button);
-		Frame(dc, r, Edge);
+		RoundFill(dc, r, Rounding, Button, Panel, false, true);	// the field's rounded end
 		RECT line = { r.left, mid, r.right, mid + 1 };
-		Fill(dc, line, Edge);
+		Fill(dc, line, Panel);
 		for (int i = 0; i < 3; i++)
 		{
 			int up = (r.top + mid) / 2 - 1 + i, down = (mid + r.bottom) / 2 + 1 - i;
@@ -930,6 +1625,85 @@ namespace Theme
 		}
 	}
 
+	// a dropdown's entries as the dark popup menu (like the ImGui panels' dropdowns) in place of
+	// Windows' list with its blue selection. the parent gets the same notifications a pick in the list sends
+	inline bool ComboMenu(HWND combo)
+	{
+		LONG style = GetWindowLong(combo, GWL_STYLE);
+		if ((style & (CBS_OWNERDRAWFIXED | CBS_OWNERDRAWVARIABLE)) && !(style & CBS_HASSTRINGS))
+			return false;	// items drawn by the owner: no text for a menu
+		int n = (int)SendMessage(combo, CB_GETCOUNT, 0, 0), cur = (int)SendMessage(combo, CB_GETCURSEL, 0, 0);
+		if (n <= 0)
+			return true;
+		HWND parent = GetParent(combo);
+		int id = GetDlgCtrlID(combo);
+		SendMessage(parent, WM_COMMAND, MAKEWPARAM(id, CBN_DROPDOWN), (LPARAM)combo);
+		HMENU menu = CreatePopupMenu();
+		for (int i = 0; i < n; i++)
+		{
+			char text[256] = "";
+			if (SendMessageA(combo, CB_GETLBTEXTLEN, i, 0) < (LRESULT)sizeof(text))
+				SendMessageA(combo, CB_GETLBTEXT, i, (LPARAM)text);
+			// a menu breaks into columns past the screen's height on its own
+			AppendMenuA(menu, MF_STRING | (i == cur ? MF_CHECKED : 0), 1 + i, text);
+		}
+		RECT r;
+		GetWindowRect(combo, &r);
+		SetFocus(combo);
+		int pick = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, r.left, r.bottom, 0, parent, NULL);
+		DestroyMenu(menu);
+		if (pick > 0)
+		{
+			SendMessage(combo, CB_SETCURSEL, pick - 1, 0);
+			SendMessage(parent, WM_COMMAND, MAKEWPARAM(id, CBN_SELENDOK), (LPARAM)combo);
+			if (pick - 1 != cur)
+				SendMessage(parent, WM_COMMAND, MAKEWPARAM(id, CBN_SELCHANGE), (LPARAM)combo);
+		}
+		else
+			SendMessage(parent, WM_COMMAND, MAKEWPARAM(id, CBN_SELENDCANCEL), (LPARAM)combo);
+		SendMessage(parent, WM_COMMAND, MAKEWPARAM(id, CBN_CLOSEUP), (LPARAM)combo);
+		InvalidateRect(combo, NULL, FALSE);
+		return true;
+	}
+	inline LRESULT CALLBACK ComboMenuProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
+	{
+		switch (msg)
+		{
+		case WM_NCDESTROY:
+			RemoveWindowSubclass(wnd, ComboMenuProc, id);
+			break;
+		case WM_LBUTTONDOWN:
+		case WM_LBUTTONDBLCLK:
+		{
+			if (!IsWindowEnabled(wnd))
+				break;
+			if ((GetWindowLong(wnd, GWL_STYLE) & 3) == CBS_DROPDOWN)
+			{	// an editable one: only its arrow opens the menu, the text box stays a text box
+				COMBOBOXINFO info = { sizeof(info) };
+				POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+				if (!GetComboBoxInfo(wnd, &info) || !PtInRect(&info.rcButton, p))
+					break;
+			}
+			if (ComboMenu(wnd))
+				return 0;
+			break;
+		}
+		case WM_KEYDOWN:
+			if (wParam == VK_F4 && ComboMenu(wnd))
+				return 0;
+			break;
+		case WM_SYSKEYDOWN:
+			if ((wParam == VK_DOWN || wParam == VK_UP) && ComboMenu(wnd))
+				return 0;
+			break;
+		case CB_SHOWDROPDOWN:
+			if (wParam && ComboMenu(wnd))
+				return TRUE;
+			break;
+		}
+		return DefSubclassProc(wnd, msg, wParam, lParam);
+	}
+
 	//	dialogs
 	inline BOOL CALLBACK DarkChild(HWND child, LPARAM)
 	{
@@ -938,7 +1712,24 @@ namespace Theme
 		GetClassNameA(GetParent(child), parent, sizeof(parent));
 		if (!_stricmp(parent, "ComboBox") || !_stricmp(parent, "SysListView32"))
 			return TRUE;	// parts of another control
+		if (GetPropA(child, "EqdNoTheme"))
+			return TRUE;	// draws itself (an ImGui text view)
 		LONG style = GetWindowLong(child, GWL_STYLE);
+		if (!_stricmp(cls, "Edit") && (style & ES_MULTILINE) && (style & ES_READONLY) && TextViewHook
+			&& !(GetWindowLong(GetParent(child), GWL_STYLE) & WS_CHILD))
+		{	// read-only text in a dialog (Key/Mouse Commands, About): an ImGui view over it, which scrolls without flicker
+			if (!GetPropA(child, "EqdTextView"))
+			{
+				HWND view = TextViewHook(child);
+				if (view)
+				{
+					SetPropA(child, "EqdTextView", view);
+					ShowWindow(child, SW_HIDE);
+				}
+			}
+			if (GetPropA(child, "EqdTextView"))
+				return TRUE;
+		}
 		if (!_stricmp(cls, "Button"))
 		{
 			SetWindowTheme(child, L"", L"");	// classic buttons accept our colors
@@ -962,12 +1753,22 @@ namespace Theme
 		{
 			SetWindowTheme(child, L"DarkMode_CFD", NULL);
 			Paint(child, PaintDropList);
+			SetWindowSubclass(child, ComboMenuProc, 0xC0B, 0);	// opens as the dark menu
 		}
 		else
 		{
 			SetWindowTheme(child, L"DarkMode_Explorer", NULL);	// dark scrollbars
 			if (!_stricmp(cls, "Static"))
-				return TRUE;	// labels get no border
+			{	// labels get no border, not even the sunken one some dialogs give their notes
+				LONG type = style & SS_TYPEMASK;
+				if (type == SS_LEFT || type == SS_CENTER || type == SS_RIGHT || type == SS_LEFTNOWORDWRAP || type == SS_SIMPLE)
+				{
+					SetWindowLong(child, GWL_STYLE, style & ~(WS_BORDER | SS_SUNKEN));
+					SetWindowLong(child, GWL_EXSTYLE, GetWindowLong(child, GWL_EXSTYLE) & ~(WS_EX_CLIENTEDGE | WS_EX_STATICEDGE));
+					SetWindowPos(child, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+				}
+				return TRUE;
+			}
 			if (!_stricmp(cls, TRACKBAR_CLASSA))
 				return TRUE;
 			if (!_stricmp(cls, "SysTreeView32"))
@@ -982,9 +1783,7 @@ namespace Theme
 				SendMessage(child, LVM_SETTEXTBKCOLOR, 0, Field);
 				SendMessage(child, LVM_SETTEXTCOLOR, 0, Text);
 			}
-			SetWindowLong(child, GWL_EXSTYLE, GetWindowLong(child, GWL_EXSTYLE) & ~(WS_EX_CLIENTEDGE | WS_EX_STATICEDGE));
-			SetWindowLong(child, GWL_STYLE, style | WS_BORDER);
-			SetWindowPos(child, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+			FieldFrame(child);	// rounded, no light outline: like the ImGui fields
 		}
 		return TRUE;
 	}
@@ -1017,6 +1816,37 @@ namespace Theme
 			SetTextColor(dc, Text);
 			SetBkColor(dc, field ? Field : Panel);
 			result = (INT_PTR)Brush(field ? Field : Panel);
+			return true;
+		}
+		case WM_NOTIFY:
+		{	// tree and list views: the selected row in the theme's colour, not Windows' blue
+			NMHDR *nm = (NMHDR*)lParam;
+			if (nm->code != NM_CUSTOMDRAW)
+				return false;
+			char cls[32] = "";
+			GetClassNameA(nm->hwndFrom, cls, sizeof(cls));
+			const bool tree = !_stricmp(cls, "SysTreeView32");
+			if (!tree && _stricmp(cls, "SysListView32"))
+				return false;
+			NMCUSTOMDRAW *cd = (NMCUSTOMDRAW*)lParam;
+			LRESULT r = CDRF_DODEFAULT;
+			if (cd->dwDrawStage == CDDS_PREPAINT)
+				r = CDRF_NOTIFYITEMDRAW;
+			else if (cd->dwDrawStage == CDDS_ITEMPREPAINT)
+			{
+				bool selected;
+				if (tree)
+					selected = (cd->uItemState & CDIS_SELECTED) != 0;
+				else	// a list view's uItemState can say selected for rows that aren't
+					selected = ListView_GetItemState(nm->hwndFrom, (int)cd->dwItemSpec, LVIS_SELECTED) != 0;
+				cd->uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS);
+				COLORREF &fg = tree ? ((NMTVCUSTOMDRAW*)lParam)->clrText : ((NMLVCUSTOMDRAW*)lParam)->clrText;
+				COLORREF &bk = tree ? ((NMTVCUSTOMDRAW*)lParam)->clrTextBk : ((NMLVCUSTOMDRAW*)lParam)->clrTextBk;
+				fg = Text;
+				bk = selected ? Select : Field;
+			}
+			SetWindowLongPtr(dlg, DWLP_MSGRESULT, r);
+			result = TRUE;
 			return true;
 		}
 		case WM_DRAWITEM:
@@ -1056,8 +1886,7 @@ namespace Theme
 				result = TRUE;
 				return true;
 			}
-			Fill(dis->hDC, dis->rcItem, (dis->itemState & ODS_SELECTED) ? Hot : Button);
-			Frame(dis->hDC, dis->rcItem, (dis->itemState & ODS_FOCUS) ? Accent : Edge);
+			RoundFill(dis->hDC, dis->rcItem, Rounding, (dis->itemState & ODS_SELECTED) ? Hot : Button, Panel);	// like ImGui's buttons
 			SetBkMode(dis->hDC, TRANSPARENT);
 			SetTextColor(dis->hDC, Text);
 			// picture buttons were made for a light background
@@ -1230,7 +2059,7 @@ namespace Theme
 			GetClientRect(dlg, &r);
 			RECT footer = r;
 			footer.top = r.bottom - footerH;
-			Fill(dc, footer, Edge);
+			Fill(dc, footer, Panel);	// one colour, like the ImGui popups
 			if (mb->kind)
 				DrawMessageIcon(dc, pad, mb->textRect.top + (mb->textRect.bottom - mb->textRect.top - iconSize) / 2, mb->kind);
 			HGDIOBJ old = SelectObject(dc, UIFont());

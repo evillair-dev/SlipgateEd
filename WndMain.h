@@ -34,6 +34,7 @@ void	WndMain_CyclePane();
 void	WndMain_SetInspectorMode(int nType);
 HWND	WndMain_WindowForPoint(POINT point);
 void WndMain_ToggleConsole();
+void WndMain_ToggleStyleEditor();	// ImGui Style Editor over the dock area (Window menu)
 void WndMain_ToggleTexFloat();	// the floating Textures panel (4-view layouts)
 void WndMain_TexFloatSave();
 bool WndMain_ConsoleShown();
@@ -43,6 +44,13 @@ void WndMain_SplitLayout();		// the Split panes preset
 bool WndMain_FloatViewsOn();
 bool WndMain_CanSaveLayout();
 bool WndMain_CustomLayoutOn();
+
+// the dock chrome (pane headers, tabs, splitter grips) is drawn by the ImGui shell (ImGuiHost.cpp);
+// the layout and its mouse handling stay here. rectangles are main window client coordinates
+struct shellTab_t { const char *title; bool on; RECT r; };
+struct shellPane_t { RECT box, header, view; bool active, panel; int ntabs; shellTab_t tabs[12]; };	// view: the window inside; panel: a panel, not a 3D/2D view
+struct shellGap_t { RECT gap; bool vert; bool dragging; };
+bool WndMain_ShellPanes(std::vector<shellPane_t> &panes, std::vector<shellGap_t> &gaps, RECT &area);	// false: no tiled layout
 bool WndMain_CustomToggleCmd(int cmd);
 void WndMain_SnapFloating(HWND h, RECT *r, int sizingEdge);	// WM_MOVING (0) / WM_SIZING (WMSZ_)
 bool WndMain_CaptionMenu(HWND h, WPARAM hit, LPARAM lParam);	// WM_NCRBUTTONUP: Close

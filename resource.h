@@ -237,6 +237,7 @@
 #define ID_WINDOW_SAVELAYOUT            41005
 #define ID_WINDOW_EDITLAYOUTS           41007
 #define ID_WINDOW_UNLOCK2D              41008
+#define ID_WINDOW_STYLEEDITOR           41110
 #define IDD_EDITLAYOUTS                 205
 #define IDC_EL_LIST                     1331
 #define IDC_EL_RENAME                   1332

@@ -366,6 +366,7 @@ BEGIN
         END
         MENUITEM "Save Layout &As...",          ID_WINDOW_SAVELAYOUT
         MENUITEM "&Edit Layouts...",            ID_WINDOW_EDITLAYOUTS
+        MENUITEM "ImGui St&yle Editor...",      ID_WINDOW_STYLEEDITOR
         MENUITEM SEPARATOR
         MENUITEM "&Link 2D Views",              ID_WINDOW_UNLOCK2D, CHECKED
     END

@@ -19,6 +19,7 @@ void EntGhost_Draw2D(int axis);
 
 class WndEntity : public Window
 {
+	friend class EntPanel;		// the ImGui panel drawing the window (WndEntity.cpp)
 public:
 	WndEntity();
 	~WndEntity();
@@ -109,4 +110,4 @@ private:
 
 };
 
-#endif
+#endif
