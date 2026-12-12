@@ -155,7 +155,7 @@ static LRESULT CALLBACK ConsoleLineProc(HWND wnd, UINT msg, WPARAM wParam, LPARA
 		}
 	}
 	if (msg == WM_CONTEXTMENU)
-	{	// right click: Copy / Select All / Clear (empties the text only, eqd.log keeps everything)
+	{	// right click: Copy / Select All / Clear (empties the text only, sge.log keeps everything)
 		POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
 		if (pt.x == -1 && pt.y == -1)
 			GetCursorPos(&pt);

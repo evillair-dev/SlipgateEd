@@ -12,7 +12,7 @@ config vars are just wrappers around a reference to some other editor state (in
 one of the above structs)
 
 the cfgVar isn't necessary to the workings of any part of the editor other than 
-reading/writing eqd.cfg, so they only contain methods for doing this - all other
+reading/writing sge.cfg, so they only contain methods for doing this - all other
 getting/setting by the application is safe to perform directly on the referenced
 variables in cfgvars.h
 */

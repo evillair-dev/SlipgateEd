@@ -182,13 +182,13 @@ bool WndCfg_GetEntityFiles(HWND hwndDlg)
 			for (; *next; next += strlen(next) + 1)
 				picked.push_back(std::string(first) + "\\" + next);
 
-		// files under the exe's folder are written as $EQD, ones under the Quake folder as $QUAKE
+		// files under the exe's folder are written as $SGE, ones under the Quake folder as $QUAKE
 		std::string text;
 		for (const std::string &p : picked)
 		{
 			std::string one = p;
 			if (strlib::StartsWith(one, g_qePath + "\\"))
-				one = "$EQD" + one.substr(g_qePath.size());
+				one = "$SGE" + one.substr(g_qePath.size());
 			else if (!g_cfgEditor.QuakePath.empty() && strlib::StartsWith(one, g_cfgEditor.QuakePath))
 				one = "$QUAKE\\" + one.substr(g_cfgEditor.QuakePath.size());
 			if (!text.empty())
@@ -353,7 +353,7 @@ void WndCfg_CheckProjectAlteration()
 		{
 			if (Theme::Message(g_hwndMain,
 				"Changes to the configuration require the current map to be reloaded.\nWould you like to do this now? (Map will be saved first.)",
-				"eQuakEd: Confirm Project Change", MB_YESNO | MB_ICONQUESTION) == IDNO)
+				"SlipgateEd: Confirm Project Change", MB_YESNO | MB_ICONQUESTION) == IDNO)
 			{
 				return;
 			}
@@ -458,7 +458,7 @@ void WndCfg_DoDeleteProject()
 		return;
 	if (Theme::Message(g_hwndMain, 
 		_S("Are you sure you want to delete project %s?") << g_qeconfig.projectPresets[i].name, 
-		"eQuakEd: Confirm Project Delete", 
+		"SlipgateEd: Confirm Project Delete", 
 		MB_YESNO | MB_ICONQUESTION) 
 		== IDNO)
 		return;
@@ -647,7 +647,7 @@ void WndCfg_DoDeleteColors()
 	if (i < 1)
 		return;
 	if (Theme::Message(g_hwndMain, _S("Are you sure you want to delete color preset %s?") << g_qeconfig.colorPresets[i - 1].name, 
-		"eQuakEd: Confirm Preset Delete", MB_YESNO | MB_ICONQUESTION) == IDNO)
+		"SlipgateEd: Confirm Preset Delete", MB_YESNO | MB_ICONQUESTION) == IDNO)
 		return;
 
 	g_qeconfig.colorPresets.erase(g_qeconfig.colorPresets.begin() + i - 1);
@@ -716,7 +716,7 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_FONTSIZEVAL	4946
 #define IDC_PREF_SKYAMB	4947	// sky ambient slider: 0-10 = 0-100%
 #define IDC_PREF_SKYAMBVAL	4948
-#define IDC_PB_TOOLS	4960	// the Build section of the Project page (stored in equaked_build.ini, same as the Build Settings window)
+#define IDC_PB_TOOLS	4960	// the Build section of the Project page (stored in sge_build.ini, same as the Build Settings window)
 #define IDC_PB_TOOLS_BTN	4961
 #define IDC_PB_GAME	4962
 #define IDC_PB_GAME_BTN	4963
@@ -1546,9 +1546,9 @@ static void Pref_LayoutProject(HWND p)
 		{ IDC_PB_QBSP, "Extra options for qbsp when File > Quick Light compiles (no vis is run)." },
 		{ IDC_PB_LIGHT, "Options for light when File > Quick Light compiles. Keep -lit to get coloured lightmaps." },
 		{ IDC_PB_SETTINGS, "Profiles and the full qbsp / vis / light command lines." },
-		{ IDC_EDIT_GAMEBASEPATH, "$QUAKE is the Quake Path from the Editor tab. $EQD is the folder eQuakEd runs from." },
-		{ IDC_EDIT_MAPSDIRECTORY, "$QUAKE is the Quake Path from the Editor tab. $EQD is the folder eQuakEd runs from." },
-		{ IDC_EDIT_ENTITYFILES, "Takes .fgd files. Use wildcards (*.fgd) or ; between files for several, the first one winning. $QUAKE is the Quake Path, $EQD the folder eQuakEd runs from." },
+		{ IDC_EDIT_GAMEBASEPATH, "$QUAKE is the Quake Path from the Editor tab. $SGE is the folder SlipgateEd runs from." },
+		{ IDC_EDIT_MAPSDIRECTORY, "$QUAKE is the Quake Path from the Editor tab. $SGE is the folder SlipgateEd runs from." },
+		{ IDC_EDIT_ENTITYFILES, "Takes .fgd files. Use wildcards (*.fgd) or ; between files for several, the first one winning. $QUAKE is the Quake Path, $SGE the folder SlipgateEd runs from." },
 		{ IDC_EDIT_DEFAULTWADS, "Leave blank for none." },
 	});
 }
@@ -2208,7 +2208,7 @@ bool WndCfg_VerifyConfig(cfgContext_t cfgCtx)
 	if (!cfgOK)
 	{
 		DLGERRCOPY(ERR_AREYOUSURE);
-		return (Theme::Message(g_hwndMain, szErrors, "eQuakEd: Error", MB_YESNO | MB_ICONEXCLAMATION) == IDYES);
+		return (Theme::Message(g_hwndMain, szErrors, "SlipgateEd: Error", MB_YESNO | MB_ICONEXCLAMATION) == IDYES);
 	}
 	return cfgOK;
 
@@ -2693,7 +2693,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	{
 		SendDlgItemMessage(hwndCfg, IDC_CONFIG_LIST, LB_SETCURSEL, 2, 0);
 		WndCfg_ListSel(2);
-		SelectDir(hwndCfgEditor, IDC_EDIT_GAMEPATH, false, "This is your first time running eQuakEd. Please select your Quake directory:");
+		SelectDir(hwndCfgEditor, IDC_EDIT_GAMEPATH, false, "This is your first time running SlipgateEd. Please select your Quake directory:");
 	}
 	else
 	{
@@ -2740,7 +2740,7 @@ bool WndCfg_OnClose()
 	// compare to live config, ask to apply
 	if (g_needApply)
 	{
-		int res = Theme::Message(g_hwndMain, "Apply changes?", "eQuakEd: Confirm Changes", MB_YESNOCANCEL | MB_ICONQUESTION);
+		int res = Theme::Message(g_hwndMain, "Apply changes?", "SlipgateEd: Confirm Changes", MB_YESNOCANCEL | MB_ICONQUESTION);
 		if (res == IDCANCEL)
 			return false;
 		if (res == IDNO)

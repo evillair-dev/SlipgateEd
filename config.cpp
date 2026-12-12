@@ -127,7 +127,7 @@ ConfigVar* const cfgUIVars[] = {
 const int cfgUIVarCount = sizeof(cfgUIVars) / sizeof(ConfigVar*);
 
 // editor/env vars:
-std::string g_buildCfg;	// File > Build Settings (tools, game, profiles, Quick Light), the equaked_build.ini text kept in the settings file so it survives a rebuild
+std::string g_buildCfg;	// File > Build Settings (tools, game, profiles, Quick Light), the sge_build.ini text kept in the settings file so it survives a rebuild
 ConfigVarString	cfgv_BuildSettings(g_buildCfg, "BuildSettings", "");
 ConfigVarString	cfgv_QuakePath(g_cfgEditor.QuakePath, "QuakePath", "c:/quake/");
 ConfigVarBool	cfgv_LogConsole(g_cfgEditor.LogConsole, "LogConsole", 0);
@@ -305,8 +305,8 @@ void Config::ExpandProjectPath(const std::string& src, std::string& dest, const 
 			last = ofs;
 			continue;
 		}
-		// $EQD is the folder eQuakEd runs from; $QE3, its old name, still works in saved projects
-		if (std::strncmp(&src[ofs], "EQD", 3) == 0 || std::strncmp(&src[ofs], "QE3", 3) == 0)
+		// $SGE is the folder SlipgateEd runs from; $EQD and $QE3, its old names, still work in saved projects
+		if (std::strncmp(&src[ofs], "SGE", 3) == 0 || std::strncmp(&src[ofs], "EQD", 3) == 0 || std::strncmp(&src[ofs], "QE3", 3) == 0)
 		{
 			dest.append(g_qePath);
 			ofs += 3;
@@ -531,9 +531,9 @@ void Config::StandardColorPresets()
 static const char *Config_FileName(bool old)
 {
 #ifdef _DEBUG
-	return old ? "qe3d.cfg" : "eqd_debug.cfg";
+	return old ? "qe3d.cfg" : "sge_debug.cfg";
 #else
-	return old ? "qe3.cfg" : "eqd.cfg";
+	return old ? "qe3.cfg" : "sge.cfg";
 #endif
 }
 

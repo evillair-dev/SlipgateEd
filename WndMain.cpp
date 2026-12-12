@@ -3077,7 +3077,7 @@ static bool WndMain_WriteLayout(const layoutPreset_t &p)
 	FILE *f = fopen(WndMain_LayoutFile(p.name).c_str(), "w");
 	if (!f)
 		return false;
-	fprintf(f, "// eQuakEd window layout\n");
+	fprintf(f, "// SlipgateEd window layout\n");
 	fprintf(f, "// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\n");
 	fprintf(f, "name %s\n", p.name);
 	fprintf(f, "floating %d\n", p.floating ? 1 : 0);
@@ -3148,7 +3148,7 @@ static bool WndMain_ParseLayout(const std::string &path, layoutPreset_t &p)
 // the layouts that ship with the editor, written to layouts\ once if missing
 static const char *g_defaultLayouts[][2] = {
 	{ "4 Views",
-		"// eQuakEd window layout\r\n"
+		"// SlipgateEd window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
 		"name 4 Views\r\n"
 		"floating 0\r\n"
@@ -3165,7 +3165,7 @@ static const char *g_defaultLayouts[][2] = {
 		"surface   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
 	{ "3D + Side Panel",
-		"// eQuakEd window layout\r\n"
+		"// SlipgateEd window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
 		"name 3D + Side Panel\r\n"
 		"floating 0\r\n"
@@ -3182,7 +3182,7 @@ static const char *g_defaultLayouts[][2] = {
 		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
 	{ "4 Views + Panels",
-		"// eQuakEd window layout\r\n"
+		"// SlipgateEd window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
 		"name 4 Views + Panels\r\n"
 		"floating 0\r\n"
@@ -3199,7 +3199,7 @@ static const char *g_defaultLayouts[][2] = {
 		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
 	{ "Radiant",
-		"// eQuakEd window layout\r\n"
+		"// SlipgateEd window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
 		"name Radiant\r\n"
 		"floating 0\r\n"
@@ -3216,7 +3216,7 @@ static const char *g_defaultLayouts[][2] = {
 		"surface   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
 	{ "QE3+",
-		"// eQuakEd window layout\r\n"
+		"// SlipgateEd window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
 		"name QE3+\r\n"
 		"floating 0\r\n"
@@ -3233,7 +3233,7 @@ static const char *g_defaultLayouts[][2] = {
 		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
 	{ "QE3.2+",
-		"// eQuakEd window layout\r\n"
+		"// SlipgateEd window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
 		"name QE3.2+\r\n"
 		"floating 0\r\n"
@@ -4370,7 +4370,7 @@ void WndMain_Create()
 	g_nScreenHeight = GetSystemMetrics(SM_CYFULLSCREEN);
 
 	g_hwndMain = CreateWindow(MAIN_WINDOW_CLASS,		// registered class name
-		"eQuakEd",													// window name
+		"SlipgateEd",													// window name
 		QE3_MAIN_STYLE,												// window style
 		0, 0,														// position of window
 		g_nScreenWidth, g_nScreenHeight + GetSystemMetrics(SM_CYSIZE),	// window size
@@ -4389,9 +4389,9 @@ void WndMain_Create()
 	WndMain_UpdateTitle();
 
 #ifdef _DEBUG
-	g_qeAppName = "eQuakEd " QE_VERSION_STRING " DEBUG";
+	g_qeAppName = QE_APP_NAME " v" QE_VERSION_STRING " DEBUG";
 #else
-	g_qeAppName = "eQuakEd " QE_VERSION_STRING;
+	g_qeAppName = QE_APP_NAME " v" QE_VERSION_STRING;
 #endif
 
 	WndMain_LoadStateForWindow(g_hwndMain, "MainWindow");

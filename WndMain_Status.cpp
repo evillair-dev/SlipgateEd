@@ -45,7 +45,7 @@ void WndMain_UpdateBrushStatusBar()
 {
 	char		numbrushbuffer[128] = "";
 
-	sprintf(numbrushbuffer, "Brushes: %d  Entities: %d  Textures: %d",
+	sprintf(numbrushbuffer, "Brushes: %d\tEntities: %d\tTextures: %d",
 		g_map.numBrushes, g_map.numEntities, g_map.numTextures);
 	WndMain_Status(numbrushbuffer, 2);
 }
@@ -59,7 +59,7 @@ void WndMain_UpdateGridStatusBar()
 {
 	char gridstatus[128] = "";
 
-	sprintf(gridstatus, "Grid Size: %d  Grid Snap: %s  Tool: %s  Texture Lock: %s  Cubic Clip: %d",
+	sprintf(gridstatus, "Grid Size: %d\tGrid Snap: %s\tTool: %s\tTexture Lock: %s\tCubic Clip: %d",
 		g_qeglobals.d_nGridSize,
 		g_qeglobals.bGridSnap ? "On" : "OFF",
 		Tool::stack.back()->modal ? Tool::stack.back()->name : "None",
@@ -77,7 +77,7 @@ WndMain_CreateStatusBar
 void WndMain_CreateStatusBar(HWND hWnd)
 {
 	HWND hwndSB;
-	int partsize[4] = { 256, 720, 960, -1 };
+	int partsize[4] = { 256, 800, 1100, -1 };	// room for the field dividers
 
 	hwndSB = CreateStatusWindow(
 		QE3_STATUSBAR_STYLE,	// window styles

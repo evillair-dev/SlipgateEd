@@ -1618,7 +1618,7 @@ bool ConfirmClassnameHack(EntClass *desired)
 	else
 		sprintf(text, "%s is a brush-based entity. Are you sure you want to create one with no brushes?", desired->name.c_str());
 
-	return (Theme::Message(g_hwndMain, text, "eQuakEd: Confirm Entity Creation", MB_OKCANCEL | MB_ICONQUESTION) == IDOK);
+	return (Theme::Message(g_hwndMain, text, "SlipgateEd: Confirm Entity Creation", MB_OKCANCEL | MB_ICONQUESTION) == IDOK);
 }
 
 /*
@@ -2817,7 +2817,7 @@ INT_PTR CALLBACK SetKeyvalsDlgProc(
 			{
 				if (!szStart[0])
 				{
-					Theme::Message(hwndDlg, "No starting number or letter specified", "eQuakEd: Error", MB_ICONERROR | MB_OK);
+					Theme::Message(hwndDlg, "No starting number or letter specified", "SlipgateEd: Error", MB_ICONERROR | MB_OK);
 					return TRUE;
 				}
 				Modify::SetKeyValueSeries(szKey, szValue, szStart);

@@ -180,7 +180,7 @@ static void Style_Default(ImGuiStyle &s)
 shared style
 
 every ImGui panel draws with one style. the Style Editor (Window menu) changes it
-live and saves it next to the exe in eqd_imgui_style.ini, read back at startup
+live and saves it next to the exe in sge_imgui_style.ini, read back at startup
 ==================
 */
 static ImGuiStyle	s_style;
@@ -204,7 +204,7 @@ static std::string Style_Path()
 	GetModuleFileNameA(NULL, path, MAX_PATH);
 	if (char *slash = strrchr(path, '\\'))
 		slash[1] = 0;
-	return std::string(path) + "eqd_imgui_style.ini";
+	return std::string(path) + "sge_imgui_style.ini";
 }
 
 static bool Style_Save(const ImGuiStyle &s)
@@ -212,7 +212,7 @@ static bool Style_Save(const ImGuiStyle &s)
 	FILE *f = fopen(Style_Path().c_str(), "w");
 	if (!f)
 		return false;
-	fprintf(f, "; eQuakEd ImGui style, written by the Style Editor (Window menu)\n");
+	fprintf(f, "; SlipgateEd ImGui style, written by the Style Editor (Window menu)\n");
 	for (const styleVar_t &v : s_styleVars)
 	{
 		const float *p = (const float *)((const char *)&s + v.offset);
@@ -884,9 +884,9 @@ void ImGuiShell::DrawStyleEditor()
 	ImGui::SetNextWindowSize(ImVec2(leftW, full.y));
 	ImGui::Begin("Style Editor", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
 	if (ImGui::Button("Save"))
-		snprintf(status, sizeof(status), Style_Save(ImGui::GetStyle()) ? "Saved to eqd_imgui_style.ini" : "Couldn't write eqd_imgui_style.ini");
+		snprintf(status, sizeof(status), Style_Save(ImGui::GetStyle()) ? "Saved to sge_imgui_style.ini" : "Couldn't write sge_imgui_style.ini");
 	ImGui::SameLine();
-	if (ImGui::Button("eQuakEd default"))
+	if (ImGui::Button("SlipgateEd default"))
 	{
 		Style_Builtin(ImGui::GetStyle());
 		status[0] = 0;

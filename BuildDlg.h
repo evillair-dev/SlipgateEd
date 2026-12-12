@@ -76,7 +76,7 @@ namespace Build
 		char path[MAX_PATH];
 		GetModuleFileNameA(NULL, path, MAX_PATH);
 		std::string s(path);
-		return s.substr(0, s.find_last_of('\\') + 1) + "equaked_build.ini";
+		return s.substr(0, s.find_last_of('\\') + 1) + "sge_build.ini";
 	}
 
 	// values are stored behind a '=' so that quotes around paths survive
@@ -675,7 +675,7 @@ namespace Build
 		wc.lpfnWndProc = Proc;
 		wc.hInstance = g_qeglobals.d_hInstance;
 		wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-		wc.lpszClassName = "eQuakedBuild";
+		wc.lpszClassName = "SlipgateEdBuild";
 		RegisterClassA(&wc);
 
 		window = CreateWindowExA(WS_EX_CONTROLPARENT, wc.lpszClassName, "Build",

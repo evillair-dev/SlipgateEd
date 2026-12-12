@@ -146,7 +146,7 @@ QE_Init
 */
 void QE_Init ()
 {
-	Log::Print("Initializing eQuakEd\n");
+	Log::Print("Initializing SlipgateEd\n");
 
 	// check if registry key exists and do default windows if not
 	HKEY hKey;

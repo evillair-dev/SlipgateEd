@@ -17,7 +17,7 @@ void Log::Init()
 	if (g_cfgEditor.LogConsole)
 	{
 		std::string logPath;
-		logPath = "eqd.log";
+		logPath = "sge.log";
 
 		g_logFile.open(logPath, std::ios::trunc | std::ios::out);
 
@@ -27,7 +27,7 @@ void Log::Init()
 			if (g_logFile.fail())
 			{
 				//Dialog::AlertWarning("Failed to create log file.", "Console will not be logged to disk. Check write permissions in your eQuakEd directory.");
-				Theme::Message(g_hwndMain, "Failed to create log file. Console will not be logged to disk. Check write permissions in your eQuakEd directory.", "eQuakEd", MB_OK | MB_ICONEXCLAMATION);
+				Theme::Message(g_hwndMain, "Failed to create log file. Console will not be logged to disk. Check write permissions in your SlipgateEd directory.", "SlipgateEd", MB_OK | MB_ICONEXCLAMATION);
 
 				return;
 			}

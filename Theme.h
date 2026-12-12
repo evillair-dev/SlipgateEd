@@ -1231,7 +1231,25 @@ namespace Theme
 					Fill(dc, line, Hot);
 				}
 				r.left += 4;
-				DrawTextA(dc, text, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+				// fields within a part are tab separated: draw each with a thin divider between
+				for (const char *seg = text;;)
+				{
+					const char *tab = strchr(seg, '\t');
+					int len = tab ? (int)(tab - seg) : -1;
+					RECT tr = r;
+					DrawTextA(dc, seg, len, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+					if (!tab)
+						break;
+					SIZE sz;
+					GetTextExtentPoint32A(dc, seg, len, &sz);
+					r.left += sz.cx + 8;
+					if (r.left >= r.right)
+						break;
+					RECT div = { r.left, r.top + 4, r.left + 1, r.bottom - 3 };
+					Fill(dc, div, Hot);
+					r.left += 9;
+					seg = tab + 1;
+				}
 			}
 			SelectObject(dc, old);
 			EndPaint(wnd, &ps);
@@ -1999,7 +2017,7 @@ namespace Theme
 		{
 			mb = (msgBox_t*)lParam;
 			SetWindowLongPtr(dlg, DWLP_USER, (LONG_PTR)mb);
-			SetWindowTextA(dlg, mb->caption ? mb->caption : "eQuakEd");
+			SetWindowTextA(dlg, mb->caption ? mb->caption : "SlipgateEd");
 
 			// measure the text
 			HDC dc = GetDC(dlg);

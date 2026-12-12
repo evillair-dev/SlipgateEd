@@ -192,6 +192,30 @@ void Main_HandleMWheel(MSG &msg)
 
 /*
 ==================
+Main_MigrateOldFiles
+
+settings files from before the SlipgateEd rename are copied once to their new names,
+next to the exe and in the working folder. The old files are left where they are.
+==================
+*/
+static void Main_MigrateOldFiles()
+{
+	static const char *names[][2] = {
+		{ "eqd.cfg", "sge.cfg" }, { "eqd_debug.cfg", "sge_debug.cfg" },
+		{ "equaked_build.ini", "sge_build.ini" }, { "eqd_maps.cfg", "sge_maps.cfg" },
+		{ "eqd_imgui_style.ini", "sge_imgui_style.ini" },
+	};
+	char exe[MAX_PATH];
+	GetModuleFileNameA(NULL, exe, MAX_PATH);
+	std::string exeDir(exe);
+	exeDir = exeDir.substr(0, exeDir.find_last_of('\\'));
+	for (const std::string &dir : { g_qePath, exeDir })
+		for (auto &n : names)
+			CopyFileA((dir + "\\" + n[0]).c_str(), (dir + "\\" + n[1]).c_str(), TRUE);	// TRUE: never overwrite a new file
+}
+
+/*
+==================
 Main_Init
 ==================
 */
@@ -203,6 +227,7 @@ void Main_Init()
 	try
 	{
 #endif
+		Main_MigrateOldFiles();
 		Log::Init();
 		time(&lTime);
 		Log::Print(_S("%s\nSession Started: %s\n")<< g_qeAppName<< ctime(&lTime));

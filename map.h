@@ -15,7 +15,7 @@
 #include <map>
 
 // browser settings remembered per map (texture size and filters, entity
-// category, dividers...), in eqd_maps.cfg next to the exe: the .map stays clean
+// category, dividers...), in sge_maps.cfg next to the exe: the .map stays clean
 typedef std::map<std::string, std::string> mapState_t;
 namespace MapState
 {

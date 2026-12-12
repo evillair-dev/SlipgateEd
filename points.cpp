@@ -135,7 +135,7 @@ bool Pointfile_Check ()
 	if (!f)
 	{
 		Log::Print(_S("No pointfile found. Looked for:\n%s") << tried);
-		Theme::Message(g_hwndMain, "No pointfile found.\n\nThe compiler writes a .pts file next to the .bsp only when the map leaks. Compile the map first.", "eQuakEd: Pointfile", MB_OK | MB_ICONINFORMATION);
+		Theme::Message(g_hwndMain, "No pointfile found.\n\nThe compiler writes a .pts file next to the .bsp only when the map leaks. Compile the map first.", "SlipgateEd: Pointfile", MB_OK | MB_ICONINFORMATION);
 		return false;
 	}
 

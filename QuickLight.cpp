@@ -427,7 +427,7 @@ namespace QuickLight
 		}
 		char tmp[MAX_PATH];
 		GetTempPathA(MAX_PATH, tmp);
-		tempDir = std::string(tmp) + "eqd_quick\\";
+		tempDir = std::string(tmp) + "sge_quick\\";
 		CreateDirectoryA(tempDir.c_str(), NULL);
 		logPath = tempDir + "quick.log";
 		DeleteFileA(logPath.c_str());
