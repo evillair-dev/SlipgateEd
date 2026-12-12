@@ -1822,7 +1822,9 @@ static int Tree_Read(const char *&c, int &used, int depth)
 
 static std::string Tree_ToString()
 {
-	Tree_Tidy();
+	// no Tree_Tidy here: it renumbers the nodes, and g_leaves/g_gaps (the last layout) would then
+	// index past the end of g_tree until the next layout (crash in the shell after Save Layout As).
+	// the walk from the root skips dead nodes anyway, so the text is the same
 	std::string s;
 	Tree_Write(g_root, s);
 	return s;
@@ -3213,6 +3215,40 @@ static const char *g_defaultLayouts[][2] = {
 		"layers    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 		"surface   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
+	{ "QE3+",
+		"// eQuakEd window layout\r\n"
+		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
+		"name QE3+\r\n"
+		"floating 0\r\n"
+		"tree S v 0.0236 L z S v 0.5585 L top S v 0.6806 S h 0.6542 L camera L textures S h 0.1555 L layers T 2 entity entity surface\r\n"
+		"camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"top       1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"front     0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"side      0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"z         1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"textures  1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"entity    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"layers    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+	},
+	{ "QE3.2+",
+		"// eQuakEd window layout\r\n"
+		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
+		"name QE3.2+\r\n"
+		"floating 0\r\n"
+		"tree S v 0.9669 S v 0.5000 S h 0.5622 L camera L textures L top L z\r\n"
+		"camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"top       1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"front     0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"side      0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"z         1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"textures  1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"entity    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"layers    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+		"surface   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
+	},
 };
 
 static int WndMain_DefaultLayoutIndex(const char *name)
@@ -3225,21 +3261,13 @@ static int WndMain_DefaultLayoutIndex(const char *name)
 
 static void WndMain_ReadPresets()
 {
-	// each shipped layout is written once; a count, so ones added in later builds still arrive
+	// the shipped layouts are written back whenever one is missing (a fresh or cleaned build folder);
+	// they can't be deleted from Edit Layouts, and the user's own copy under the same name wins
 	const int numDefaults = (int)(sizeof(g_defaultLayouts) / sizeof(g_defaultLayouts[0]));
-	int added = 0;
-	LONG addSize = sizeof(added);
-	if (!Sys_RegistryLoadInfo("DefaultLayoutsCount", &added, &addSize))
-	{
-		BOOL old = FALSE;
-		addSize = sizeof(old);
-		added = Sys_RegistryLoadInfo("DefaultLayoutsAdded", &old, &addSize) && old ? 4 : 0;	// builds that shipped the first four
-	}
-	if (added < numDefaults)
 	{
 		std::string dir = WndMain_LayoutDir();
 		CreateDirectoryA(dir.c_str(), NULL);
-		for (int i = max(0, added); i < numDefaults; i++)
+		for (int i = 0; i < numDefaults; i++)
 		{
 			const char *const *d = g_defaultLayouts[i];
 			std::string path = dir + d[0] + ".layout";
@@ -3251,8 +3279,6 @@ static void WndMain_ReadPresets()
 				fclose(f);
 			}
 		}
-		added = numDefaults;	// once: deleting one later keeps it gone
-		Sys_RegistrySaveInfo("DefaultLayoutsCount", &added, sizeof(added));
 	}
 	// layouts saved by earlier builds in the registry move to files once
 	BOOL imported = FALSE;

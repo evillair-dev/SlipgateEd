@@ -1,0 +1,15 @@
+// eQuakEd window layout
+// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)
+name QE3.2+
+floating 0
+tree S v 0.9669 S v 0.5000 S h 0.5622 L camera L textures L top L z 
+camera    1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+top       1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+front     0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+side      0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+z         1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+console   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+textures  1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+entity    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+layers    0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0
+surface   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0

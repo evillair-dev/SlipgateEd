@@ -52,7 +52,7 @@ ConfigVarInt	cfgv_RadiantLights(g_cfgUI.RadiantLights, "RadiantLights", 1);
 ConfigVarInt	cfgv_GrayEdges(g_cfgUI.GrayEdges, "GrayEdges", 1);
 ConfigVarInt	cfgv_KeepLightModels(g_cfgUI.KeepLightModels, "KeepLightModels", 0);
 ConfigVarInt	cfgv_ToolbarSize(g_cfgUI.ToolbarSize, "ToolbarSize", 150);
-ConfigVarInt	cfgv_ToolbarAlign(g_cfgUI.ToolbarAlign, "ToolbarAlign", 1);
+ConfigVarInt	cfgv_ToolbarAlign(g_cfgUI.ToolbarAlign, "ToolbarAlign", 0);
 ConfigVarFloat	cfgv_Gamma(g_cfgUI.Gamma, "Gamma", 0.8f);
 ConfigVarFloat	cfgv_Brightness(g_cfgUI.Brightness, "Brightness", 1.1f);
 ConfigVarInt	cfgv_PathlineMode(g_cfgUI.PathlineMode, "PathMode", 1);

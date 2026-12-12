@@ -9,6 +9,8 @@
 #include "WndLevel.h"
 #include "Theme.h"
 #include "Window.h"
+#include <vector>
+#include <cmath>
 
 HWND g_hwndLevel;
 static HWND g_hwndLevelFloat;
@@ -142,62 +144,189 @@ static HFONT Level_BoldFont()
 	return bold;
 }
 
-// an almond with a round pupil, drawn as polylines so it reads as an eye at
-// this size; crossed out when the layer is hidden
-static void Level_DrawEye(HDC dc, const RECT &r, bool open)
+/*
+layer icons: drawn 4x with GDI into a bitmap, then averaged down, so the edges come
+out smooth like the ImGui panels. sizes below are in screen pixels from the icon's middle
+*/
+#define LVL_SS 4
+struct lvlPen_t { HDC dc; float ox, oy; };
+
+static POINT Lvl_P(const lvlPen_t &p, float x, float y)
 {
-	COLORREF ink = open ? Theme::Text : RGB(110, 112, 114);
-	int cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
-	const int hw = 9, hh = 5;	// half width, lid height
-	POINT upper[9], lower[9];
-	for (int i = 0; i < 9; i++)
-	{
-		float t = -1.0f + i * 0.25f;	// -1..1 across the eye
-		int dy = (int)lroundf(hh * (1.0f - t * t));
-		upper[i] = { cx + (int)lroundf(t * hw), cy - dy };
-		lower[i] = { cx + (int)lroundf(t * hw), cy + dy };
-	}
-	HPEN pen = CreatePen(PS_SOLID, 1, ink);
-	HGDIOBJ oldPen = SelectObject(dc, pen);
-	Polyline(dc, upper, 9);
-	Polyline(dc, lower, 9);
-	if (open)
-	{
-		HGDIOBJ oldBrush = SelectObject(dc, Theme::Brush(ink));
-		Ellipse(dc, cx - 3, cy - 3, cx + 4, cy + 4);
-		SelectObject(dc, oldBrush);
-	}
-	else
-	{
-		MoveToEx(dc, cx - 7, cy + 6, NULL);
-		LineTo(dc, cx + 8, cy - 7);
-	}
-	SelectObject(dc, oldPen);
+	POINT pt = { (LONG)lroundf(p.ox + x * LVL_SS), (LONG)lroundf(p.oy + y * LVL_SS) };
+	return pt;
+}
+
+static void Lvl_Line(const lvlPen_t &p, const POINT *pts, int n, COLORREF ink, float width)
+{
+	LOGBRUSH lb = { BS_SOLID, ink, 0 };
+	int w = (int)lroundf(width * LVL_SS);
+	HPEN pen = ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND | PS_JOIN_ROUND, w > 1 ? w : 1, &lb, 0, NULL);
+	HGDIOBJ old = SelectObject(p.dc, pen);
+	Polyline(p.dc, pts, n);
+	SelectObject(p.dc, old);
 	DeleteObject(pen);
 }
 
-// padlock: shackle closed when frozen, swung open when not
-static void Level_DrawLock(HDC dc, const RECT &r, bool locked)
+// filled round rect (rad 0..) or disc (rad = half the size)
+static void Lvl_Fill(const lvlPen_t &p, float l, float t, float r, float b, float rad, COLORREF ink)
+{
+	HBRUSH br = CreateSolidBrush(ink);
+	HGDIOBJ oldPen = SelectObject(p.dc, GetStockObject(NULL_PEN));
+	HGDIOBJ oldBr = SelectObject(p.dc, br);
+	POINT a = Lvl_P(p, l, t), z = Lvl_P(p, r, b);
+	int d = (int)lroundf(rad * 2 * LVL_SS);
+	RoundRect(p.dc, a.x, a.y, z.x + 1, z.y + 1, d, d);	// a null pen leaves out the right and bottom edge
+	SelectObject(p.dc, oldBr);
+	SelectObject(p.dc, oldPen);
+	DeleteObject(br);
+}
+
+static void Lvl_Disc(const lvlPen_t &p, float x, float y, float rad, COLORREF ink)
+{
+	Lvl_Fill(p, x - rad, y - rad, x + rad, y + rad, rad, ink);
+}
+
+// top half of a circle, as a polyline (for the padlock's shackle)
+static void Lvl_Arch(const lvlPen_t &p, float cx, float cy, float rad, float legL, float legR, COLORREF ink, float width)
+{
+	POINT pts[19];
+	int n = 0;
+	pts[n++] = Lvl_P(p, cx - rad, cy + legL);
+	for (int i = 0; i <= 16; i++)
+	{
+		float a = 3.14159265f * (1.0f + i / 16.0f);	// left, over the top, to the right
+		pts[n++] = Lvl_P(p, cx + rad * cosf(a), cy + rad * sinf(a));
+	}
+	pts[n++] = Lvl_P(p, cx + rad, cy + legR);
+	Lvl_Line(p, pts, n, ink, width);
+}
+
+template<class F> static void Level_SmoothIcon(HDC dc, const RECT &r, COLORREF bg, F draw)
+{
+	const int w = r.right - r.left, h = r.bottom - r.top;
+	if (w <= 0 || h <= 0)
+		return;
+	const int W = w * LVL_SS, H = h * LVL_SS;
+	BITMAPINFO bi = {};
+	bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+	bi.bmiHeader.biWidth = W;
+	bi.bmiHeader.biHeight = -H;	// top down
+	bi.bmiHeader.biPlanes = 1;
+	bi.bmiHeader.biBitCount = 32;
+	bi.bmiHeader.biCompression = BI_RGB;
+	void *bits = nullptr;
+	HDC mem = CreateCompatibleDC(dc);
+	HBITMAP bmp = mem ? CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, NULL, 0) : NULL;
+	if (!bmp || !bits)
+	{
+		if (bmp) DeleteObject(bmp);
+		if (mem) DeleteDC(mem);
+		return;
+	}
+	HGDIOBJ oldBmp = SelectObject(mem, bmp);
+	RECT all = { 0, 0, W, H };
+	HBRUSH bgBr = CreateSolidBrush(bg);
+	FillRect(mem, &all, bgBr);
+	DeleteObject(bgBr);
+	lvlPen_t p = { mem, W * 0.5f, H * 0.5f };
+	draw(p);
+	GdiFlush();
+
+	std::vector<DWORD> out((size_t)w * h);
+	const DWORD *in = (const DWORD *)bits;
+	for (int y = 0; y < h; y++)
+		for (int x = 0; x < w; x++)
+		{
+			unsigned rs = 0, gs = 0, bs = 0;
+			for (int sy = 0; sy < LVL_SS; sy++)
+			{
+				const DWORD *row = in + (size_t)(y * LVL_SS + sy) * W + x * LVL_SS;
+				for (int sx = 0; sx < LVL_SS; sx++)
+				{
+					rs += (row[sx] >> 16) & 255;
+					gs += (row[sx] >> 8) & 255;
+					bs += row[sx] & 255;
+				}
+			}
+			const unsigned n = LVL_SS * LVL_SS;
+			out[(size_t)y * w + x] = ((rs / n) << 16) | ((gs / n) << 8) | (bs / n);
+		}
+	BITMAPINFO bo = bi;
+	bo.bmiHeader.biWidth = w;
+	bo.bmiHeader.biHeight = -h;
+	SetDIBitsToDevice(dc, r.left, r.top, w, h, 0, 0, 0, h, out.data(), &bo, DIB_RGB_COLORS);
+
+	SelectObject(mem, oldBmp);
+	DeleteObject(bmp);
+	DeleteDC(mem);
+}
+
+// eye: an almond with a round pupil; a closed lid with lashes when the layer is hidden
+static void Level_DrawEye(HDC dc, const RECT &r, bool open, COLORREF bg)
+{
+	COLORREF ink = open ? Theme::Text : RGB(110, 112, 114);
+	Level_SmoothIcon(dc, r, bg, [&](const lvlPen_t &p) {
+		const float hw = 8.0f, hh = 5.0f;	// half width, lid height
+		POINT upper[17], lower[17];
+		for (int i = 0; i < 17; i++)
+		{
+			float t = -1.0f + i / 8.0f;	// -1..1 across the eye
+			float dy = hh * (1.0f - t * t);
+			upper[i] = Lvl_P(p, t * hw, -dy);
+			lower[i] = Lvl_P(p, t * hw, dy);
+		}
+		if (open)
+		{
+			Lvl_Line(p, upper, 17, ink, 1.5f);
+			Lvl_Line(p, lower, 17, ink, 1.5f);
+			Lvl_Disc(p, 0, 0, 2.75f, ink);
+		}
+		else
+		{
+			// the closed lid: the lower curve, a little higher, with three lashes under it
+			for (int i = 0; i < 17; i++)
+			{
+				float t = -1.0f + i / 8.0f;
+				lower[i] = Lvl_P(p, t * hw, -1.5f + hh * 0.7f * (1.0f - t * t));
+			}
+			Lvl_Line(p, lower, 17, ink, 1.5f);
+			const float lt[3] = { -0.55f, 0.0f, 0.55f };
+			for (float tt : lt)
+			{
+				float y = -1.5f + hh * 0.7f * (1.0f - tt * tt);
+				POINT lash[2] = { Lvl_P(p, tt * hw, y), Lvl_P(p, tt * hw * 1.3f, y + 2.5f) };
+				Lvl_Line(p, lash, 2, ink, 1.25f);
+			}
+		}
+	});
+}
+
+// padlock: rounded body with a keyhole; shackle closed when frozen, lifted open when not
+static void Level_DrawLock(HDC dc, const RECT &r, bool locked, COLORREF bg)
 {
 	COLORREF ink = locked ? Theme::Accent : RGB(150, 152, 154);
-	int cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
-	RECT body = { cx - 6, cy - 1, cx + 7, cy + 7 };
-	Theme::Fill(dc, body, ink);
-	HPEN pen = CreatePen(PS_SOLID, 2, ink);
-	HGDIOBJ oldPen = SelectObject(dc, pen);
-	HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-	int sx = locked ? cx - 4 : cx;	// open: the shackle shifts right
-	Arc(dc, sx - 0, cy - 9, sx + 9, cy + 1, sx + 9, cy - 4, sx, cy - 4);
-	MoveToEx(dc, sx + 1, cy - 4, NULL);
-	LineTo(dc, sx + 1, cy - 1);
-	if (locked)
-	{
-		MoveToEx(dc, sx + 8, cy - 4, NULL);
-		LineTo(dc, sx + 8, cy - 1);
-	}
-	SelectObject(dc, oldBrush);
-	SelectObject(dc, oldPen);
-	DeleteObject(pen);
+	Level_SmoothIcon(dc, r, bg, [&](const lvlPen_t &p) {
+		const float rad = 3.5f;
+		if (locked)
+			Lvl_Arch(p, 0, -3.0f, rad, 3.5f, 3.5f, ink, 1.75f);
+		else
+			Lvl_Arch(p, 0, -5.0f, rad, 1.5f, 5.5f, ink, 1.75f);	// left leg free, right one still in the body
+		Lvl_Fill(p, -6.0f, 0.0f, 6.0f, 7.5f, 1.75f, ink);
+		Lvl_Disc(p, 0, 3.0f, 1.25f, bg);	// keyhole
+		Lvl_Fill(p, -0.6f, 3.0f, 0.6f, 5.5f, 0.0f, bg);
+	});
+}
+
+// TrenchBroom's circle: an open ring, filled when the layer is left out of compiles
+static void Level_DrawOmit(HDC dc, const RECT &r, bool omit, COLORREF bg)
+{
+	COLORREF ink = omit ? Theme::Accent : RGB(150, 152, 154);
+	Level_SmoothIcon(dc, r, bg, [&](const lvlPen_t &p) {
+		Lvl_Disc(p, 0, 0, 6.0f, ink);
+		if (!omit)
+			Lvl_Disc(p, 0, 0, 4.5f, bg);
+	});
 }
 
 static void Level_DrawButton(HDC dc, const RECT &r, int b, bool on)
@@ -328,23 +457,10 @@ static void Level_Paint(HWND wnd, HDC dc)
 		SetTextColor(dc, RGB(140, 142, 144));
 		DrawTextA(dc, count.c_str(), -1, &sub, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-		Level_DrawEye(dc, Level_EyeRect(row), !l.hidden);
-		Level_DrawLock(dc, Level_LockRect(row), l.locked);
+		Level_DrawEye(dc, Level_EyeRect(row), !l.hidden, rowBg);
+		Level_DrawLock(dc, Level_LockRect(row), l.locked, rowBg);
 		if (i > 0)	// the default layer always compiles
-		{
-			RECT o = Level_OmitRect(row);
-			int ocx = (o.left + o.right) / 2, ocy = (o.top + o.bottom) / 2;
-			RECT ring = { ocx - 6, ocy - 6, ocx + 7, ocy + 7 };
-			const COLORREF rowBg = i == g_levelSel ? Theme::Button : Theme::Field;
-			ring.right--, ring.bottom--;	// 12x12, even, so the smooth circle sits square
-			Theme::RoundFill(dc, ring, 6, l.omit ? Theme::Accent : RGB(150, 152, 154), rowBg);
-			if (!l.omit)
-			{	// an open ring
-				RECT in = ring;
-				InflateRect(&in, -1, -1);
-				Theme::RoundFill(dc, in, 5, rowBg, RGB(150, 152, 154));
-			}
-		}
+			Level_DrawOmit(dc, Level_OmitRect(row), l.omit, rowBg);
 	}
 	RestoreDC(dc, saved);
 
