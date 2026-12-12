@@ -329,7 +329,7 @@ namespace Build
 			MapWindowPoints(NULL, window, (POINT*)&r, 2);
 			SetWindowPos(lowerControls[i], NULL, r.left, lowerY[i] + shift, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
 		}
-		RECT r = { 0, 0, 640, 700 + shift };
+		RECT r = { 0, 0, 640, 580 + shift };	// compact; Customize adds its block
 		AdjustWindowRect(&r, GetWindowLong(window, GWL_STYLE), FALSE);
 		SetWindowPos(window, NULL, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
 		InvalidateRect(window, NULL, TRUE);
@@ -679,7 +679,7 @@ namespace Build
 		RegisterClassA(&wc);
 
 		window = CreateWindowExA(WS_EX_CONTROLPARENT, wc.lpszClassName, "Build",
-			WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN, 200, 100, 640, 700,
+			WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN, 200, 100, 640, 580,
 			g_hwndMain, NULL, wc.hInstance, NULL);
 		Window::DarkTitleBar(window);
 
@@ -731,12 +731,15 @@ namespace Build
 		lower(Add("BUTTON", "Run only", button, 380, 370, 80, 30, ID_RUN), 370);
 		lower(Add("BUTTON", "Reset", button, 468, 370, 62, 30, ID_RESET), 370);
 		lower(Add("BUTTON", "Customize", button, 538, 370, 90, 30, ID_CUSTOMIZE), 370);
-		HWND out = Add("EDIT", "", WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 12, 410, 616, 250, ID_OUTPUT);
+		HWND out = Add("EDIT", "", WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL, 12, 410, 616, 130, ID_OUTPUT);	// read-only after theming (below)
 		lower(out, 410);
-		lower(Add("BUTTON", "", check, 12, 671, 18, 18, ID_CLOSE), 671);
-		lower(Add("STATIC", "Close when the game starts", 0, 36, 670, 300, 20), 670);
+		lower(Add("BUTTON", "", check, 12, 551, 18, 18, ID_CLOSE), 551);
+		lower(Add("STATIC", "Close when the game starts", 0, 36, 550, 300, 20), 550);
 
 		Theme::DarkDialog(window);
+		// the log turns read-only only now: a read-only box would get the ImGui text view, which
+		// stays where the box was made (Layout moves it) and doesn't follow the live output
+		SendMessageA(out, EM_SETREADONLY, TRUE, 0);
 		SetWindowTheme(GetDlgItem(window, ID_PROFILE), L"DarkMode_CFD", NULL);
 		static HFONT mono = CreateFontA(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 			OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH, "Consolas");

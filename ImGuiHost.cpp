@@ -732,52 +732,42 @@ void ImGuiShell::Draw()
 		ScreenToClient(g_hwndMain, &mouse);
 	}
 
-	dl->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize, ShellCol(Theme::Edge));	// the gaps
-
-	for (const shellGap_t &g : gaps)
-	{	// Theme::Grip: one row of 7 small mid-gray dots in the middle of each splitter
-		const int x = (g.gap.left + g.gap.right) / 2, y = (g.gap.top + g.gap.bottom) / 2;
-		const ImU32 col = IM_COL32(112, 112, 112, 255);
-		const int dots = 7, step = 4, start = -(dots * step - 2) / 2;
-		for (int k = 0; k < dots; k++)
-		{
-			int o = start + k * step;
-			if (g.vert)
-				Fill(x - 1, y + o, x + 1, y + o + 2, col);
-			else
-				Fill(x + o, y - 1, x + o + 2, y + 1, col);
-		}
-	}
+	// Blender style: rounded panes on a darker background, the thin gaps between them are the splitters (no grips)
+	const float PANE_ROUND = 5.0f;
+	dl->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize, IM_COL32(26, 26, 27, 255));
 
 	const ImU32 panel = ShellCol(Theme::Panel), edge = ShellCol(Theme::Edge), hotc = ShellCol(Theme::Hot);
+	const ImU32 tabHot = IM_COL32((GetRValue(Theme::Edge) + GetRValue(Theme::Panel)) / 2, (GetGValue(Theme::Edge) + GetGValue(Theme::Panel)) / 2,
+		(GetBValue(Theme::Edge) + GetBValue(Theme::Panel)) / 2, 255);	// a dark tab under the mouse: halfway to the pane color
+	// a gap being dragged stays as it is: the panes moving show the drag
+
 	for (const shellPane_t &p : panes)
 	{
 		const RECT &r = p.box;
-		// 1px outline, right and bottom a little darker: a slight 3D look
-		FillR(r, panel);
-		Frame(r, hotc);
-		Fill(r.right - 1, r.top, r.right, r.bottom, IM_COL32(50, 51, 52, 255));
-		Fill(r.left, r.bottom - 1, r.right, r.bottom, IM_COL32(50, 51, 52, 255));
-
 		const int n = p.ntabs;
+		// one tab: the whole pane rounded. several: the body rounded at the bottom, and each tab its own
+		// shape rounded on top, the strip behind them left dark like the gaps
+		dl->AddRectFilled(ImVec2((float)(r.left - area.left), (float)((n > 1 ? p.header.bottom : r.top) - area.top)),
+			ImVec2((float)(r.right - area.left), (float)(r.bottom - area.top)), panel, PANE_ROUND,
+			n > 1 ? ImDrawFlags_RoundCornersBottom : ImDrawFlags_RoundCornersAll);
+
 		for (int i = 0; i < n; i++)
 		{
 			const shellTab_t &t = p.tabs[i];
 			RECT tr = t.r;
-			if (n > 1 && !t.on)
-			{	// flat: the shown tab is the pane's color, the others dark, covering the outline above and beside them
+			bool hot = !t.on && PtInRect(&t.r, mouse) != FALSE;
+			if (n > 1)
+			{	// the shown tab is the pane's color and runs on into it, the others dark; the outer ones reach the pane's sides
 				RECT d = tr;
 				d.top = r.top;
 				if (i == 0)
 					d.left = r.left;
 				if (i == n - 1)
 					d.right = r.right;
-				else if (!p.tabs[i + 1].on)
-					d.right = p.tabs[i + 1].r.left;	// no pane-colored gap between two dark tabs
-				FillR(d, edge);
-				Fill(d.left, tr.bottom, d.right, tr.bottom + 1, hotc);	// thin line under it
+				hot = !t.on && PtInRect(&d, mouse) != FALSE;	// the whole tab, up to the pane's sides
+				dl->AddRectFilled(ImVec2((float)(d.left - area.left), (float)(d.top - area.top)),
+					ImVec2((float)(d.right - area.left), (float)(d.bottom - area.top)), t.on ? panel : hot ? tabHot : edge, PANE_ROUND, ImDrawFlags_RoundCornersTop);
 			}
-			bool hot = !t.on && PtInRect(&t.r, mouse) != FALSE;
 			ImU32 tc = t.on ? ShellCol(Theme::Text) : hot ? IM_COL32(170, 170, 170, 255) : IM_COL32(112, 112, 112, 255);
 			ImVec2 sz = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, t.title);
 			float l = (float)(tr.left - area.left), rr = (float)(tr.right - area.left);
@@ -788,28 +778,19 @@ void ImGuiShell::Draw()
 			dl->AddText(font, fs, ImVec2(floorf(x), floorf(y)), tc, t.title, nullptr, 0.0f, &clip);
 		}
 
-		// a dark 1px frame just outside the window, inside the 2px border.
-		// panels: no top line under the shown tab, so the tab runs on into the panel
-		const RECT &v = p.view;
-		if (v.right > v.left && v.bottom > v.top)
+		// no frame around the window inside: flat, Blender style. optionally (Preferences > UI) a thin
+		// orange one round the 3D/2D view last clicked, in the pane's border just outside the view
+		if (g_cfgUI.ActiveViewFrame && p.active && !p.panel)
 		{
-			int gapL = v.right + 1, gapR = v.right + 1;
-			if (p.panel)
+			const RECT &v = p.view;
+			if (v.right > v.left && v.bottom > v.top)
 			{
-				gapL = v.left - 1;	// a single pane: none at all
-				if (n > 1)
-					for (int i = 0; i < n; i++)
-						if (p.tabs[i].on)
-						{
-							gapL = p.tabs[i].r.left;
-							gapR = p.tabs[i].r.right;
-						}
+				const ImU32 acc = ShellCol(Theme::Accent);
+				Fill(v.left - 1, v.top - 1, v.right + 1, v.top, acc);
+				Fill(v.left - 1, v.bottom, v.right + 1, v.bottom + 1, acc);
+				Fill(v.left - 1, v.top, v.left, v.bottom, acc);
+				Fill(v.right, v.top, v.right + 1, v.bottom, acc);
 			}
-			Fill(v.left - 1, v.top - 1, max((int)v.left - 1, gapL), v.top, edge);
-			Fill(min((int)v.right + 1, gapR), v.top - 1, v.right + 1, v.top, edge);
-			Fill(v.left - 1, v.top, v.left, v.bottom, edge);
-			Fill(v.right, v.top, v.right + 1, v.bottom + 1, edge);
-			Fill(v.left - 1, v.bottom, v.right + 1, v.bottom + 1, edge);
 		}
 	}
 }

@@ -1136,23 +1136,13 @@ END
 // Bitmap
 //
 
-IDR_TOOLBAR1            BITMAP                  "toolbar1.bmp"
-
-IDB_ABOUT               BITMAP                  "about.bmp"
-
 IDB_FIND                BITMAP                  "find.bmp"
-
-IDB_CAMSPEED            BITMAP                  "camspeed.bmp"
-
-IDB_CAMSPEEDMASK        BITMAP                  "camspeedmask.bmp"
 
 IDB_SPLASH              BITMAP                  "splash.bmp"
 
 IDR_TOOLBAR2            BITMAP                  "toolbar2.bmp"
 
 IDB_TOOLBAR48           BITMAP                  "toolbar48.bmp"
-
-IDB_SAMPLE              BITMAP                  "sample.bmp"
 
 
 /////////////////////////////////////////////////////////////////////////////

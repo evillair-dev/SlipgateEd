@@ -169,6 +169,16 @@ void Main_HandleMWheel(MSG &msg)
 	p.x = (short)LOWORD(msg.lParam);
 	p.y = (short)HIWORD(msg.lParam);
 
+	// an ImGui panel under the mouse (Entity, Surface, texture search...) takes the wheel itself, so its
+	// number fields step and its lists scroll. docked, its frame is the main window's child and would get it
+	if (HWND real = WindowFromPoint(p))
+		for (Window *w : Window::windex)
+			if (w->wHwnd == real && dynamic_cast<ImGuiHost*>(w) && !dynamic_cast<ImGuiShell*>(w))
+			{
+				msg.hwnd = real;	// screen coordinates, as Windows sends it
+				return;
+			}
+
 	msg.hwnd = WndMain_WindowForPoint(p);
 	// mouse message coords are client-area relative, except for the mousewheel which
 	// is screen-relative, just to make win32 programming a fun adventure
@@ -199,7 +209,7 @@ void Main_Init()
 		Log::Print(_S("Running in %s\n")<< g_qePath);
 
 		g_qeconfig.Load();
-		Theme::uiFontSize = min(max(11, g_cfgUI.UIFontSize), 18);
+		Theme::uiFontSize = 14;	// fixed: panels and dialogs are laid out for it (no longer a preference)
 		ImGuiHost::ThemeFromStyle();	// Win32 colors from the ImGui style, before any window exists
 
 		WndMain_Create();

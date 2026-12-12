@@ -147,15 +147,15 @@ void TexBrowserRenderer::Draw()
 			// draw the selection border
 			if (g_qeglobals.d_workTexDef.Tex() == thumb->tex)
 			{
-				glLineWidth(3);
+				glLineWidth(1);	// thin, 2 px out from the thumbnail
 				glColor3fv(&g_colors.selection.r);
 				glDisable(GL_TEXTURE_2D);
 
 				glBegin(GL_LINE_LOOP);
-				glVertex2f(thumb->x - 4, yTop - FONT_HEIGHT + 4);
-				glVertex2f(thumb->x - 4, yTop - FONT_HEIGHT - thumb->h - 4);	// sikk - Mouse Zoom Texture Window
-				glVertex2f(thumb->x + 4 + thumb->w, yTop - FONT_HEIGHT - thumb->h - 4);	// sikk - Mouse Zoom Texture Window
-				glVertex2f(thumb->x + 4 + thumb->w, yTop - FONT_HEIGHT + 4);		// sikk - Mouse Zoom Texture Window
+				glVertex2f(thumb->x - 2, yTop - FONT_HEIGHT + 2);
+				glVertex2f(thumb->x - 2, yTop - FONT_HEIGHT - thumb->h - 2);	// sikk - Mouse Zoom Texture Window
+				glVertex2f(thumb->x + 2 + thumb->w, yTop - FONT_HEIGHT - thumb->h - 2);	// sikk - Mouse Zoom Texture Window
+				glVertex2f(thumb->x + 2 + thumb->w, yTop - FONT_HEIGHT + 2);		// sikk - Mouse Zoom Texture Window
 				glEnd();
 
 				glEnable(GL_TEXTURE_2D);

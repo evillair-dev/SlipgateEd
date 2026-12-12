@@ -138,7 +138,7 @@ the other grid views follow this one: same zoom, and same position on the
 world axes this view shows
 ============
 */
-bool g_bUnlock2D = false;	// Window > Unlock 2D Views: each one zooms and pans on its own
+bool g_bUnlock2D = true;	// Window > Link 2D Views off by default: each one zooms and pans on its own
 
 void GridView::SyncViews()
 {

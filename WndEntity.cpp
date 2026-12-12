@@ -2125,6 +2125,9 @@ protected:
 	char	keyBuf[1024] = "", valueBuf[1024] = "";
 	std::vector<char> descBuf;
 	bool	filterActive = false, keyActive = false, valueActive = false, descActive = false;
+	RECT	valueRect = {};		// the value box, client pixels: the wheel over it steps the number (WindowProcedure)
+	bool	releaseValue = false;	// a wheel step while typing in it: let go so it shows the new number
+	int		wheelCarry = 0;		// fine-grained wheels send less than a notch at a time
 	int		focusField = 0;		// 1 key, 2 value, 3 filter: takes the keyboard on the next frame
 	bool	selectAll = false;	// ...with its text selected
 	int		focusList = 0;		// 1 class list, 2 key list: the arrow keys move its selection
@@ -2135,6 +2138,26 @@ protected:
 	{
 		if (uMsg == WM_GETDLGCODE)
 			return DLGC_WANTALLKEYS | DLGC_WANTCHARS | DLGC_WANTARROWS | DLGC_WANTTAB;	// the dialog keeps none of our keys
+		if (uMsg == WM_MOUSEWHEEL)
+		{	// over the value box: step it here, not through ImGui's hover state (which missed notches)
+			POINT p;
+			GetCursorPos(&p);
+			ScreenToClient(wHwnd, &p);
+			if (PtInRect(&valueRect, p))
+			{
+				wheelCarry += GET_WHEEL_DELTA_WPARAM(wParam);
+				const int n = wheelCarry / WHEEL_DELTA;
+				wheelCarry -= n * WHEEL_DELTA;
+				bool stepped = false;
+				for (int i = 0; i < abs(n); i++)
+					stepped |= g_wndEntity->WheelValue(n > 0);
+				if (stepped && valueActive)
+					releaseValue = true;
+				Redraw();
+				return 0;
+			}
+			wheelCarry = 0;
+		}
 		if (uMsg == WM_APP + 7)
 		{
 			std::vector<std::function<void()>> run;
@@ -2677,6 +2700,16 @@ void EntPanel::DrawField(int which, const entBox_t &b)
 	HWND hid = we->w_hwndCtrls[which ? WndEntity::ENT_VALUEFIELD : WndEntity::ENT_KEYFIELD];
 	char *buf = which ? valueBuf : keyBuf;
 	bool &active = which ? valueActive : keyActive;
+	if (which && releaseValue)
+	{	// stepped by the wheel while typing in it: ImGui keeps its own copy of the text, so let go
+		// (the step started from what was typed) and take the box again, showing the new number
+		if (active && ImGui::GetActiveID())
+			ImGui::ClearActiveID();
+		active = false;
+		releaseValue = false;
+		focusField = 2;
+		selectAll = true;
+	}
 	if (!active)
 		strncpy(buf, EntText(hid).c_str(), 1023);
 	ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue;
@@ -2697,7 +2730,11 @@ void EntPanel::DrawField(int which, const entBox_t &b)
 	const bool enter = ImGui::InputText("##kv", buf, 1024, flags);
 	ImGui::PopID();
 	ImGui::PopStyleVar();
-	const bool hovered = ImGui::IsItemHovered();
+	if (which)
+	{
+		const ImVec2 a = ImGui::GetItemRectMin(), c = ImGui::GetItemRectMax();
+		valueRect = { (LONG)a.x, (LONG)a.y, (LONG)c.x, (LONG)c.y };
+	}
 	if (ImGui::IsItemActivated())
 		Later([we]() { we->BringToTop(); });
 	if (ImGui::IsItemEdited())
@@ -2730,13 +2767,7 @@ void EntPanel::DrawField(int which, const entBox_t &b)
 	else if (wasActive && !active && esc)
 		Later([]() { g_wndCamera->Focus(); });
 
-	// the wheel over the value steps a number, or a key's choices
-	float wheel = ImGui::GetIO().MouseWheel;
-	if (which && hovered && wheel != 0)
-	{
-		bool up = wheel > 0;
-		Later([we, up]() { we->WheelValue(up); });
-	}
+	// the wheel over the value box steps a number, or a key's choices: WindowProcedure (valueRect)
 }
 
 // at the end of the value box, for keys with choices (an arrow) or colors (a swatch)
@@ -2859,6 +2890,7 @@ void EntPanel::Draw()
 	WndEntity *we = g_wndEntity;
 	const entLayout_t &L = g_entLay;
 	ImGuiIO &io = ImGui::GetIO();
+	valueRect = {};	// set again if the value box is drawn this frame
 
 	// keyboard focus the editing code gives a hidden control comes to its ImGui twin
 	HWND f = GetFocus();

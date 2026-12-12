@@ -143,6 +143,8 @@ void WndMain_SetInspectorMode(int nType)
 */
 
 #define DOCK_GAP 8
+#define TAB_SEP 4	// between the tabs of one pane, like the gaps between panes
+#define TREE_GAP 4	// the split panes: a thin dark gap between them, Blender style
 #define TOP_EDGE 2	// dark border between the toolbar and the views, full window width
 
 enum { DIV_NONE, DIV_MAIN, DIV_CONSOLE, DIV_TOPGRID, DIV_LOWGRIDS, DIV_LAYERS, DIV_TEXLIST, DIV_ZCOL, DIV_CUSTOMX, DIV_CUSTOMY };
@@ -1458,8 +1460,8 @@ static void Tree_Min(int node, int &w, int &h)
 	int aw, ah, bw, bh;
 	Tree_Min(n.a, aw, ah);
 	Tree_Min(n.b, bw, bh);
-	w = n.vert ? aw + bw + DOCK_GAP : max(aw, bw);
-	h = n.vert ? max(ah, bh) : ah + bh + DOCK_GAP;
+	w = n.vert ? aw + bw + TREE_GAP : max(aw, bw);
+	h = n.vert ? max(ah, bh) : ah + bh + TREE_GAP;
 }
 
 static int Tree_FirstLeaf(int node)
@@ -1478,7 +1480,7 @@ static void Tree_Layout(int node, RECT r)
 		int aw, ah, bw, bh;
 		Tree_Min(s.a, aw, ah);
 		Tree_Min(s.b, bw, bh);
-		bool tight = s.vert ? aw + bw + DOCK_GAP > r.right - r.left : ah + bh + DOCK_GAP > r.bottom - r.top;
+		bool tight = s.vert ? aw + bw + TREE_GAP > r.right - r.left : ah + bh + TREE_GAP > r.bottom - r.top;
 		if (tight && (g_tree[s.a].leaf || g_tree[s.b].leaf))
 		{
 			int from = g_tree[s.b].leaf ? s.b : s.a;
@@ -1510,25 +1512,25 @@ static void Tree_Layout(int node, RECT r)
 	RECT ra = r, rb = r, gap = r;
 	if (n.vert)
 	{
-		int span = r.right - r.left - DOCK_GAP;
+		int span = r.right - r.left - TREE_GAP;
 		int x = r.left + (int)(span * n.frac);
-		x = min(x, (int)r.right - DOCK_GAP - bw);
+		x = min(x, (int)r.right - TREE_GAP - bw);
 		x = max(x, (int)r.left + aw);	// when it can't fit, the first one wins
 		ra.right = x;
-		rb.left = x + DOCK_GAP;
+		rb.left = x + TREE_GAP;
 		gap.left = x;
-		gap.right = x + DOCK_GAP;
+		gap.right = x + TREE_GAP;
 	}
 	else
 	{
-		int span = r.bottom - r.top - DOCK_GAP;
+		int span = r.bottom - r.top - TREE_GAP;
 		int y = r.top + (int)(span * n.frac);
-		y = min(y, (int)r.bottom - DOCK_GAP - bh);
+		y = min(y, (int)r.bottom - TREE_GAP - bh);
 		y = max(y, (int)r.top + ah);
 		ra.bottom = y;
-		rb.top = y + DOCK_GAP;
+		rb.top = y + TREE_GAP;
 		gap.top = y;
-		gap.bottom = y + DOCK_GAP;
+		gap.bottom = y + TREE_GAP;
 	}
 	g_gaps.push_back({ node, gap, r });
 	Tree_Layout(n.a, ra);
@@ -1572,8 +1574,8 @@ static bool Tree_Fits(int leaf, int m, bool vert)
 	mw += PANE_PAD * 2;
 	mh += HEADER_H + PANE_TOP + PANE_PAD;
 	int w = box.right - box.left, h = box.bottom - box.top;
-	return vert ? aw + mw + DOCK_GAP <= w && max(ah, mh) <= h
-				: ah + mh + DOCK_GAP <= h && max(aw, mw) <= w;
+	return vert ? aw + mw + TREE_GAP <= w && max(ah, mh) <= h
+				: ah + mh + TREE_GAP <= h && max(aw, mw) <= w;
 }
 
 static void Tree_AddTab(int leaf, int m)
@@ -1899,10 +1901,10 @@ static void WndMain_CustomDrag(POINT p)
 		Tree_Min(n.b, bw, bh);
 		bool v = n.vert;
 		int lo = v ? g.area.left : g.area.top;
-		int span = (v ? g.area.right - g.area.left : g.area.bottom - g.area.top) - DOCK_GAP;
+		int span = (v ? g.area.right - g.area.left : g.area.bottom - g.area.top) - TREE_GAP;
 		if (span <= 0)
 			return;
-		int at = (v ? p.x : p.y) - lo - DOCK_GAP / 2;
+		int at = (v ? p.x : p.y) - lo - TREE_GAP / 2;
 		at = max(v ? aw : ah, min(span - (v ? bw : bh), at));
 		n.frac = (float)at / span;
 		WndMain_ApplyDock();
@@ -1937,13 +1939,13 @@ static int WndMain_TabRects(HDC dc, const leafBox_t &lb, RECT *out)
 		GetTextExtentPoint32A(dc, t, (int)strlen(t), &sz);
 		if (n.ntabs > 1)
 		{
-			// several: equal widths filling the strip, 2px apart
-			int w = (lb.r.right - lb.r.left - 4 - 2 * (n.ntabs - 1)) / n.ntabs;
+			// several: equal widths filling the strip, TAB_SEP apart (the dark strip shows between them)
+			int w = (lb.r.right - lb.r.left - 4 - TAB_SEP * (n.ntabs - 1)) / n.ntabs;
 			out[i] = { x, lb.r.top + 2, i == n.ntabs - 1 ? (int)lb.r.right - 2 : x + w, lb.r.top + HEADER_H };
 		}
 		else
 			out[i] = { x, lb.r.top + 2, min((int)lb.r.right - 2, x + (int)sz.cx + 18), lb.r.top + HEADER_H };
-		x = out[i].right + 2;
+		x = out[i].right + (n.ntabs > 1 ? TAB_SEP : 2);
 	}
 	SelectObject(dc, old);
 	return n.ntabs;
@@ -1975,14 +1977,10 @@ static int WndMain_TabAt(POINT p, int *leafNode)
 
 #define SHOW_ACTIVE_PANE 0	// off for now: no colored frame on the pane last clicked
 
-// a grip on each splitter, like the built-in layouts, and a tab strip on each pane
+// a tab strip on each pane (GDI fallback when the ImGui shell is off)
 static void WndMain_PaintCustom(HDC dc)
 {
-	for (const splitGap_t &g : g_gaps)
-	{
-		const RECT &r = g.gap;
-		Theme::Grip(dc, (r.left + r.right) / 2, (r.top + r.bottom) / 2, g_tree[g.node].vert);
-	}
+	// no grips: the thin gaps alone, Blender style (the resize cursor shows over them)
 	SetBkMode(dc, TRANSPARENT);
 	for (const leafBox_t &lb : g_leaves)
 	{
@@ -2032,34 +2030,7 @@ static void WndMain_PaintCustom(HDC dc)
 			DrawTextA(dc, WndMain_MemberTitle(node.tabs[i]), -1, &t, DT_SINGLELINE | DT_VCENTER | align | DT_NOPREFIX | DT_END_ELLIPSIS);
 		}
 		SelectObject(dc, old);
-		// a dark 1px frame just outside the view, inside the 2px border
-		int vl = lb.r.left + PANE_PAD, vt = lb.r.top + HEADER_H + PANE_TOP, vr = lb.r.right - PANE_PAD, vb = lb.r.bottom - PANE_PAD;
-		if (vr > vl && vb > vt)
-		{
-			// panels (not views): no top line under the shown tab, so the tab runs on into the panel
-			int m = node.member, gapL = vr + 1, gapR = vr + 1;
-			if (m == M_TEX || m == M_ENT || m == M_LAYERS || m == M_SURF)
-			{
-				gapL = vl - 1;	// a single pane: none at all
-				if (n > 1)
-					for (int i = 0; i < n; i++)
-						if (node.tabs[i] == m)
-						{
-							gapL = tabs[i].left;
-							gapR = tabs[i].right;
-						}
-			}
-			RECT innerTop = { vl - 1, vt - 1, max(vl - 1, gapL), vt };
-			Theme::Fill(dc, innerTop, Theme::Edge);
-			innerTop = { min(vr + 1, gapR), vt - 1, vr + 1, vt };
-			Theme::Fill(dc, innerTop, Theme::Edge);
-			RECT innerLeft = { vl - 1, vt, vl, vb };
-			Theme::Fill(dc, innerLeft, Theme::Edge);
-			RECT innerRight = { vr, vt, vr + 1, vb + 1 };	// right and bottom too: a dark frame all round the view
-			RECT innerBottom = { vl - 1, vb, vr + 1, vb + 1 };
-			Theme::Fill(dc, innerRight, Theme::Edge);
-			Theme::Fill(dc, innerBottom, Theme::Edge);
-		}
+		// no frame around the view inside: flat, Blender style
 		if (SHOW_ACTIVE_PANE && active)
 		{
 			// tight around the view: its sides and bottom are the outline's, its top the header's last row

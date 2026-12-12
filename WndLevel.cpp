@@ -142,17 +142,6 @@ static HFONT Level_BoldFont()
 	return bold;
 }
 
-static void Level_Ellipse(HDC dc, const RECT &r, COLORREF line, COLORREF fill, bool filled)
-{
-	HPEN pen = CreatePen(PS_SOLID, 1, line);
-	HGDIOBJ oldPen = SelectObject(dc, pen);
-	HGDIOBJ oldBrush = SelectObject(dc, filled ? Theme::Brush(fill) : GetStockObject(NULL_BRUSH));
-	Ellipse(dc, r.left, r.top, r.right, r.bottom);
-	SelectObject(dc, oldBrush);
-	SelectObject(dc, oldPen);
-	DeleteObject(pen);
-}
-
 // an almond with a round pupil, drawn as polylines so it reads as an eye at
 // this size; crossed out when the layer is hidden
 static void Level_DrawEye(HDC dc, const RECT &r, bool open)
@@ -319,7 +308,8 @@ static void Level_Paint(HWND wnd, HDC dc)
 		RECT radio = Level_RadioRect(row);
 		bool act = l.id == Layers::active;
 		RECT dot = { radio.left + 2, radio.top + 2, radio.right - 2, radio.bottom - 2 };
-		Level_Ellipse(dc, dot, act ? Theme::Accent : RGB(105, 107, 109), act ? Theme::Accent : RGB(105, 107, 109), true);
+		const COLORREF rowBg = i == g_levelSel ? Theme::Button : Theme::Field;
+		Theme::RoundFill(dc, dot, (dot.right - dot.left) / 2, act ? Theme::Accent : RGB(105, 107, 109), rowBg);	// smooth edges
 
 		COLORREF ink = (l.hidden || l.locked) ? RGB(130, 132, 134) : Theme::Text;
 		RECT name = Level_NameRect(row);
@@ -345,10 +335,15 @@ static void Level_Paint(HWND wnd, HDC dc)
 			RECT o = Level_OmitRect(row);
 			int ocx = (o.left + o.right) / 2, ocy = (o.top + o.bottom) / 2;
 			RECT ring = { ocx - 6, ocy - 6, ocx + 7, ocy + 7 };
-			if (l.omit)
-				Level_Ellipse(dc, ring, Theme::Accent, Theme::Accent, true);
-			else
-				Level_Ellipse(dc, ring, RGB(150, 152, 154), 0, false);
+			const COLORREF rowBg = i == g_levelSel ? Theme::Button : Theme::Field;
+			ring.right--, ring.bottom--;	// 12x12, even, so the smooth circle sits square
+			Theme::RoundFill(dc, ring, 6, l.omit ? Theme::Accent : RGB(150, 152, 154), rowBg);
+			if (!l.omit)
+			{	// an open ring
+				RECT in = ring;
+				InflateRect(&in, -1, -1);
+				Theme::RoundFill(dc, in, 5, rowBg, RGB(150, 152, 154));
+			}
 		}
 	}
 	RestoreDC(dc, saved);
@@ -391,10 +386,59 @@ static void Level_EndRename(bool keep)
 	WndLevel_Refresh();
 }
 
+// the selected part of the rename box, drawn again in orange with white text
+static void Level_RenameSelection(HWND wnd)
+{
+	DWORD a = 0, b = 0;
+	SendMessage(wnd, EM_GETSEL, (WPARAM)&a, (LPARAM)&b);
+	char text[256];
+	int len = GetWindowTextA(wnd, text, sizeof(text));
+	if (a >= b || len <= 0)
+		return;
+	b = min((int)b, len);
+	HDC dc = GetDC(wnd);
+	HGDIOBJ old = SelectObject(dc, (HFONT)SendMessage(wnd, WM_GETFONT, 0, 0));
+	auto xOf = [&](int c) -> int {
+		if (c < len)
+			return (short)LOWORD(SendMessage(wnd, EM_POSFROMCHAR, c, 0));
+		SIZE sz;	// past the last letter: its left edge plus its width
+		GetTextExtentPoint32A(dc, text + len - 1, 1, &sz);
+		return (short)LOWORD(SendMessage(wnd, EM_POSFROMCHAR, len - 1, 0)) + sz.cx;
+	};
+	RECT cr;
+	GetClientRect(wnd, &cr);
+	TEXTMETRICA tm;
+	GetTextMetricsA(dc, &tm);
+	// just the text line, where the edit draws (and later clears) its own selection; below it nothing
+	// would paint the orange away again
+	const int top = (short)HIWORD(SendMessage(wnd, EM_POSFROMCHAR, 0, 0));
+	RECT sel = { xOf((int)a), top, xOf((int)b), top + tm.tmHeight };
+	IntersectRect(&sel, &sel, &cr);
+	HideCaret(wnd);
+	Theme::Fill(dc, sel, Theme::Accent);
+	SetBkMode(dc, TRANSPARENT);
+	SetTextColor(dc, RGB(255, 255, 255));
+	IntersectClipRect(dc, sel.left, sel.top, sel.right, sel.bottom);
+	TextOutA(dc, sel.left, top, text + a, (int)(b - a));
+	ShowCaret(wnd);
+	SelectObject(dc, old);
+	ReleaseDC(wnd, dc);
+}
+
 static LRESULT CALLBACK Level_RenameProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
 {
 	switch (msg)
 	{
+	case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK: case WM_MOUSEMOVE: case WM_KEYUP: case WM_CHAR:
+	case EM_SETSEL: case WM_SETFOCUS:
+	{	// the edit draws selection changes straight away, in blue: draw ours over it after each
+		if (msg == WM_CHAR && (wParam == '\r' || wParam == 27))
+			return 0;	// no beep
+		LRESULT r = DefSubclassProc(wnd, msg, wParam, lParam);
+		if (msg != WM_MOUSEMOVE || (wParam & MK_LBUTTON))
+			Level_RenameSelection(wnd);
+		return r;
+	}
 	case WM_GETDLGCODE:
 		return DLGC_WANTALLKEYS;
 	case WM_KEYDOWN:
@@ -403,11 +447,17 @@ static LRESULT CALLBACK Level_RenameProc(HWND wnd, UINT msg, WPARAM wParam, LPAR
 			Level_EndRename(wParam == VK_RETURN);
 			return 0;
 		}
-		break;
-	case WM_CHAR:
-		if (wParam == '\r' || wParam == 27)
-			return 0;	// no beep
-		break;
+		{
+			LRESULT r = DefSubclassProc(wnd, msg, wParam, lParam);
+			Level_RenameSelection(wnd);	// Shift+arrows, Ctrl+A
+			return r;
+		}
+	case WM_PAINT:
+	{	// the edit paints its selection in the system's blue: paint it over in orange
+		LRESULT r = DefSubclassProc(wnd, msg, wParam, lParam);
+		Level_RenameSelection(wnd);
+		return r;
+	}
 	case WM_KILLFOCUS:
 		if (g_hwndRename == wnd)
 			Level_EndRename(true);
@@ -745,9 +795,12 @@ static LRESULT CALLBACK Level_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lPa
 		InvalidateRect(wnd, NULL, FALSE);
 		return 0;
 	case WM_CTLCOLOREDIT:
+	{
+		const COLORREF bg = Theme::Field;
 		SetTextColor((HDC)wParam, Theme::Text);
-		SetBkColor((HDC)wParam, Theme::Field);
-		return (LRESULT)Theme::Brush(Theme::Field);
+		SetBkColor((HDC)wParam, bg);
+		return (LRESULT)Theme::Brush(bg);
+	}
 	case WM_MOVING:
 		if (wnd == g_hwndLevelFloat && !(GetWindowLong(wnd, GWL_STYLE) & WS_CHILD))
 			WndMain_SnapFloating(wnd, (RECT*)lParam, 0);

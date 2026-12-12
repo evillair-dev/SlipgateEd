@@ -680,7 +680,7 @@ void WndCfg_ColorComboChanged()
 #define PREF_W			780
 #define PREF_H			724		// most the dialog can be; it shrinks to fit the tallest page
 static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
-#define PREF_TABS_H		56
+#define PREF_TABS_H		34
 #define PREF_FOOTER_H	56
 #define PREF_PAGES		4
 
@@ -723,6 +723,7 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PB_QBSP	4964
 #define IDC_PB_LIGHT	4965
 #define IDC_PB_SETTINGS	4966
+#define IDC_PREF_ACTIVEFRAME	4952	// orange frame round the active view
 #define IDC_PREF_TBALIGN	4951	// toolbar alignment: Left, Center, Right
 #define IDC_PREF_QBLEND	4955	// quick light blend slider: 0-10 = 0-100%
 #define IDC_PREF_QBLENDVAL	4956
@@ -768,7 +769,7 @@ static BOOL CALLBACK Pref_SetFontProc(HWND child, LPARAM)
 // tabs: gear, monitor, folder, palette; drawn 4x larger then shrunk smoothly
 static void Pref_DrawTabIcon(HDC dc, int x, int y, int kind, COLORREF ink, COLORREF bg)
 {
-	const int size = 22, big = 88;
+	const int size = 16, big = 88;	// drawn big, shrunk smooth
 	HDC mem = CreateCompatibleDC(dc);
 	HBITMAP bmp = CreateCompatibleBitmap(dc, big, big);
 	HGDIOBJ oldBmp = SelectObject(mem, bmp);
@@ -843,7 +844,11 @@ static void Pref_PaintFrame(HWND dlg, HDC dc)
 	HDC mem = CreateCompatibleDC(dc);
 	HBITMAP bmp = CreateCompatibleBitmap(dc, strip.right, strip.bottom);
 	HGDIOBJ oldBmp = SelectObject(mem, bmp);
-	Theme::Fill(mem, strip, Theme::Panel);
+	// like the panels' tabs: a dark strip, each tab rounded on top, the shown one the page's color running into it
+	const COLORREF stripBg = RGB(26, 26, 27);
+	const COLORREF tabHot = RGB((GetRValue(Theme::Edge) + GetRValue(Theme::Panel)) / 2,
+		(GetGValue(Theme::Edge) + GetGValue(Theme::Panel)) / 2, (GetBValue(Theme::Edge) + GetBValue(Theme::Panel)) / 2);
+	Theme::Fill(mem, strip, stripBg);
 
 	HGDIOBJ oldFont = SelectObject(mem, Theme::UIFont());
 	SetBkMode(mem, TRANSPARENT);
@@ -851,23 +856,14 @@ static void Pref_PaintFrame(HWND dlg, HDC dc)
 	{
 		RECT r = prefTabRects[i];
 		bool sel = i == prefPage, hot = i == prefTabHot;
-		COLORREF bg = Theme::Panel;
-		if (hot && !sel)
-		{
-			RECT h = { r.left, r.top + 8, r.right, r.bottom - 8 };
-			bg = RGB(68, 70, 72);
-			Theme::Fill(mem, h, bg);
-		}
-		Pref_DrawTabIcon(mem, r.left + 12, (PREF_TABS_H - 22) / 2, i, sel ? Theme::Accent : RGB(170, 172, 175), bg);
+		COLORREF bg = sel ? Theme::Panel : hot ? tabHot : Theme::Edge;
+		RECT shape = { r.left, r.top, r.right, r.bottom + 6 };	// past the strip's bottom: only the top corners show round
+		Theme::RoundFill(mem, shape, 5, bg, stripBg);
+		Pref_DrawTabIcon(mem, r.left + 10, (r.top + r.bottom - 16) / 2, i, sel ? Theme::Accent : RGB(170, 172, 175), bg);
 		RECT t = r;
-		t.left += 12 + 22 + 8;
-		SetTextColor(mem, sel ? RGB(245, 245, 245) : RGB(185, 187, 190));
+		t.left += 10 + 16 + 6;
+		SetTextColor(mem, sel ? RGB(245, 245, 245) : hot ? RGB(215, 217, 220) : RGB(150, 152, 155));
 		DrawTextA(mem, prefTabNames[i], -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-		if (sel)
-		{
-			RECT bar = { r.left + 6, PREF_TABS_H - 3, r.right - 6, PREF_TABS_H };
-			Theme::Fill(mem, bar, Theme::Accent);
-		}
 	}
 	SelectObject(mem, oldFont);
 	BitBlt(dc, 0, 0, strip.right, strip.bottom, mem, 0, 0, SRCCOPY);
@@ -875,9 +871,9 @@ static void Pref_PaintFrame(HWND dlg, HDC dc)
 	DeleteObject(bmp);
 	DeleteDC(mem);
 
-	// dividers under the tabs and above the footer
+	// under the tabs: the page's color (the shown tab runs on into the page); a divider above the footer
 	RECT line = { 0, PREF_TABS_H, PREF_W, PREF_TABS_H + 1 };
-	Theme::Fill(dc, line, Theme::Edge);
+	Theme::Fill(dc, line, Theme::Panel);
 	line.top = g_prefH - PREF_FOOTER_H;
 	line.bottom = line.top + 1;
 	Theme::Fill(dc, line, Theme::Edge);
@@ -1109,6 +1105,7 @@ static void Pref_LayoutEditor(HWND p)
 		HWND c = CreateWindowExA(0, "BUTTON", "Clone toward mouse", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
 			x2 + 130, L.y + 3, 190, 22, p, (HMENU)(INT_PTR)IDC_PREF_CLONEMOUSE, g_qeglobals.d_hInstance, NULL);
 		SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+		Theme::DarkChild(c, 0);	// made after the page was themed: the dark check box
 	}
 	L.Next();
 	L.Check(IDC_CHECK_VFEEXCLUSIVE);
@@ -1411,12 +1408,10 @@ static void Pref_LayoutUI(HWND p)
 		slider(1, "Field of View", IDC_PREF_FOV, IDC_PREF_FOVVAL, 12, 24, 2, true);
 		L.Next(rowPitch);
 		slider(0, "Fog Distance", IDC_PREF_FOG, IDC_PREF_FOGVAL, 1, 16, 2, true);
-		slider(1, "UI Font Size", IDC_PREF_FONTSIZE, IDC_PREF_FONTSIZEVAL, 11, 18, 1, true);
+		slider(1, "Tool Brush Opacity", IDC_PREF_TOOLALPHA, IDC_PREF_TOOLALPHAVAL, 1, 10, 1, true);	// where UI Font Size was
 		L.Next(rowPitch);
 		slider(0, "Gamma", IDC_SLIDER_GAMMA, IDC_PREF_GAMMAVAL, 0, 20, 2, false);
 		slider(1, "Brightness", IDC_SLIDER_BRIGHTNESS, IDC_PREF_BRIGHTVAL, 0, 20, 2, false);
-		L.Next(rowPitch);
-		slider(0, "Tool Brush Opacity", IDC_PREF_TOOLALPHA, IDC_PREF_TOOLALPHAVAL, 1, 10, 1, true);
 		L.Next(rowPitch);
 
 		// everything the toolbar's Enhanced 3D Lighting button switches, in one place
@@ -1455,7 +1450,16 @@ static void Pref_LayoutUI(HWND p)
 			Theme::DarkChild(cb, 0);
 		}
 		L.Place(IDC_PREF_TBALIGN, colX[1] + 108, 120);
-		L.y += L.rowH;
+		L.y += L.rowH + 4;
+		if (!GetDlgItem(p, IDC_PREF_ACTIVEFRAME))
+		{
+			HWND c = CreateWindowExA(0, "BUTTON", "Frame the active view", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+				0, 0, 10, 22, p, (HMENU)(INT_PTR)IDC_PREF_ACTIVEFRAME, g_qeglobals.d_hInstance, NULL);
+			SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+			Theme::DarkChild(c, 0);
+		}
+		check(IDC_PREF_ACTIVEFRAME, 0);
+		L.y += L.checkH;
 	}
 	Pref_Tips(p, {
 		{ IDC_PREF_LAYOUT0, "Click a layout, then Apply or OK. View > Presets switches right away." },
@@ -1466,7 +1470,6 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_ANISO, "Sharper textures at a slant. Off is fastest." },
 		{ IDC_PREF_SHADOWS, "Shadows from light entities in the 3D view." },
 		{ IDC_PREF_FOG, "How far the 3D view fogs out. Fog is switched on in View > Toggle > Fog." },
-		{ IDC_PREF_FONTSIZE, "Size of the text in the editor's panels and dialogs, in pixels (the menu bar keeps the system size). The Surface, Entity and Textures panels change at once, the rest after a restart." },
 		{ IDC_PREF_ENHANCED, "Shows the light preview, shadows and contrast below in the 3D view. Off gives the plain viewport lighting. Same as the sphere button in the Toggle Band and View > Toggle > Enhanced 3D Lighting." },
 		{ IDC_PREF_QBLEND, "Quick Light (the compiled lightmaps) against the Enhanced lighting. 0% shows the lightmaps only, 100% the Enhanced lighting only, in between mixes them. Faces edited since the compile always use the Enhanced lighting when it is on." },
 		{ IDC_PREF_SKYAMB, "Extra flat light from the map's _sunlight, _sunlight2 and _minlight keys. 30% is the normal amount." },
@@ -1479,6 +1482,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_CHECK_NOSTIPPLE, "Draws selection outlines dotted." },
 		{ IDC_CHECK_RADIANTLIGHTS, "Draws light entities as Radiant-style diamonds." },
 		{ IDC_PREF_TBALIGN, "Where the toolbar buttons sit in their rows." },
+		{ IDC_PREF_ACTIVEFRAME, "A thin orange frame round the 3D or 2D view you last clicked in." },
 		{ IDC_CHECK_KEEPLIGHTMODELS, "When Lights are hidden by the View filter, the lights that have a 3D model keep showing it (no diamonds or boxes)." },
 	});
 }
@@ -1594,6 +1598,7 @@ static void Pref_LayoutColors(HWND p)
 				HWND chk = CreateWindowExA(0, "BUTTON", "On", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
 					cxOf(col) + colW - 48, L.y - 28 + 3, 48, 22, p, (HMENU)(INT_PTR)IDC_CHECK_GRAYEDGES, g_qeglobals.d_hInstance, NULL);
 				SendMessage(chk, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+				Theme::DarkChild(chk, 0);
 				SendMessage(chk, BM_SETCHECK, g_cfgUI.GrayEdges ? BST_CHECKED : BST_UNCHECKED, 0);
 			}
 		}
@@ -1657,13 +1662,13 @@ static void Pref_LayoutFrame(HWND dlg)
 	// tab strip
 	HDC dc = GetDC(dlg);
 	HGDIOBJ old = SelectObject(dc, Theme::UIFont());
-	int tx = 12;
+	int tx = 8;
 	for (int i = 0; i < PREF_PAGES; i++)
 	{
 		SIZE sz;
 		GetTextExtentPoint32A(dc, prefTabNames[i], (int)strlen(prefTabNames[i]), &sz);
-		int tw = 12 + 22 + 8 + sz.cx + 16;
-		SetRect(&prefTabRects[i], tx, 0, tx + tw, PREF_TABS_H);
+		int tw = 10 + 16 + 6 + sz.cx + 14;
+		SetRect(&prefTabRects[i], tx, 6, tx + tw, PREF_TABS_H);	// the dark strip shows above and between them
 		tx += tw + 4;
 	}
 	SelectObject(dc, old);
@@ -1723,9 +1728,6 @@ static void Pref_UpdateSliderValues()
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_LIGHTVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_LIGHT), NULL, FALSE);
 
-	sprintf(sz, "%d px", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_GETPOS, 0, 0));
-	SetDlgItemTextA(hwndCfgUI, IDC_PREF_FONTSIZEVAL, sz);
-	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_FONTSIZE), NULL, FALSE);
 
 	const bool enhanced = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SHADE), enhanced);
@@ -1855,6 +1857,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_SETCHECK, (ui.RadiantLights ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_SETCHECK, (ui.KeepLightModels ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_SETCURSEL, min(max(0, ui.ToolbarAlign), 2), 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ACTIVEFRAME, BM_SETCHECK, ui.ActiveViewFrame ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgColor, IDC_CHECK_GRAYEDGES, BM_SETCHECK, (ui.GrayEdges ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_SETCURSEL, Pref_FilterChoice(ui.TextureMode), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_SETPOS, TRUE, Pref_AnisoPos(ui.Anisotropy));
@@ -1864,7 +1867,6 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_SETPOS, TRUE, min(max(0, (ui.LightPreview + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_SETCURSEL, min(max(0, ui.LightShadows), 2), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_SETCHECK, ui.EnhancedLighting ? BST_CHECKED : BST_UNCHECKED, 0);
-	SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_SETPOS, TRUE, min(max(11, ui.UIFontSize), 18));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_SETPOS, TRUE, min(max(0, (ui.SkyAmbient + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_SETPOS, TRUE, min(max(0, (ui.QuickBlend + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TOOLALPHA, TBM_SETPOS, TRUE, min(max(1, (ui.ToolOpacity + 5) / 10), 10));
@@ -1983,6 +1985,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.RadiantLights = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_GETCHECK, 0, 0);
 	cfgUI.KeepLightModels = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_GETCHECK, 0, 0);
 	cfgUI.ToolbarAlign = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_GETCURSEL, 0, 0)), 2);
+	cfgUI.ActiveViewFrame = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ACTIVEFRAME, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.GrayEdges = SendDlgItemMessage(hwndCfgColor, IDC_CHECK_GRAYEDGES, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.Gamma = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_GETPOS, 0, 0) * 0.1f;
 	cfgUI.Brightness = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_GETPOS, 0, 0) * 0.1f;
@@ -1998,12 +2001,6 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.FogDist = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOG, TBM_GETPOS, 0, 0) * 512;
 	cfgUI.LightShadows = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_GETCURSEL, 0, 0)), 2);
 	cfgUI.EnhancedLighting = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
-	cfgUI.UIFontSize = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FONTSIZE, TBM_GETPOS, 0, 0);
-	if (Theme::uiFontSize != min(max(11, cfgUI.UIFontSize), 18))
-	{	// the ImGui panels take the new size now; Win32 text after a restart
-		Theme::uiFontSize = min(max(11, cfgUI.UIFontSize), 18);
-		ImGuiHost::UIFontChanged();
-	}
 	cfgUI.SkyAmbient = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.QuickBlend = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.ToolOpacity = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TOOLALPHA, TBM_GETPOS, 0, 0) * 10;
@@ -2245,7 +2242,10 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	g_cfgEditor = cfgCtx.cfgEd;
 	const bool enhChanged = cfgCtx.cfgUI.EnhancedLighting != g_cfgUI.EnhancedLighting;
 	const bool realign = cfgCtx.cfgUI.ToolbarAlign != g_cfgUI.ToolbarAlign;
+	const bool reframe = cfgCtx.cfgUI.ActiveViewFrame != g_cfgUI.ActiveViewFrame;
 	g_cfgUI = cfgCtx.cfgUI;
+	if (reframe)
+		RedrawWindow(g_hwndMain, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);	// the pane chrome draws it
 	if (realign)
 		WndMain_PackRebar();
 	if (enhChanged)
@@ -2517,6 +2517,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_CHECK_BRUSHPRECISION:
 		case IDC_CHECK_LOADLASTMAP:
 		case IDC_PREF_CLONEMOUSE:
+		case IDC_PREF_ACTIVEFRAME:
 			g_needApply = true;
 			break;
 		case IDC_PREF_ENHANCED:

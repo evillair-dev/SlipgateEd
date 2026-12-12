@@ -1140,8 +1140,17 @@ namespace Theme
 			{
 				bool checked = (cd->nmcd.uItemState & CDIS_CHECKED) != 0;
 				bool hot = (cd->nmcd.uItemState & (CDIS_HOT | CDIS_SELECTED)) != 0;
-				// a pressed button sits a shade darker than the toolbar
-				Fill(cd->nmcd.hdc, cd->nmcd.rc, hot ? Hot : Panel);
+				// under the mouse: a thin rounded orange outline. a filled box showed the icons' edges, which
+				// are blended into the toolbar color, as a dark square inside it
+				Fill(cd->nmcd.hdc, cd->nmcd.rc, Panel);
+				if (hot)
+				{
+					RECT o = cd->nmcd.rc;
+					InflateRect(&o, -1, -1);
+					RoundFill(cd->nmcd.hdc, o, 4, Accent, Panel);
+					InflateRect(&o, -1, -1);
+					RoundFill(cd->nmcd.hdc, o, 3, Panel, Accent);
+				}
 				if (checked)
 				{	// the toolbar would lay its light checked-button dither under the icon
 					// (it ignores NOBACKGROUND without the newer common controls), so a

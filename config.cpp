@@ -57,6 +57,7 @@ ConfigVarFloat	cfgv_Gamma(g_cfgUI.Gamma, "Gamma", 0.8f);
 ConfigVarFloat	cfgv_Brightness(g_cfgUI.Brightness, "Brightness", 1.1f);
 ConfigVarInt	cfgv_PathlineMode(g_cfgUI.PathlineMode, "PathMode", 1);
 ConfigVarBool	cfgv_HideUnusedTextures(g_cfgUI.HideUnusedTextures, "HideUnusedTextures", 1);
+ConfigVarBool	cfgv_ActiveViewFrame(g_cfgUI.ActiveViewFrame, "ActiveViewFrame", 0);
 
 ConfigVarBool	cfgv_ShowAxis(g_cfgUI.ShowAxis, "ShowAxis", 0);
 ConfigVarBool	cfgv_ShowBlocks(g_cfgUI.ShowBlocks, "ShowBlocks", 0);
@@ -104,6 +105,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_Brightness,
 	&cfgv_PathlineMode,
 	&cfgv_HideUnusedTextures,
+	&cfgv_ActiveViewFrame,
 
 	&cfgv_ShowAxis,
 	&cfgv_ShowBlocks,

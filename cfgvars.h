@@ -39,6 +39,7 @@ struct qecfgUI_t
 
 	int		PathlineMode;
 	bool	HideUnusedTextures;
+	bool	ActiveViewFrame;	// a thin orange frame round the 3D/2D view last clicked
 
 	bool	ShowAxis;
 	bool	ShowBlocks;
