@@ -35,6 +35,7 @@ private:
 		Polygon(CmdGeoMod &gm, Face* f, Mesh *m);
 		~Polygon() {}
 		Mesh *mesh;
+		CmdGeoMod *geo;
 		Plane pOrig;
 		TexDef tdOrig;
 		bool dynamic, solved;
@@ -49,6 +50,7 @@ private:
 		bool HasPoint(const vec3 *v);
 		static bool dyncmp(const Polygon &a, const Polygon &b);
 		Polygon* FindNeighborForMerge(const std::vector<Polygon*> &neighbs, const vec3 *v);
+		TexDef LockedTexdef(const Plane &np, vec3 *const tri[3]) const;	// Texture Vertex Lock
 	};
 
 	class Mesh {
@@ -76,6 +78,7 @@ private:
 		POLIES_DONE,	// points & polygons complete, ready to mangle
 	} modState;
 
+	vec3 OrigPoint(const vec3 *v) const;	// where a vertex was before the drag
 	void UniquePoints(std::vector<vec3> &bigList, std::vector<vec3>& uList);
 	void UniquePoints(std::vector<vec3*> &bigList, std::vector<vec3*>& uList);
 

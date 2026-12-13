@@ -298,6 +298,10 @@
 #define ID_MENU_CREATEPOINTENTITY       40214
 #define ID_BRUSH_CONE                   40217
 #define ID_BRUSH_SPHERE                 40218
+#define ID_BRUSH_ROCK                   40593
+#define ID_BRUSH_ICOSAHEDRON            40594
+#define ID_TEXTURES_VERTEXLOCK          40595
+#define ID_TEXTURES_AUTOSKIP            40596
 #define ID_VIEW_CUBICCLIP               40222
 #define ID_VIEW_CUBICCLIPNEARER         40223
 #define ID_VIEW_CUBICCLIPFARTHER        40224
@@ -449,7 +453,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        206
-#define _APS_NEXT_COMMAND_VALUE         40593
+#define _APS_NEXT_COMMAND_VALUE         40597
 #define _APS_NEXT_CONTROL_VALUE         1334
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

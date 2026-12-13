@@ -197,14 +197,23 @@ void FgdReader::GetDefinition(EntClass& ec)
 		{
 			for (int i = 0; i < EntClass::MAX_FLAGS; i++)
 				if (f.bit == (1 << i))
+				{
 					ec.flagnames[i] = f.label;
+					ec.flagdescs[i] = f.desc;
+				}
 		}
 	}
 	// the skill flags, as the .def reader names them, where the file doesn't
 	const char *skillFlags[] = { "!Easy", "!Normal", "!Hard", "!Deathmatch" };
+	const char *skillHelp[] = { "removed on Easy skill", "removed on Normal skill",
+		"removed on Hard and Nightmare skill", "removed in deathmatch" };
 	for (int i = 0; i < 4; i++)
+	{
 		if (ec.flagnames[8 + i].empty())
 			ec.flagnames[8 + i] = skillFlags[i];
+		if (ec.flagdescs[8 + i].empty())
+			ec.flagdescs[8 + i] = skillHelp[i];
+	}
 
 	// description: the class's own text, or a .qc's longer one read as the supplement
 	std::string text;
@@ -212,9 +221,35 @@ void FgdReader::GetDefinition(EntClass& ec)
 	if (qcText)
 		text = ec.comments;
 	else
+	{	// Radiant style: the class's text, then what each key and flag does
 		text = r.desc;
-	if (!qcText)
+		std::string keys;
+		for (auto &p : r.props)
+		{
+			if (p.type == "flags")
+				continue;
+			keys += p.name + " : " + (p.desc.empty() ? p.label : p.desc);
+			if (!p.def.empty())
+				keys += " (default " + p.def + ")";
+			keys += "\n";
+		}
+		if (!keys.empty())
+			text += "\n\n-------- KEYS --------\n" + keys;
+		std::string flags;
+		for (int i = 0; i < EntClass::MAX_FLAGS; i++)
+			if (!ec.flagnames[i].empty())
+			{
+				flags += ec.flagnames[i] + " (" + std::to_string(1 << i) + ")";
+				if (!ec.flagdescs[i].empty())
+					flags += " : " + ec.flagdescs[i];
+				flags += "\n";
+			}
+		if (!flags.empty())
+			text += (keys.empty() ? "\n\n" : "\n") + std::string("-------- FLAGS --------\n") + flags;
+		while (!text.empty() && text.back() == '\n')
+			text.pop_back();
 		Sys_TranslateString(text);
+	}
 	ec.comments = text;
 
 	// the model it wears (point classes), for the preview and the 3D view

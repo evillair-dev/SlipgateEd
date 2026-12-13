@@ -724,6 +724,7 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PB_LIGHT	4965
 #define IDC_PB_SETTINGS	4966
 #define IDC_PREF_ACTIVEFRAME	4952	// orange frame round the active view
+#define IDC_PREF_PANELSDOCKED	4953	// off: the panels float together in one window
 #define IDC_PREF_TBALIGN	4951	// toolbar alignment: Left, Center, Right
 #define IDC_PREF_QBLEND	4955	// quick light blend slider: 0-10 = 0-100%
 #define IDC_PREF_QBLENDVAL	4956
@@ -1459,6 +1460,14 @@ static void Pref_LayoutUI(HWND p)
 			Theme::DarkChild(c, 0);
 		}
 		check(IDC_PREF_ACTIVEFRAME, 0);
+		if (!GetDlgItem(p, IDC_PREF_PANELSDOCKED))
+		{
+			HWND c = CreateWindowExA(0, "BUTTON", "Docked panels", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+				0, 0, 10, 22, p, (HMENU)(INT_PTR)IDC_PREF_PANELSDOCKED, g_qeglobals.d_hInstance, NULL);
+			SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+			Theme::DarkChild(c, 0);
+		}
+		check(IDC_PREF_PANELSDOCKED, 1);
 		L.y += L.checkH;
 	}
 	Pref_Tips(p, {
@@ -1483,6 +1492,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_CHECK_RADIANTLIGHTS, "Draws light entities as Radiant-style diamonds." },
 		{ IDC_PREF_TBALIGN, "Where the toolbar buttons sit in their rows." },
 		{ IDC_PREF_ACTIVEFRAME, "A thin orange frame round the 3D or 2D view you last clicked in." },
+		{ IDC_PREF_PANELSDOCKED, "On: Entity, Surface, Textures and Layers are panes of the layout. Off: they float together as tabs of one window; opening any of them opens it, closing the tab that shows closes it." },
 		{ IDC_CHECK_KEEPLIGHTMODELS, "When Lights are hidden by the View filter, the lights that have a 3D model keep showing it (no diamonds or boxes)." },
 	});
 }
@@ -1858,6 +1868,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_SETCHECK, (ui.KeepLightModels ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_SETCURSEL, min(max(0, ui.ToolbarAlign), 2), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ACTIVEFRAME, BM_SETCHECK, ui.ActiveViewFrame ? BST_CHECKED : BST_UNCHECKED, 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_PANELSDOCKED, BM_SETCHECK, ui.PanelsDocked ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgColor, IDC_CHECK_GRAYEDGES, BM_SETCHECK, (ui.GrayEdges ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_SETCURSEL, Pref_FilterChoice(ui.TextureMode), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_SETPOS, TRUE, Pref_AnisoPos(ui.Anisotropy));
@@ -1986,6 +1997,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.KeepLightModels = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_GETCHECK, 0, 0);
 	cfgUI.ToolbarAlign = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_GETCURSEL, 0, 0)), 2);
 	cfgUI.ActiveViewFrame = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ACTIVEFRAME, BM_GETCHECK, 0, 0) == BST_CHECKED;
+	cfgUI.PanelsDocked = SendDlgItemMessage(hwndCfgUI, IDC_PREF_PANELSDOCKED, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.GrayEdges = SendDlgItemMessage(hwndCfgColor, IDC_CHECK_GRAYEDGES, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.Gamma = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_GAMMA, TBM_GETPOS, 0, 0) * 0.1f;
 	cfgUI.Brightness = SendDlgItemMessage(hwndCfgUI, IDC_SLIDER_BRIGHTNESS, TBM_GETPOS, 0, 0) * 0.1f;
@@ -2243,7 +2255,10 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	const bool enhChanged = cfgCtx.cfgUI.EnhancedLighting != g_cfgUI.EnhancedLighting;
 	const bool realign = cfgCtx.cfgUI.ToolbarAlign != g_cfgUI.ToolbarAlign;
 	const bool reframe = cfgCtx.cfgUI.ActiveViewFrame != g_cfgUI.ActiveViewFrame;
+	const bool redock = cfgCtx.cfgUI.PanelsDocked != g_cfgUI.PanelsDocked;
 	g_cfgUI = cfgCtx.cfgUI;
+	if (redock)
+		WndMain_PanelDockChanged();
 	if (reframe)
 		RedrawWindow(g_hwndMain, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);	// the pane chrome draws it
 	if (realign)
@@ -2518,6 +2533,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_CHECK_LOADLASTMAP:
 		case IDC_PREF_CLONEMOUSE:
 		case IDC_PREF_ACTIVEFRAME:
+		case IDC_PREF_PANELSDOCKED:
 			g_needApply = true;
 			break;
 		case IDC_PREF_ENHANCED:

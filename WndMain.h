@@ -47,7 +47,7 @@ bool WndMain_CustomLayoutOn();
 
 // the dock chrome (pane headers, tabs, splitter grips) is drawn by the ImGui shell (ImGuiHost.cpp);
 // the layout and its mouse handling stay here. rectangles are main window client coordinates
-struct shellTab_t { const char *title; bool on; RECT r; };
+struct shellTab_t { const char *title; bool on; RECT r, x; };	// x: its close button
 struct shellPane_t { RECT box, header, view; bool active, panel; int ntabs; shellTab_t tabs[12]; };	// view: the window inside; panel: a panel, not a 3D/2D view
 struct shellGap_t { RECT gap; bool vert; bool dragging; };
 bool WndMain_ShellPanes(std::vector<shellPane_t> &panes, std::vector<shellGap_t> &gaps, RECT &area);	// false: no tiled layout
@@ -115,6 +115,7 @@ class WndMain {	// sooon
 
 void WndMain_PanelsTopmost(bool on);
 void WndMain_UpdatePanelButtons();
+void WndMain_PanelDockChanged();	// Preferences > Docked panels
 bool WndMain_SeveralViews();
 
 #endif

@@ -441,6 +441,51 @@ namespace Build
 		return full;
 	}
 
+	// "Start from Here": the player start used for one build, on the compiled copy only
+	inline bool startHere = false;
+	inline vec3 startOrg;
+	inline int startYaw = 0;
+
+	// writes the map for the compiler. With startHere, every info_player_start goes to
+	// startOrg for the write only and gets its keys back right after: no undo, no dirty flag
+	inline bool WriteCompileMap(const std::string &path)
+	{
+		struct saved_t { Entity *e; std::string origin, angle; bool hadAngle; };
+		std::vector<saved_t> saved;
+		char org[64], ang[16];
+		snprintf(org, sizeof(org), "%d %d %d", (int)floor(startOrg[0] + 0.5f), (int)floor(startOrg[1] + 0.5f), (int)floor(startOrg[2] + 0.5f));
+		snprintf(ang, sizeof(ang), "%d", startYaw);
+		if (startHere)
+			for (Entity *e = g_map.entities.Next(); e != &g_map.entities; e = e->Next())
+				if (e->GetKeyValue("classname") == "info_player_start")
+				{
+					saved.push_back({ e, e->GetKeyValue("origin"), e->GetKeyValue("angle"), e->GetEPair("angle") != nullptr });
+					e->SetKeyValue("origin", std::string(org));
+					e->SetKeyValue("angle", std::string(ang));
+				}
+
+		std::ofstream out(path, std::ios::out | std::ios::trunc);
+		bool ok = !out.fail();
+		if (ok)
+		{
+			MapWriter writer;
+			writer.forCompile = true;
+			writer.WriteMap(g_map, out);
+			if (startHere && saved.empty())	// the map has none: add one
+				out << "{\n\"classname\" \"info_player_start\"\n\"origin\" \"" << org << "\"\n\"angle\" \"" << ang << "\"\n}\n";
+		}
+
+		for (saved_t &s : saved)
+		{
+			s.e->SetKeyValue("origin", s.origin);
+			if (s.hadAngle)
+				s.e->SetKeyValue("angle", s.angle);
+			else
+				s.e->DeleteKeyValue("angle");
+		}
+		return ok;
+	}
+
 	inline void Start(bool compile, bool launch)
 	{
 		if (busy)
@@ -492,35 +537,27 @@ namespace Build
 			if (g_map.hasFilename && !_stricmp(FullPath(g_map.name).c_str(), map.c_str()))
 			{
 				QE_SaveMap();	// building the file being edited
-				if (Layers::AnyOmitted())
+				if (Layers::AnyOmitted() || startHere)
 				{
-					// keep the whole map in the file, compile a copy without the omitted layers
+					// keep the whole map in the file, compile a copy (omitted layers left out, moved start)
 					source = map.substr(0, map.size() - 4) + "_compile.map";
-					std::ofstream out(source, std::ios::out | std::ios::trunc);
-					if (out.fail())
+					if (!WriteCompileMap(source))
 					{
 						Print("Couldn't write " + source + "\n");
 						return;
 					}
-					MapWriter writer;
-					writer.forCompile = true;
-					writer.WriteMap(g_map, out);
-					Print("Compiling " + source + " (layers marked \"omit from compile\" left out)\n");
+					Print("Compiling " + source + (Layers::AnyOmitted() ? " (layers marked \"omit from compile\" left out)\n" : "\n"));
 				}
 			}
 			else
 			{
 				// don't lose whatever was there under this name
 				CopyFileA(map.c_str(), (map + ".bak").c_str(), FALSE);
-				std::ofstream out(map, std::ios::out | std::ios::trunc);
-				if (out.fail())
+				if (!WriteCompileMap(map))
 				{
 					Print("Couldn't write " + map + "\n");
 					return;
 				}
-				MapWriter writer;
-				writer.forCompile = true;
-				writer.WriteMap(g_map, out);
 				Print("Copied the map to " + map + (Layers::AnyOmitted() ? " (layers marked \"omit from compile\" left out)\n" : "\n"));
 			}
 			// relative wad paths are relative to where the map is being edited
@@ -546,6 +583,9 @@ namespace Build
 			}
 		}
 
+		if (startHere)
+			Print("Starting at " + std::to_string((int)startOrg[0]) + " " + std::to_string((int)startOrg[1]) + " " +
+				std::to_string((int)startOrg[2]) + ", angle " + std::to_string(startYaw) + " (map file unchanged)\n");
 		SetBusy(true);
 		std::thread(Worker, job).detach();
 	}
@@ -768,6 +808,26 @@ namespace Build
 		RedrawWindow(window, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
 		if (run && !settings.tools.empty() && !settings.maps.empty() && !settings.game.empty())
 			Start(true, true);
+	}
+
+	// 3D view menu: compile and run with the player start at org, facing yaw, for this build only
+	inline void StartFromHere(vec3 org, float yaw)
+	{
+		Open(false);
+		if (busy)
+			return;
+		if (settings.tools.empty() || settings.maps.empty() || settings.game.empty())
+		{
+			Print("Set Tools, Maps and Game first.\n");
+			return;
+		}
+		yaw = fmodf(yaw, 360.0f);
+		if (yaw < 0) yaw += 360.0f;
+		startHere = true;
+		startOrg = org;
+		startYaw = (int)floor(yaw + 0.5f) % 360;
+		Start(true, true);
+		startHere = false;
 	}
 
 	// from the message loop: keys typed here must not trigger editor shortcuts

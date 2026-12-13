@@ -8,46 +8,48 @@
 
 // Modified by CZG : grawert@online.no : http://www.planetquake.com/greyvoid/
 // further modified by various authors
+// SlipgateEd: class, key and flag help (key help is the third : field,
+// flag help the fourth), written from the id1 QuakeC comments
 
 //
 // worldspawn
 //
 
-@SolidClass = worldspawn : "World entity"
+@SolidClass = worldspawn : "World entity\n\nThe map itself: every brush that is not part of another entity. Exactly one per map, always first."
 [
-	message(string) : "Text on entering the world"
-	worldtype(choices) : "Ambience" : 0 =
+	message(string) : "Text on entering the world" : : "Level name, shown on the scoreboard and when the level starts"
+	worldtype(choices) : "Ambience" : 0 : "Picks the key models: medieval keys, runekeys or keycards" =
 	[
 		0 : "Medieval"
 		1 : "Metal (runic)"
 		2 : "Base"
 	]
-	sounds(integer) : "CD track to play" : 0
-	light(integer) : "Ambient light"
-	_sunlight(integer) : "Sunlight"
-	_sun_mangle(string) : "Sun mangle (Yaw pitch roll)"
+	sounds(integer) : "CD track to play" : 0 : "CD / music track played in this level"
+	light(integer) : "Ambient light" : : "Minimum light level for the whole map (compiler key)"
+	_sunlight(integer) : "Sunlight" : : "Brightness of light cast from sky faces (compiler key)"
+	_sun_mangle(string) : "Sun mangle (Yaw pitch roll)" : : "Direction the sunlight comes from, yaw pitch roll (compiler key)"
 ]
 
 //
 // base marker definitions
 //
 
-@baseclass = Angle [ angle(integer) : "Direction" ]
+@baseclass = Angle [ angle(integer) : "Direction" : : "Facing in degrees seen from above; -1 is up, -2 is down" ]
 
 @baseclass = Appearflags [
 	spawnflags(Flags) =
 	[
-		256 : "Not on Easy" : 0
-		512 : "Not on Normal" : 0
-		1024 : "Not on Hard" : 0
-		2048 : "Not in Deathmatch" : 0
+		256 : "Not on Easy" : 0 : "removed on Easy skill"
+		512 : "Not on Normal" : 0 : "removed on Normal skill"
+		1024 : "Not on Hard" : 0 : "removed on Hard and Nightmare skill"
+		2048 : "Not in Deathmatch" : 0 : "removed in deathmatch games"
 	]
 ]
 
-@baseclass = Targetname [ targetname(target_source) : "Name" ]
+@baseclass = Targetname [ targetname(target_source) : "Name" : : "Name other entities use in their target or killtarget to trigger this one" ]
 @baseclass = Target [
-	target(target_destination) : "Target"
-	killtarget(target_destination) : "Killtarget"
+	target(target_destination) : "Target" : : "Entities with this targetname are triggered"
+	killtarget(target_destination) : "Killtarget" : : "Entities with this targetname are removed from the game"
 ]
 
 
@@ -59,28 +61,28 @@
 @baseclass base(Appearflags) size(-16 -16 -24, 16 16 32)
 	color(0 255 0) model({ "path": ":progs/player.mdl" }) = PlayerClass []
 
-@PointClass base(PlayerClass) = info_player_start : "Player 1 start" []
-@PointClass base(PlayerClass) = info_player_coop : "Player cooperative start" []
-@PointClass base(PlayerClass) = info_player_start2 : "Player episode return point" []
-@PointClass base(PlayerClass) = info_player_deathmatch : "Deathmatch start" []
-@PointClass base(PlayerClass) = testplayerstart : "Testing player start" []
-@PointClass size(-32 -32 0, 32 32 64) base(PlayerClass, Targetname) = info_teleport_destination : "Teleporter destination" []
-@PointClass color(200 150 150) = info_null : "info_null (spotlight target)"
+@PointClass base(PlayerClass) = info_player_start : "Player 1 start\n\nWhere the player starts in single player. Only one per map; angle sets the facing." []
+@PointClass base(PlayerClass) = info_player_coop : "Player cooperative start\n\nStarting point in cooperative games. Place several, one is picked for each player." []
+@PointClass base(PlayerClass) = info_player_start2 : "Player episode return point\n\nUsed instead of info_player_start when the player comes back to the start map after finishing an episode." []
+@PointClass base(PlayerClass) = info_player_deathmatch : "Deathmatch start\n\nSpawn point in deathmatch games. Place several; one is picked at random each respawn." []
+@PointClass base(PlayerClass) = testplayerstart : "Testing player start\n\nDebug only, not used by the game." []
+@PointClass size(-32 -32 0, 32 32 64) base(PlayerClass, Targetname) = info_teleport_destination : "Teleporter destination\n\nWhere a trigger_teleport sends the player. Give it a targetname that matches the teleporter's target; angle sets the facing on arrival." []
+@PointClass color(200 150 150) = info_null : "info_null (spotlight target)\n\nRemoved when the map starts. Used as a target to aim spotlights (light compiler)."
 [
-	targetname(target_source) : "Name"
+	targetname(target_source) : "Name" : : "Name a spotlight's target points at"
 ]
 
-@PointClass base(Appearflags, Target, Targetname) color(200 150 150) = info_notnull : "Wildcard entity" // I love you
+@PointClass base(Appearflags, Target, Targetname) color(200 150 150) = info_notnull : "Wildcard entity\n\nLike info_null but stays in the game, so QuakeC functions can be hooked to it (use, think, touch). Used for map hacks." // I love you
 [
-	use(string) : "self.use"
-	think(string) : "self.think"
-	nextthink(integer) : "nextthink"
-	noise(string) : "noise"
-	touch(string) : "self.touch"
+	use(string) : "self.use" : : "QuakeC function run when triggered"
+	think(string) : "self.think" : : "QuakeC function run at nextthink"
+	nextthink(integer) : "nextthink" : : "Seconds before think runs"
+	noise(string) : "noise" : : "Sound file"
+	touch(string) : "self.touch" : : "QuakeC function run when touched"
 ]
-@PointClass base(Appearflags) = info_intermission : "Intermission camera"
+@PointClass base(Appearflags) = info_intermission : "Intermission camera\n\nCamera shown at the end of the level. With several, one is picked at random. Aim it with mangle."
 [
-	mangle(string) : "Camera angle (Pitch Yaw Roll)"
+	mangle(string) : "Camera angle (Pitch Yaw Roll)" : : "Where the camera looks: pitch yaw roll (pitch is positive downward)"
 ]
 
 //
@@ -88,16 +90,16 @@
 //
 @baseclass base(Appearflags, Target, Targetname) = Item
 [
-	message(string) : "Message"
-	target(target_destination) : "Target"
-	killtarget(target_destination) : "Killtarget"
-	delay(integer) : "Delay"
+	message(string) : "Message" : : "Centerprinted to the player who picks it up"
+	target(target_destination) : "Target" : : "Triggered when the item is picked up"
+	killtarget(target_destination) : "Killtarget" : : "Removed when the item is picked up"
+	delay(integer) : "Delay" : : "Seconds before the targets are triggered"
 ]
 @baseclass size(0 0 0, 32 32 56) color(80 0 200) base(Item) = Ammo
 [
 	spawnflags(flags) =
 	[
-		1 : "Large box" : 0
+		1 : "Large box" : 0 : "twice the ammo"
 	]
 ]
 
@@ -109,7 +111,7 @@
                                 ":maps/b_batt0.bsp"
         }}
     ) =
-    item_cells : "Thunderbolt ammo" []
+    item_cells : "Thunderbolt ammo\n\nGives 6 cells (12 for the large box)." []
 
 @PointClass
     base(Ammo)
@@ -119,7 +121,7 @@
                                 ":maps/b_rock0.bsp"
         }}
     ) =
-    item_rockets : "Rockets" []
+    item_rockets : "Rockets\n\nGives 5 rockets (10 for the large box), for both the grenade and rocket launcher." []
 
 @PointClass
     base(Ammo)
@@ -128,7 +130,7 @@
             spawnflags & 1 ->   ":maps/b_shell1.bsp",
                                 ":maps/b_shell0.bsp"
         }}
-    ) = item_shells : "Shells" []
+    ) = item_shells : "Shells\n\nGives 20 shells (40 for the large box)." []
 
 @PointClass
     base(Ammo)
@@ -137,11 +139,11 @@
             spawnflags & 1 ->   ":maps/b_nail1.bsp",
                                 ":maps/b_nail0.bsp"
         }}
-    ) = item_spikes : "Nailgun/Perforator ammo" []
+    ) = item_spikes : "Nailgun/Perforator ammo\n\nGives 25 nails (50 for the large box)." []
 
 @PointClass
     size(0 0 0, 32 32 56)
-    base(Appearflags)
+    base(Item)
     model(
         {{
             spawnflags & 2 ->   ":maps/b_bh100.bsp",
@@ -149,34 +151,34 @@
                                 ":maps/b_bh25.bsp"
         }}
     ) =
-    item_health : "Health pack"
+    item_health : "Health pack\n\nHealth box. Gives 25 points, up to the 100 maximum."
 [
 	spawnflags(flags) =
 	[
-		1 : "Rotten" : 0
-		2 : "Megahealth" : 0
+		1 : "Rotten" : 0 : "gives 15 points"
+		2 : "Megahealth" : 0 : "adds 100 health above the maximum, then rots down to 100, one point per second"
 	]
 ]
 
 @PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/suit.mdl" }) =
-	item_artifact_envirosuit : "Environmental protection suit" []
+	item_artifact_envirosuit : "Environmental protection suit\n\nBiosuit. For 30 seconds the player breathes underwater and takes no damage from slime." []
 @PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/quaddama.mdl" }) =
-	item_artifact_super_damage : "Quad damage" []
+	item_artifact_super_damage : "Quad damage\n\nFour times the damage for 30 seconds." []
 @PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/invulner.mdl" }) =
-	item_artifact_invulnerability : "Pentagram of Protection" []
+	item_artifact_invulnerability : "Pentagram of Protection\n\nThe player can't be hurt for 30 seconds (telefrags still kill)." []
 @PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/invisibl.mdl" }) =
-	item_artifact_invisibility : "Ring of Shadows" []
+	item_artifact_invisibility : "Ring of Shadows\n\nInvisibility for 30 seconds: only the eyes show, and monsters aim poorly." []
 
 @PointClass size(-16 -16 0, 16 16 56) base(Item, Appearflags) model({ "path": ":progs/armor.mdl", "skin": 2 }) =
-	item_armorInv : "Red armor (200%)" []
+	item_armorInv : "Red armor (200%)\n\n200 armor points, absorbs 80% of damage." []
 @PointClass size(-16 -16 0, 16 16 56) base(Item, Appearflags) model({ "path": ":progs/armor.mdl", "skin": 1 }) =
-	item_armor2 : "Yellow armor (150%)" []
+	item_armor2 : "Yellow armor (150%)\n\n150 armor points, absorbs 60% of damage." []
 @PointClass size(-16 -16 0, 16 16 56) base(Item, Appearflags) model({ "path": ":progs/armor.mdl" }) =
-	item_armor1 : "Green armor (100%)" []
+	item_armor1 : "Green armor (100%)\n\n100 armor points, absorbs 30% of damage." []
 @PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/w_s_key.mdl" }) =
-	item_key1 : "Silver key" []
+	item_key1 : "Silver key\n\nOpens doors with the Silver Key flag. Its look follows worldspawn's worldtype (key, runekey or keycard)." []
 @PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/w_g_key.mdl" }) =
-	item_key2 : "Gold key" []
+	item_key2 : "Gold key\n\nOpens doors with the Gold Key flag. Its look follows worldspawn's worldtype (key, runekey or keycard)." []
 @PointClass base(Appearflags, Item) size(-16 -16 -24, 16 16 32)	model({{
 	spawnflags  & 8 ->  {"path":	"progs/end4.mdl"},
 	spawnflags  & 4 ->  {"path":	"progs/end3.mdl"},
@@ -195,10 +197,10 @@ The last two functions are only available after the player exits a level through
 [
 	spawnflags(flags) =
 	[
-		1 : "Episode 1" : 1
-		2 : "Episode 2" : 0
-		4 : "Episode 3" : 0
-		8 : "Episode 4" : 0
+		1 : "Episode 1" : 1 : "rune of episode 1"
+		2 : "Episode 2" : 0 : "rune of episode 2"
+		4 : "Episode 3" : 0 : "rune of episode 3"
+		8 : "Episode 4" : 0 : "rune of episode 4"
 	]
 ]
 
@@ -208,12 +210,12 @@ The last two functions are only available after the player exits a level through
 
 @baseclass size(-16 -16 0, 16 16 56) color(0 0 200) base(Item, Appearflags) = Weapon []
 
-@PointClass base(Weapon) model({ "path": ":progs/g_shot.mdl" }) = weapon_supershotgun : "Double-barrelled shotgun" []
-@PointClass base(Weapon) model({ "path": ":progs/g_nail.mdl" }) = weapon_nailgun : "Nailgun" []
-@PointClass base(Weapon) model({ "path": ":progs/g_nail2.mdl" }) = weapon_supernailgun : "Super nailgun" []
-@PointClass base(Weapon) model({ "path": ":progs/g_rock.mdl" }) = weapon_grenadelauncher : "Grenade launcher" []
-@PointClass base(Weapon) model({ "path": ":progs/g_rock2.mdl" }) = weapon_rocketlauncher : "Rocket launcher" []
-@PointClass base(Weapon) model({ "path": ":progs/g_light.mdl" }) = weapon_lightning : "Thunderbolt" []
+@PointClass base(Weapon) model({ "path": ":progs/g_shot.mdl" }) = weapon_supershotgun : "Double-barrelled shotgun\n\nComes with 5 shells. Uses 2 shells a shot." []
+@PointClass base(Weapon) model({ "path": ":progs/g_nail.mdl" }) = weapon_nailgun : "Nailgun\n\nComes with 30 nails." []
+@PointClass base(Weapon) model({ "path": ":progs/g_nail2.mdl" }) = weapon_supernailgun : "Super nailgun\n\nComes with 30 nails. Uses 2 nails a shot." []
+@PointClass base(Weapon) model({ "path": ":progs/g_rock.mdl" }) = weapon_grenadelauncher : "Grenade launcher\n\nComes with 5 rockets." []
+@PointClass base(Weapon) model({ "path": ":progs/g_rock2.mdl" }) = weapon_rocketlauncher : "Rocket launcher\n\nComes with 5 rockets." []
+@PointClass base(Weapon) model({ "path": ":progs/g_light.mdl" }) = weapon_lightning : "Thunderbolt\n\nComes with 15 cells. Discharges everything when fired underwater." []
 
 //
 // monsters
@@ -221,27 +223,28 @@ The last two functions are only available after the player exits a level through
 
 @baseclass base(Angle, Appearflags, Target, Targetname) color(220 0 0) = Monster
 [
+	target(target_destination) : "Target" : : "path_corner the monster walks to and patrols from; also triggered when it dies"
 	spawnflags(Flags) =
 	[
-		1 : "Ambush" : 0
+		1 : "Ambush" : 0 : "only wakes when it sees the player, not from noise or other monsters"
 	]
 ]
 
-@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/soldier.mdl" }) = monster_army : "Grunt" []
-@PointClass base(Monster) size(-32 -32 -24, 32 32 40) model({ "path": ":progs/dog.mdl" }) = monster_dog : "Nasty Doggie" []
-@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/ogre.mdl" }) = monster_ogre : "Ogre" []
-@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/ogre.mdl" }) = monster_ogre_marksman : "Ogre marksman" []
-@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/knight.mdl" }) = monster_knight : "Knight" []
-@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/hknight.mdl" }) = monster_hell_knight : "Hell knight" []
-@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/wizard.mdl" }) = monster_wizard : "Scrag" []
-@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/demon.mdl" }) = monster_demon1 : "Fiend" []
-@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/shambler.mdl" }) = monster_shambler : "Shambler" []
-@PointClass base(Monster) size(-128 -128 -24, 128 128 256) model({ "path": ":progs/boss.mdl" }) = monster_boss : "Chthon" []
-@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/enforcer.mdl" }) = monster_enforcer : "Enforcer" []
-@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/shalrath.mdl" }) = monster_shalrath : "Vore" []
-@PointClass base(Monster) size(-16 -16 -24, 16 16 24) model({ "path": ":progs/tarbaby.mdl" }) = monster_tarbaby : "Spawn" []
-@PointClass base(Monster) size(-16 -16 -24, 16 16 24) model({ "path": ":progs/fish.mdl" }) = monster_fish : "Rotfish" []
-@PointClass base(Monster) size(-16 -16 -24, 16 16 32) model({ "path": ":progs/oldone.mdl" }) = monster_oldone : "Shub-Niggurath" []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/soldier.mdl" }) = monster_army : "Grunt\n\nShotgun soldier, 30 health. Drops a backpack of shells." []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 40) model({ "path": ":progs/dog.mdl" }) = monster_dog : "Nasty Doggie\n\nRottweiler, 25 health. Bites and leaps at the player." []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/ogre.mdl" }) = monster_ogre : "Ogre\n\n200 health. Chainsaw up close, grenades at range. Drops a backpack of rockets." []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/ogre.mdl" }) = monster_ogre_marksman : "Ogre marksman\n\nSame as monster_ogre in the original game." []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/knight.mdl" }) = monster_knight : "Knight\n\nSword fighter, 75 health." []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/hknight.mdl" }) = monster_hell_knight : "Hell knight\n\n250 health. Sword attacks and a fan of magic missiles." []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/wizard.mdl" }) = monster_wizard : "Scrag\n\nFlying wizard, 80 health. Spits acid." []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/demon.mdl" }) = monster_demon1 : "Fiend\n\n300 health. Leaps at the player from a distance." []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/shambler.mdl" }) = monster_shambler : "Shambler\n\n600 health, takes half damage from explosions. Claws and lightning." []
+@PointClass base(Monster) size(-128 -128 -24, 128 128 256) model({ "path": ":progs/boss.mdl" }) = monster_boss : "Chthon\n\nEpisode 1 boss. Rises out of lava when triggered (needs a targetname) and can only be killed with event_lightning." []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/enforcer.mdl" }) = monster_enforcer : "Enforcer\n\n80 health. Fires laser bolts. Drops a backpack of cells." []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/shalrath.mdl" }) = monster_shalrath : "Vore\n\n400 health. Fires homing voreballs." []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 24) model({ "path": ":progs/tarbaby.mdl" }) = monster_tarbaby : "Spawn\n\n80 health. Bounces at the player and explodes when killed." []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 24) model({ "path": ":progs/fish.mdl" }) = monster_fish : "Rotfish\n\n25 health. Swims and bites; place it in water." []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 32) model({ "path": ":progs/oldone.mdl" }) = monster_oldone : "Shub-Niggurath\n\nFinal boss. Can only be killed by a telefrag (see misc_teleporttrain). Ends the game when killed." []
 @PointClass base(Monster) size(-16 -16 -24, 16 16 32) model({{
 	spawnflags	&	1	->	{"path":"progs/zombie.mdl", "frame": 192},
 							 "progs/zombie.mdl"
@@ -261,9 +264,9 @@ They rip pieces of their flesh off themselves and throw them as their attack. Th
 //
 
 @baseclass color(255 255 40) = Light [
-	light(integer) : "Brightness" : 300
-	wait(integer) : "Fade distance multiplier" : 1
-	delay(choices) : "Attenuation" =
+	light(integer) : "Brightness" : 300 : "Light level"
+	wait(integer) : "Fade distance multiplier" : 1 : "Scales how far the light reaches: above 1 fades faster, below 1 reaches further"
+	delay(choices) : "Attenuation" : : "How the light fades with distance" =
 	[
 		0 : "Linear falloff (Default)"
 		1 : "Inverse distance falloff"
@@ -272,8 +275,8 @@ They rip pieces of their flesh off themselves and throw them as their attack. Th
 		4 : "Local minlight"
 		5 : "Inverse distance squared B"
 	]
-	mangle(string) : "Spotlight angle"
-	style(Choices) : "Appearance" : 0 =
+	mangle(string) : "Spotlight angle" : : "Makes it a spotlight aimed this way (yaw pitch roll). A target (info_null) does the same"
+	style(Choices) : "Appearance" : 0 : "Animated light style; lights with a targetname get their own switchable style instead" =
 	[
 		0 : "Normal"
 		10: "Fluorescent flicker"
@@ -291,59 +294,59 @@ They rip pieces of their flesh off themselves and throw them as their attack. Th
 ]
 
 @PointClass size(-8 -8 -8, 8 8 8) base(Light, Target, Targetname) =
-	light : "Invisible light source"
+	light : "Invisible light source\n\nWith a targetname it can be switched on and off by triggers."
 	[
-		spawnflags(Flags) = [ 1 : "Start off" : 0 ]
+		spawnflags(Flags) = [ 1 : "Start off" : 0 : "starts dark until triggered (needs a targetname)" ]
 	]
 @PointClass size(-8 -8 -8, 8 8 8) base(Light, Target, Targetname) =
-	light_fluoro : "Fluorescent light"
+	light_fluoro : "Fluorescent light\n\nInvisible light that makes a humming sound. Can be switched like light."
 	[
-		spawnflags(Flags) = [ 1 : "Start off" : 0 ]
+		spawnflags(Flags) = [ 1 : "Start off" : 0 : "starts dark until triggered (needs a targetname)" ]
 	]
 @PointClass size(-8 -8 -8, 8 8 8) base(Light, Target, Targetname) =
-	light_fluorospark : "Sparking fluorescent light"
+	light_fluorospark : "Sparking fluorescent light\n\nInvisible light that makes a sparking sound. Default style 10 (fluorescent flicker)."
 	[
-		spawnflags(Flags) = [ 1 : "Start off" : 0 ]
+		spawnflags(Flags) = [ 1 : "Start off" : 0 : "starts dark until triggered (needs a targetname)" ]
 	]
 @PointClass size(-8 -8 -8, 8 8 8) base(Appearflags, Light, Target, Targetname) model({ "path": "progs/s_light.spr" }) =
-	light_globe : "Globe light"
+	light_globe : "Globe light\n\nSphere sprite that gives light."
 	[
-		spawnflags(Flags) = [ 1 : "Start off" : 0 ]
+		spawnflags(Flags) = [ 1 : "Start off" : 0 : "starts dark until triggered (needs a targetname)" ]
 	]
 @PointClass size(-8 -8 -12, 8 8 20) base(Appearflags, Light, Target, Targetname) model({ "path": "progs/flame2.mdl", "frame":1 }) =
-	light_flame_large_yellow : "Large yellow flame"
+	light_flame_large_yellow : "Large yellow flame\n\nBig fire model that gives light and crackles."
 	[
-		spawnflags(Flags) = [ 1 : "Start off" : 0 ]
+		spawnflags(Flags) = [ 1 : "Start off" : 0 : "starts dark until triggered (needs a targetname)" ]
 	]
 @PointClass size(-4 -4 -12, 4 4 20) base(Appearflags, Light, Target, Targetname) model({ "path": ":progs/flame2.mdl" }) =
-	light_flame_small_yellow : "Small yellow flame"
+	light_flame_small_yellow : "Small yellow flame\n\nSmall fire model that gives light."
 	[
-		spawnflags(Flags) = [ 1 : "Start off" : 0 ]
+		spawnflags(Flags) = [ 1 : "Start off" : 0 : "starts dark until triggered (needs a targetname)" ]
 	]
 @PointClass size(-4 -4 -12, 4 4 20) base(Appearflags, Light, Target, Targetname) model({ "path": ":progs/flame2.mdl" }) =
-	light_flame_small_white : "Small white flame"
+	light_flame_small_white : "Small white flame\n\nSmall fire model that gives light."
 	[
-		spawnflags(Flags) = [ 1 : "Start off" : 0 ]
+		spawnflags(Flags) = [ 1 : "Start off" : 0 : "starts dark until triggered (needs a targetname)" ]
 	]
 @PointClass size(-4 -4 -12, 4 4 20) base(Appearflags, Light, Target, Targetname) model({ "path": ":progs/flame.mdl" }) =
-	light_torch_small_walltorch : "Small walltorch" []
+	light_torch_small_walltorch : "Small walltorch\n\nWall torch model that gives light. Place it against a wall." []
 
 //
 // misc
 //
 
-@SolidClass base(Appearflags) = func_illusionary : "Static nonsolid model"  []
+@SolidClass base(Appearflags) = func_illusionary : "Static nonsolid model\n\nVisible but not solid: players, monsters and shots pass through." []
 
-@PointClass base(Appearflags) color(0 150 220) model({ "path": ":progs/s_bubble.spr" }) = air_bubbles : "Air bubbles" []
+@PointClass base(Appearflags) color(0 150 220) model({ "path": ":progs/s_bubble.spr" }) = air_bubbles : "Air bubbles\n\nStream of bubbles rising from this point. Place it under water." []
 @PointClass base(Appearflags, Targetname) =
-	event_lightning : "Chthon's lightning" []
-@PointClass base(Appearflags) model({ "path": ":progs/lavaball.mdl" }) = misc_fireball : "Small fireball"
-	[ speed(integer) : "Speed" : 40 ]
-@PointClass base(Appearflags) size(0 0 0, 32 32 64) model({ "path": ":maps/b_explob.bsp" }) = misc_explobox : "Large exploding container" []
-@PointClass base(Appearflags) size(0 0 0, 32 32 32) model({ "path": ":maps/b_exbox2.bsp" }) = misc_explobox2 : "Small exploding container" []
-@PointClass base(Appearflags, Targetname) size(-8 -8 -8, 8 8 8) model({ "path": ":progs/teleport.mdl" }) = misc_teleporttrain : "Flying teleporter destination"
+	event_lightning : "Chthon's lightning\n\nWhen triggered, fires lightning between the two doors named 'lightning' and hurts monster_boss. Three hits kill Chthon." []
+@PointClass base(Appearflags) model({ "path": ":progs/lavaball.mdl" }) = misc_fireball : "Small fireball\n\nLaunches lava balls upward every few seconds. Hurts on touch."
+	[ speed(integer) : "Speed" : 40 : "Upward launch speed" ]
+@PointClass base(Appearflags) size(0 0 0, 32 32 64) model({ "path": ":maps/b_explob.bsp" }) = misc_explobox : "Large exploding container\n\nExplodes when shot, hurting everything nearby." []
+@PointClass base(Appearflags) size(0 0 0, 32 32 32) model({ "path": ":maps/b_exbox2.bsp" }) = misc_explobox2 : "Small exploding container\n\nExplodes when shot, hurting everything nearby." []
+@PointClass base(Appearflags, Targetname) size(-8 -8 -8, 8 8 8) model({ "path": ":progs/teleport.mdl" }) = misc_teleporttrain : "Flying teleporter destination\n\nMoves along path_corners like a train. Used with Shub-Niggurath: teleporting onto it telefrags her."
 [
-	target(target_destination) : "First stop target"
+	target(target_destination) : "First stop target" : : "First path_corner of its route"
 ]
 @PointClass base(Appearflags, Targetname) model(
 	{{
@@ -352,16 +355,16 @@ They rip pieces of their flesh off themselves and throw them as their attack. Th
 					":progs/s_spike.mdl"
 	}}) =	trap_spikeshooter : "Triggered shooter
 
-Fires a stream of spikes when triggered. By default it fires a normal spike doing 9 HP of damage, and by setting it's spawnflags can be made to fire a 18 HP superspike or a 15 HP laser shot."
+Fires one spike each time it is triggered, in the angle direction. By default a normal spike doing 9 HP of damage; the flags make it fire an 18 HP superspike or a 15 HP laser."
 [
+	angle(integer) : "Direction" : : "Direction it fires; -1 is up, -2 is down"
 	spawnflags(flags) =
 	[
-		0 : "Spike" : 0 : "9 HP"
 		1 : "Superspike" : 0 : "18 HP"
 		2 : "Laser" : 0 : "15 HP"
 	]
 ]
-	
+
 @PointClass base(Appearflags) color(220 150 150) model(
 	{{
 		spawnflags & 2 ->	":progs/laser.mdl",
@@ -369,19 +372,19 @@ Fires a stream of spikes when triggered. By default it fires a normal spike doin
 					":progs/s_spike.mdl"
 	}}) = trap_shooter : "Continuous shooter
 
-Fires continous stream of spikes with options to delay the 1st shot and then set a single delay time of every shot there after. By default it fires a normal spike doing 9 HP of damage, and by setting it's spawnflags can be made to fire a 18 HP superspike or a 15 HP laser shot."
+Fires a continuous stream of spikes in the angle direction, with an optional delay before the first shot and a set delay between shots. By default a normal spike doing 9 HP of damage; the flags make it fire an 18 HP superspike or a 15 HP laser."
 [
-	nextthink(integer) : "Delay before first spike"
-	wait(integer) : "Delay between spikes"
+	angle(integer) : "Direction" : : "Direction it fires; -1 is up, -2 is down"
+	nextthink(integer) : "Delay before first spike" : : "Seconds before the first shot, to offset several shooters"
+	wait(integer) : "Delay between spikes" : : "Seconds between shots (default 1)"
 	spawnflags(Flags) =
 	[
-		0 : "Spike" : 0 : "9 HP"
 		1 : "Superspike" : 0 : "18 HP"
 		2 : "Laser" : 0 : "15 HP"
 	]
 ]
-@SolidClass = func_group : "Group of brushes for in-editor use" []
-@SolidClass = func_detail : "Group of brushes for certain compilers" []
+@SolidClass = func_group : "Group of brushes for in-editor use\n\nMerged into the world by the compiler." []
+@SolidClass = func_detail : "Group of brushes for certain compilers\n\nDetail brushes: solid but don't block vis, which speeds up compiling." []
 @SolidClass = func_detail_illusionary : "func_detail variant with no collision (players / monsters / gunfire) and doesn't split world faces." []
 @SolidClass = func_detail_wall : "func_detail variant that doesn't split world faces." []
 
@@ -389,14 +392,14 @@ Fires continous stream of spikes with options to delay the 1st shot and then set
 // ambient sounds
 //
 
-@PointClass base(Appearflags) color(150 0 150) = ambient_drip : "Dripping sound" []
-@PointClass base(Appearflags) color(150 0 150) = ambient_drone : "Engine/machinery sound" []
-@PointClass base(Appearflags) color(150 0 150) = ambient_comp_hum : "Computer background sounds" []
-@PointClass base(Appearflags) color(150 0 150) = ambient_flouro_buzz : "Fluorescent buzzing sound" []
-@PointClass base(Appearflags) color(150 0 150) = ambient_light_buzz : "Buzzing sound from light" []
-@PointClass base(Appearflags) color(150 0 150) = ambient_suck_wind : "Wind sound" []
-@PointClass base(Appearflags) color(150 0 150) = ambient_swamp1 : "Frogs croaking" []
-@PointClass base(Appearflags) color(150 0 150) = ambient_swamp2 : "Frogs croaking B" []
+@PointClass base(Appearflags) color(150 0 150) = ambient_drip : "Dripping sound\n\nLooping ambient sound, always on." []
+@PointClass base(Appearflags) color(150 0 150) = ambient_drone : "Engine/machinery sound\n\nLooping ambient sound, always on." []
+@PointClass base(Appearflags) color(150 0 150) = ambient_comp_hum : "Computer background sounds\n\nLooping ambient sound, always on." []
+@PointClass base(Appearflags) color(150 0 150) = ambient_flouro_buzz : "Fluorescent buzzing sound\n\nLooping ambient sound, always on." []
+@PointClass base(Appearflags) color(150 0 150) = ambient_light_buzz : "Buzzing sound from light\n\nLooping ambient sound, always on." []
+@PointClass base(Appearflags) color(150 0 150) = ambient_suck_wind : "Wind sound\n\nLooping ambient sound, always on." []
+@PointClass base(Appearflags) color(150 0 150) = ambient_swamp1 : "Frogs croaking\n\nLooping ambient sound, always on." []
+@PointClass base(Appearflags) color(150 0 150) = ambient_swamp2 : "Frogs croaking B\n\nLooping ambient sound, always on." []
 @PointClass base(Appearflags) color(150 0 150) = ambient_thunder : "Thunder sound" []
 
 //
@@ -404,9 +407,9 @@ Fires continous stream of spikes with options to delay the 1st shot and then set
 //
 
 
-@SolidClass base(Angle, Appearflags, Targetname, Target) = func_door : "Basic door"
+@SolidClass base(Angle, Appearflags, Targetname, Target) = func_door : "Basic door\n\nMoves in the angle direction (-1 up, -2 down) by its own size minus lip. Touching doors link and move together. With a targetname it only opens when triggered; with health it opens when shot."
 [
-	speed(integer) : "Speed" : 100
+	speed(integer) : "Speed" : 100 : "Units per second"
 	sounds(choices) : "Sound" : 0 =
 	[
         	0: "Silent"
@@ -415,54 +418,54 @@ Fires continous stream of spikes with options to delay the 1st shot and then set
 		3: "Stone Chain"
 		4: "Screechy Metal"
 	]
-	wait(string) : "Wait before close" : "3"
-	lip(integer) : "Lip" : 8
-	dmg(integer) : "Damage inflicted when blocked" : 2
-	message(string) : "Message if touched"
-	health(integer) : "Health (shootable)" : 0
+	wait(string) : "Wait before close" : "3" : "Seconds before it closes again; -1 stays open"
+	lip(integer) : "Lip" : 8 : "Units left sticking out when open"
+	dmg(integer) : "Damage inflicted when blocked" : 2 : "Damage to whatever blocks it"
+	message(string) : "Message if touched" : : "Centerprinted when touched (doors with a targetname or a key)"
+	health(integer) : "Health (shootable)" : 0 : "Opens when shot for this much damage"
 	spawnflags(flags) =
 	[
-		1 : "Starts Open" : 0
-		4 : "Don't link" : 0
-		8 : "Gold Key required" : 0
-        	16: "Silver Key required" : 0
-        	32: "Toggle" : 0
+		1 : "Starts Open" : 0 : "starts in the open position and closes when used; to seal an area"
+		4 : "Don't link" : 0 : "doesn't link with doors it touches"
+		8 : "Gold Key required" : 0 : "needs the gold key"
+        	16: "Silver Key required" : 0 : "needs the silver key"
+        	32: "Toggle" : 0 : "stays open or closed until triggered again"
 	]
 ]
 
-@SolidClass base(Appearflags, Targetname, Target) = func_door_secret : "Secret door"
+@SolidClass base(Appearflags, Targetname, Target) = func_door_secret : "Secret door\n\nMoves back, then sideways. Opens when shot unless it has a targetname."
 [
-	angle(integer) : "Direction of second move"
-	t_width(integer) : "First move length"
-	t_length(integer) : "Second move length"
-	dmg(integer) : "Damage when blocked" : 2
-	wait(string) : "Wait before close" : "2"
+	angle(integer) : "Direction of second move" : : "Direction of the sideways move"
+	t_width(integer) : "First move length" : : "Length of the first move; default the door's width"
+	t_length(integer) : "Second move length" : : "Length of the second move; default the door's depth"
+	dmg(integer) : "Damage when blocked" : 2 : "Damage to whatever blocks it"
+	wait(string) : "Wait before close" : "2" : "Seconds before it closes again"
 	sounds(choices) : "Sounds" : 3 =
 	[
 		1: "Medieval"
 		2: "Metal"
 		3: "Base"
 	]
-	message(string) : "Message"
+	message(string) : "Message" : : "Centerprinted when touched"
 	spawnflags(flags) =
 	[
-		1 : "Open once" : 0
-		2 : "Move left first" : 0
-		4 : "Move down first" : 0
-		8 : "Not shootable" : 0
-        16 : "Always shootable" : 0
+		1 : "Open once" : 0 : "stays open"
+		2 : "Move left first" : 0 : "first move is to the left of the angle"
+		4 : "Move down first" : 0 : "first move is down"
+		8 : "Not shootable" : 0 : "only opens when triggered"
+        16 : "Always shootable" : 0 : "shootable even with a targetname"
 	]
 ]
 
-@SolidClass base(Appearflags, Targetname) = func_wall : "Wall, starts animation when triggered (if supporting texture)" []
+@SolidClass base(Appearflags, Targetname) = func_wall : "Wall, starts animation when triggered (if supporting texture)\n\nSolid brush model. Triggering it switches its animated texture to the alternate (+a) frames." []
 
 
-@SolidClass base(Angle, Appearflags, Targetname) = func_button : "Button"
+@SolidClass base(Angle, Appearflags, Targetname) = func_button : "Button\n\nWhen pressed (touched or shot) it moves in the angle direction, triggers its targets, then returns."
 [
-	speed(integer) : "Speed" : 40
-	lip(integer) : "Lip" : 4
-	target(target_destination) : "Target"
-	health(integer) : "Health (shootable)"
+	speed(integer) : "Speed" : 40 : "Units per second"
+	lip(integer) : "Lip" : 4 : "Units left sticking out when pressed"
+	target(target_destination) : "Target" : : "Triggered when pressed"
+	health(integer) : "Health (shootable)" : : "Pressed by shooting it instead of touching"
 	sounds(choices) : "Sounds" =
 	[
 		0 : "Steam metal"
@@ -470,38 +473,38 @@ Fires continous stream of spikes with options to delay the 1st shot and then set
 		2 : "Metallic clink"
 		3 : "In-out"
 	]
-	wait(string) : "Wait before reset" : "1"
-	delay(string) : "Delay before trigger"
-	message(string) : "Message"
+	wait(string) : "Wait before reset" : "1" : "Seconds before it returns; -1 stays pressed"
+	delay(string) : "Delay before trigger" : : "Seconds before the targets are triggered"
+	message(string) : "Message" : : "Centerprinted when pressed"
 ]
 
-@SolidClass base(Appearflags, Targetname) = func_train : "Moving platform"
+@SolidClass base(Appearflags, Targetname) = func_train : "Moving platform\n\nTravels along path_corners, its lowest corner (mins) going to each one. Starts moving at once, unless it has a targetname: then it waits to be triggered."
 [
 	sounds(choices) : "Sound" : 1 =
 	[
 		0: "Silent"
 		1: "Ratchet Metal"
 	]
-	speed(integer) : "Speed (units per second)" : 64
-	target(target_destination) : "Target to start at"
-	dmg(integer) : "Damage on block" : 2
+	speed(integer) : "Speed (units per second)" : 64 : "Units per second"
+	target(target_destination) : "Target to start at" : : "First path_corner"
+	dmg(integer) : "Damage on block" : 2 : "Damage to whatever blocks it"
 ]
 
 @PointClass base(Appearflags, Targetname) size(16 16 16) color(0 255 255) =
-	path_corner : "Waypoint for platforms and monsters"
+	path_corner : "Waypoint for platforms and monsters\n\nOne stop of a route for func_train, misc_teleporttrain and patrolling monsters."
 [
-	target(target_destination) : "Next target"
-	wait(integer) : "Wait" : 0
+	target(target_destination) : "Next target" : : "Next path_corner of the route"
+	wait(integer) : "Wait" : 0 : "Seconds a train stops here; -1 stops for good"
 ]
 
-@SolidClass base(Appearflags, Targetname) = func_plat : "Elevator"
+@SolidClass base(Appearflags, Targetname) = func_plat : "Elevator\n\nBuilt in its raised position. It lowers at start and rises when someone stands on it. With a targetname it stays up until triggered, then works normally."
 [
 	spawnflags(Flags) =
 	[
-		1 : "Low trigger volume" : 0
+		1 : "Low trigger volume" : 0 : "only the bottom of the plat starts it"
 	]
-	speed(integer) : "Speed" : 150
-	height(integer) : "Travel altitude (can be negative)" : 0
+	speed(integer) : "Speed" : 150 : "Units per second"
+	height(integer) : "Travel altitude (can be negative)" : 0 : "Travel distance; default the plat's own height"
 	sounds(choices) : "Sound" : 1 =
 	[
 		0: "None"
@@ -510,18 +513,18 @@ Fires continous stream of spikes with options to delay the 1st shot and then set
 	]
 ]
 
-@SolidClass base(Appearflags) = func_episodegate : "Episode Gate"
+@SolidClass base(Appearflags) = func_episodegate : "Episode Gate\n\nIn the start map: appears once its episode is finished, so the player can't enter it again."
 [
 	spawnflags(Flags) =
 	[
-		1 : "Episode 1" : 1
-		2 : "Episode 2" : 0
-		4 : "Episode 3" : 0
-		8 : "Episode 4" : 0
+		1 : "Episode 1" : 1 : "appears when episode 1 is done"
+		2 : "Episode 2" : 0 : "appears when episode 2 is done"
+		4 : "Episode 3" : 0 : "appears when episode 3 is done"
+		8 : "Episode 4" : 0 : "appears when episode 4 is done"
 	]
 ]
 
-@SolidClass base(Appearflags) = func_bossgate : "Boss gate" []
+@SolidClass base(Appearflags) = func_bossgate : "Boss gate\n\nIn the start map: blocks the way to the final level until all four sigils are collected." []
 
 //
 // triggers
@@ -536,57 +539,57 @@ Fires continous stream of spikes with options to delay the 1st shot and then set
 		2 : "Beep beep"
 		3 : "Large switch"
 	]
-	delay(string) : "Delay before trigger" : "0"
-	message(string) : "Message"
+	delay(string) : "Delay before trigger" : "0" : "Seconds before the targets are triggered"
+	message(string) : "Message" : : "Centerprinted to the player when triggered"
 ]
 
-@SolidClass base(Trigger) = trigger_changelevel : "Trigger: Change level"
+@SolidClass base(Trigger) = trigger_changelevel : "Trigger: Change level\n\nTouching it ends the level and loads the next map."
 [
-	map(string) : "Next map"
-	target(target_destination) : "Target"
+	map(string) : "Next map" : : "Map to load, without .bsp (e.g. e1m2)"
+	target(target_destination) : "Target" : : "Triggered when the level ends"
 	spawnflags(flags) =
 	[
-		1: "No intermission" : 0
+		1: "No intermission" : 0 : "skips the intermission screen"
 	]
 ]
 
-@SolidClass base(Trigger) = trigger_once : "Trigger: Activate once"
+@SolidClass base(Trigger) = trigger_once : "Trigger: Activate once\n\nFires its targets once when touched, then is removed. With a targetname it can be fired by other triggers instead."
 [
-	health(integer) : "Health (shootable)"
-	spawnflags(flags) = [ 1: "Not touchable" : 0 ]
+	health(integer) : "Health (shootable)" : : "Fires when shot instead of touched"
+	spawnflags(flags) = [ 1: "Not touchable" : 0 : "only fires when triggered or shot" ]
 ]
-@SolidClass base(Trigger) = trigger_multiple : "Trigger: Activate multiple"
+@SolidClass base(Trigger) = trigger_multiple : "Trigger: Activate multiple\n\nFires its targets every time it is touched, at most once per wait."
 [
-	wait(string) : "Wait before reset" : "0.2"
-	health(integer) : "Health (shootable)"
-	spawnflags(flags) = [ 1: "Not touchable" : 0 ]
+	wait(string) : "Wait before reset" : "0.2" : "Seconds before it can fire again"
+	health(integer) : "Health (shootable)" : : "Fires when shot instead of touched"
+	spawnflags(flags) = [ 1: "Not touchable" : 0 : "only fires when triggered or shot" ]
 ]
-@SolidClass base(Trigger) = trigger_onlyregistered : "Trigger: Registered only"
+@SolidClass base(Trigger) = trigger_onlyregistered : "Trigger: Registered only\n\nOnly fires in the registered game; in the shareware version it shows its message instead."
 [
-	spawnflags(flags) = [ 1: "Not touchable" : 0 ]
+	spawnflags(flags) = [ 1: "Not touchable" : 0 : "only fires when triggered or shot" ]
 ]
-@SolidClass base(Trigger) = trigger_secret : "Trigger: Secret"
+@SolidClass base(Trigger) = trigger_secret : "Trigger: Secret\n\nCounts as a secret found and plays a sound when touched. Default message: 'You found a secret area!'"
 [
 	sounds(choices) : "Sound" : 1 =
 	[
 		1 : "Secret sound"
 		2 : "Beep beep"
 	]
-	spawnflags(flags) = [ 1: "Not touchable" : 0 ]
+	spawnflags(flags) = [ 1: "Not touchable" : 0 : "only fires when triggered or shot" ]
 ]
 
-@SolidClass base(Appearflags, Target, Targetname) = trigger_teleport : "Trigger: Teleporter"
+@SolidClass base(Appearflags, Target, Targetname) = trigger_teleport : "Trigger: Teleporter\n\nSends whoever touches it to the info_teleport_destination named by target. With a targetname it only works after being triggered."
 [
 	spawnflags(Flags) =
 	[
-		1 : "Player only" : 0
-		2 : "Silent" : 0
+		1 : "Player only" : 0 : "monsters are not teleported"
+		2 : "Silent" : 0 : "no teleporter hum"
 	]
 ]
 
-@SolidClass base(Appearflags) = trigger_setskill : "Trigger: Set skill"
+@SolidClass base(Appearflags) = trigger_setskill : "Trigger: Set skill\n\nSets the skill level when touched (start map)."
 [
-	message(choices) : "Skill to change to" : 1 =
+	message(choices) : "Skill to change to" : 1 : "Skill set when touched, 0 to 3" =
 	[
         0 : "Easy"
         1 : "Medium"
@@ -594,29 +597,29 @@ Fires continous stream of spikes with options to delay the 1st shot and then set
         3 : "Nightmare!"
 	]
 ]
-@PointClass base(Trigger) = trigger_relay : "Trigger: Relay"
+@PointClass base(Trigger) = trigger_relay : "Trigger: Relay\n\nPoint entity that only passes triggers on: to delay them, add a message or killtarget, or fire several targets."
 [
 ]
-@SolidClass base(Angle, Appearflags, Targetname) = trigger_monsterjump : "Trigger: Monster jump"
+@SolidClass base(Angle, Appearflags, Targetname) = trigger_monsterjump : "Trigger: Monster jump\n\nMonsters walking into it jump in the angle direction."
 [
-	speed(integer) : "Jump Speed" : 200
-	height(integer) : "Jump Height" : 200
+	speed(integer) : "Jump Speed" : 200 : "Forward speed"
+	height(integer) : "Jump Height" : 200 : "Upward speed"
 ]
-@PointClass base(Appearflags, Target, Targetname) = trigger_counter : "Trigger: Counter"
+@PointClass base(Appearflags, Target, Targetname) = trigger_counter : "Trigger: Counter\n\nFires its targets after being triggered count times. Says 'Only N more to go...' each time unless No Message."
 [
-	spawnflags(flags) = [ 1: "No Message" : 0 ]
-	count(integer) : "Count before trigger" : 2
-	delay (integer) : "Delay"
-	message(string) : "Message"
+	spawnflags(flags) = [ 1: "No Message" : 0 : "no countdown messages" ]
+	count(integer) : "Count before trigger" : 2 : "Triggers needed before it fires"
+	delay (integer) : "Delay" : : "Seconds before the targets are triggered"
+	message(string) : "Message" : : "Centerprinted when it fires"
 ]
-@SolidClass base(Angle, Appearflags, Targetname) = trigger_push : "Trigger: Push"
+@SolidClass base(Angle, Appearflags, Targetname) = trigger_push : "Trigger: Push\n\nPushes players, monsters and grenades in the angle direction (-1 up)."
 [
-	spawnflags(flags) = [ 1: "Push once" : 0 ]
-	speed(integer) : "Speed" : 1000
+	spawnflags(flags) = [ 1: "Push once" : 0 : "removed after the first push" ]
+	speed(integer) : "Speed" : 1000 : "Push speed in units per second"
 ]
-@SolidClass  base(Appearflags, Targetname) = trigger_hurt : "Trigger: Hurt"
+@SolidClass  base(Appearflags, Targetname) = trigger_hurt : "Trigger: Hurt\n\nHurts whatever is inside it, once per second."
 [
-	dmg(integer) : "Damage per second" : 5
+	dmg(integer) : "Damage per second" : 5 : "Damage each second"
 ]
 @PointClass size(16 16 16) = misc_noisemaker : "Debug entity: continuously plays enforcer sounds" []
 @PointClass size(16 16 16) = viewthing : "Debug entity: fake player model" []

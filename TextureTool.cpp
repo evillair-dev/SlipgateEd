@@ -281,6 +281,9 @@ bool TextureTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 			WndMain_UpdateWindows(W_CAMERA);
 			WndMain_UpdateGridStatusBar();
 			break;
+		case ID_TEXTURES_VERTEXLOCK:	// textures follow vertex and edge drags (CmdGeoMod)
+			g_cfgUI.TextureVertexLock ^= true;
+			break;
 		case ID_TEXTURES_DEFAULTSCALE:	// sikk - Default Texture Scale Dialog
 			DoDefaultTexScale();
 			break;

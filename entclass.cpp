@@ -43,7 +43,10 @@ EntClass::EntClass(const EntClass& other) :
 	showFlags(other.showFlags), keys(other.keys)//, texdef(other.texdef)
 {
 	for (int i = 0; i < MAX_FLAGS; ++i)
+	{
 		flagnames[i] = other.flagnames[i];
+		flagdescs[i] = other.flagdescs[i];
+	}
 }
 
 /*

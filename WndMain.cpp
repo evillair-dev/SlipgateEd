@@ -192,6 +192,7 @@ void WndMain_SetInspectorMode(int nType)
 
 #define DOCK_GAP 8
 #define TAB_SEP 4	// between the tabs of one pane, like the gaps between panes
+#define CLOSE_W 18	// the X at the right end of each pane header
 #define TREE_GAP 4	// the split panes: a thin dark gap between them, Blender style
 #define TOP_EDGE 2	// dark border between the toolbar and the views, full window width
 
@@ -323,6 +324,11 @@ static void WndMain_ViewTrade(int from, int to, int axis);
 static HWND WndMain_MemberHwnd(int m);
 static bool WndMain_MemberOpen(int m);
 static bool Tree_Has(int m);
+static bool Group_Takes(int m);
+static void Group_Sync();
+static void Group_Place();
+static void Group_Save();
+static bool Group_Showing();
 
 // toolbar, menu and status bar included, Z column included
 static RECT WndMain_DockAreaFull()
@@ -1048,7 +1054,7 @@ void WndMain_UpdatePanelButtons()
 	static const int members[] = { M_CONSOLE, M_ENT, M_TEX, M_SURF, M_LAYERS };
 	for (int i = 0; i < 5; i++)
 	{
-		bool open = WndMain_CustomActive() ? Tree_Has(members[i]) : WndMain_MemberOpen(members[i]);	// a hidden tab is still open
+		bool open = Group_Takes(members[i]) ? Group_Showing() : WndMain_CustomActive() ? Tree_Has(members[i]) : WndMain_MemberOpen(members[i]);	// a hidden tab is still open
 		if (members[i] == M_SURF && !open && g_hwndSurfaceDlg)
 			open = IsWindowVisible(g_hwndSurfaceDlg) != 0;	// docked in the side panel
 		bool was = (SendMessage(tb, TB_GETSTATE, ids[i], 0) & TBSTATE_CHECKED) != 0;
@@ -1138,27 +1144,36 @@ static void WndMain_FrameToPopup(HWND h)
 	Window::DarkTitleBar(h);
 }
 
-static void WndMain_MemberDock(int m)
+// parent: the main window, or the floating panel group
+static void WndMain_MemberDock(int m, HWND parent = NULL)
 {
+	if (!parent)
+		parent = g_hwndMain;
 	if (WndMain_IsFrame(m))
 	{
 		HWND h = WndMain_MemberHwnd(m);
-		if (!h || (GetWindowLong(h, GWL_STYLE) & WS_CHILD))
+		if (!h)
 			return;
-		if (m == M_TEX)
+		if (!(GetWindowLong(h, GWL_STYLE) & WS_CHILD))
 		{
-			WndMain_TexFloatSave();
-			g_bTexFrameDocked = true;
+			if (m == M_TEX)
+			{
+				WndMain_TexFloatSave();
+				g_bTexFrameDocked = true;
+			}
+			WndMain_FrameToChild(h);
 		}
-		WndMain_FrameToChild(h);
-		return;
 	}
-	if (m == M_ENT)
-	{
-		g_wndEntity->Park(g_hwndMain);
-		return;
+	else if (m == M_ENT)
+		g_wndEntity->Park(parent);	// moves between hosts itself
+	else
+		WndMain_MemberWindow(m)->SetFloating(false);
+	HWND h = WndMain_MemberHwnd(m);
+	if (h && (GetWindowLong(h, GWL_STYLE) & WS_CHILD) && GetParent(h) != parent)
+	{	// from the main window to the panel group or back
+		ShowWindow(h, SW_HIDE);
+		SetParent(h, parent);
 	}
-	WndMain_MemberWindow(m)->SetFloating(false);
 }
 
 // spot: visible frame in screen coordinates, or NULL for where it floated last time
@@ -1215,6 +1230,7 @@ static RECT WndMain_PanePixels(int m) { return g_paneRect[m]; }
 static void WndMain_ApplyCustom()
 {
 	g_bMembersDocked = true;
+	Group_Sync();
 	Tree_Sync();
 	Tree_DoLayout();
 
@@ -1223,6 +1239,8 @@ static void WndMain_ApplyCustom()
 	HDWP batch = BeginDeferWindowPos(NUM_MEMBERS);
 	for (int m = 0; m < NUM_MEMBERS; m++)
 	{
+		if (Group_Takes(m))
+			continue;	// in the floating panel group: Group_Place
 		WndMain_MemberDock(m);
 		HWND h = WndMain_MemberHwnd(m);
 		if (!h)
@@ -1269,6 +1287,7 @@ static void WndMain_ApplyCustom()
 		RedrawWindow(mv.h, NULL, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
 	if (!WndMain_ShellOn())
 		InvalidateRect(g_hwndMain, NULL, FALSE);	// GDI headers
+	Group_Place();
 }
 
 // out of the tiled layout: toFloat floats everything where it sat, otherwise a
@@ -1976,6 +1995,14 @@ static const char *WndMain_MemberTitle(int m)
 	return names[m];
 }
 
+// the X that closes a window: one tab, at the right end of the header; several, at the right end of each tab
+static RECT WndMain_CloseRect(const RECT &pane, const RECT &tab, int ntabs)
+{
+	if (ntabs > 1)
+		return { max((int)tab.left, (int)tab.right - CLOSE_W), tab.top, tab.right, tab.bottom };
+	return { pane.right - 2 - CLOSE_W, pane.top + 2, pane.right - 2, min((int)pane.bottom, (int)pane.top + HEADER_H) };
+}
+
 // where each tab of a leaf's strip sits
 static int WndMain_TabRects(HDC dc, const leafBox_t &lb, RECT *out)
 {
@@ -1994,7 +2021,7 @@ static int WndMain_TabRects(HDC dc, const leafBox_t &lb, RECT *out)
 			out[i] = { x, lb.r.top + 2, i == n.ntabs - 1 ? (int)lb.r.right - 2 : x + w, lb.r.top + HEADER_H };
 		}
 		else
-			out[i] = { x, lb.r.top + 2, min((int)lb.r.right - 2, x + (int)sz.cx + 18), lb.r.top + HEADER_H };
+			out[i] = { x, lb.r.top + 2, min((int)lb.r.right - 2 - CLOSE_W, x + (int)sz.cx + 18), lb.r.top + HEADER_H };
 		x = out[i].right + (n.ntabs > 1 ? TAB_SEP : 2);
 	}
 	SelectObject(dc, old);
@@ -2019,6 +2046,29 @@ static int WndMain_TabAt(POINT p, int *leafNode)
 		for (int i = 0; i < n; i++)
 			if (PtInRect(&tabs[i], p))
 				found = g_tree[lb.node].tabs[i];
+		break;
+	}
+	ReleaseDC(g_hwndMain, dc);
+	return found;
+}
+
+// the window whose header X is under p, or -1
+static int WndMain_CloseAt(POINT p)
+{
+	int found = -1;
+	HDC dc = GetDC(g_hwndMain);
+	for (const leafBox_t &lb : g_leaves)
+	{
+		if (!PtInRect(&lb.r, p))
+			continue;
+		RECT tabs[NUM_MEMBERS];
+		int n = WndMain_TabRects(dc, lb, tabs);
+		for (int i = 0; i < n; i++)
+		{
+			RECT c = WndMain_CloseRect(lb.r, tabs[i], n);
+			if (PtInRect(&c, p))
+				found = g_tree[lb.node].tabs[i];
+		}
 		break;
 	}
 	ReleaseDC(g_hwndMain, dc);
@@ -2114,7 +2164,7 @@ bool WndMain_ShellPanes(std::vector<shellPane_t> &panes, std::vector<shellGap_t>
 		RECT tabs[NUM_MEMBERS];
 		int k = WndMain_TabRects(dc, lb, tabs);
 		for (int i = 0; i < k && i < 12; i++)
-			p.tabs[p.ntabs++] = { WndMain_MemberTitle(n.tabs[i]), n.tabs[i] == n.member, tabs[i] };
+			p.tabs[p.ntabs++] = { WndMain_MemberTitle(n.tabs[i]), n.tabs[i] == n.member, tabs[i], WndMain_CloseRect(lb.r, tabs[i], k) };
 		panes.push_back(p);
 	}
 	ReleaseDC(g_hwndMain, dc);
@@ -2292,6 +2342,12 @@ static bool WndMain_TabMouse(UINT msg, POINT p)
 	{
 	case WM_LBUTTONDOWN:
 	{
+		int c = WndMain_CloseAt(p);
+		if (c >= 0)
+		{	// the header's X
+			WndMain_CustomShow(c, false);
+			return true;
+		}
 		int m = WndMain_TabAt(p, &leaf);
 		if (m < 0)
 			return false;
@@ -2396,6 +2452,7 @@ static void WndMain_ApplyDock()
 		return;
 	}
 	WndMain_LeaveCustom(false);
+	Group_Place();	// hides the panel group
 
 	RECT a = WndMain_DockArea();
 
@@ -3023,6 +3080,395 @@ void WndMain_SplitLayout()
 bool WndMain_FloatViewsOn() { return WndMain_ViewsFloating(); }
 
 /*
+==============================================================================
+
+	FLOATING PANEL GROUP
+
+	Preferences > Docked panels off: Entity, Surface, Textures and Layers leave
+	the tiled layout and sit as tabs of one floating window, like Radiant's
+	group dialog. opening any of them opens the whole window on that tab, and
+	closing the tab that shows closes the window
+
+==============================================================================
+*/
+static HWND	g_hwndGroup;
+static bool	g_groupShown;
+static int	g_groupActive = M_ENT;
+static bool	g_groupWas;		// the panels went into the group: they go back when Docked panels comes on
+static bool	g_groupLoaded;
+static std::vector<int> g_groupTaken;	// the order they left the tiled layout, put back in reverse
+static int	g_groupHot = -1;	// tab under the mouse, or GROUP_HOT_X
+static const int g_groupTabs[] = { M_ENT, M_SURF, M_TEX, M_LAYERS };
+#define GROUP_NTABS 4
+#define GROUP_HOT_X 100
+#define GROUP_EDGE 6	// grab width for sizing, inside the window
+#define GROUP_HEAD GROUP_BORDER	// the Windows caption is the header (dark, like the other popups): a gap above the tabs
+#define GROUP_BORDER 5	// the panel-colored border around the tabs and the panel
+struct groupState_t { RECT rc; int shown; int active; };
+
+static bool Group_On() { return !g_cfgUI.PanelsDocked && WndMain_CustomActive(); }
+static bool Group_Takes(int m) { return Group_On() && WndMain_IsPanel(m); }
+
+// on top a header like the other floating windows' (title, X closing the window), the tabs under it
+static RECT Group_CloseRect()
+{
+	RECT c;
+	GetClientRect(g_hwndGroup, &c);
+	(void)c;
+	return { 0, 0, 0, 0 };	// the caption's own X closes it
+}
+
+static void Group_TabRects(RECT *out)
+{
+	RECT c;
+	GetClientRect(g_hwndGroup, &c);
+	const int inset = GROUP_BORDER + 6, sep = 8;	// buttons a bit narrower than the panel, spaced apart
+	int x = inset;
+	int w = (c.right - 2 * inset - sep * (GROUP_NTABS - 1)) / GROUP_NTABS;
+	for (int i = 0; i < GROUP_NTABS; i++)
+	{
+		out[i] = { x, GROUP_HEAD, i == GROUP_NTABS - 1 ? (int)c.right - inset : x + w, GROUP_HEAD + HEADER_H };
+		x = out[i].right + sep;
+	}
+}
+
+static RECT Group_Body()
+{
+	RECT c;
+	GetClientRect(g_hwndGroup, &c);
+	c.top = min((int)c.bottom, GROUP_HEAD + HEADER_H + GROUP_BORDER);	// a gap under the tab buttons
+	c.left = min((int)c.right, (int)c.left + GROUP_BORDER);
+	c.right = max((int)c.left, (int)c.right - GROUP_BORDER);
+	c.bottom = max((int)c.top, (int)c.bottom - GROUP_BORDER);
+	return c;
+}
+
+// tab index, GROUP_HOT_X, or -1. p in client pixels
+static int Group_HitTab(POINT p)
+{
+	RECT x = Group_CloseRect();
+	if (PtInRect(&x, p))
+		return GROUP_HOT_X;
+	RECT tabs[GROUP_NTABS];
+	Group_TabRects(tabs);
+	for (int i = 0; i < GROUP_NTABS; i++)
+		if (PtInRect(&tabs[i], p))
+			return i;
+	return -1;
+}
+
+static void Group_Load()
+{
+	if (g_groupLoaded)
+		return;
+	g_groupLoaded = true;
+	groupState_t s;
+	long size = sizeof(s);
+	if (Sys_RegistryLoadInfo("PanelGroup", &s, &size) && size == sizeof(s))
+	{
+		g_groupShown = s.shown != 0;
+		if (WndMain_IsPanel(s.active))
+			g_groupActive = s.active;
+	}
+}
+
+static void Group_Save()
+{
+	groupState_t s = {};
+	long size = sizeof(s);
+	if (!Sys_RegistryLoadInfo("PanelGroup", &s, &size) || size != sizeof(s))
+		s = {};
+	if (g_hwndGroup)
+	{
+		WINDOWPLACEMENT wp = { sizeof(wp) };
+		GetWindowPlacement(g_hwndGroup, &wp);
+		s.rc = wp.rcNormalPosition;
+	}
+	if (g_groupLoaded)
+	{
+		s.shown = g_groupShown;
+		s.active = g_groupActive;
+	}
+	Sys_RegistrySaveInfo("PanelGroup", &s, sizeof(s));
+}
+
+// a tab drawn as a rounded button
+static void Group_TabFill(HDC dc, RECT r, COLORREF c)
+{
+	if (r.right <= r.left || r.bottom <= r.top)
+		return;
+	Theme::RoundFill(dc, r, Theme::Rounding, c, Theme::Panel);	// smooth corners, like the fields and buttons
+}
+
+static void Group_Paint(HDC out)
+{
+	RECT c;
+	GetClientRect(g_hwndGroup, &c);
+	HDC dc = CreateCompatibleDC(out);
+	HBITMAP bm = CreateCompatibleBitmap(out, max(1, (int)c.right), max(1, (int)c.bottom));
+	HGDIOBJ oldBm = SelectObject(dc, bm);
+
+	// all panel color, a wide border around the tabs and the panel
+	Theme::Fill(dc, c, Theme::Panel);
+
+	const COLORREF tabHot = RGB((GetRValue(Theme::Edge) + GetRValue(Theme::Panel)) / 2, (GetGValue(Theme::Edge) + GetGValue(Theme::Panel)) / 2,
+		(GetBValue(Theme::Edge) + GetBValue(Theme::Panel)) / 2);
+	RECT tabs[GROUP_NTABS];
+	Group_TabRects(tabs);
+	SetBkMode(dc, TRANSPARENT);
+	HGDIOBJ oldFont = SelectObject(dc, Theme::UIFont());
+	for (int i = 0; i < GROUP_NTABS; i++)
+	{
+		const int m = g_groupTabs[i];
+		const bool on = m == g_groupActive, hot = !on && g_groupHot == i;
+		RECT t = tabs[i];
+		Group_TabFill(dc, t, on ? RGB(104, 106, 108) : hot ? tabHot : Theme::Edge);
+		SetTextColor(dc, on ? Theme::Text : hot ? RGB(170, 170, 170) : RGB(128, 128, 128));
+		DrawTextA(dc, WndMain_MemberTitle(m), -1, &t, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+	}
+	SelectObject(dc, oldFont);
+
+	BitBlt(out, 0, 0, c.right, c.bottom, dc, 0, 0, SRCCOPY);
+	SelectObject(dc, oldBm);
+	DeleteObject(bm);
+	DeleteDC(dc);
+}
+
+static void Group_Place();
+
+static LRESULT CALLBACK Group_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	switch (msg)
+	{
+	case WM_ERASEBKGND:
+		return 1;
+	case WM_PAINT:
+	{
+		PAINTSTRUCT ps;
+		HDC dc = BeginPaint(wnd, &ps);
+		Group_Paint(dc);
+		EndPaint(wnd, &ps);
+		return 0;
+	}
+	case WM_MOUSEMOVE:
+	{
+		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		int hot = Group_HitTab(p);
+		if (hot != g_groupHot)
+		{
+			g_groupHot = hot;
+			InvalidateRect(wnd, NULL, FALSE);
+			TRACKMOUSEEVENT tm = { sizeof(tm), TME_LEAVE, wnd, 0 };
+			TrackMouseEvent(&tm);
+		}
+		return 0;
+	}
+	case WM_MOUSELEAVE:
+		if (g_groupHot != -1)
+		{
+			g_groupHot = -1;
+			InvalidateRect(wnd, NULL, FALSE);
+		}
+		return 0;
+	case WM_LBUTTONDOWN:
+	{
+		POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		int hit = Group_HitTab(p);
+		if (hit == GROUP_HOT_X)
+		{
+			PostMessage(wnd, WM_CLOSE, 0, 0);
+			return 0;
+		}
+		if (hit >= 0)
+		{
+			int m = g_groupTabs[hit];
+			if (m != g_groupActive)
+			{
+				g_groupActive = m;
+				Group_Place();
+			}
+		}
+		return 0;
+	}
+	case WM_CLOSE:
+		g_groupShown = false;
+		Group_Place();
+		WndMain_UpdatePanelButtons();
+		return 0;
+	case WM_SIZE:
+		if (IsWindowVisible(wnd))
+			Group_Place();
+		InvalidateRect(wnd, NULL, FALSE);
+		return 0;
+	case WM_MOVING:
+	case WM_SIZING:
+		WndMain_SnapFloating(wnd, (RECT*)lParam, msg == WM_SIZING ? (int)wParam : 0);
+		return TRUE;
+	case WM_ACTIVATE:
+		InvalidateRect(wnd, NULL, FALSE);	// the title brightens while active
+		break;
+	case WM_EXITSIZEMOVE:
+		Group_Save();
+		return 0;
+	case WM_SETFOCUS:
+		if (HWND h = WndMain_MemberHwnd(g_groupActive))
+			if (GetParent(h) == wnd && IsWindowVisible(h))
+				SetFocus(h);
+		return 0;
+	}
+	return DefWindowProc(wnd, msg, wParam, lParam);
+}
+
+static void Group_Create()
+{
+	if (g_hwndGroup)
+		return;
+	WNDCLASSA wc = {};
+	wc.lpfnWndProc = Group_Proc;
+	wc.hInstance = g_qeglobals.d_hInstance;
+	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+	wc.lpszClassName = "eqdPanelGroup";
+	RegisterClassA(&wc);
+
+	// where it was last time, else along the main window's right side
+	groupState_t s;
+	long size = sizeof(s);
+	RECT rc;
+	if (Sys_RegistryLoadInfo("PanelGroup", &s, &size) && size == sizeof(s) && s.rc.right - s.rc.left > 100
+		&& MonitorFromRect(&s.rc, MONITOR_DEFAULTTONULL))
+		rc = s.rc;
+	else
+	{
+		RECT a = WndMain_DockAreaFull();
+		MapWindowPoints(g_hwndMain, NULL, (POINT*)&a, 2);
+		rc = { a.right - 400, a.top + 40, a.right - 20, min((int)a.bottom - 20, (int)a.top + 820) };
+	}
+	g_hwndGroup = CreateWindowExA(WS_EX_CONTROLPARENT, "eqdPanelGroup", "Panels", WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_CLIPCHILDREN,
+		rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, g_hwndMain, NULL, g_qeglobals.d_hInstance, NULL);
+	if (g_hwndGroup)
+		Window::DarkTitleBar(g_hwndGroup);	// the dark rounded Windows caption, like the other popups
+}
+
+// the panels go into the group or back into the tiled layout, as the preference says
+static void Group_Sync()
+{
+	if (!WndMain_CustomActive())
+		return;
+	if (!g_cfgUI.PanelsDocked)
+	{
+		Group_Load();
+		for (int m : g_groupTabs)
+		{
+			if (!Tree_Has(m))
+				continue;
+			bool showing = false;
+			for (const dockNode_t &n : g_tree)
+				showing |= n.leaf && n.member == m;
+			Tree_Remove(m);
+			g_groupTaken.push_back(m);
+			if (!g_groupShown || showing)
+				g_groupActive = m;
+			g_groupShown = true;	// a layout that has the panels opens the window
+		}
+		g_groupWas = true;
+		return;
+	}
+	if (!g_groupWas)
+		return;
+	g_groupWas = false;
+	if (g_groupShown)
+	{	// the ones that came from the tiled layout go back where they were; none: the tab that shows
+		if (g_groupTaken.empty())
+			g_groupTaken.push_back(g_groupActive);
+		for (auto it = g_groupTaken.rbegin(); it != g_groupTaken.rend(); ++it)
+		{
+			WndMain_MemberEnsure(*it);
+			Tree_Insert(*it);
+		}
+	}
+	g_groupTaken.clear();
+}
+
+// the panels into the window, the shown tab filling it; hidden when the preference is off
+static void Group_Place()
+{
+	if (!Group_On())
+	{
+		if (g_hwndGroup && IsWindowVisible(g_hwndGroup))
+			ShowWindow(g_hwndGroup, SW_HIDE);
+		return;
+	}
+	Group_Create();
+	if (!g_hwndGroup)
+		return;
+	if (!WndMain_IsPanel(g_groupActive))
+		g_groupActive = M_ENT;
+	SetWindowTextA(g_hwndGroup, WndMain_MemberTitle(g_groupActive));	// the caption names the panel that shows
+	if (g_groupShown)
+		WndMain_MemberEnsure(g_groupActive);
+	RECT b = Group_Body();
+	std::vector<HWND> shown;
+	for (int m : g_groupTabs)
+	{
+		if (!WndMain_MemberHwnd(m))
+			continue;	// Layers and Surface are made when first shown
+		WndMain_MemberDock(m, g_hwndGroup);
+		HWND h = WndMain_MemberHwnd(m);
+		if (!h)
+			continue;
+		if (m != g_groupActive || !g_groupShown)
+		{
+			if (IsWindowVisible(h))
+				ShowWindow(h, SW_HIDE);
+			continue;
+		}
+		SetWindowPos(h, NULL, b.left, b.top, b.right - b.left, b.bottom - b.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+		if (!IsWindowVisible(h))
+		{
+			if (WndMain_IsFrame(m))
+				ShowWindow(h, SW_SHOWNA);
+			else
+				WndMain_MemberWindow(m)->Show();
+			if (m == M_TEX)
+				g_wndTexture->texv->Refresh();	// it may have missed updates while hidden
+		}
+		if (m == M_TEX)
+			WndMain_TexFloatLayout();
+		shown.push_back(h);
+	}
+	if (g_groupShown != (IsWindowVisible(g_hwndGroup) != FALSE))
+		ShowWindow(g_hwndGroup, g_groupShown ? SW_SHOWNA : SW_HIDE);
+	InvalidateRect(g_hwndGroup, NULL, FALSE);
+	for (HWND h : shown)
+		RedrawWindow(h, NULL, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
+}
+
+static bool Group_Showing() { return g_groupShown && g_hwndGroup && IsWindowVisible(g_hwndGroup); }
+
+// toolbar, menu and shortcut: a panel's command opens the window on its tab, or closes it when that tab shows
+static void Group_Toggle(int m)
+{
+	if (g_groupShown && g_groupActive == m)
+		g_groupShown = false;
+	else
+	{
+		g_groupShown = true;
+		g_groupActive = m;
+	}
+	Group_Place();
+	WndMain_UpdatePanelButtons();
+	if (g_groupShown && m == M_TEX)
+		g_wndTexture->texv->Refresh();
+}
+
+// Preferences > Docked panels changed
+void WndMain_PanelDockChanged()
+{
+	WndMain_ApplyDock();
+	WndMain_UpdatePanelButtons();
+}
+
+/*
 ==============
 WndMain_CustomShow
 
@@ -3031,6 +3477,15 @@ open or close a pane of the custom layout; one that never had a spot gets the mi
 */
 static void WndMain_CustomShow(int m, bool show)
 {
+	if (Group_Takes(m))
+	{	// the panel group opens or closes as a whole
+		g_groupShown = show;
+		if (show)
+			g_groupActive = m;
+		Group_Place();
+		WndMain_UpdatePanelButtons();
+		return;
+	}
 	if (show)
 	{
 		WndMain_MemberEnsure(m);
@@ -3064,6 +3519,11 @@ bool WndMain_CustomToggleCmd(int cmd)
 	case ID_TEXTURES_INSPECTOR:	m = M_SURF; break;
 	default: return false;
 	}
+	if (Group_Takes(m))
+	{
+		Group_Toggle(m);
+		return true;
+	}
 	WndMain_CustomShow(m, !g_custom.shown[m]);
 	return true;
 }
@@ -3073,7 +3533,7 @@ bool WndMain_CustomEntity()
 {
 	if (!WndMain_CustomActive())
 		return false;
-	if (!g_custom.shown[M_ENT])
+	if (Group_Takes(M_ENT) ? !(g_groupShown && g_groupActive == M_ENT) : !g_custom.shown[M_ENT])
 		WndMain_CustomShow(M_ENT, true);
 	g_wndEntity->Focus();
 	return true;
@@ -3711,6 +4171,7 @@ bool WndMain_SaveWindowStates()
 		g_savedShown[m] = WndMain_CustomActive() ? g_custom.shown[m] : WndMain_MemberOpen(m);
 	}
 	Sys_RegistrySaveInfo("PanelsShown", g_savedShown, sizeof(g_savedShown));
+	Group_Save();
 	int axes[3];
 	for (int i = 0; i < 3; i++)
 		axes[i] = g_wndGrid[i]->gv->GetAxis();
@@ -4138,6 +4599,15 @@ LONG WINAPI WMain_WndProc(
 			return TRUE;
 		}
 		int div = (HWND)wParam == hWnd ? WndMain_DividerAt(p) : DIV_NONE;
+		if (div == DIV_NONE && (HWND)wParam == hWnd && WndMain_CustomActive())
+		{	// a pane header moves the pane (its X is a plain button)
+			int leaf = -1;
+			if (WndMain_CloseAt(p) < 0 && WndMain_TabAt(p, &leaf) >= 0)
+			{
+				SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+				return TRUE;
+			}
+		}
 		if (div == DIV_NONE)
 			break;
 		SetCursor(LoadCursor(NULL, (div == DIV_MAIN || div == DIV_LOWGRIDS || div == DIV_TEXLIST || div == DIV_ZCOL || div == DIV_CUSTOMX) ? IDC_SIZEWE : IDC_SIZENS));

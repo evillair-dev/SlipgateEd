@@ -40,6 +40,7 @@ struct qecfgUI_t
 	int		PathlineMode;
 	bool	HideUnusedTextures;
 	bool	ActiveViewFrame;	// a thin orange frame round the 3D/2D view last clicked
+	bool	PanelsDocked;	// off: Entity, Surface, Textures and Layers float together in one window (tiled layout)
 
 	bool	ShowAxis;
 	bool	ShowBlocks;
@@ -56,6 +57,7 @@ struct qecfgUI_t
 
 	// toggles that live in g_qeglobals while running
 	bool	TextureLock;
+	bool	TextureVertexLock;	// textures follow vertex/edge drags
 	bool	SnapToGrid;
 	bool	ShowGrid;
 };

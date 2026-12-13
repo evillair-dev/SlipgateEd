@@ -305,6 +305,7 @@ enum {
 	CTX_FINDREPLACETEX,
 	CTX_CONNFACESTEX,
 	CTX_CONNSURFACE,
+	CTX_STARTHERE,
 	CTX_POINTENT = 50000,	// + index into the class list
 	CTX_BRUSHENT = 51000,
 	CTX_ENTMAX = 999
@@ -419,6 +420,8 @@ void WndCamera_DropEntity(EntClass *ec, int x, int y)
 	Entity::Create(ec);
 	WndMain_UpdateWindows(W_SCENE | W_ENTITY);
 }
+
+void WndMain_StartFromHere(vec3 org, float yaw);	// WndMain_Menu.cpp: Build::StartFromHere
 
 static void Ctx_CopyText(const std::string &text)
 {
@@ -586,6 +589,8 @@ void WndCamera::DoPopupMenu(int x, int y)
 		AppendMenuA(menu, on(!pointOnly), ID_SELECTION_UNGROUPENTITY, "Move to World\tCtrl+U");
 	}
 	AppendMenuA(menu, on(sel), ID_VIEW_ENTITY, "Entity Properties\tN");
+	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+	AppendMenuA(menu, MF_STRING, CTX_STARTHERE, "Start from Here");
 
 	POINT pt;
 	GetCursorPos(&pt);
@@ -638,6 +643,14 @@ void WndCamera::DoPopupMenu(int x, int y)
 		Selection::ConnectedFaces(cmd == CTX_CONNFACESTEX, t.face);
 		WndMain_UpdateWindows(W_SCENE | W_SURF);
 		break;
+	case CTX_STARTHERE:
+	{
+		// standing on the floor that was clicked, otherwise with the eye where the camera is
+		bool onFloor = haveHit && normal[2] > 0.7f;
+		vec3 org = onFloor ? hit + vec3(0, 0, 25) : cv->GetOrigin() - vec3(0, 0, 22);
+		WndMain_StartFromHere(org, cv->GetAngles()[YAW]);
+		break;
+	}
 	case CTX_FINDREPLACETEX:
 		g_texTool->FindTextureDialog(t.face->texdef.Tex());
 		break;

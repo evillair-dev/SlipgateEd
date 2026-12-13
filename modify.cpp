@@ -26,6 +26,11 @@
 #include "CmdPaste.h"
 #include "CmdBrushMod.h"
 #include "CmdTranslate.h"
+#include "CmdPlaneBrush.h"
+#include "CmdTextureApply.h"
+#include <random>
+#include <map>
+#include <ctime>
 #include <sstream>
 #include <algorithm>
 
@@ -1594,4 +1599,306 @@ void Modify::MakeSidedSphere(int sides)
 
 }
 // <---sikk
+
+/*
+=============
+Modify::MakeRock
+
+Turns the selected brush into a lumpy rock: random planes around the ellipsoid that fits its bounds
+=============
+*/
+void Modify::MakeRock(int faces)
+{
+	if (!QE_SingleBrush())
+	{
+		Log::Warning("Must have a single brush selected.");
+		return;
+	}
+	faces = std::clamp(faces, 8, 200);
+
+	Brush *b = g_brSelectedBrushes.Next();
+	vec3 mid = (b->mins + b->maxs) * 0.5f;
+	vec3 half = glm::max((b->maxs - b->mins) * 0.5f, vec3(8));
+	const float rough = std::min(half.x, std::min(half.y, half.z)) * 0.15f;	// how far a face may sink in
+
+	static std::mt19937 rng((unsigned)time(nullptr));
+	std::uniform_real_distribution<float> rnd(0.0f, 1.0f);
+
+	CmdPlaneBrush *cmd = new CmdPlaneBrush("Make Rock");
+	cmd->UseBrush(b);
+	// directions spread evenly over the sphere (golden spiral), then shaken a bit
+	const float golden = Q_PI * (3.0f - sqrtf(5.0f));
+	for (int i = 0; i < faces; i++)
+	{
+		float y = 1 - 2 * (i + 0.5f) / faces;
+		float r = sqrtf(std::max(0.0f, 1 - y * y));
+		float a = i * golden;
+		vec3 d(r * cosf(a), r * sinf(a), y);
+		d += vec3(rnd(rng) - 0.5f, rnd(rng) - 0.5f, rnd(rng) - 0.5f) * 0.35f;
+		d = glm::normalize(d);
+		vec3 n = glm::normalize(d / half);	// the ellipsoid's normal there
+		vec3 p = mid + d * half - n * (rnd(rng) * rough);
+		cmd->AddPlane(n, p);
+	}
+	// the bounds too, so a sparse rock is still closed
+	for (int ax = 0; ax < 3; ax++)
+	{
+		vec3 n(0);
+		n[ax] = 1;
+		cmd->AddPlane(n, mid + n * half);
+		cmd->AddPlane(-n, mid - n * half);
+	}
+
+	g_cmdQueue.Complete(cmd);
+	WndMain_UpdateWindows(W_SCENE);
+}
+
+/*
+=============
+Modify::MakeIcosahedron
+
+Turns the selected brush into a geodesic sphere fitting its bounds: an icosahedron with each
+triangle split in four 'detail' times (0: 20 faces, 1: 80, 2: 320, 3: 1280)
+=============
+*/
+void Modify::MakeIcosahedron(int detail)
+{
+	if (!QE_SingleBrush())
+	{
+		Log::Warning("Must have a single brush selected.");
+		return;
+	}
+	detail = std::clamp(detail, 0, 3);
+
+	Brush *b = g_brSelectedBrushes.Next();
+	vec3 mid = (b->mins + b->maxs) * 0.5f;
+	vec3 half = glm::max((b->maxs - b->mins) * 0.5f, vec3(8));
+
+	const float t = (1 + sqrtf(5.0f)) / 2;
+	std::vector<vec3> v = {
+		{-1, t, 0}, {1, t, 0}, {-1, -t, 0}, {1, -t, 0},
+		{0, -1, t}, {0, 1, t}, {0, -1, -t}, {0, 1, -t},
+		{t, 0, -1}, {t, 0, 1}, {-t, 0, -1}, {-t, 0, 1} };
+	for (vec3 &p : v)
+		p = glm::normalize(p);
+	std::vector<glm::ivec3> tris = {
+		{0, 11, 5}, {0, 5, 1}, {0, 1, 7}, {0, 7, 10}, {0, 10, 11},
+		{1, 5, 9}, {5, 11, 4}, {11, 10, 2}, {10, 7, 6}, {7, 1, 8},
+		{3, 9, 4}, {3, 4, 2}, {3, 2, 6}, {3, 6, 8}, {3, 8, 9},
+		{4, 9, 5}, {2, 4, 11}, {6, 2, 10}, {8, 6, 7}, {9, 8, 1} };
+	for (int s = 0; s < detail; s++)
+	{
+		std::map<std::pair<int, int>, int> cache;
+		auto midpoint = [&](int a, int c) {
+			std::pair<int, int> key(std::min(a, c), std::max(a, c));
+			auto it = cache.find(key);
+			if (it != cache.end())
+				return it->second;
+			v.push_back(glm::normalize(v[a] + v[c]));
+			return cache[key] = (int)v.size() - 1;
+		};
+		std::vector<glm::ivec3> next;
+		for (const glm::ivec3 &tr : tris)
+		{
+			int a = midpoint(tr.x, tr.y), bb = midpoint(tr.y, tr.z), c = midpoint(tr.z, tr.x);
+			next.push_back({ tr.x, a, c });
+			next.push_back({ tr.y, bb, a });
+			next.push_back({ tr.z, c, bb });
+			next.push_back({ a, bb, c });
+		}
+		tris.swap(next);
+	}
+
+	CmdPlaneBrush *cmd = new CmdPlaneBrush("Make Icosahedron");
+	cmd->UseBrush(b);
+	for (const glm::ivec3 &tr : tris)
+	{
+		vec3 p0 = mid + v[tr.x] * half, p1 = mid + v[tr.y] * half, p2 = mid + v[tr.z] * half;
+		vec3 n = glm::cross(p1 - p0, p2 - p0);
+		if (glm::length(n) < 0.0001f)
+			continue;
+		n = glm::normalize(n);
+		vec3 c = (p0 + p1 + p2) / 3.0f;
+		if (glm::dot(n, c - mid) < 0)
+			n = -n;
+		cmd->AddPlane(n, c);
+	}
+
+	g_cmdQueue.Complete(cmd);
+	WndMain_UpdateWindows(W_SCENE);
+}
+
+/*
+=============
+Modify::AutoSkip
+
+Puts the skip texture on every face of the selected brushes that can't be seen: a face completely
+covered by other world brushes (touching another face all over, or buried inside other brushes)
+=============
+*/
+namespace {
+typedef std::vector<dvec3> skipPoly_t;
+
+// the part of the polygon on the side of the plane: front (dot > dist) or back (dot <= dist)
+skipPoly_t AutoSkip_Clip(const skipPoly_t &in, const dvec3 n, double dist, bool front)
+{
+	const double eps = 0.1;	// loaded maps' planes can be a little off (float points)
+	skipPoly_t out;
+	const size_t c = in.size();
+	for (size_t i = 0; i < c; i++)
+	{
+		const dvec3 &a = in[i], &b = in[(i + 1) % c];
+		double da = glm::dot(a, n) - dist, db = glm::dot(b, n) - dist;
+		if (!front) { da = -da; db = -db; }
+		// keep: da > eps for front; for back, everything not clearly in front (on counts as back)
+		const double lim = front ? eps : -eps;
+		bool ina = da > lim, inb = db > lim;
+		if (ina)
+			out.push_back(a);
+		if (ina != inb)
+		{
+			double f = (da - lim) / (da - db);
+			out.push_back(a + (b - a) * f);
+		}
+	}
+	return out;
+}
+
+double AutoSkip_Area(const skipPoly_t &p)
+{
+	dvec3 sum(0);
+	for (size_t i = 1; i + 1 < p.size(); i++)
+		sum += glm::cross(p[i] - p[0], p[i + 1] - p[0]);
+	return glm::length(sum) * 0.5;
+}
+
+bool AutoSkip_Special(const std::string &tex)
+{
+	std::string t = tex;
+	for (char &ch : t)
+		ch = (char)tolower((unsigned char)ch);
+	return t.empty() || t[0] == '*' || t == "skip" || t == "clip" || t == "hint" || t == "hintskip" || t == "trigger"
+		|| t.rfind("sky", 0) == 0 || t == "origin" || t == "nodraw";
+}
+
+// a world brush that hides what is behind it: not liquid, and not a brush made only of clip, skip,
+// hint, trigger and such (a solid brush whose hidden faces are already skip or sky still counts)
+bool AutoSkip_Occluder(Brush *b)
+{
+	if (b->IsFiltered() || b->owner->IsPoint())
+		return false;
+	if (!b->owner->IsWorld())
+	{	// func_group and func_detail brushes are part of the world when compiled
+		std::string cn = b->owner->GetEntClass()->name;
+		for (char &ch : cn)
+			ch = (char)tolower((unsigned char)ch);
+		if (cn != "func_group" && cn.rfind("func_detail", 0) != 0)
+			return false;
+		if (cn == "func_detail_illusionary")
+			return false;
+	}
+	bool solid = false;
+	for (Face *f = b->faces; f; f = f->fnext)
+	{
+		const std::string &t = f->texdef.Name();
+		if (!t.empty() && t[0] == '*')
+			return false;	// water, slime, lava
+		std::string l = t;
+		for (char &ch : l)
+			ch = (char)tolower((unsigned char)ch);
+		solid |= l.rfind("sky", 0) == 0 || !AutoSkip_Special(t);
+	}
+	return solid;
+}
+}
+
+void Modify::AutoSkip()
+{
+	std::vector<Brush*> occluders;
+	for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
+		if (AutoSkip_Occluder(b))
+			occluders.push_back(b);
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		if (AutoSkip_Occluder(b))
+			occluders.push_back(b);
+
+	std::vector<Face*> hidden;
+	int checked = 0;
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+	{
+		if (b->owner->IsPoint())
+			continue;
+		for (Face *f = b->faces; f; f = f->fnext)
+		{
+			if (!f->HasWinding() || AutoSkip_Special(f->texdef.Name()))
+				continue;
+			checked++;
+			Winding &w = f->GetWinding();
+			skipPoly_t poly;
+			vec3 fmins(99999), fmaxs(-99999);
+			for (int i = 0; i < w.Count(); i++)
+			{
+				poly.push_back(dvec3(w[i]->point));
+				fmins = glm::min(fmins, w[i]->point);
+				fmaxs = glm::max(fmaxs, w[i]->point);
+			}
+			const dvec3 fn = f->plane.normal;
+			const double fd = f->plane.dist;
+
+			std::vector<skipPoly_t> left = { poly };	// the parts of the face nothing covers yet
+			for (Brush *o : occluders)
+			{
+				if (o == b)
+					continue;
+				bool apart = false;
+				for (int i = 0; i < 3; i++)
+					apart |= o->mins[i] > fmaxs[i] + 0.1f || o->maxs[i] < fmins[i] - 0.1f;
+				if (apart)
+					continue;
+				// a brush with a face in the same place, facing the same way, sits beside this face, not over it
+				bool beside = false;
+				for (Face *of = o->faces; of && !beside; of = of->fnext)
+					beside = glm::dot(dvec3(of->plane.normal), fn) > 0.999 && fabs(of->plane.dist - fd) < 0.1;
+				if (beside)
+					continue;
+
+				std::vector<skipPoly_t> next;
+				for (const skipPoly_t &part : left)
+				{
+					skipPoly_t inside = part;
+					for (Face *of = o->faces; of && inside.size() >= 3; of = of->fnext)
+					{
+						skipPoly_t out = AutoSkip_Clip(inside, of->plane.normal, of->plane.dist, true);
+						if (out.size() >= 3 && AutoSkip_Area(out) > 1.0)	// slivers from rounding don't count
+							next.push_back(out);
+						inside = AutoSkip_Clip(inside, of->plane.normal, of->plane.dist, false);
+					}
+				}
+				left.swap(next);
+				if (left.empty())
+					break;
+			}
+			if (left.empty())
+				hidden.push_back(f);
+		}
+	}
+
+	if (hidden.empty())
+	{
+		char msg[128];
+		sprintf(msg, "Auto Skip: no hidden faces (%d faces checked against %d world brushes).\n", checked, (int)occluders.size());
+		Log::Print(msg);
+		return;
+	}
+	TexDef td;
+	td.Set("skip");
+	CmdTextureApply *cmd = new CmdTextureApply();
+	cmd->UseFaces(hidden);
+	cmd->Apply(td, SFI_ALL & ~SFI_NAME);	// only the name: alignment stays
+	g_cmdQueue.Complete(cmd);
+	char msg[64];
+	sprintf(msg, "Auto Skip: %d hidden faces set to skip.\n", (int)hidden.size());
+	Log::Print(msg);
+	WndMain_UpdateWindows(W_SCENE);
+}
 

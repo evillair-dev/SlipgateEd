@@ -9,6 +9,12 @@
 // "[Top]" style name in the upper left or lower right of a view
 void DrawViewLabel(const char *name, int width, int height, bool lowerRight = false);
 
+class Entity;
+// a trigger_push aimed at a peak (its "target" names an entity with an origin): the editor
+// derives its "angles" and "speed" from the peak, unless "_freespeed" is 1 (pass true to
+// ask whether it is aimed at all, free or not)
+bool Push_FollowsPeak(const Entity *e, bool evenIfFree = false);
+
 class Renderer
 {
 public:

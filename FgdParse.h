@@ -18,7 +18,7 @@
 namespace Fgd
 {
 	struct Choice { std::string value, label; };
-	struct Flag { int bit = 0; std::string label; bool on = false; };
+	struct Flag { int bit = 0; std::string label, desc; bool on = false; };
 
 	struct Prop
 	{
@@ -444,18 +444,19 @@ namespace Fgd
 						Warn("unexpected '" + Peek(20) + "' in " + c.name + "." + pr.name);
 						return false;
 					}
-					std::string label, third;
+					std::string label, third, desc;
 					Skip();
 					if (At(':')) { ++p; label = Strings(); }
 					Skip();
 					if (At(':')) { ++p; Skip(); third = At('"') ? String() : Word(); }
 					Skip();
-					if (At(':')) { ++p; Strings(); }	// TrenchBroom's long flag description
+					if (At(':')) { ++p; desc = Strings(); }	// TrenchBroom's long flag description
 					if (pr.type == "flags")
 					{
 						Flag fl;
 						fl.bit = std::atoi(value.c_str());
 						fl.label = label;
+						fl.desc = desc;
 						fl.on = std::atoi(third.c_str()) != 0;
 						pr.flags.push_back(fl);
 					}

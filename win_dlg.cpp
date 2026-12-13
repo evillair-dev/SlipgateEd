@@ -1143,10 +1143,23 @@ INT_PTR CALLBACK SidesDlgProc (
 			SetWindowText(hwndDlg, "Arbitrary Sided Cone");
 		if (g_nType == 2)
 			SetWindowText(hwndDlg, "Arbitrary Sided Sphere");
+		if (g_nType == 3)
+			SetWindowText(hwndDlg, "Rock");
+		if (g_nType == 4)
+		{
+			SetWindowText(hwndDlg, "Icosahedron");
+			for (HWND c = GetWindow(hwndDlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
+			{	// subdivisions, not sides
+				char t[16];
+				GetWindowText(c, t, sizeof(t));
+				if (!strcmp(t, "Sides:"))
+					SetWindowText(c, "Detail:");
+			}
+		}
 		h = GetDlgItem(hwndDlg, IDC_EDIT_SIDES);
 		SetFocus (h);
 // sikk--->	Spinners
-		nSides = 3;
+		nSides = g_nType == 3 ? 20 : g_nType == 4 ? 1 : 3;	// Rock: faces, Icosahedron: subdivisions
 		sprintf(sz, "%d", nSides);
 		SetDlgItemText(hwndDlg, IDC_EDIT_SIDES, sz);
 // <---sikk
@@ -1174,6 +1187,12 @@ INT_PTR CALLBACK SidesDlgProc (
 				break;
 			case (2):
 				Modify::MakeSidedSphere(atoi(sz));
+				break;
+			case (3):
+				Modify::MakeRock(atoi(sz));
+				break;
+			case (4):
+				Modify::MakeIcosahedron(atoi(sz));
 				break;
 //			case (3):
 //				Brush_MakeSidedTorus(atoi(sz));
@@ -1216,6 +1235,8 @@ INT_PTR CALLBACK SidesDlgProc (
 				GetDlgItemText(hwndDlg, IDC_EDIT_SIDES, sz, sizeof(sz));
 				nSides = atoi(sz);
 				nSides += 1;
+				if (g_nType == 4 && nSides > 3)
+					nSides = 3;
 				sprintf(sz, "%d", nSides);
 				SetDlgItemText(hwndDlg, IDC_EDIT_SIDES, sz);
 			}
@@ -1223,10 +1244,11 @@ INT_PTR CALLBACK SidesDlgProc (
 			{
 				GetDlgItemText(hwndDlg, IDC_EDIT_SIDES, sz, sizeof(sz));
 				nSides = atoi(sz);
-				if (nSides > 3)
+				const int nMin = g_nType == 4 ? 0 : g_nType == 3 ? 8 : 3;
+				if (nSides > nMin)
 					nSides -= 1;
 				else
-					nSides = 3;
+					nSides = nMin;
 				sprintf(sz, "%d", nSides);
 				SetDlgItemText(hwndDlg, IDC_EDIT_SIDES, sz);
 			}

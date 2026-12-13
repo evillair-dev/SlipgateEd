@@ -761,7 +761,8 @@ void ImGuiShell::Draw()
 		{
 			const shellTab_t &t = p.tabs[i];
 			RECT tr = t.r;
-			bool hot = !t.on && PtInRect(&t.r, mouse) != FALSE;
+			const bool onX = PtInRect(&t.x, mouse) != FALSE;
+			bool hot = !t.on && !onX && PtInRect(&t.r, mouse) != FALSE;
 			if (n > 1)
 			{	// the shown tab is the pane's color and runs on into it, the others dark; the outer ones reach the pane's sides
 				RECT d = tr;
@@ -770,7 +771,7 @@ void ImGuiShell::Draw()
 					d.left = r.left;
 				if (i == n - 1)
 					d.right = r.right;
-				hot = !t.on && PtInRect(&d, mouse) != FALSE;	// the whole tab, up to the pane's sides
+				hot = !t.on && !onX && PtInRect(&d, mouse) != FALSE;	// the whole tab, up to the pane's sides
 				dl->AddRectFilled(ImVec2((float)(d.left - area.left), (float)(d.top - area.top)),
 					ImVec2((float)(d.right - area.left), (float)(d.bottom - area.top)), t.on ? panel : hot ? tabHot : edge, PANE_ROUND, ImDrawFlags_RoundCornersTop);
 			}
@@ -780,8 +781,24 @@ void ImGuiShell::Draw()
 			float tt = (float)(tr.top - area.top), bb = (float)(tr.bottom - area.top);
 			float x = n > 1 ? (l + rr - sz.x) * 0.5f : l + 9;
 			float y = (tt + bb - sz.y) * 0.5f;
-			ImVec4 clip(l + 2, tt, rr - 2, bb);
+			if (n > 1 && x + sz.x > (float)(t.x.left - area.left))
+				x = max(l + 4, (float)(t.x.left - area.left) - sz.x - 2);	// a narrow tab: the title keeps clear of its X
+			ImVec4 clip(l + 2, tt, (float)(t.x.left - area.left), bb);
 			dl->AddText(font, fs, ImVec2(floorf(x), floorf(y)), tc, t.title, nullptr, 0.0f, &clip);
+
+			// its X: gray (dimmer on a hidden tab), lit with a soft square under the mouse
+			const RECT &c = t.x;
+			if (c.right > c.left && c.bottom > c.top && c.left > tr.left + 24)
+			{
+				const bool hotX = onX;
+				const float cx = floorf((c.left + c.right) * 0.5f - area.left) + 0.5f, cy = floorf((c.top + c.bottom) * 0.5f - area.top) + 0.5f;
+				if (hotX)
+					dl->AddRectFilled(ImVec2(cx - 8, cy - 8), ImVec2(cx + 8, cy + 8), tabHot, 3.0f);
+				const ImU32 xc = hotX ? IM_COL32(230, 230, 230, 255) : t.on || hot ? IM_COL32(140, 140, 140, 255) : IM_COL32(96, 96, 96, 255);
+				const float h = 3.5f;
+				dl->AddLine(ImVec2(cx - h, cy - h), ImVec2(cx + h, cy + h), xc, 1.3f);
+				dl->AddLine(ImVec2(cx - h, cy + h), ImVec2(cx + h, cy - h), xc, 1.3f);
+			}
 		}
 
 		// no frame around the window inside: flat, Blender style. optionally (Preferences > UI) a thin

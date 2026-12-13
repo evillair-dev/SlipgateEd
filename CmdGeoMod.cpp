@@ -6,6 +6,8 @@
 #include "qe3.h"
 #include "CmdGeoMod.h"
 #include "winding.h"
+#include "surface.h"
+#include <array>
 #include <algorithm>
 
 /*
@@ -514,6 +516,7 @@ bool CmdGeoMod::Polygon::Resolve()
 
 	Plane p;
 	std::vector<Plane> pBuf;
+	std::vector<std::array<vec3*, 3>> triBuf;	// the verts each plane was made from, for the vertex lock
 	std::vector<vec3*> polyVerts;
 	int x, y, z;
 	unsigned tries;
@@ -545,6 +548,7 @@ bool CmdGeoMod::Polygon::Resolve()
 
 		vCount = polyVerts.size();
 		pBuf.clear();
+		triBuf.clear();
 		pBuf.reserve(vCount - 2);	// max possible new triangles
 
 		/* ================
@@ -606,6 +610,7 @@ bool CmdGeoMod::Polygon::Resolve()
 			}
 
 			pBuf.push_back(p);
+			triBuf.push_back({ vertQueue[x], vertQueue[y], vertQueue[z] });
 			vertQueue.erase(vertQueue.begin() + y);
 			tries = 0;
 		}
@@ -646,7 +651,7 @@ bool CmdGeoMod::Polygon::Resolve()
 
 		f = new Face();
 		f->plane = *pIt;
-		f->texdef = tdOrig;
+		f->texdef = g_cfgUI.TextureVertexLock ? LockedTexdef(*pIt, triBuf[pIt - pBuf.begin()].data()) : tdOrig;
 		newFaces.push_back(f);
 	}
 
@@ -738,7 +743,7 @@ CmdGeoMod::Polygon *CmdGeoMod::Polygon::FindNeighborForMerge(const std::vector<P
 }
 
 CmdGeoMod::Polygon::Polygon(CmdGeoMod &gm, Face *f, Mesh *m) : 
-	dynamic(false), solved(false), tdOrig(f->texdef), mesh(m)
+	dynamic(false), solved(false), tdOrig(f->texdef), mesh(m), geo(&gm)
 {
 	assert(f->HasWinding());
 	Winding& w = f->GetWinding();
@@ -760,6 +765,41 @@ CmdGeoMod::Polygon::Polygon(CmdGeoMod &gm, Face *f, Mesh *m) :
 		assert(vert != gm.vertMaster.end());
 		vertices.push_back(&(*vert));
 	}
+}
+
+vec3 CmdGeoMod::OrigPoint(const vec3 *v) const
+{
+	// pairs in vertMaster: the even one never moves, the odd one is dragged
+	ptrdiff_t i = v - vertMaster.data();
+	if (i < 0 || i >= (ptrdiff_t)vertMaster.size())
+		return *v;
+	return vertMaster[i & ~(ptrdiff_t)1];
+}
+
+// Texture Vertex Lock: the texture moves with the verts. The old face's texture points are carried
+// over by the map that takes the triangle's old corners to their new places (and the old normal to the new)
+TexDef CmdGeoMod::Polygon::LockedTexdef(const Plane &np, vec3 *const tri[3]) const
+{
+	TexDef td = tdOrig;
+	dvec3 a = geo->OrigPoint(tri[0]), b = geo->OrigPoint(tri[1]), c = geo->OrigPoint(tri[2]);
+	dvec3 a2 = *tri[0], b2 = *tri[1], c2 = *tri[2];
+	dvec3 e1 = b - a, e2 = c - a, n = glm::cross(e1, e2);
+	dvec3 f1 = b2 - a2, f2 = c2 - a2, n2 = glm::cross(f1, f2);
+	if (glm::length(n) < 0.0001 || glm::length(n2) < 0.0001)
+		return td;
+	n = glm::normalize(n);
+	n2 = glm::normalize(n2);
+	glm::dmat3 inv = glm::inverse(glm::dmat3(e1, e2, n));
+
+	dvec3 p[3];
+	Surface::ComputeAbsolute(pOrig, tdOrig, p[0], p[1], p[2]);
+	for (dvec3 &q : p)
+	{
+		dvec3 k = inv * (q - a);
+		q = a2 + f1 * k.x + f2 * k.y + n2 * k.z;
+	}
+	Surface::AbsoluteToLocal(np, td, p[0], p[1], p[2]);
+	return td;
 }
 
 void CmdGeoMod::Polygon::Clear()

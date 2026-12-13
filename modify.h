@@ -39,6 +39,9 @@ void	MakeCzgCylinder(int degree);
 void	MakeSided(int sides);
 void	MakeSidedCone(int sides);	// sikk - Brush Primitves
 void	MakeSidedSphere(int sides);	// sikk - Brush Primitves
+void	MakeRock(int faces);		// random planes around the bounds' ellipsoid
+void	MakeIcosahedron(int detail);	// geodesic sphere, each triangle split in 4 'detail' times
+void	AutoSkip();				// skip texture on the selection's faces other world brushes hide
 
 }
 

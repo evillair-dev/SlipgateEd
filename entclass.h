@@ -24,6 +24,7 @@ public:
 	TexDef			texdef;	// TODO: god this is unneccesary
 	static const int MAX_FLAGS = 16;
 	std::string		flagnames[MAX_FLAGS];
+	std::string		flagdescs[MAX_FLAGS];	// the .fgd's help for each flag, may be empty
 	std::string		comments;
 
 	// what the definitions say about this class's keys (.fgd only so far)

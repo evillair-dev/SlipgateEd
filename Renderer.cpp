@@ -821,6 +821,22 @@ void Renderer::DrawBridgeGhosts(bool fill)
 	glPopAttrib();
 }
 
+bool Push_FollowsPeak(const Entity *e, bool evenIfFree)
+{
+	if (!e || e->GetKeyValue("classname") != "trigger_push")
+		return false;
+	if (!evenIfFree && e->GetKeyValue("_freespeed") == "1")
+		return false;
+	const std::string tname = e->GetKeyValue("target");
+	if (tname.empty())
+		return false;
+	vec3 o;
+	for (Entity *t = g_map.entities.Next(); t != &g_map.entities; t = t->Next())
+		if (t != e && t->GetKeyValue("targetname") == tname && t->GetKeyValueVector("origin", o))
+			return true;
+	return false;
+}
+
 /*
 ==================
 Renderer::DrawPushArcs
@@ -893,11 +909,12 @@ void Renderer::DrawPushArcs()
 	for (Entity *e : pushes)
 	{
 		// a target: the info_notnull marks the peak of the arc; move it to set where
-		// the player lands
+		// the player lands. "_freespeed" 1 unlocks it: the keys stay as typed and the
+		// arc is thrown the way the game does, from "angles" and "speed"
 		vec3 tpos(0);
 		bool aimed = false;
 		const std::string tname = e->GetKeyValue("target");
-		if (!tname.empty())
+		if (!tname.empty() && e->GetKeyValue("_freespeed") != "1")
 			for (Entity *t = g_map.entities.Next(); t != &g_map.entities && !aimed; t = t->Next())
 				if (t != e && t->GetKeyValue("targetname") == tname && t->GetKeyValueVector("origin", tpos))
 				{

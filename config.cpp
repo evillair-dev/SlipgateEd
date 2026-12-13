@@ -58,6 +58,7 @@ ConfigVarFloat	cfgv_Brightness(g_cfgUI.Brightness, "Brightness", 1.1f);
 ConfigVarInt	cfgv_PathlineMode(g_cfgUI.PathlineMode, "PathMode", 1);
 ConfigVarBool	cfgv_HideUnusedTextures(g_cfgUI.HideUnusedTextures, "HideUnusedTextures", 1);
 ConfigVarBool	cfgv_ActiveViewFrame(g_cfgUI.ActiveViewFrame, "ActiveViewFrame", 0);
+ConfigVarBool	cfgv_PanelsDocked(g_cfgUI.PanelsDocked, "PanelsDocked", 1);
 
 ConfigVarBool	cfgv_ShowAxis(g_cfgUI.ShowAxis, "ShowAxis", 0);
 ConfigVarBool	cfgv_ShowBlocks(g_cfgUI.ShowBlocks, "ShowBlocks", 0);
@@ -72,6 +73,7 @@ ConfigVarBool	cfgv_ShowAngles(g_cfgUI.ShowAngles, "ShowAngles", 1);
 ConfigVarBool	cfgv_ShowGroupNames(g_cfgUI.ShowGroupNames, "ShowGroupNames", 1);
 ConfigVarBool	cfgv_ShowMonsterHulls(g_cfgUI.ShowMonsterHulls, "ShowMonsterHulls", 0);
 ConfigVarBool	cfgv_TextureLock(g_cfgUI.TextureLock, "TextureLock", 1);
+ConfigVarBool	cfgv_TextureVertexLock(g_cfgUI.TextureVertexLock, "TextureVertexLock", 0);
 ConfigVarBool	cfgv_SnapToGrid(g_cfgUI.SnapToGrid, "SnapToGrid", 1);
 ConfigVarBool	cfgv_ShowGrid(g_cfgUI.ShowGrid, "ShowGrid", 1);
 
@@ -106,6 +108,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_PathlineMode,
 	&cfgv_HideUnusedTextures,
 	&cfgv_ActiveViewFrame,
+	&cfgv_PanelsDocked,
 
 	&cfgv_ShowAxis,
 	&cfgv_ShowBlocks,
@@ -121,6 +124,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_ShowMonsterHulls,
 
 	&cfgv_TextureLock,
+	&cfgv_TextureVertexLock,
 	&cfgv_SnapToGrid,
 	&cfgv_ShowGrid
 };

@@ -22,6 +22,7 @@
 #include "EntKeys.h"
 #include "WindowGL.h"
 #include "map.h"
+#include "Renderer.h"
 #include "Models.h"
 #include "surface.h"
 #include <glm/gtc/matrix_transform.hpp>
@@ -98,6 +99,72 @@ static const EntClass *KeyClass()
 	if (Selection::HasBrushes())
 		return g_brSelectedBrushes.Next()->owner->eclass;
 	return nullptr;
+}
+
+/*
+jump pads aimed at a peak: "angles" and "speed" follow the target (Renderer::DrawPushArcs
+writes them) and can't be edited here. the lock beside them in the key list sets
+"_freespeed" 1 on the pad (the game skips keys starting with _), which frees both keys
+and stops the editor deriving them; clicking it again locks them back to the peak
+*/
+// over the selection: 0 no aimed pad, 1 some follow the peak (locked), 2 all are free
+static int PushLock_State()
+{
+	int state = 0;
+	Entity *last = nullptr;
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+	{
+		if (b->owner == last)
+			continue;
+		last = b->owner;
+		if (!Push_FollowsPeak(last, true))
+			continue;
+		if (Push_FollowsPeak(last))
+			return 1;
+		state = 2;
+	}
+	return state;
+}
+
+static bool PushLock_Key(const char *key)
+{
+	return !strcmp(key, "speed") || !strcmp(key, "angles") || !strcmp(key, "angle");
+}
+
+// true when the key may not be edited now, with a word in the console if warn
+static bool PushLock_Blocks(const char *key, bool warn = true)
+{
+	if (!PushLock_Key(key) || PushLock_State() != 1)
+		return false;
+	if (warn)
+		Log::Warning((std::string("\"") + key + "\" follows the jump pad's peak: click the lock beside it in the key list to edit it\n").c_str());
+	return true;
+}
+
+// lock or unlock every aimed pad in the selection, as one undo step
+static void PushLock_Toggle()
+{
+	const bool unlock = PushLock_State() == 1;
+	CmdSetKeyvalue *cmd;
+	try
+	{
+		cmd = new CmdSetKeyvalue("_freespeed", unlock ? "1" : "");
+		Entity *last = nullptr;
+		for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		{
+			if (b->owner == last)
+				continue;
+			last = b->owner;
+			if (Push_FollowsPeak(last, true))
+				cmd->AddEntity(last);
+		}
+	}
+	catch (qe3_exception)
+	{
+		return;
+	}
+	g_cmdQueue.Complete(cmd);
+	WndMain_UpdateWindows(W_SCENE | W_ENTITY);
 }
 
 static bool ShowDefaultKeys()
@@ -2329,6 +2396,20 @@ static void EntChevron(ImDrawList *dl, float x, float y, ImU32 col, float half, 
 }
 
 // search box: the magnifier in the left margin
+// a small padlock centred on (cx, cy): shut, or open with the shackle lifted
+static void EntLock(ImDrawList *dl, float cx, float cy, bool shut, ImU32 col)
+{
+	cx = floorf(cx) + 0.5f;
+	cy = floorf(cy);
+	const float l = cx - 4.5f, r = cx + 4.5f, t = cy - 1, btm = cy + 5;
+	dl->AddRectFilled(ImVec2(l, t), ImVec2(r, btm), col, 1);
+	const float top = shut ? t - 3 : t - 6;	// where the shackle's posts end
+	dl->PathArcTo(ImVec2(cx, top), 2.5f, IM_PI, 2 * IM_PI, 8);
+	dl->PathStroke(col, 1.2f);
+	dl->AddLine(ImVec2(cx + 2.5f, top), ImVec2(cx + 2.5f, t), col, 1.2f);
+	dl->AddLine(ImVec2(cx - 2.5f, top), ImVec2(cx - 2.5f, shut ? t : top + 2), col, 1.2f);
+}
+
 void EntPanel::DrawFilter(const entBox_t &b)
 {
 	WndEntity *we = g_wndEntity;
@@ -2599,6 +2680,7 @@ void EntPanel::DrawKeyList(const entBox_t &b)
 		ImDrawList *dl = ImGui::GetWindowDrawList();
 		const float w = ImGui::GetContentRegionAvail().x;
 		const float fy = floorf((rh - ImGui::GetFontSize()) * 0.5f);
+		const int pushLock = PushLock_State();	// jump pads aimed at a peak: lock on angles / speed
 		ImGuiListClipper clip;
 		clip.Begin(n, rh);
 		while (clip.Step())
@@ -2633,6 +2715,21 @@ void EntPanel::DrawKeyList(const entBox_t &b)
 				const bool choices = Theme::KeyHasChoices && Theme::KeyHasChoices(key.c_str());
 				if (choices)
 					rightEnd -= 18;	// room for the dropdown arrow
+				const bool lockRow = pushLock && (key == "speed" || key == "angles");
+				const bool lockedRow = lockRow && pushLock == 1;
+				ImVec2 lockMin, lockMax;
+				bool onLock = false;
+				if (lockRow)
+				{	// shut: the value follows the peak; open: set free ("_freespeed")
+					rightEnd -= 16;
+					const float lx = rightEnd + 10, ly = floorf((t + btm) * 0.5f);
+					lockMin = ImVec2(lx - 7, t);
+					lockMax = ImVec2(lx + 7, btm);
+					onLock = hov && ImGui::IsMouseHoveringRect(lockMin, lockMax);
+					EntLock(dl, lx, ly, lockedRow, onLock ? EntCol(Theme::Text) : lockedRow ? IM_COL32(140, 140, 140, 255) : EntCol(Theme::Accent));
+					if (onLock)
+						ImGui::SetTooltip(lockedRow ? "Follows the jump pad's peak. Click to unlock" : "Set by hand. Click to follow the peak again");
+				}
 				RECT rowRect = { (LONG)l, (LONG)t, (LONG)r, (LONG)btm };
 				RECT sw = Theme::KeyValueSwatch(rowRect);
 				const bool colorKey = Theme::IsColorKey(key.c_str());
@@ -2658,6 +2755,11 @@ void EntPanel::DrawKeyList(const entBox_t &b)
 				}
 				ImGui::PushStyleColor(ImGuiCol_Text, ink);
 				ImGui::RenderTextEllipsis(dl, ImVec2(l + 8, t + fy), ImVec2(split - 4, btm), split - 4, key.c_str(), nullptr, nullptr);
+				if (lockedRow)
+				{	// derived: dimmed like a key that isn't set
+					ImGui::PopStyleColor();
+					ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(130, 130, 130, 255));
+				}
 				if (hasValue && rightEnd > split + 8)
 					ImGui::RenderTextEllipsis(dl, ImVec2(split + 8, t + fy), ImVec2(rightEnd, btm), rightEnd, value.c_str(), nullptr, nullptr);
 				ImGui::PopStyleColor();
@@ -2671,8 +2773,13 @@ void EntPanel::DrawKeyList(const entBox_t &b)
 					InflateRect(&sw, 3, 3);
 					POINT mp = { (LONG)m.x, (LONG)m.y };
 					const bool onSwatch = colorKey && PtInRect(&sw, mp);
-					Later([we, lb, i, onSwatch, key]() {
-						if (onSwatch)
+					Later([we, lb, i, onSwatch, onLock, key]() {
+						if (onLock)
+						{	// select the row too, so the value box shows what the lock did
+							EntList_Select(lb, i);
+							PushLock_Toggle();
+						}
+						else if (onSwatch)
 						{	// fill the key and value fields like a normal click, then the color picker
 							SendMessage(lb, LB_SETCURSEL, i, 0);
 							we->EditKeyValue();
@@ -2713,6 +2820,9 @@ void EntPanel::DrawField(int which, const entBox_t &b)
 	if (!active)
 		strncpy(buf, EntText(hid).c_str(), 1023);
 	ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue;
+	const bool locked = which && PushLock_Blocks(keyBuf, false);	// a jump pad's derived angles / speed
+	if (locked)
+		flags |= ImGuiInputTextFlags_ReadOnly;
 	if (focusField == which + 1 && GetFocus() == wHwnd)
 	{
 		ImGui::SetKeyboardFocusHere();
@@ -2727,7 +2837,11 @@ void EntPanel::DrawField(int which, const entBox_t &b)
 	ImGui::SetNextItemWidth((float)max(1, b.w));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, EntPadY((float)b.h)));
 	ImGui::PushID(which);
+	if (locked)
+		ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(130, 130, 130, 255));
 	const bool enter = ImGui::InputText("##kv", buf, 1024, flags);
+	if (locked)
+		ImGui::PopStyleColor();
 	ImGui::PopID();
 	ImGui::PopStyleVar();
 	if (which)
@@ -3057,7 +3171,8 @@ void WndEntity::ResizeControls()
 	}
 
 	// top to bottom: class list, description, key/value table, entry boxes, flags, buttons
-	int flagsH = (numShown + 1) / 2 * row;
+	const int flagCols = 3;
+	int flagsH = (numShown + flagCols - 1) / flagCols * row;
 	// filter row: as tall as the dropdown's closed box, which the font decides
 	int filterH = row;
 	if (w_hwndCategory)
@@ -3124,7 +3239,7 @@ void WndEntity::ResizeControls()
 	}
 
 	for (i = 0; i < numShown; i++)
-		L.flags[shown[i]] = { pad + (i % 2) * (width / 2), y + (i / 2) * row, width / 2, row };
+		L.flags[shown[i]] = { pad + (i % flagCols) * (width / flagCols), y + (i / flagCols) * row, width / flagCols, row };
 
 	// buttons on one grid of 3 rows: the 8 directions around an empty middle, Up and Dn beside
 	// the top and bottom rows, then Add Key | Del Key over a tall Create Entity
@@ -3266,6 +3381,8 @@ WndEntity::SetKeyValue
 */
 void WndEntity::SetKeyValue(const char* key, const char* value)
 {
+	if (PushLock_Blocks(key))
+		return;
 	Modify::SetKeyValue(key,value);
 }
 
@@ -3279,6 +3396,8 @@ void WndEntity::SetKeyValue()
 	SendMessage(w_hwndCtrls[ENT_KEYFIELD], WM_GETTEXT, sizeof(key) - 1, (LPARAM)key);
 	SendMessage(w_hwndCtrls[ENT_VALUEFIELD], WM_GETTEXT, sizeof(value) - 1, (LPARAM)value);
 
+	if (PushLock_Blocks(key))
+		return;
 	Modify::SetKeyValue(key, value);
 }
 
@@ -3298,7 +3417,7 @@ bool WndEntity::WheelValue(bool up)
 	SendMessage(w_hwndCtrls[ENT_KEYFIELD], WM_GETTEXT, sizeof(key) - 1, (LPARAM)key);
 	SendMessage(w_hwndCtrls[ENT_VALUEFIELD], WM_GETTEXT, sizeof(value) - 1, (LPARAM)value);
 
-	if (!key[0] || !Selection::HasBrushes())
+	if (!key[0] || !Selection::HasBrushes() || PushLock_Blocks(key, false))
 		return false;
 
 	// a key with choices steps through them

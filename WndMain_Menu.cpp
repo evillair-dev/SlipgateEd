@@ -824,6 +824,15 @@ LONG WINAPI WndMain_Command(
 	case ID_BRUSH_SPHERE:
 		DoSides(2);
 		break;
+	case ID_BRUSH_ROCK:
+		DoSides(3);
+		break;
+	case ID_BRUSH_ICOSAHEDRON:
+		DoSides(4);
+		break;
+	case ID_TEXTURES_AUTOSKIP:
+		Modify::AutoSkip();
+		break;
 	case ID_PRIMITIVES_CZGCYLINDER1:
 		Modify::MakeCzgCylinder(1);
 		break;
@@ -1269,6 +1278,7 @@ void WndMain_UpdateMenu ()
 // Texture Menu
 //===================================
 	WndMain_CheckMenuItem(hMenu, ID_TEXTURES_LOCK, g_qeglobals.d_bTextureLock);
+	WndMain_CheckMenuItem(hMenu, ID_TEXTURES_VERTEXLOCK, g_cfgUI.TextureVertexLock);
 
 //===================================
 // Region Menu
@@ -1427,4 +1437,10 @@ WndMain_DestroyMRU
 void WndMain_DestroyMRU()
 {
 	Mru::Save(QE3_WIN_REGISTRY_MRU);
+}
+
+// 3D view menu "Start from Here": build and run with the player start moved for that build only
+void WndMain_StartFromHere(vec3 org, float yaw)
+{
+	Build::StartFromHere(org, yaw);
 }

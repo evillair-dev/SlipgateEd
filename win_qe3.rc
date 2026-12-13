@@ -258,6 +258,8 @@ BEGIN
             MENUITEM "&Cylinder...",                ID_BRUSH_CYLINDER
             MENUITEM "C&one...",                    ID_BRUSH_CONE
             MENUITEM "&Sphere...",                  ID_BRUSH_SPHERE
+            MENUITEM "&Rock...",                    ID_BRUSH_ROCK
+            MENUITEM "&Icosahedron...",             ID_BRUSH_ICOSAHEDRON
         END
         POPUP "&Generate"
         BEGIN
@@ -296,6 +298,8 @@ BEGIN
     BEGIN
         MENUITEM "&Surface Inspector...\tS",    ID_TEXTURES_INSPECTOR
         MENUITEM "Texture &Lock\tShift+L",      ID_TEXTURES_LOCK
+        MENUITEM "Texture &Vertex Lock",        ID_TEXTURES_VERTEXLOCK
+//        MENUITEM "&Auto Skip Selected\tF7",     ID_TEXTURES_AUTOSKIP	// hidden for now (misses some floors)
         MENUITEM "&Find / Replace...\tCtrl+R",  ID_TEXTURES_REPLACEALL
         POPUP "Selec&t"
         BEGIN
@@ -365,7 +369,7 @@ BEGIN
         END
         MENUITEM "Save Layout &As...",          ID_WINDOW_SAVELAYOUT
         MENUITEM "&Edit Layouts...",            ID_WINDOW_EDITLAYOUTS
-        MENUITEM "ImGui St&yle Editor...",      ID_WINDOW_STYLEEDITOR
+//        MENUITEM "ImGui St&yle Editor...",      ID_WINDOW_STYLEEDITOR	// hidden for now
         MENUITEM SEPARATOR
         MENUITEM "&Link 2D Views",              ID_WINDOW_UNLOCK2D, CHECKED
     END
@@ -1051,6 +1055,7 @@ IDR_ACCELERATOR1 ACCELERATORS
 BEGIN
     VK_F5,          ID_VIEW_LIGHTPREVIEW,   VIRTKEY, NOINVERT
     VK_F6,          ID_FILE_QUICKLIGHT,     VIRTKEY, NOINVERT
+//    VK_F7,          ID_TEXTURES_AUTOSKIP,   VIRTKEY, NOINVERT
     VK_F10,         ID_MISC_COMPILEONLY,    VIRTKEY, NOINVERT
     VK_F9,          40997,                  VIRTKEY, NOINVERT
     VK_F9,          40996,                  VIRTKEY, SHIFT, NOINVERT
@@ -1542,6 +1547,10 @@ STRINGTABLE
 BEGIN
     ID_BRUSH_CONE           "Create N-Sided Cone (Ctrl+B)"
     ID_BRUSH_SPHERE         "Create N-Sided Sphere (Ctrl+Shift+B)"
+    ID_BRUSH_ROCK           "Turn the selected brush into a random rock"
+    ID_BRUSH_ICOSAHEDRON    "Turn the selected brush into a geodesic sphere (icosahedron)"
+    ID_TEXTURES_VERTEXLOCK  "Keep textures stuck to the faces while moving vertices and edges"
+    ID_TEXTURES_AUTOSKIP    "Put the skip texture on the selected faces that other brushes completely hide (F7)"
     ID_VIEW_CUBICCLIP       "Cubic Clip the Camera View (Ctrl+\\)"
     ID_VIEW_CUBICCLIPNEARER "Cubic Clip Nearer (Ctrl+[)"
 END
