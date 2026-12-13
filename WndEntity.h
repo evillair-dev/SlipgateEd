@@ -103,6 +103,7 @@ private:
 	void UpdateKeyHelp();
 	void UpdateColorSwatch();
 	void ChoicePopup();
+	void TargetPopup(const char *key, const char *value);
 	void EditKeyValue();
 	void CreateEntity();
 	void RefreshKeyValues();
@@ -110,4 +111,4 @@ private:
 
 };
 
-#endif
+#endif

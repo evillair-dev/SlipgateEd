@@ -31,6 +31,7 @@
 #include "imgui/imgui_internal.h"
 #include <functional>
 #include <algorithm>
+#include <set>
 
 #define IDC_E_DEFAULTS	5050
 #define IDC_E_CHOICES	5060
@@ -99,6 +100,103 @@ static const EntClass *KeyClass()
 	if (Selection::HasBrushes())
 		return g_brSelectedBrushes.Next()->owner->eclass;
 	return nullptr;
+}
+
+/*
+target keys get a dropdown too: "target", "killtarget", "target2"... list the targetnames
+in the map; "targetname" offers a new unique name and the targets still waiting for one
+*/
+// 0 not a target key, 1 points at a name (target, killtarget...), 2 is a name (targetname)
+static int TargetKey_Kind(const char *key)
+{
+	std::string k(key ? key : "");
+	for (auto &c : k)
+		c = (char)tolower((unsigned char)c);
+	if (k.compare(0, 10, "targetname") == 0)
+		return 2;
+	return k.find("target") != std::string::npos ? 1 : 0;
+}
+
+// "t2" before "t10"
+static bool TargetKey_Less(const std::string &a, const std::string &b)
+{
+	size_t i = 0, j = 0;
+	while (i < a.size() && j < b.size())
+	{
+		if (isdigit((unsigned char)a[i]) && isdigit((unsigned char)b[j]))
+		{
+			size_t i2 = i, j2 = j;
+			while (i2 < a.size() && isdigit((unsigned char)a[i2])) i2++;
+			while (j2 < b.size() && isdigit((unsigned char)b[j2])) j2++;
+			unsigned long long x = strtoull(a.substr(i, i2 - i).c_str(), nullptr, 10);
+			unsigned long long y = strtoull(b.substr(j, j2 - j).c_str(), nullptr, 10);
+			if (x != y)
+				return x < y;
+			i = i2; j = j2;
+			continue;
+		}
+		int ca = tolower((unsigned char)a[i]), cb = tolower((unsigned char)b[j]);
+		if (ca != cb)
+			return ca < cb;
+		i++; j++;
+	}
+	return a.size() - i < b.size() - j;
+}
+
+struct targetName_t { std::string name, cls; };	// a name and the class of the first entity using it
+
+// every targetname in the map, and every name a target key points at, both sorted;
+// the selected entities' own keys are left out (an entity doesn't target itself)
+static void TargetKey_Collect(std::vector<targetName_t> &names, std::vector<targetName_t> &wanted)
+{
+	std::set<const Entity*> sel;
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		sel.insert(b->owner);
+	auto add = [](std::vector<targetName_t> &v, const std::string &n, const Entity *e) {
+		for (auto &t : v)
+			if (t.name == n)
+				return;
+		v.push_back({ n, e->eclass ? e->eclass->name : std::string() });
+	};
+	const Entity &list = g_map.entities;
+	if (!list.IsLinked())
+		return;
+	for (Entity *e = list.Next(); e != &list; e = e->Next())
+	{
+		if (sel.count(e))
+			continue;
+		for (EPair *ep = e->epairs; ep; ep = ep->next)
+		{
+			if (ep->GetValue().empty())
+				continue;
+			int kind = TargetKey_Kind(ep->GetKey().c_str());
+			if (kind == 2)
+				add(names, ep->GetValue(), e);
+			else if (kind == 1)
+				add(wanted, ep->GetValue(), e);
+		}
+	}
+	auto less = [](const targetName_t &a, const targetName_t &b) { return TargetKey_Less(a.name, b.name); };
+	std::sort(names.begin(), names.end(), less);
+	std::sort(wanted.begin(), wanted.end(), less);
+}
+
+// the lowest "tN" nothing in the map uses yet, selection included
+static std::string TargetKey_NewName()
+{
+	std::set<std::string> used;
+	const Entity &list = g_map.entities;
+	if (list.IsLinked())
+		for (Entity *e = list.Next(); e != &list; e = e->Next())
+			for (EPair *ep = e->epairs; ep; ep = ep->next)
+				if (TargetKey_Kind(ep->GetKey().c_str()))
+					used.insert(ep->GetValue());
+	for (int n = 1;; n++)
+	{
+		std::string t = "t" + std::to_string(n);
+		if (!used.count(t))
+			return t;
+	}
 }
 
 /*
@@ -2014,7 +2112,7 @@ void WndEntity::CreateControls()
 	Theme::KeyHasChoices = [](const char *key) -> bool {
 		const EntClass *pec = KeyClass();
 		const EntClass::KeyDef *kd = pec ? pec->FindKey(key) : nullptr;
-		return kd && !kd->choices.empty();
+		return (kd && !kd->choices.empty()) || (pec && TargetKey_Kind(key));
 	};
 	ResizeControls();
 	FillClassList();
@@ -2893,10 +2991,9 @@ void EntPanel::DrawChoice(const entBox_t &b)
 	bool hit = ImGui::InvisibleButton("##choices", ImVec2((float)b.w, (float)b.h));
 	ImDrawList *dl = ImGui::GetWindowDrawList();
 	ImVec2 a = EntAt(b), e = EntEnd(b);
-	dl->AddRectFilled(a, e, EntCol(ImGui::IsItemActive() ? Theme::Hot : Theme::Button));
-	dl->AddRectFilled(a, ImVec2(e.x, a.y + 1), EntCol(Theme::Hot));
-	dl->AddRectFilled(ImVec2(a.x, e.y - 1), e, EntCol(Theme::Hot));
-	dl->AddRectFilled(ImVec2(e.x - 1, a.y), e, EntCol(Theme::Hot));
+	// a small rounded button like the field beside it, a shade lighter on hover
+	const bool hov = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+	dl->AddRectFilled(a, e, EntCol(act ? Theme::Hot : hov ? Theme::Button : Theme::Field), 4.0f);
 	float cx = floorf((a.x + e.x) * 0.5f), cy = floorf((a.y + e.y) * 0.5f);
 	HANDLE swatch = g_choiceBtn ? GetPropA(g_choiceBtn, "EqdSwatch") : NULL;
 	if (swatch)
@@ -2906,7 +3003,7 @@ void EntPanel::DrawChoice(const entBox_t &b)
 		dl->AddRect(ImVec2(cx - 6, cy - 6), ImVec2(cx + 6, cy + 6), IM_COL32(130, 130, 130, 255));
 	}
 	else
-		EntChevron(dl, cx, cy, EntCol(Theme::Text), 4, 2);
+		EntChevron(dl, cx, cy, hov ? EntCol(Theme::Text) : IM_COL32(160, 160, 160, 255), 3, 1);
 	if (hit)
 		Later([]() { g_wndEntity->ChoicePopup(); });
 }
@@ -3222,14 +3319,14 @@ void WndEntity::ResizeControls()
 	L.defaults = { pad, y, width, row };
 	y += row + pad;
 
-	const int choiceW = 26;	// room for the choices button
+	const int choiceW = 24;	// room for the choices button
 	const int vy = y + fieldH + fieldGap;	// the value row
 	L.keyLabel = { pad, y, 40, fieldH };
 	L.keyField = { pad + 44, y, width - 44, fieldH };
 	L.valueLabel = { pad, vy, 40, fieldH };
 	L.valueField = { pad + 44, vy, width - 44 - choiceW, fieldH };
 	// exactly the value box's top and bottom, sharing its right border
-	L.choice = { L.valueField.x + L.valueField.w - 1, vy, pad + width - (L.valueField.x + L.valueField.w) + 1, fieldH };
+	L.choice = { L.valueField.x + L.valueField.w + 3, vy, pad + width - (L.valueField.x + L.valueField.w) - 3, fieldH };
 	y = vy + fieldH + pad;
 	L.wadsShown = w_hwndWads && wadsShown;
 	if (L.wadsShown)
@@ -3558,7 +3655,7 @@ void WndEntity::UpdateKeyHelp()
 	if (g_choiceBtn)
 	{
 		bool color = key[0] && Theme::IsColorKey(key);
-		EntChoice_Show(color || (kd && !kd->choices.empty()));
+		EntChoice_Show(color || (kd && !kd->choices.empty()) || (pec && TargetKey_Kind(key)));
 		UpdateColorSwatch();
 	}
 }
@@ -3622,6 +3719,11 @@ void WndEntity::ChoicePopup()
 	}
 	const EntClass *pec = KeyClass();
 	const EntClass::KeyDef *kd = pec && key[0] ? pec->FindKey(key) : nullptr;
+	if ((!kd || kd->choices.empty()) && key[0] && TargetKey_Kind(key) && Selection::HasBrushes())
+	{
+		TargetPopup(key, value);
+		return;
+	}
 	if (!kd || kd->choices.empty() || !Selection::HasBrushes())
 		return;
 
@@ -3639,6 +3741,86 @@ void WndEntity::ChoicePopup()
 	if (pick > 0)
 	{
 		SendMessageA(w_hwndCtrls[ENT_VALUEFIELD], WM_SETTEXT, 0, (LPARAM)kd->choices[pick - 1].first.c_str());
+		SetKeyValue();
+		WndMain_UpdateWindows(W_CAMERA | W_ENTITY);
+	}
+}
+
+/*
+==============
+WndEntity::TargetPopup
+
+for target keys: the targetnames in the map to point at, or a new name. for
+targetname: a new unique name, the targets that no entity answers to yet, and
+the names already in use (entities may share one)
+==============
+*/
+void WndEntity::TargetPopup(const char *key, const char *value)
+{
+	std::vector<targetName_t> names, wanted;
+	TargetKey_Collect(names, wanted);
+	const std::string fresh = TargetKey_NewName();
+	const bool isName = TargetKey_Kind(key) == 2;
+
+	std::vector<std::string> picks;	// menu id - 1 -> value
+	HMENU menu = CreatePopupMenu();
+	auto item = [&](const std::string &v, const std::string &label, bool grey = false) {
+		picks.push_back(v);
+		UINT flags = MF_STRING | (v == value ? MF_CHECKED : 0) | (grey ? MF_GRAYED : 0);
+		AppendMenuA(menu, flags, picks.size(), label.c_str());
+	};
+	auto heading = [&](const char *text) {
+		if (GetMenuItemCount(menu) > 0)
+			AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+		AppendMenuA(menu, MF_STRING | MF_GRAYED, 0, text);
+	};
+	auto label = [](const targetName_t &t, const char *prefix) {
+		return t.name + "\t" + prefix + t.cls;
+	};
+
+	if (isName)
+	{
+		item(fresh, "New name\t" + fresh);
+		std::vector<targetName_t> open;
+		for (auto &w : wanted)
+		{
+			bool named = false;
+			for (auto &n : names)
+				if (n.name == w.name)
+					named = true;
+			if (!named)
+				open.push_back(w);
+		}
+		if (!open.empty())
+		{
+			heading("Targeted, no entity yet");
+			for (auto &w : open)
+				item(w.name, label(w, "from "));
+		}
+		if (!names.empty())
+		{
+			heading("In use");
+			for (auto &n : names)
+				item(n.name, label(n, ""));
+		}
+	}
+	else
+	{
+		if (names.empty())
+			AppendMenuA(menu, MF_STRING | MF_GRAYED, 0, "No targetnames in the map");
+		for (auto &n : names)
+			item(n.name, label(n, ""));
+		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+		item(fresh, "New name\t" + fresh);
+	}
+
+	RECT r;
+	GetWindowRect(g_choiceBtn, &r);
+	int pick = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, r.left, r.bottom, 0, w_hwndEntDialog, NULL);
+	DestroyMenu(menu);
+	if (pick > 0 && pick <= (int)picks.size())
+	{
+		SendMessageA(w_hwndCtrls[ENT_VALUEFIELD], WM_SETTEXT, 0, (LPARAM)picks[pick - 1].c_str());
 		SetKeyValue();
 		WndMain_UpdateWindows(W_CAMERA | W_ENTITY);
 	}
