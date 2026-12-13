@@ -3449,11 +3449,19 @@ static void Group_Place()
 static bool Group_Showing() { return g_groupShown && g_hwndGroup && IsWindowVisible(g_hwndGroup); }
 
 // the selection changed to another sort of thing: show its tab, if the window is open. Layers stays
-// put (selecting from the Layers panel must not take it away)
+// only when the selection was made in it (the mouse is over the Layers panel)
 static void Group_SelectTab(int m)
 {
-	if (!Group_Showing() || g_groupActive == m || g_groupActive == M_LAYERS)
+	if (!Group_Showing() || g_groupActive == m)
 		return;
+	if (g_groupActive == M_LAYERS)
+	{
+		POINT p;
+		GetCursorPos(&p);
+		HWND layers = WndMain_MemberHwnd(M_LAYERS), under = WindowFromPoint(p);
+		if (layers && under && (under == layers || IsChild(layers, under)))
+			return;
+	}
 	g_groupActive = m;
 	Group_Place();
 	WndMain_UpdatePanelButtons();
