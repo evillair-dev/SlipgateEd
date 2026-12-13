@@ -421,8 +421,6 @@ void Groups::AfterLoad(Map &map)
 	}
 
 	loadLayers.clear();
-	if (!found.empty())
-		Log::Print(_S("%i groups\n") << (int)found.size());
 	dirty = false;
 }
 

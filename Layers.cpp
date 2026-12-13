@@ -427,8 +427,6 @@ void Layers::AfterLoad(Map &map)
 			e->DeleteKeyValue("_tb_layer");
 	}
 
-	if (layerEnts.size())
-		Log::Print(_S("%i layers\n") << (int)layerEnts.size());
 	dirty = false;
 	WndLevel_Refresh();
 }

@@ -553,7 +553,7 @@ void Winding::Allocate(const int vMinPoints, bool flush)
 		}
 	}
 	_vsCapacity = newCapacity;
-	Log::Print(_S("Winding pool reallocated to %d %s\n") << (int)_vsCapacity << (flush ? "and flushed" : ""));
+	Log::PrintColor(_S("  Winding pool reallocated to %d%s\n") << (int)_vsCapacity << (flush ? " and flushed" : ""), Log::DimColor);
 }
 
 void Winding::Clear()

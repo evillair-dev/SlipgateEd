@@ -29,6 +29,10 @@
 
 #include <fstream>
 #include <sstream>
+#include <set>
+#include "Texture.h"
+#include "Textures.h"
+#include "TextureGroup.h"
 
 Map		g_map;
 Brush	*g_pbrRegionSides[4];
@@ -230,8 +234,9 @@ build brush data
 void Map::Load(const std::string& filename)
 {
 	bool bSnapCheck = false;
+	double loadStart = Sys_DoubleTime();
 
-	Log::Print(_S("Map::Load: %s\n") << filename);
+	Log::PrintColor(_S("\nLoading map %s\n") << filename, Log::AccentColor);
 
 	Sys_BeginWait();
 
@@ -249,7 +254,13 @@ void Map::Load(const std::string& filename)
 	Entity elist;
 	Brush blist;
 	if (!LoadFromFile(filename, elist, blist))
+	{
+		Log::Error(_S("Couldn't load %s") << filename);
+		if (bSnapCheck)
+			g_qeglobals.bGridSnap = true;
+		Sys_EndWait();
 		return;
+	}
 
 	Free();
 	name = filename;
@@ -283,8 +294,6 @@ void Map::Load(const std::string& filename)
 		numEntities++;
 	}
 
-	Log::Print(_S("%i brushes, %i entities\n") << numBrushes << numEntities);
-
 	if (world)
 	{
 		world->RemoveFromList();
@@ -309,15 +318,45 @@ void Map::Load(const std::string& filename)
 	if (valve220)
 	{
 		world->SetKeyValue("mapversion", "220");
-		Log::Print("Valve220 map\n");
 	}
+	Log::Print(_S("  Format  %s\n") << (valve220 ? "Valve 220" : "Standard (id)"));
 
 	std::string wads = world->GetKeyValue("wad");
 	if (wads.empty())
 		Log::Warning("No \"wad\" key.");
 	Textures::LoadWadsFromWadstring(wads);	// an empty key still brings the fallback wad
 
-	BuildBrushData();
+	double buildStart = Sys_DoubleTime();
+	Winding::OnBeforeMapRebuild();
+	int degenerate = BuildBrushData(brActive);
+	WndMain_UpdateBrushStatusBar();
+	double buildTime = Sys_DoubleTime() - buildStart;
+	numBrushes -= degenerate;
+	if (degenerate)
+		Log::Warning(_S("Removed %i degenerate brush%s") << degenerate << (degenerate == 1 ? "" : "es"));
+
+	// textures the loaded wads don't have: drawn as checkers, listed once here
+	{
+		std::set<Texture*> broken;
+		for (Texture *t = Textures::group_unknown.first; t; t = t->next)
+			broken.insert(t);
+		std::set<std::string> missing;
+		for (Brush *b = brActive.Next(); b != &brActive; b = b->Next())
+			for (Face *f = b->faces; f; f = f->fnext)
+				if (broken.count(f->texdef.Tex()))
+					missing.insert(f->texdef.Tex()->name);
+		if (!missing.empty())
+		{
+			std::string names;
+			int shown = 0;
+			for (const std::string &n : missing)
+			{
+				if (shown == 8) { names += ", ..."; break; }
+				names += (shown++ ? ", " : "") + n;
+			}
+			Log::Warning(_S("%i missing texture%s: %s") << (int)missing.size() << (missing.size() == 1 ? "" : "s") << names);
+		}
+	}
 
 	// move the view to a start position
 	Entity *ent = g_map.FindEntity("classname", "info_player_start");
@@ -359,6 +398,16 @@ void Map::Load(const std::string& filename)
 
 	if (bSnapCheck)
 		g_qeglobals.bGridSnap = true;
+
+	int groups = (int)Groups::names.size();
+	int layers = (int)Layers::list.size() - 1;	// [0] is the default layer
+	std::string counts = _S("  %i brushes, %i entities") << numBrushes << numEntities;
+	if (groups)
+		counts += (const std::string &)(_S(", %i group%s") << groups << (groups == 1 ? "" : "s"));
+	if (layers > 0)
+		counts += (const std::string &)(_S(", %i layer%s") << layers << (layers == 1 ? "" : "s"));
+	Log::Print((counts + "\n").c_str());
+	Log::PrintColor(_S("Map loaded in %2 s (brushes built in %3 s)\n") << (Sys_DoubleTime() - loadStart) << buildTime, Log::GoodColor);
 
 	Sys_EndWait();
 }
@@ -633,12 +682,13 @@ Entity* Map::CreateWorldspawn()
 Map::BuildBrushData
 ==================
 */
-void Map::BuildBrushData(Brush &blist)
+int Map::BuildBrushData(Brush &blist)
 {
 	Brush	*b, *next;
+	int		removed = 0;
 
 	if (!blist.IsLinked())
-		return;
+		return 0;
 
 	for (b = blist.Next(); b != NULL && b != &blist; b = next)
 	{
@@ -648,10 +698,12 @@ void Map::BuildBrushData(Brush &blist)
 		// wads are also not loaded until after worldspawn is parsed during a map load
 		if (!b->FullBuild() || !b->faces)
 		{
-			Log::Warning(_S("Removed degenerate brush with mins (%v) maxs (%v).") << b->mins << b->maxs);
+			Log::PrintColor(_S("  Degenerate brush removed: mins (%v) maxs (%v)\n") << b->mins << b->maxs, Log::DimColor);
 			delete b;
+			removed++;
 		}
 	}
+	return removed;
 }
 
 /*
@@ -659,25 +711,27 @@ void Map::BuildBrushData(Brush &blist)
 Map::BuildBrushData
 ==================
 */
-void Map::BuildBrushData()
+void Map::BuildBrushData(bool report)
 {
 	double time;
-
-	Log::Print("Map::BuildBrushData\n");
 
 	Sys_BeginWait();	// this could take a while
 	time = Sys_DoubleTime();
 
 	Winding::OnBeforeMapRebuild();
 
-	BuildBrushData(brActive);
-	BuildBrushData(g_brSelectedBrushes);
-	BuildBrushData(brRegioned);
+	int removed = BuildBrushData(brActive);
+	removed += BuildBrushData(g_brSelectedBrushes);
+	removed += BuildBrushData(brRegioned);
 	WndMain_UpdateBrushStatusBar();
 
 	time = Sys_DoubleTime() - time;
-	if (time)
-		Log::Print(_S("Brush data built in %f seconds\n")<< time);
+	if (report)
+	{
+		if (removed)
+			Log::Warning(_S("Removed %i degenerate brush%s") << removed << (removed == 1 ? "" : "es"));
+		Log::PrintColor(_S("Brushes rebuilt in %3 s\n") << time, Log::DimColor);
+	}
 	Sys_EndWait();
 }
 

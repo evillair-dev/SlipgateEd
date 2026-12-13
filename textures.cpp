@@ -866,8 +866,6 @@ void Textures::LoadWad(const std::string& wadfile)
 
 	wadpath = Wad_FullPath(wadfile);
 
-	Log::Print(_S("Loading all textures from %s\n") << wadpath);
-
 	// check if the wad is already loaded and replace it
 	auto tgIt = groups.begin();
 	for (tgIt; tgIt != groups.end(); tgIt++)
@@ -900,6 +898,7 @@ void Textures::LoadWad(const std::string& wadfile)
 
 	Textures::AddToNameMap(newwad);
 	LibraryChanged();
+	Log::PrintColor(_S("  Wad  %s  (%i textures)\n") << wadpath << newwad->numTextures, Log::DimColor);
 }
 
 void Textures::LoadPalette()

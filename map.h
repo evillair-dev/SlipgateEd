@@ -66,8 +66,8 @@ public:
 
 	void	Free();
 	Entity* CreateWorldspawn();
-	void	BuildBrushData(Brush &blist);
-	void	BuildBrushData();
+	int		BuildBrushData(Brush &blist);	// returns how many degenerate brushes it removed
+	void	BuildBrushData(bool report = true);	// report = false: the caller logs the time and removals
 	bool	SetFormat(bool valve);	// Standard / Valve220; false if the user backed out
 
 	void	SanityCheck();

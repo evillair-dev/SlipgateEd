@@ -62,7 +62,7 @@ TextureGroup* WadReader::Read(const std::string& filename)
 	}
 	catch (qe3_exception) 
 	{
-		Log::Warning("Couldn't load wad!\n");
+		Log::Warning(_S("Couldn't open wad %s\n") << filename);
 		return nullptr;
 	}
 
@@ -74,7 +74,7 @@ TextureGroup* WadReader::Read(const std::string& filename)
 
 	if (strncmp(wadinfo->identification, "WAD2", 4))
 	{
-		Log::Warning("Couldn't load wad! (not a valid wadfile)\n");
+		Log::Warning(_S("Couldn't load wad %s (not a valid WAD2 file)\n") << filename);
 		return nullptr;
 	}
 
