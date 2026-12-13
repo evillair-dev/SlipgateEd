@@ -4253,6 +4253,15 @@ HWND WndMain_WindowForPoint(POINT point)
 		if (h == g_wndTexture->wHwnd || (g_hwndTexList && h == g_hwndTexList))
 			return h;
 
+	// the floating panel group: the panel showing in it (Entity, Surface, Layers) gets the wheel
+	if (g_hwndGroup && GetAncestor(WindowFromPoint(point), GA_ROOT) == g_hwndGroup)
+	{
+		for (HWND h = WindowFromPoint(point); h && h != g_hwndGroup; h = GetAncestor(h, GA_PARENT))
+			if (GetAncestor(h, GA_PARENT) == g_hwndGroup)
+				return h;
+		return g_hwndGroup;
+	}
+
 	// floating inspectors aren't children of the main window
 	hwnd = GetAncestor(WindowFromPoint(point), GA_ROOT);
 	if (hwnd == g_wndTexture->wHwnd || hwnd == g_wndEntity->wHwnd || (hwnd && (hwnd == g_hwndSurfaceDlg || hwnd == g_hwndTexPick)))
