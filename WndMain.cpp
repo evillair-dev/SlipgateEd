@@ -329,6 +329,7 @@ static void Group_Sync();
 static void Group_Place();
 static void Group_Save();
 static bool Group_Showing();
+static void Group_SelectTab(int m);
 
 // toolbar, menu and status bar included, Z column included
 static RECT WndMain_DockAreaFull()
@@ -2811,6 +2812,8 @@ void WndMain_SelectionChanged()
 	// picking faces to texture them leaves the Textures tab where it is
 	if (tab != last && tab != -1 && !(tab == SIDE_SURFACES && g_nSideTab == SIDE_TEXTURES))
 		WndMain_ShowSideTab(tab, false);
+	if (tab != last && tab != -1)	// the floating panel group follows the same rule
+		Group_SelectTab(tab == SIDE_ENTITIES ? M_ENT : tab == SIDE_SURFACES ? M_SURF : M_TEX);
 	last = tab;
 }
 
@@ -3444,6 +3447,17 @@ static void Group_Place()
 }
 
 static bool Group_Showing() { return g_groupShown && g_hwndGroup && IsWindowVisible(g_hwndGroup); }
+
+// the selection changed to another sort of thing: show its tab, if the window is open. Layers stays
+// put (selecting from the Layers panel must not take it away)
+static void Group_SelectTab(int m)
+{
+	if (!Group_Showing() || g_groupActive == m || g_groupActive == M_LAYERS)
+		return;
+	g_groupActive = m;
+	Group_Place();
+	WndMain_UpdatePanelButtons();
+}
 
 // toolbar, menu and shortcut: a panel's command opens the window on its tab, or closes it when that tab shows
 static void Group_Toggle(int m)
