@@ -398,6 +398,8 @@ namespace QuickLight
 		}
 	}
 
+	double runStart = 0;	// Sys_DoubleTime when Run started the compile
+
 	bool Loaded() { return loaded; }
 
 	void Toggle()
@@ -455,6 +457,7 @@ namespace QuickLight
 		// wad paths in the map are relative to where it is edited
 		job.workDir = g_map.hasFilename && !Build::FolderOf(g_map.name).empty() ? Build::FolderOf(Build::FullPath(g_map.name)) : tools;
 		state = 1;
+		runStart = Sys_DoubleTime();
 		Log::Print("Quick Light: compiling (qbsp + light, no vis)...\n");
 		WndMain_Status("Quick Light: compiling...", 0);
 		std::thread(Worker, job).detach();
@@ -466,16 +469,20 @@ namespace QuickLight
 		if (s < 2)
 			return;
 		state = 0;
+		const double compileTime = Sys_DoubleTime() - runStart;
 		if (s == 3)
 		{
 			PrintLogTail();
-			Log::Print("Quick Light failed\n");
+			Log::PrintColor(_S("Quick Light failed after %2 s\n") << compileTime, Log::ErrorColor);
 			WndMain_Status("Quick Light failed", 0);
 			return;
 		}
 		std::string why;
+		const double loadStart = Sys_DoubleTime();
 		if (Load(tempDir + "quick.bsp", tempDir + "quick.lit", why))
 		{
+			const double now = Sys_DoubleTime();
+			Log::PrintColor(_S("Quick Light built in %2 s (compile %2 s, load %2 s)\n") << (now - runStart) << compileTime << (now - loadStart), Log::GoodColor);
 			enabled = true;
 			WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 			WndMain_UpdateToggleBand();
