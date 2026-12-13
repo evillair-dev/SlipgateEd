@@ -2625,8 +2625,12 @@ void EntPanel::DrawClassList(const entBox_t &b)
 				bool hov = ImGui::IsItemHovered();
 				if (i == sel || hov)
 					dl->AddRectFilled(p, ImVec2(p.x + w, p.y + rh), ImGui::GetColorU32(i == sel ? ImGuiCol_Header : ImGuiCol_HeaderHovered));
+				if (i == sel)	// the accent bar, like the selected key row
+					dl->AddRectFilled(p, ImVec2(p.x + 3, p.y + rh), EntCol(Theme::Accent));
+				if (hov)	// a class can be dragged out to a view
+					ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 				std::string text = EntListText(lb, i);
-				dl->AddText(ImVec2(p.x + 3, p.y + 2), ImGui::GetColorU32(ImGuiCol_Text), text.c_str());
+				dl->AddText(ImVec2(p.x + 8, p.y + 2), ImGui::GetColorU32(ImGuiCol_Text), text.c_str());
 				if (hov && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
 				{
 					focusList = 1;
@@ -3699,6 +3703,122 @@ void WndEntity::UpdateColorSwatch()
 	InvalidateRect(g_choiceBtn, NULL, TRUE);
 }
 
+
+/*
+the choice and target dropdowns: popup menus drawn in the panel's font and colors
+(the native menu uses the bigger system font)
+*/
+struct entMenuItem_t { std::string left, right; bool checked, grey, sep; };
+static std::vector<entMenuItem_t> s_entMenu;
+
+static LRESULT CALLBACK EntMenu_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	if (msg == WM_MEASUREITEM)
+	{
+		MEASUREITEMSTRUCT *mi = (MEASUREITEMSTRUCT*)lParam;
+		if (mi->CtlType != ODT_MENU || mi->itemData >= s_entMenu.size())
+			return FALSE;
+		const entMenuItem_t &it = s_entMenu[mi->itemData];
+		if (it.sep)
+		{
+			mi->itemWidth = 10;
+			mi->itemHeight = 7;
+			return TRUE;
+		}
+		HDC dc = GetDC(wnd);
+		HGDIOBJ old = SelectObject(dc, Theme::UIFont());
+		SIZE a = {}, b = {};
+		GetTextExtentPoint32A(dc, it.left.c_str(), (int)it.left.size(), &a);
+		if (!it.right.empty())
+			GetTextExtentPoint32A(dc, it.right.c_str(), (int)it.right.size(), &b);
+		SelectObject(dc, old);
+		ReleaseDC(wnd, dc);
+		// the menu adds a check column of its own: give back a little less
+		mi->itemWidth = a.cx + (b.cx ? b.cx + 28 : 0) + 8;
+		mi->itemHeight = max(20, (int)a.cy + 6);
+		return TRUE;
+	}
+	if (msg == WM_DRAWITEM)
+	{
+		DRAWITEMSTRUCT *di = (DRAWITEMSTRUCT*)lParam;
+		if (di->CtlType != ODT_MENU || di->itemData >= s_entMenu.size())
+			return FALSE;
+		const entMenuItem_t &it = s_entMenu[di->itemData];
+		RECT r = di->rcItem;
+		const bool hot = (di->itemState & ODS_SELECTED) && !it.grey;
+		FillRect(di->hDC, &r, Theme::Brush(hot ? Theme::Hot : Theme::Panel));
+		if (it.sep)
+		{
+			RECT l = { r.left + 6, (r.top + r.bottom) / 2, r.right - 6, (r.top + r.bottom) / 2 + 1 };
+			FillRect(di->hDC, &l, Theme::Brush(Theme::Button));
+			return TRUE;
+		}
+		HGDIOBJ old = SelectObject(di->hDC, Theme::UIFont());
+		SetBkMode(di->hDC, TRANSPARENT);
+		if (it.checked)
+		{	// a small accent bar, like the selected key row
+			RECT c = { r.left + 6, r.top + 4, r.left + 9, r.bottom - 4 };
+			FillRect(di->hDC, &c, Theme::Brush(Theme::Accent));
+		}
+		SetTextColor(di->hDC, it.grey ? RGB(130, 130, 130) : Theme::Text);
+		RECT t = { r.left + 18, r.top, r.right - 10, r.bottom };
+		DrawTextA(di->hDC, it.left.c_str(), -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+		if (!it.right.empty())
+		{
+			SetTextColor(di->hDC, RGB(140, 140, 140));
+			DrawTextA(di->hDC, it.right.c_str(), -1, &t, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+		}
+		SelectObject(di->hDC, old);
+		return TRUE;
+	}
+	return DefWindowProcA(wnd, msg, wParam, lParam);
+}
+
+// turns every item owner-drawn and shows the menu; returns the picked id, 0 for none
+static int EntMenu_Track(HMENU menu, int x, int y, HWND parent)
+{
+	static HWND owner;
+	if (!owner)
+	{
+		WNDCLASSA wc = {};
+		wc.lpfnWndProc = EntMenu_Proc;
+		wc.hInstance = g_qeglobals.d_hInstance;
+		wc.lpszClassName = "EqdEntMenu";
+		RegisterClassA(&wc);
+		owner = CreateWindowExA(0, "EqdEntMenu", "", WS_POPUP, 0, 0, 0, 0, parent, NULL, g_qeglobals.d_hInstance, NULL);
+	}
+	s_entMenu.clear();
+	const int n = GetMenuItemCount(menu);
+	for (int i = 0; i < n; i++)
+	{
+		char text[512] = "";
+		MENUITEMINFOA mii = { sizeof(mii) };
+		mii.fMask = MIIM_FTYPE | MIIM_STATE | MIIM_ID | MIIM_STRING;
+		mii.dwTypeData = text;
+		mii.cch = sizeof(text) - 1;
+		GetMenuItemInfoA(menu, i, TRUE, &mii);
+		entMenuItem_t it;
+		it.sep = !!(mii.fType & MFT_SEPARATOR);
+		it.checked = !!(mii.fState & MFS_CHECKED);
+		it.grey = !!(mii.fState & MFS_GRAYED);
+		std::string s(text);
+		size_t tab = s.find('\t');
+		it.left = s.substr(0, tab);
+		if (tab != std::string::npos)
+			it.right = s.substr(tab + 1);
+		s_entMenu.push_back(it);
+		mii.fMask = MIIM_FTYPE | MIIM_DATA;
+		mii.fType = (mii.fType & ~MFT_STRING) | MFT_OWNERDRAW;
+		mii.dwItemData = (ULONG_PTR)(s_entMenu.size() - 1);
+		SetMenuItemInfoA(menu, i, TRUE, &mii);
+	}
+	MENUINFO mi = { sizeof(mi) };
+	mi.fMask = MIM_BACKGROUND;
+	mi.hbrBack = Theme::Brush(Theme::Panel);
+	SetMenuInfo(menu, &mi);
+	return TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, x, y, 0, owner, NULL);
+}
+
 /*
 ==============
 WndEntity::ChoicePopup
@@ -3736,7 +3856,7 @@ void WndEntity::ChoicePopup()
 	}
 	RECT r;
 	GetWindowRect(g_choiceBtn, &r);
-	int pick = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, r.left, r.bottom, 0, w_hwndEntDialog, NULL);
+	int pick = EntMenu_Track(menu, r.left, r.bottom, w_hwndEntDialog);
 	DestroyMenu(menu);
 	if (pick > 0)
 	{
@@ -3816,7 +3936,7 @@ void WndEntity::TargetPopup(const char *key, const char *value)
 
 	RECT r;
 	GetWindowRect(g_choiceBtn, &r);
-	int pick = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, r.left, r.bottom, 0, w_hwndEntDialog, NULL);
+	int pick = EntMenu_Track(menu, r.left, r.bottom, w_hwndEntDialog);
 	DestroyMenu(menu);
 	if (pick > 0 && pick <= (int)picks.size())
 	{
