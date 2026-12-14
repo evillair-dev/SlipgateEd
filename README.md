@@ -1,21 +1,99 @@
-## QuakeED 3.2
+# SlipgateEd
 
-### About
-QuakeED 3.2 is a somewhat arbitrarily-numbered member of the family of Quake level editors that inherit from id software's original in-house tools. I took over a dead branch that I actually liked using despite its bugginess and missing functionality, and began fixing said things to have access to a customizable editor I could add new features to as soon as I needed them.
+SlipgateEd is a modernized Quake 1 level editor forked from Lunaran's Win32/OpenGL QuakeEd 3.2 (quaked3), itself descended from id Software's QuakeEd.
 
-Currently, only Windows builds are available, and only Quake is supported.
+It keeps the speed and small footprint of classic QuakeEd and adds TrenchBroom-style 3D editing, Radiant selection tools, real-time lighting previews and a customizable dark dockable interface: roughly 150 new features on top of QuakeEd 3.2.
 
-### License & Authorship Notes
-Some amount of work was done in ~2007 by Basil 'eerie' Nikityuk on [the source for QuakeEd 4](https://github.com/id-Software/Quake-2-Tools/tree/master/qe4) (id's Quake2 level editor that evolved from QE2 (their Quake level editor)) turning it into [QuakeEd 3.1](http://eerie.anarxi.st/qe3/build.2007.09.05/). I presume this is when the back-port from Quake2 support to Quake support took place. In 2008 a [func_msgboard poster named 'sikkpin'](https://www.celephais.net/board/view_thread.php?id=60225) took it up, folding in code borrowed from QERadiant and from M. 'Incubus' Milley's [QuakeEd 5](http://www.yossman.net/~mmilley/qe5/). I began rewriting it in C++ and modernizing it in 2018, tastefully incrementing the version number to QuakeEd 3.2.
+Windows (x64) only. Quake 1 only.
 
-The QE4 source was licensed under the GPL v2. SlabAllocator.h is borrowed from Trenchbroom, which is GPL3 and incompatible. This should not have been included for as long as it has, and will be corrected as soon as I write a suitable replacement allocator.
+![SlipgateEd with Light Preview, Layers and the Entity panel](docs/screenshots/SGE_01.jpg)
 
-mru.cpp & mru.h have been in the codebase longer than I've had control of it, and their license is unknown. Being Windows-specific, they should disappear when the UI rewrite happens.
+## Key features
 
-### Future Plans
-- Support for the Valve220 map format and non-world-axial projection
-- Much needed migration away from Win32 (!) to something portable, 64-bit capable, multithread friendly, and which isn't GTK - probably QT
-- An even vaguely modern renderer (currently still relying on fixed function OpenGL1 in immediate mode)
-- Embedded Python 3 interface for scriptable access to QuakeED functionality, inspired by Maya/Blender
-- Compile and run from within the editor
+### 3D viewport and rendering
+- **Real-time lighting:** Quick Light (F6) and full Light Preview with optional shadows, light radius spheres, surface lights, sky lights and colored lights. Drag lights directly in the 3D view.
+- **Animated entity models** in the camera view, with an animation picker.
+- **Visual modes and overlays:** TrenchBroom-style face grid, GrayBox blockout mode, Game View (hides editor overlays), monster hulls with facing arrows and sight cones, entity path helper ghosts.
+- **Rendering options:** texture filtering presets (Pixelated, Retro, Smooth, Smooth + Mipmaps), anisotropic filtering, MSAA, FOV, distance fog, animated liquids and skies, alpha for fence textures.
+- **Start from Here:** right-click in the 3D view to compile and spawn the player at the cursor, without touching your saved .map.
 
+### Editing and geometry
+- **3D brush tools:** TrenchBroom-style brush creation, face extrusion, drilling, bevel clipping, inward slice extrude.
+- **Valve 220 and Standard .map**, lossless; decimal plane points; Texture Vertex Lock.
+- **Groups and Layers:** TrenchBroom-compatible groups (Ctrl+G) and a Layers panel (L) with visibility, lock, compile omission and per-layer selection.
+- **Radiant selection helpers:** Select Connected, Connected Faces Same Texture, Grow/Shrink Face Selection, Drop to Floor, Isolate Selection, CSG Hollow No Overlap.
+- **Generators (Tools > Generate):** stairs, arch bridges, bridges between faces, doors, secret doors, lifts, platforms, teleporters, rocks, icosahedrons and jump pads with a draggable trajectory arc.
+
+### UV, textures and entities
+- **UV gizmo** in the Surface panel, and Find/Replace textures.
+- **Texture browser** with search, usage/group filters, size scaling, automatic wad key syncing and fallback wads.
+- **Full .fgd support:** works with TrenchBroom's Quake.fgd; ships a rewritten Quake.fgd with full key and flag help; live entity preview browser with drag-and-drop; target/targetname dropdowns; color picker.
+
+### Interface and build pipeline
+- **Dark dockable UI:** split panes with layout presets, linkable 2D views, optional floating panel window, customizable toolbar.
+- **Compiler and map checker:** Build and Run (F9), Compile Only (F10), Check Map (leaks with pointfile viewer, off-grid points, solid entity checks with fixes).
+
+## Screenshots
+
+| | |
+|---|---|
+| ![UV gizmo in the Surface panel](docs/screenshots/SGE_02.jpg) | ![4 Views + Panels layout with the texture browser](docs/screenshots/SGE_03.jpg) |
+| UV gizmo in the Surface panel, face grid | 4 Views + Panels layout, texture browser |
+| ![3D + Z view layout](docs/screenshots/SGE_04.jpg) | ![GrayBox mode with the floating panel window](docs/screenshots/SGE_05.jpg) |
+| Camera, Top and Z views with the texture browser | GrayBox mode and the floating panel window |
+
+## Quick reference
+
+| Action | Shortcut |
+|---|---|
+| Build and Run / Compile Only | F9 / F10 |
+| Build Settings | Shift+F9 |
+| 3D Shading / Quick Light | F5 / F6 |
+| Clone selection (toward cursor) | Space |
+| Group / Ungroup / Rename Group | Ctrl+G / Ctrl+Shift+G / Ctrl+Alt+G |
+| Layers panel | L |
+| Texture Lock | Shift+L |
+| Isolate Selection | / |
+| Drop to Floor | Shift+D |
+| Select Connected | Ctrl+Shift+E |
+| Connected Faces (same texture) | Ctrl+Shift+T |
+| Grow / Shrink face selection | = / - |
+| Snap selection to grid | Alt+G |
+| Paste at pointer | Ctrl+Shift+V |
+| Frame in 2D views | Ctrl+F |
+| Find entity / brush | Ctrl+Shift+F |
+
+## Getting started
+
+1. Download the latest .zip from the [Releases](../../releases) page and extract it anywhere.
+2. Run `SlipgateEd.exe`. Set your Quake folder, wad folder and compilers (qbsp, vis, light; ericw-tools recommended) in Edit > Preferences.
+3. Open a .map, or pick a layout under Window > Layouts and start building.
+
+Settings are kept next to the exe in `sge.cfg`, per-map camera and browser state in `sge_maps.cfg`. Older eQuakEd `eqd*.cfg` files are migrated on first start.
+
+## Building from source
+
+See [BUILDING.md](BUILDING.md).
+
+## History
+
+id Software released the QuakeEd 4 source (Quake 2 Tools) under the GPL. Around 2007 Basil "eerie" Nikityuk back-ported it to Quake as QuakeEd 3.1. In 2008 "sikkpin" continued it, folding in code from QERadiant and from M. "Incubus" Milley's QuakeEd 5. From 2018 Lunaran rewrote much of it in C++ as QuakeEd 3.2. SlipgateEd continues from QuakeEd 3.2.
+
+## Credits
+
+- **id Software:** original QuakeEd / QuakeEd 4 (Quake 2 Tools source, GPL)
+- **Basil "eerie" Nikityuk:** QuakeEd 3.1
+- **sikkpin**, with code from **QERadiant** and **QuakeEd 5** (M. "Incubus" Milley)
+- **Lunaran** (itslunaranyo): QuakeEd 3.2
+- **autolycus**, **CZG** and others: the original Quake.fgd that SlipgateEd's Quake.fgd is based on
+- **SlipgateEd:** Yves
+
+Third-party libraries: Dear ImGui, stb, gl3w, GLEW, GLM and the Source Sans Pro font. See [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+
+## License
+
+SlipgateEd is free software under the **GNU General Public License, version 2**, the license of id Software's original source release. See [LICENSE](LICENSE).
+
+Bundled third-party components keep their own licenses (MIT, BSD, public domain, SIL OFL 1.1), all GPL-compatible. Their notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+
+Quake is a trademark of id Software / ZeniMax Media. SlipgateEd is not affiliated with or endorsed by them, and ships no Quake game data: you need your own copy of Quake.
