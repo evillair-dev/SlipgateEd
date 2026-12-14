@@ -86,7 +86,7 @@ id Software released the QuakeEd 4 source (Quake 2 Tools) under the GPL. Around 
 - **sikkpin**, with code from **QERadiant** and **QuakeEd 5** (M. "Incubus" Milley)
 - **Lunaran** (itslunaranyo): QuakeEd 3.2
 - **autolycus**, **CZG** and others: the original Quake.fgd that SlipgateEd's Quake.fgd is based on
-- **SlipgateEd:** Yves
+- **SlipgateEd:** Yves 'evillair' Allaire
 
 Third-party libraries: Dear ImGui, stb, gl3w, GLEW, GLM and the Source Sans Pro font. See [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
