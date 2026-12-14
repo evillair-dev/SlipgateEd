@@ -16,6 +16,7 @@
 #include "BuildDlg.h"
 #include "ColorTable.h"
 #include <algorithm>
+#include <filesystem>
 #include <Shlobj.h>
 
 static HWND hwndCfg, hwndCfgEditor, hwndCfgProject, hwndCfgColor, hwndCfgUI;
@@ -2101,6 +2102,43 @@ static bool DefaultWadFound(const qecfgProject_t &prj)
 	return false;
 }
 
+/*
+============
+WndCfg_FindQuakeData
+
+True when the Quake folder holds game data: any .pak (any case) in id1, in
+rerelease\id1 (Steam/GOG 2021 layout), or in the folder itself when it points
+at id1. Trims stray spaces/quotes and expands $SGE first. 'checked' gets the
+folder that was looked at, for the message.
+============
+*/
+static bool WndCfg_FindQuakeData(const std::string& quakePath, std::string& checked)
+{
+	namespace fs = std::filesystem;
+	std::string q = quakePath;
+	size_t l = q.find_first_not_of(" \t\""), r = q.find_last_not_of(" \t\"");
+	q = (l == std::string::npos) ? std::string() : q.substr(l, r - l + 1);
+	std::string base;
+	Config::ExpandProjectPath(q, base, "", true);
+	checked = base + "id1";
+
+	const char* subs[] = { "id1", "rerelease\\id1", "" };
+	for (const char* sub : subs)
+	{
+		std::error_code ec;
+		fs::path dir = *sub ? fs::path(base) / sub : fs::path(base);
+		fs::directory_iterator it(dir, ec), end;
+		for (; !ec && it != end; it.increment(ec))
+		{
+			std::string ext = it->path().extension().string();
+			std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return (char)tolower(c); });
+			if (ext == ".pak" || ext == ".pk3")
+				return true;
+		}
+	}
+	return false;
+}
+
 bool WndCfg_VerifyConfig(cfgContext_t cfgCtx)
 {
 	int		nTexMode = g_cfgUI.TextureMode;
@@ -2116,7 +2154,6 @@ bool WndCfg_VerifyConfig(cfgContext_t cfgCtx)
 	
 	const char ERR_INTRO[] = "The following problems were found with your configuration:\n\n";
 	const char ERR_NOQUAKEDIR[] = "No Quake directory specified.\n";
-	const char ERR_BADQUAKEDIR[] = "Couldn't find '/id1/pak0.pak' in specified Quake directory.\n";
 	const char ERR_NOBASEPATH[] = "No game basepath specified.\n";
 	const char ERR_NOMAPSPATH[] = "No maps path specified.\n";
 	const char ERR_NOAUTOSAVE[] = "Autosaving is enabled, but no autosave map is specified.\n";
@@ -2138,10 +2175,16 @@ bool WndCfg_VerifyConfig(cfgContext_t cfgCtx)
 		DLGERRCOPY(ERR_NOQUAKEDIR);
 		cfgOK = false;
 	}
-	else if ( !IO::FileExists(cfgCtx.cfgEd.QuakePath, "id1/pak0.pak") && !IO::FileExists(cfgCtx.cfgEd.QuakePath, "ID1/PAK0.PAK"))
+	else
 	{
-		DLGERRCOPY(ERR_BADQUAKEDIR);
-		cfgOK = false;
+		std::string checked;
+		if (!WndCfg_FindQuakeData(cfgCtx.cfgEd.QuakePath, checked))
+		{
+			char msg[600];
+			snprintf(msg, sizeof(msg), "No .pak files found in '%s' (check the Quake Path on the Editor tab).\n", checked.c_str());
+			DLGERRCOPY(msg);
+			cfgOK = false;
+		}
 	}
 
 	// UI
@@ -2960,4 +3003,4 @@ void DoConfigWindowProject()
 	g_noProject = true;
 	g_cfgNeedReload = false;
 	DialogBox(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_CONFIG), g_hwndMain, ConfigDlgProc);
-}
+}
