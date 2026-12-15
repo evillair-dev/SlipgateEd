@@ -363,6 +363,7 @@ MigrationBackup/
 FodyWeavers.xsd
 
 build/
+dist/
 .files/
 /icon1_bak.ico
 /about.bmp
@@ -387,3 +388,4 @@ build/
 /toolbar_surface48_preview.png
 /.gitignore
 /eqd_default.cfg
+/make_release.bat
