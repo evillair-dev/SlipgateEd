@@ -65,23 +65,15 @@ targetLink::targetLink(const std::string& n)
 
 void targetLink::incrementName()
 {
-	int increment;
-	char* num;
-	num = name.data();
-	num += strlen(num);
-	while (*(num - 1) >= '0' && *(num - 1) <= '9' && (num - 1) != name.data())
-		--num;
-
-	if (*num == 0)
-	{	// name has no number at the end, so bless it with the holy 2
-		increment = 2;
-	}
-	else
-	{
-		sscanf(num, "%i", &increment);
-		increment++;
-	}
-	sprintf(num, "%i", increment); // this may get a digit or two longer, but name has 8 characters of padding
+	// trailing digits are the counter: "door" -> "door2", "t9" -> "t10". Rebuilt as a new string
+	// (the old version sprintf'd past the end of the std::string's buffer)
+	size_t cut = name.size();
+	while (cut > 1 && name[cut - 1] >= '0' && name[cut - 1] <= '9')
+		--cut;
+	int increment = 2;
+	if (cut < name.size())
+		increment = atoi(name.c_str() + cut) + 1;
+	name = name.substr(0, cut) + std::to_string(increment);
 }
 
 // ==============================================

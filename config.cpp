@@ -134,7 +134,7 @@ const int cfgUIVarCount = sizeof(cfgUIVars) / sizeof(ConfigVar*);
 std::string g_buildCfg;	// File > Build Settings (tools, game, profiles, Quick Light), the sge_build.ini text kept in the settings file so it survives a rebuild
 ConfigVarString	cfgv_BuildSettings(g_buildCfg, "BuildSettings", "");
 ConfigVarString	cfgv_QuakePath(g_cfgEditor.QuakePath, "QuakePath", "c:/quake/");
-ConfigVarBool	cfgv_LogConsole(g_cfgEditor.LogConsole, "LogConsole", 0);
+ConfigVarBool	cfgv_LogConsole(g_cfgEditor.LogConsole, "LogConsole", 1);	// on for the betas: testers can send sge.log
 ConfigVarBool	cfgv_LoadLastMap(g_cfgEditor.LoadLastMap, "LoadLastMap", 1);
 ConfigVarInt	cfgv_AutosaveTime(g_cfgEditor.AutosaveTime, "AutosaveTime", 5);
 ConfigVarBool	cfgv_Autosave(g_cfgEditor.Autosave, "Autosave", 0);

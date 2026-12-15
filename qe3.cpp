@@ -615,40 +615,38 @@ QE_CheckOpenGLForErrors
 */
 void QE_CheckOpenGLForErrors (void)
 {
-    int	i;
-    while ((i = glGetError()) != GL_NO_ERROR)
-    {
+	// bounded: with no current context (or a lost one) some drivers, Wine/Mesa among them, keep
+	// returning an error forever and the old while() loop hung the editor. Each kind of error is
+	// also reported once, not every frame: a console flooded each frame slows to a crawl
+	static unsigned reported = 0;
+	for (int n = 0; n < 16; n++)
+	{
+		const GLenum i = glGetError();
+		if (i == GL_NO_ERROR)
+			return;
+		const char *what = nullptr;
+		unsigned bit = 0;
 		switch (i)
 		{
-		case GL_INVALID_ENUM:
-			Log::Print("OpenGL Error: GL_INVALID_ENUM\n");
-			break;
-		case GL_INVALID_VALUE:
-			Log::Print("OpenGL Error: GL_INVALID_VALUE\n");
-			break;
-		case GL_INVALID_OPERATION:
-			Log::Print("OpenGL Error: GL_INVALID_OPERATION\n");
-			break;
-		case GL_STACK_OVERFLOW:
-			Log::Print("OpenGL Error: GL_STACK_OVERFLOW\n");
-			break;
-		case GL_STACK_UNDERFLOW:
-			Log::Print("OpenGL Error: GL_STACK_UNDERFLOW\n");
-			break;
-		case GL_OUT_OF_MEMORY:
-			Log::Print("OpenGL Error: GL_OUT_OF_MEMORY\n");
-			break;
-		case GL_INVALID_FRAMEBUFFER_OPERATION:
-			Log::Print("OpenGL Error: GL_INVALID_FRAMEBUFFER_OPERATION\n");
-			break;
-		case GL_CONTEXT_LOST:
-			Log::Print("OpenGL Error: GL_CONTEXT_LOST\n");
-			break;
-		case GL_TABLE_TOO_LARGE:
-			Log::Print("OpenGL Error: GL_TABLE_TOO_LARGE\n");
-			break;
+		case GL_INVALID_ENUM: what = "GL_INVALID_ENUM"; bit = 1; break;
+		case GL_INVALID_VALUE: what = "GL_INVALID_VALUE"; bit = 2; break;
+		case GL_INVALID_OPERATION: what = "GL_INVALID_OPERATION"; bit = 4; break;
+		case GL_STACK_OVERFLOW: what = "GL_STACK_OVERFLOW"; bit = 8; break;
+		case GL_STACK_UNDERFLOW: what = "GL_STACK_UNDERFLOW"; bit = 16; break;
+		case GL_OUT_OF_MEMORY: what = "GL_OUT_OF_MEMORY"; bit = 32; break;
+		case GL_INVALID_FRAMEBUFFER_OPERATION: what = "GL_INVALID_FRAMEBUFFER_OPERATION"; bit = 64; break;
+		case GL_CONTEXT_LOST: what = "GL_CONTEXT_LOST"; bit = 128; break;
+		case GL_TABLE_TOO_LARGE: what = "GL_TABLE_TOO_LARGE"; bit = 256; break;
+		default: what = "unknown"; bit = 512; break;
 		}
-    }
+		if (!(reported & bit))
+		{
+			reported |= bit;
+			Log::Print(_S("OpenGL Error: %s (further ones of this kind are not shown)\n") << what);
+		}
+		if (i == GL_CONTEXT_LOST)
+			return;	// nothing more will clear
+	}
 }
 
 /*

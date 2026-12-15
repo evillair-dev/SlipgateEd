@@ -12,6 +12,12 @@
 #include "TextureTool.h"
 #include "WndMain.h"
 #include "ImGuiHost.h"
+
+// laptops with two GPUs: ask the NVIDIA / AMD drivers to run the editor on the fast GPU, not the integrated one
+extern "C" {
+	__declspec(dllexport) DWORD NvOptimusEnablement = 1;
+	__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
 #include "WndCamera.h"
 #include "WndConsole.h"
 #include "WndSurf.h"
@@ -228,12 +234,11 @@ void Main_Init()
 	{
 #endif
 		Main_MigrateOldFiles();
+		g_qeconfig.Load();	// first: Log::Init reads the LogConsole setting
 		Log::Init();
 		time(&lTime);
 		Log::Print(_S("%s\nSession Started: %s\n")<< g_qeAppName<< ctime(&lTime));
 		Log::Print(_S("Running in %s\n")<< g_qePath);
-
-		g_qeconfig.Load();
 		Theme::uiFontSize = 14;	// fixed: panels and dialogs are laid out for it (no longer a preference)
 		ImGuiHost::ThemeFromStyle();	// Win32 colors from the ImGui style, before any window exists
 
@@ -242,6 +247,19 @@ void Main_Init()
 		GLenum glewerr = glewInit();
 		if (glewerr != GLEW_OK)
 			Error(_S("GLEW init failed! %s") << *glewGetErrorString(glewerr));
+
+		// the panels (ImGui) and the 3D view need OpenGL 3.0. Without a real graphics driver Windows falls back
+		// to "GDI Generic" (OpenGL 1.1): the views then stay blank and the editor hangs. Say so instead
+		if (!GLEW_VERSION_3_0)
+		{
+			const char *rend = (const char*)glGetString(GL_RENDERER), *ver = (const char*)glGetString(GL_VERSION);
+			std::string msg = std::string("SlipgateEd needs OpenGL 3.0 or newer, but this PC gives it:\n\n")
+				+ (rend ? rend : "?") + "\nOpenGL " + (ver ? ver : "?")
+				+ "\n\nInstall or update the graphics card driver from NVIDIA, AMD or Intel. On a laptop with two GPUs, "
+				"set SlipgateEd.exe to use the high-performance GPU. Remote Desktop and some virtual machines cannot run it.";
+			Log::Error(msg.c_str());
+			MessageBoxA(g_hwndMain, msg.c_str(), "SlipgateEd: OpenGL too old", MB_OK | MB_ICONWARNING);
+		}
 
 		QE_Init();
 		Sys_DeltaTime();
