@@ -326,6 +326,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 	static float minlight = 0;
 	static vec3 skyAmbient(0);
 	static int budget = 0;
+	static double frameStart = 0;	// time spent working out light this frame is capped, so a big map stays responsive
 	const int shadowMode = g_cfgUI.LightShadows;
 	static unsigned stamp = 1, lastSig = 0;
 	static bool first = true;
@@ -340,6 +341,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 		minlight = 0;
 		skyAmbient = vec3(0);
 		budget = 4000;	// light points that may be worked out this frame
+		frameStart = Sys_DoubleTime();
 		unsigned sig = 2166136261u;
 		auto mix = [&](float f) { unsigned u; memcpy(&u, &f, 4); sig = (sig ^ u) * 16777619u; };
 		Brush *lists[2] = { &g_map.brActive, &g_brSelectedBrushes };
@@ -602,9 +604,10 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				memcpy(&u, &f, 4);
 				sig = (sig ^ u) * 16777619u;
 			}
-			if (shadowMode > 0 && face->litStamp != stamp && budget <= 0)
-				WndMain_UpdateWindows(W_CAMERA);	// not baked yet: draw it next frame
-			else if (face->litStamp != stamp || face->litSig != sig || face->litPts.empty())
+			const bool stale = face->litStamp != stamp || face->litSig != sig || face->litPts.empty();
+			if (stale && ((shadowMode > 0 && face->litStamp != stamp && budget <= 0) || Sys_DoubleTime() - frameStart > 0.012))
+				WndMain_UpdateWindows(W_CAMERA);	// over this frame's budget (points or ~12 ms): work it out next frame
+			else if (stale)
 			{
 				face->litStamp = stamp;
 				face->litSig = sig;

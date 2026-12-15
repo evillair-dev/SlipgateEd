@@ -17,8 +17,10 @@ void Log::Init()
 	if (g_cfgEditor.LogConsole)
 	{
 		std::string logPath;
-		logPath = "sge.log";
+		logPath = g_qePath + "\\sge.log";	// next to the settings: a relative name followed the working folder, which a file dialog (first-run Preferences) can move
 
+		// keep the last session's log: after a freeze or crash it is the one that tells what happened
+		MoveFileExA(logPath.c_str(), (g_qePath + "\\sge_last.log").c_str(), MOVEFILE_REPLACE_EXISTING);
 		g_logFile.open(logPath, std::ios::trunc | std::ios::out);
 
 		if (g_logFile.fail())
