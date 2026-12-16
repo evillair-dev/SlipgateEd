@@ -16,6 +16,7 @@ public:
 	void SplitCode() { splits.append("(),;"); }
 	void DoubleQuotedTokens(bool b = true) { dblQuotedTokens = b; }
 	void ParentheticalTokens(bool b = true) { parenTokens = b; }
+	void EscapedQuotes(bool b = true) { escapedQuotes = b; }	// \" inside a quoted token (map files, as TrenchBroom writes them)
 	bool AtEnd() { return ofs == str.length(); }
 	void Jump(size_t pos);
 
@@ -36,6 +37,7 @@ private:
 	std::string splits;
 	bool parenTokens = false;
 	bool dblQuotedTokens = true;
+	bool escapedQuotes = false;
 	bool currentInQuotes = false;
 	bool currentInParens = false;
 

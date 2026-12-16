@@ -70,6 +70,17 @@ std::string_view Tokenizer::Next()
 		if (closeQuote)
 		{
 			next = str.find(closeQuote, ofs + 1);
+			// TrenchBroom writes a quote inside a value as \" (e.g. "message" "Merry \"Xmas\""): not the end.
+			// the escape stays in the value, so it is written back out the same way
+			while (escapedQuotes && closeQuote == '\"' && next != -1)
+			{
+				size_t bs = 0;
+				while (next - bs > ofs + 1 && str[next - 1 - bs] == '\\')
+					++bs;
+				if (!(bs & 1))
+					break;
+				next = str.find(closeQuote, next + 1);
+			}
 			if (next == -1)
 			{
 				ofs = len;

@@ -12,6 +12,7 @@ MapParser::MapParser(const std::string_view data) :
 	schema(MapSchema::STANDARD)
 {
 	tokr.DoubleQuotedTokens();
+	tokr.EscapedQuotes();
 }
 
 MapParser::~MapParser() {}
