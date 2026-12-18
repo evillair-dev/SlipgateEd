@@ -241,7 +241,7 @@ void WndTexture::DoPopupMenu(int x, int y)
 
 	WndMain_CheckMenuItem(hMenu, ID_TEXTURES_HIDEUNUSED, g_cfgUI.HideUnusedTextures);
 	const int removeWad = 49950;
-	if (tg && mnum == 1)
+	if (tg && mnum == 1 && !tg->fromBsp)	// a .bsp group is not in the wad key
 	{
 		std::string label = "Remove " + tg->name + " from Map";
 		for (size_t i = 0; (i = label.find('&', i)) != std::string::npos; i += 2)

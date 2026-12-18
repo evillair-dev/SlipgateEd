@@ -59,6 +59,11 @@ namespace Textures
 	void WadDirectoryChanged();	// the Wad Directory setting changed: read the wads again from there
 	void MenuReloadGroup(TextureGroup* tg);
 
+	// textures from the map's compiled .bsp, for names no loaded wad has (the map file is left alone)
+	int LoadBspTextures(const std::string& bspPath, bool quiet);	// returns how many were added
+	int LoadMapBspTextures();	// the .bsp next to the map, or in the build / project maps folder
+	void MenuLoadBsp();
+
 	void SetTextureMode(const int mode);
 	void SetDrawMode(const int mode);
 };

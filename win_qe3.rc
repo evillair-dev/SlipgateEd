@@ -322,6 +322,7 @@ BEGIN
         MENUITEM "Reset &Window Scale",         ID_TEXTURES_RESETSCALE
         MENUITEM SEPARATOR
         MENUITEM "Load/&Add Wad...",            ID_TEXTURES_ADDWAD
+        MENUITEM "Load Missing from &BSP...",   ID_TEXTURES_LOADBSP
     END
     POPUP "&Region"
     BEGIN

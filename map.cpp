@@ -341,10 +341,20 @@ void Map::Load(const std::string& filename)
 		for (Texture *t = Textures::group_unknown.first; t; t = t->next)
 			broken.insert(t);
 		std::set<std::string> missing;
-		for (Brush *b = brActive.Next(); b != &brActive; b = b->Next())
-			for (Face *f = b->faces; f; f = f->fnext)
-				if (broken.count(f->texdef.Tex()))
-					missing.insert(f->texdef.Tex()->name);
+		auto findMissing = [&]() {
+			missing.clear();
+			for (Brush *b = brActive.Next(); b != &brActive; b = b->Next())
+				for (Face *f = b->faces; f; f = f->fnext)
+					if (broken.count(f->texdef.Tex()))
+						missing.insert(f->texdef.Tex()->name);
+		};
+		findMissing();
+		// the wads don't have them: the compiled map may (qbsp puts the textures in the .bsp)
+		if (!missing.empty() && Textures::LoadMapBspTextures())
+		{
+			BuildBrushData(brActive);
+			findMissing();
+		}
 		if (!missing.empty())
 		{
 			std::string names;

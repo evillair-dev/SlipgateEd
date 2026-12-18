@@ -44,6 +44,7 @@ public:
 	int	numTextures;
 	int id;
 	std::string name;
+	bool fromBsp = false;	// read from a compiled map, not a wad: never goes in the wad key, fills only missing names
 
 	Texture* ForName(const std::string& name);
 	Texture* ByColor(const vec3 oc);

@@ -17,6 +17,7 @@
 #include "WadReader.h"
 #include "TextureView.h"
 #include "WndMain.h"
+#include "points.h"
 #include <algorithm>
 #include <set>
 
@@ -242,6 +243,8 @@ void Textures::SyncMapWads()
 	std::set<std::string> usedBases;
 	for (TextureGroup *tg : groups)
 	{
+		if (tg->fromBsp)
+			continue;	// read from the compiled map: not a wad, never goes in the key
 		bool inUse = false;
 		for (Texture *t = tg->first; t && !inUse; t = t->next)
 		{
@@ -573,12 +576,22 @@ void Textures::RemoveFromNameMap(TextureGroup* tg)
 Textures::AddToNameMap
 ==================
 */
+static bool Tex_IsUnknown(const Texture* t)
+{
+	for (Texture* u = Textures::group_unknown.first; u; u = u->next)
+		if (u == t)
+			return true;
+	return false;
+}
+
 void Textures::AddToNameMap(TextureGroup* tg)
 {
 	Texture* old;
 	for (Texture* q = tg->first; q; q = q->next)
 	{
 		old = texMap[q->name];
+		if (tg->fromBsp && old && !Tex_IsUnknown(old))
+			continue;	// textures from a .bsp only fill in what no wad has
 		texMap[q->name] = q;
 	}
 
@@ -631,6 +644,8 @@ void Textures::ReloadGroup(std::vector<TextureGroup*>::iterator tgIt)
 	std::string wadpath;
 
 	oldwad = *tgIt;
+	if (oldwad->fromBsp)
+		return;	// not a wad: MenuReloadGroup reads the .bsp again
 	wadpath = Wad_FullPath(oldwad->name);
 	try
 	{
@@ -640,6 +655,8 @@ void Textures::ReloadGroup(std::vector<TextureGroup*>::iterator tgIt)
 	{
 		return;	// errors will already be in the console
 	}
+	if (!newwad)
+		return;	// the wad is gone or damaged: keep what was loaded
 
 	newwad->id = oldwad->id;
 
@@ -992,12 +1009,18 @@ the Wad Directory setting changed: everything is read again from the new folder
 */
 void Textures::WadDirectoryChanged()
 {
-	std::vector<std::string> names;
+	std::vector<std::string> names, bsps;
 	for (TextureGroup *tg : groups)
+	{
 		names.push_back(tg->name);
+		if (tg->fromBsp)
+			bsps.push_back(tg->name);
+	}
 	for (const std::string &w : names)
 		UnloadWad(w);
 	LoadWadsFromWadstring(g_map.world ? g_map.world->GetKeyValue("wad") : std::string());
+	for (const std::string &b : bsps)
+		LoadBspTextures(b, true);	// still fills whatever the new folder's wads lack
 	LibraryChanged();
 	g_map.BuildBrushData();
 }
@@ -1009,10 +1032,133 @@ Textures::MenuReloadGroup
 */
 void Textures::MenuReloadGroup(TextureGroup* tg)
 {
+	if (tg && tg->fromBsp)
+	{
+		std::string path = tg->name;
+		UnloadWad(path);
+		LoadBspTextures(path, false);
+		g_map.BuildBrushData();
+		return;
+	}
 	ReloadGroup(tg);
 	g_map.BuildBrushData();
 }
 
+
+/*
+==================
+Textures from a compiled map
+
+a map whose wads are gone can still show its textures if qbsp put them in the
+.bsp (it does unless run with -notex). they only fill in names no loaded wad
+has, sit in the browser as their own group, and never go in the wad key, so the
+map file is unchanged: to keep them, extract them to a wad with a wad tool
+==================
+*/
+static std::string Bsp_Find()
+{
+	if (g_map.name.empty())
+		return std::string();
+	std::string path = g_map.name;
+	size_t dot = path.find_last_of('.');
+	size_t slash = path.find_last_of("\\/");
+	std::string stem = (dot != std::string::npos && (slash == std::string::npos || dot > slash)) ? path.substr(0, dot) : path;
+	std::string base = slash == std::string::npos ? stem : stem.substr(slash + 1);
+	std::vector<std::string> cands;
+	cands.push_back(stem + ".bsp");	// next to the .map
+	for (std::string d : { g_buildMapsDir, g_project.mapPath })	// where the last build / the project puts them
+	{
+		if (d.empty())
+			continue;
+		if (d.back() != '/' && d.back() != '\\')
+			d.push_back('\\');
+		cands.push_back(d + base + ".bsp");
+	}
+	for (const std::string &c : cands)
+		if (IO::FileExists(c))
+			return c;
+	return std::string();
+}
+
+int Textures::LoadBspTextures(const std::string& bspPath, bool quiet)
+{
+	for (TextureGroup *tg : groups)
+		if (tg->fromBsp && !_stricmp(tg->name.c_str(), bspPath.c_str()))
+		{
+			UnloadWad(tg->name);	// read it fresh
+			break;
+		}
+
+	// only names nothing else has: a wad texture always wins
+	auto want = [](const std::string &lc) {
+		auto it = texMap.find(lc);
+		return it == texMap.end() || !it->second || Tex_IsUnknown(it->second);
+	};
+	int total = 0, noPixels = 0;
+	std::string why;
+	WadReader wl;
+	TextureGroup *tg = wl.ReadBsp(bspPath, want, total, noPixels, why);
+	if (!tg)
+	{
+		Log::Warning(_S("Couldn't read textures from %s: %s") << bspPath << why);
+		return 0;
+	}
+	if (!tg->numTextures)
+	{
+		if (noPixels && noPixels == total)
+			Log::Warning(_S("%s has no texture pixels (compiled with -notex?)") << bspPath);
+		else if (!quiet)
+			Log::Print(_S("%s has no textures the loaded wads are missing\n") << bspPath);
+		delete tg;
+		return 0;
+	}
+	const int added = tg->numTextures;
+	groups.push_back(tg);
+	AddToNameMap(tg);
+	LibraryChanged();
+	Log::PrintColor(_S("  Bsp  %s  (%i missing texture%s filled in; the wad key is unchanged)\n") << bspPath << added << (added == 1 ? "" : "s"), Log::DimColor);
+	if (noPixels)
+		Log::Warning(_S("%i texture%s in %s have no pixels (-notex)") << noPixels << (noPixels == 1 ? "" : "s") << bspPath);
+	return added;
+}
+
+int Textures::LoadMapBspTextures()
+{
+	std::string bsp = Bsp_Find();
+	if (bsp.empty())
+	{
+		Log::Print("No .bsp of this map found to take the missing textures from\n");
+		return 0;
+	}
+	return LoadBspTextures(bsp, true);
+}
+
+void Textures::MenuLoadBsp()
+{
+	char file[MAX_PATH] = {};
+	std::string found = Bsp_Find();
+	strncpy(file, found.c_str(), MAX_PATH - 1);
+	std::string dir;
+	if (found.empty() && !g_map.name.empty() && g_map.name.find_last_of("\\/") != std::string::npos)
+		dir = g_map.name.substr(0, g_map.name.find_last_of("\\/"));
+
+	OPENFILENAMEA ofn = {};
+	ofn.lStructSize = sizeof(ofn);
+	ofn.hwndOwner = g_hwndMain;
+	ofn.lpstrFilter = "Compiled Quake map (*.bsp)\0*.bsp\0All Files (*.*)\0*.*\0";
+	ofn.lpstrFile = file;
+	ofn.nMaxFile = sizeof(file);
+	ofn.lpstrInitialDir = dir.empty() ? NULL : dir.c_str();
+	ofn.lpstrTitle = "Load Missing Textures from BSP";
+	ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_LONGNAMES | OFN_EXPLORER | OFN_NOCHANGEDIR;
+	if (!GetOpenFileNameA(&ofn))
+		return;
+
+	Sys_BeginWait();
+	if (LoadBspTextures(file, false))
+		g_map.BuildBrushData();
+	Sys_EndWait();
+}
 
 /*
 ==================

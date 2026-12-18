@@ -290,6 +290,11 @@ bool TextureTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 		case ID_TEXTURES_ADDWAD:
 			DoAddWad();
 			break;
+		case ID_TEXTURES_LOADBSP:
+			Textures::MenuLoadBsp();
+			WndMain_SetInspectorMode(W_TEXTURE);
+			WndMain_UpdateWindows(W_SCENE | W_TEXTURE | W_SURF);
+			break;
 		}
 	}
 	return false;

@@ -101,8 +101,8 @@ static void TexList_Scan()
 		std::string base = TexList_Base(tg->name);
 		if (std::find(seen.begin(), seen.end(), base) != seen.end())
 			continue;
-		std::string label = base.size() > 4 ? base.substr(0, base.size() - 4) : base;
-		wads.push_back({ TLROW_GROUP, label, tg->name, tg->name, tg->numTextures, isInMap(base) });
+		std::string label = tg->fromBsp ? base : base.size() > 4 ? base.substr(0, base.size() - 4) : base;	// "e1m1.bsp" stays told apart from a wad
+		wads.push_back({ TLROW_GROUP, label, tg->name, tg->name, tg->numTextures, isInMap(base) || tg->fromBsp });
 	}
 	if (!g_texShowAll)	// just what the worldspawn's wad key lists
 		wads.erase(std::remove_if(wads.begin(), wads.end(), [](const texListRow_t &r) { return !r.inMap; }), wads.end());
@@ -522,7 +522,8 @@ void WndTexList_SetMapState(const std::map<std::string, std::string> &kv)
 		bool loaded = false;
 		for (TextureGroup *tg : Textures::groups)
 			loaded = loaded || tg->name == wad;
-		if (!loaded && IO::FileExists(wad))
+		const bool bsp = wad.size() > 4 && !_stricmp(wad.c_str() + wad.size() - 4, ".bsp");	// textures from a .bsp: not reloaded here
+		if (!loaded && !bsp && IO::FileExists(wad))
 		{
 			Textures::MenuLoadWad(wad);
 			for (TextureGroup *tg : Textures::groups)
