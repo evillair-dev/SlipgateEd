@@ -699,7 +699,8 @@ static bool EntDrag_Drop()
 PREVIEW
 
 the selected class, in 3D beside the class list: its model where the game
-has one, else a box in the class color. drag to turn it, wheel to zoom
+has one, else a box in the class color. left-drag the model onto a view to create it, right-drag to turn it,
+middle-drag to pan, wheel to zoom
 ========================================================================
 */
 
@@ -711,7 +712,8 @@ static struct {
 	int spawnflags;			// the selected entity's, so its variant shows (big ammo box, small health...)
 	float yaw = 30, pitch = 18, zoom = 1;
 	float panX, panY;		// world units along the view's right and up
-	int dragging;			// 0, 1 turning, 2 panning
+	int dragging;			// 0, 1 turning, 2 panning, 3 dragging the class out to a view
+	bool hover;				// the cursor is over the model's box: it shows, and the hand
 	POINT last;
 	const Models::animModel_t *anim;	// the class's .mdl with all its frames, if it has one
 	int animIndex;
@@ -898,6 +900,48 @@ static void EntPreview_Camera(const EntClass *ec, int w, int h, EntPreviewCam &c
 	cam.radius = radius;
 }
 
+// true if the client point (x, y) is over the class's box, as the preview shows it
+static bool EntPreview_HitBox(int x, int y)
+{
+	const EntClass *ec = g_ep.ec;
+	RECT cr;
+	if (!ec || !g_ep.wnd || !GetClientRect(g_ep.wnd, &cr) || cr.right <= 0 || cr.bottom <= 0)
+		return false;
+	EntPreviewCam cam;
+	EntPreview_Camera(ec, cr.right, cr.bottom, cam);
+	glm::mat4 inv = glm::inverse(cam.proj * cam.view);
+	float nx = (x + 0.5f) / cr.right * 2 - 1, ny = 1 - (y + 0.5f) / cr.bottom * 2;
+	glm::vec4 a = inv * glm::vec4(nx, ny, -1, 1), b = inv * glm::vec4(nx, ny, 1, 1);
+	vec3 org = vec3(a) / a.w, dir = vec3(b) / b.w - org;
+	float t0 = 0, t1 = 1;	// slabs, along the segment between the clip planes
+	for (int i = 0; i < 3; i++)
+	{
+		if (fabsf(dir[i]) < 1e-6f)
+		{
+			if (org[i] < cam.mn[i] || org[i] > cam.mx[i])
+				return false;
+			continue;
+		}
+		float ta = (cam.mn[i] - org[i]) / dir[i], tb = (cam.mx[i] - org[i]) / dir[i];
+		if (ta > tb)
+			std::swap(ta, tb);
+		t0 = max(t0, ta);
+		t1 = min(t1, tb);
+		if (t0 > t1)
+			return false;
+	}
+	return true;
+}
+
+static void EntPreview_SetHover(bool on)
+{
+	if (g_ep.hover == on)
+		return;
+	g_ep.hover = on;
+	if (g_ep.wnd)
+		InvalidateRect(g_ep.wnd, NULL, FALSE);
+}
+
 // the faint floor grid: its spacing and reach
 #define EP_GRID_STEP	16.0f
 static float EntPreview_GridExtent(const EntPreviewCam &cam)
@@ -1022,6 +1066,23 @@ static void EntPreview_Render(int w, int h)
 		}
 		EntPreview_Box(mn, mx, ec->color, tex);
 	}
+
+	if (g_ep.hover || g_ep.dragging == 3)
+	{	// under the cursor: its bounding box, through the model, so it can be picked up
+		glDisable(GL_DEPTH_TEST);
+		glColor3f(0.75f, 0.75f, 0.75f);
+		glBegin(GL_LINES);
+		for (int i = 0; i < 8; i++)
+			for (int k = 1; k < 8; k <<= 1)
+				if (!(i & k))
+				{
+					int j = i | k;
+					glVertex3f(i & 4 ? mx.x : mn.x, i & 2 ? mx.y : mn.y, i & 1 ? mx.z : mn.z);
+					glVertex3f(j & 4 ? mx.x : mn.x, j & 2 ? mx.y : mn.y, j & 1 ? mx.z : mn.z);
+				}
+		glEnd();
+		glEnable(GL_DEPTH_TEST);
+	}
 }
 
 static void EntPreview_Paint()
@@ -1099,14 +1160,51 @@ static LRESULT CALLBACK EntPreview_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARA
 	case WM_LBUTTONDOWN:
 	case WM_RBUTTONDOWN:
 	case WM_MBUTTONDOWN:
-		g_ep.dragging = msg == WM_MBUTTONDOWN ? 2 : 1;
+		if (g_ep.dragging)
+			return 0;	// one button at a time
+		EntPreview_SetHover(EntPreview_HitBox((short)LOWORD(lParam), (short)HIWORD(lParam)));
+		// left on the model picks it up; left beside it does nothing
+		if (msg == WM_LBUTTONDOWN && !g_ep.hover)
+			return 0;
+		g_ep.dragging = msg == WM_LBUTTONDOWN ? 3 : msg == WM_MBUTTONDOWN ? 2 : 1;
 		g_ep.last = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		g_entDrag.armed = g_entDrag.active = false;
+		if (g_ep.dragging == 3)
+			EntDrag_Arm(g_ep.ec);	// left: the class goes to the views, like from the list
+		else
+			SetCursor(LoadCursor(NULL, IDC_SIZEALL));	// turning or panning, not the grab hand
 		SetCapture(wnd);
 		return 0;
+	case WM_SETCURSOR:
+		if (LOWORD(lParam) == HTCLIENT && !g_ep.dragging)
+		{	// the hand only over the model: that's what can be dragged out
+			SetCursor(LoadCursor(NULL, g_ep.hover ? IDC_HAND : IDC_ARROW));
+			return TRUE;
+		}
+		break;
+	case WM_MOUSELEAVE:
+		if (!g_ep.dragging)
+			EntPreview_SetHover(false);
+		return 0;
 	case WM_MOUSEMOVE:
+		if (!g_ep.dragging)
+		{
+			TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, wnd, 0 };
+			TrackMouseEvent(&tme);
+			EntPreview_SetHover(EntPreview_HitBox((short)LOWORD(lParam), (short)HIWORD(lParam)));
+			SetCursor(LoadCursor(NULL, g_ep.hover ? IDC_HAND : IDC_ARROW));
+			return 0;
+		}
+		if (g_ep.dragging == 3 && GetCapture() == wnd)
+		{
+			if (!EntDrag_Move() && !g_entDrag.armed)
+				SetCursor(LoadCursor(NULL, IDC_NO));	// worldspawn: nothing to drag
+			return 0;
+		}
 		if (g_ep.dragging && GetCapture() == wnd)
 		{
 			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			SetCursor(LoadCursor(NULL, IDC_SIZEALL));
 			if (g_ep.dragging == 2)
 			{	// pan: about one pixel per pixel at the model's distance
 				RECT cr;
@@ -1130,10 +1228,34 @@ static LRESULT CALLBACK EntPreview_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARA
 	case WM_RBUTTONUP:
 	case WM_MBUTTONUP:
 	case WM_CAPTURECHANGED:
+	{
+		int was = g_ep.dragging;
+		if (msg != WM_CAPTURECHANGED && was != (msg == WM_LBUTTONUP ? 3 : msg == WM_MBUTTONUP ? 2 : 1))
+			return 0;	// not the button that started it
 		g_ep.dragging = 0;
 		if (msg != WM_CAPTURECHANGED && GetCapture() == wnd)
-			ReleaseCapture();
+			ReleaseCapture();	// comes back as WM_CAPTURECHANGED with nothing left to do
+		{	// the box stays only if the cursor is still on it
+			POINT c;
+			GetCursorPos(&c);
+			ScreenToClient(wnd, &c);
+			RECT cr;
+			GetClientRect(wnd, &cr);
+			EntPreview_SetHover(PtInRect(&cr, c) && EntPreview_HitBox(c.x, c.y));
+			InvalidateRect(wnd, NULL, FALSE);
+		}
+		if (was == 3)
+		{
+			if (msg == WM_LBUTTONUP)
+				EntDrag_Drop();
+			else
+			{	// lost the mouse (alt-tab...): no drop
+				g_entDrag.armed = g_entDrag.active = false;
+				EntDrag_SetGhost(-1, vec3(0));
+			}
+		}
 		return 0;
+	}
 	case WM_TIMER:
 		if (wParam == EP_TIMER && IsWindowVisible(wnd))
 			InvalidateRect(wnd, NULL, FALSE);
@@ -1157,7 +1279,7 @@ static void EntPreview_Create(HWND parent)
 	wc.style = CS_OWNDC;
 	wc.lpfnWndProc = EntPreview_Proc;
 	wc.hInstance = g_qeglobals.d_hInstance;
-	wc.hCursor = LoadCursor(NULL, IDC_HAND);	// it can be grabbed: turned, or dragged out to a view
+	wc.hCursor = LoadCursor(NULL, IDC_ARROW);	// the hand shows over the model only (WM_SETCURSOR)
 	wc.lpszClassName = "EqdEntPreview";
 	RegisterClassA(&wc);
 	g_ep.wnd = CreateWindowExA(0, "EqdEntPreview", "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_BORDER,
