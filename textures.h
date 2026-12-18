@@ -63,6 +63,7 @@ namespace Textures
 	int LoadBspTextures(const std::string& bspPath, bool quiet);	// returns how many were added
 	int LoadMapBspTextures();	// the .bsp next to the map, or in the build / project maps folder
 	void MenuLoadBsp();
+	void MenuExtractWad();	// Tools: write a .bsp's textures out as a .wad
 
 	void SetTextureMode(const int mode);
 	void SetDrawMode(const int mode);

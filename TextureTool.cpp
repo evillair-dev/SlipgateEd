@@ -290,6 +290,9 @@ bool TextureTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 		case ID_TEXTURES_ADDWAD:
 			DoAddWad();
 			break;
+		case ID_TOOLS_EXTRACTWAD:
+			Textures::MenuExtractWad();
+			break;
 		case ID_TEXTURES_LOADBSP:
 			Textures::MenuLoadBsp();
 			WndMain_SetInspectorMode(W_TEXTURE);

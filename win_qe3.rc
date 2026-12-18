@@ -219,6 +219,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Select Entity Color...\tK",  ID_MISC_SELECTENTITYCOLOR
         MENUITEM "Se&t Entity Key/Values...",   ID_TOOLS_SETENTITYKEYS
+        MENUITEM "Extract .&wad from .BSP...",  ID_TOOLS_EXTRACTWAD
         MENUITEM "C&onnect Entities\tCtrl+K",   ID_SELECTION_CONNECT
         MENUITEM "Move to &World\tCtrl+U",      ID_SELECTION_UNGROUPENTITY
         MENUITEM "Move to E&ntity\tCtrl+I",     ID_SELECTION_INSERTBRUSH

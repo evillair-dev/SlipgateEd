@@ -20,6 +20,7 @@
 #include "points.h"
 #include <algorithm>
 #include <set>
+#include <fstream>
 
 
 int		g_nTextureMode = GL_LINEAR_MIPMAP_LINEAR; // default
@@ -1158,6 +1159,172 @@ void Textures::MenuLoadBsp()
 	if (LoadBspTextures(file, false))
 		g_map.BuildBrushData();
 	Sys_EndWait();
+}
+
+/*
+==================
+Textures::MenuExtractWad
+
+Tools > Extract .wad from .BSP: copies every texture that has pixels from a
+compiled map's texture lump into a new WAD2 (the miptex lumps go across as they
+are, so nothing is converted and the palette stays the engine's). textures with
+no pixels (-notex) are skipped and counted
+==================
+*/
+void Textures::MenuExtractWad()
+{
+	char file[MAX_PATH] = {};
+	std::string found = Bsp_Find();
+	strncpy(file, found.c_str(), MAX_PATH - 1);
+
+	OPENFILENAMEA ofn = {};
+	ofn.lStructSize = sizeof(ofn);
+	ofn.hwndOwner = g_hwndMain;
+	ofn.lpstrFilter = "Compiled Quake map (*.bsp)\0*.bsp\0All Files (*.*)\0*.*\0";
+	ofn.lpstrFile = file;
+	ofn.nMaxFile = sizeof(file);
+	ofn.lpstrTitle = "Extract .wad from .BSP - choose the .bsp";
+	ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_LONGNAMES | OFN_EXPLORER | OFN_NOCHANGEDIR;
+	if (!GetOpenFileNameA(&ofn))
+		return;
+	const std::string bsp = file;
+
+	std::ifstream f(bsp, std::ios::binary);
+	if (!f)
+	{
+		Log::Warning(_S("Extract wad: couldn't open %s") << bsp);
+		return;
+	}
+	f.seekg(0, std::ios::end);
+	const long long fileSize = (long long)f.tellg();
+	f.seekg(0, std::ios::beg);
+	int header[1 + 15 * 2] = {};
+	if (fileSize < (long long)sizeof(header) || !f.read((char*)header, sizeof(header)))
+	{
+		Log::Warning(_S("Extract wad: %s is too short to be a .bsp") << bsp);
+		return;
+	}
+	const int version = header[0];
+	const int VER_BSP2 = 'B' | ('S' << 8) | ('P' << 16) | ('2' << 24), VER_BSP2RMQ = '2' | ('P' << 8) | ('S' << 16) | ('B' << 24);
+	if (version != 29 && version != VER_BSP2 && version != VER_BSP2RMQ)
+	{
+		Log::Warning(_S("Extract wad: %s is not a Quake .bsp (BSP29, BSP2 or 2PSB)") << bsp);
+		return;
+	}
+	const long long lumpOfs = header[1 + 2 * 2], lumpLen = header[1 + 2 * 2 + 1];
+	if (lumpLen < 4 || lumpOfs < 0 || lumpOfs + lumpLen > fileSize)
+	{
+		Log::Warning(_S("Extract wad: %s has no texture lump") << bsp);
+		return;
+	}
+	std::vector<char> lump((size_t)lumpLen);
+	f.seekg(lumpOfs, std::ios::beg);
+	if (!f.read(lump.data(), lumpLen))
+	{
+		Log::Warning(_S("Extract wad: couldn't read the texture lump of %s") << bsp);
+		return;
+	}
+	const int count = *(const int*)lump.data();
+	if (count < 0 || 4 + (long long)count * 4 > lumpLen)
+	{
+		Log::Warning(_S("Extract wad: the texture lump of %s is damaged") << bsp);
+		return;
+	}
+	const int* ofs = (const int*)(lump.data() + 4);
+
+	struct Entry { std::string name; long long start, size; };
+	std::vector<Entry> list;
+	std::set<std::string> seen;
+	int noPixels = 0, bad = 0;
+	for (int i = 0; i < count; ++i)
+	{
+		if (ofs[i] < 0 || ofs[i] + 40LL > lumpLen)
+		{
+			noPixels++;	// -1: qbsp found no such texture
+			continue;
+		}
+		const char* p = lump.data() + ofs[i];
+		char name[17] = {};
+		memcpy(name, p, 16);
+		if (!name[0])
+			continue;
+		const int w = *(const int*)(p + 16), h = *(const int*)(p + 20), o0 = *(const int*)(p + 24);
+		if (w < 1 || h < 1 || w > 4096 || h > 4096 || (w & 15) || (h & 15))
+		{
+			bad++;
+			continue;
+		}
+		if (o0 <= 0)
+		{
+			noPixels++;	// header only: -notex
+			continue;
+		}
+		const long long size = (long long)o0 + (long long)w * h * 85 / 64;	// four mip levels
+		if ((long long)ofs[i] + size > lumpLen)
+		{
+			noPixels++;
+			continue;
+		}
+		std::string lc = name;
+		strlib::ToLower(lc);
+		if (!seen.insert(lc).second)
+			continue;	// the same texture twice
+		list.push_back({ name, ofs[i], size });
+	}
+	if (list.empty())
+	{
+		Log::Warning(_S("Extract wad: %s has no textures with pixels (compiled with -notex?)") << bsp);
+		return;
+	}
+
+	std::string outDef = bsp.substr(0, bsp.find_last_of('.')) + ".wad";
+	char out[MAX_PATH] = {};
+	strncpy(out, outDef.c_str(), MAX_PATH - 1);
+	OPENFILENAMEA sfn = {};
+	sfn.lStructSize = sizeof(sfn);
+	sfn.hwndOwner = g_hwndMain;
+	sfn.lpstrFilter = "Quake wad (*.wad)\0*.wad\0";
+	sfn.lpstrFile = out;
+	sfn.nMaxFile = sizeof(out);
+	sfn.lpstrDefExt = "wad";
+	sfn.lpstrTitle = "Extract .wad from .BSP - save the .wad";
+	sfn.Flags = OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT | OFN_LONGNAMES | OFN_EXPLORER | OFN_NOCHANGEDIR;
+	if (!GetSaveFileNameA(&sfn))
+		return;
+
+	std::vector<char> data;
+	data.resize(12);
+	struct Dir { int filepos, disksize, size; char type, comp, pad[2]; char name[16]; };
+	std::vector<Dir> dir;
+	for (const Entry& e : list)
+	{
+		Dir d = {};
+		d.filepos = (int)data.size();
+		d.disksize = d.size = (int)e.size;
+		d.type = 0x44;	// miptex
+		memcpy(d.name, e.name.c_str(), e.name.size() < 16 ? e.name.size() : 16);
+		dir.push_back(d);
+		data.insert(data.end(), lump.data() + e.start, lump.data() + e.start + e.size);
+		while (data.size() & 3)
+			data.push_back(0);
+	}
+	memcpy(data.data(), "WAD2", 4);
+	*(int*)(data.data() + 4) = (int)dir.size();
+	*(int*)(data.data() + 8) = (int)data.size();
+	const char* dp = (const char*)dir.data();
+	data.insert(data.end(), dp, dp + dir.size() * sizeof(Dir));
+
+	std::ofstream o(out, std::ios::binary | std::ios::trunc);
+	if (!o || !o.write(data.data(), (std::streamsize)data.size()))
+	{
+		Log::Warning(_S("Extract wad: couldn't write %s") << out);
+		return;
+	}
+	Log::Print(_S("Extracted %i textures from %s to %s\n") << (int)list.size() << bsp << out);
+	if (noPixels)
+		Log::Warning(_S("%i texture%s skipped: no pixels (-notex)") << noPixels << (noPixels == 1 ? "" : "s"));
+	if (bad)
+		Log::Warning(_S("%i texture%s skipped: odd size") << bad << (bad == 1 ? "" : "s"));
 }
 
 /*
