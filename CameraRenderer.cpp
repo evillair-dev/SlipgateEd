@@ -317,7 +317,7 @@ at each face corner is kept on the face until the lights or the face change
 */
 void CameraRenderer::DrawLightPass(Brush *pList)
 {
-	struct light_t { vec3 org, color; float light, wait; vec3 dir; bool oneSided; float off; };
+	struct light_t { vec3 org, color; float light, wait; vec3 dir; bool oneSided; float off; bool spot = false; vec3 spotDir = vec3(0, 0, -1); float cosOut = -1, cosIn = -1; };
 	static std::vector<light_t> lights;
 	static std::vector<Brush *> occluders;	// solid world brushes that block light
 	static std::vector<std::pair<std::string, light_t>> surfaceLights;	// lights with a _surface key: texture name, the light
@@ -345,6 +345,8 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 		unsigned sig = 2166136261u;
 		auto mix = [&](float f) { unsigned u; memcpy(&u, &f, 4); sig = (sig ^ u) * 16777619u; };
 		Brush *lists[2] = { &g_map.brActive, &g_brSelectedBrushes };
+		std::unordered_map<std::string, vec3> named;	// targetname -> origin, for spotlights aimed with "target" (filled on first use)
+		bool namedFilled = false;
 		for (Brush *l : lists)
 			for (Brush *br = l->Next(); br != l; br = br->Next())
 			{
@@ -372,6 +374,47 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				lt.dir = vec3(0, 0, 1);
 				lt.oneSided = false;
 				lt.off = hasColor ? 0 : -1;	// surface lights: -1 = no _color, take the texture's own colour
+				{	// spotlight (ericw-tools): "target" (aims at that entity) or "mangle" (yaw pitch roll) gives the direction,
+					// "angle" the cone (default 40), "_softangle" the inner cone at full strength (0 = hard edge)
+					std::string tgt = e->GetKeyValue("target");
+					vec3 m;
+					if (!tgt.empty())
+					{
+						if (!namedFilled)
+						{
+							namedFilled = true;
+							for (Entity *te = g_map.entities.Next(); te != &g_map.entities; te = te->Next())
+							{
+								std::string tn = te->GetKeyValue("targetname");
+								if (!tn.empty())
+									named[tn] = te->GetOrigin();
+							}
+						}
+						auto it = named.find(tgt);
+						if (it != named.end() && glm::length(it->second - lt.org) > 0.01f)
+						{
+							lt.spot = true;
+							lt.spotDir = glm::normalize(it->second - lt.org);
+						}
+					}
+					if (!lt.spot && e->GetKeyValueVector("mangle", m))
+					{
+						const float yaw = glm::radians(m.x), pit = glm::radians(m.y);
+						lt.spot = true;
+						lt.spotDir = vec3(cosf(yaw) * cosf(pit), sinf(yaw) * cosf(pit), sinf(pit));
+					}
+					if (lt.spot)
+					{
+						float ang = e->GetKeyValueFloat("angle");
+						if (ang <= 0)
+							ang = 40;
+						float soft = e->GetKeyValueFloat("_softangle");
+						if (soft <= 0 || soft > ang)
+							soft = max(1.0f, ang - 3.0f);	// hard edge: a 1.5 degree feather, like the lightmap's own blur
+						lt.cosOut = cosf(glm::radians(ang * 0.5f));
+						lt.cosIn = cosf(glm::radians(soft * 0.5f));
+					}
+				}
 				std::string surf = e->GetKeyValue("_surface");
 				if (!surf.empty())
 				{	// a surface light: not a point itself, every face with that texture emits it instead
@@ -381,6 +424,10 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				lights.push_back(lt);
 				mix(lt.org.x); mix(lt.org.y); mix(lt.org.z);
 				mix(lt.light); mix(lt.wait); mix(lt.color.x); mix(lt.color.y); mix(lt.color.z);
+				if (lt.spot)
+				{
+					mix(lt.spotDir.x); mix(lt.spotDir.y); mix(lt.spotDir.z); mix(lt.cosOut); mix(lt.cosIn);
+				}
 			}
 		if (!surfaceLights.empty())
 		{	// sample points on the faces that carry the texture, each one a light pushing out of the face
@@ -628,12 +675,54 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				for (int i = 0; i < count; i++)
 					rad = max(rad, glm::length(vec3(w[i]->point) - centre));
 
-				const float maxEdge = shadowMode == 0 ? 1e9f : (shadowMode == 1 ? 96.0f : 40.0f);
+				// only the lights that can reach this face
+				std::vector<const light_t *> nearLights;
+				bool spotNear = false;
+				for (const light_t &lt : lights)
+				{
+					if (glm::length(lt.org - centre) - rad > lt.light / lt.wait)
+						continue;
+					if (glm::dot(n, lt.org) - face->plane.dist < -0.5f)	// behind the face's plane
+						continue;
+					if (lt.spot)
+					{	// whole face outside the cone: skip it
+						const vec3 tc = centre - lt.org;
+						const float tl = glm::length(tc);
+						if (tl > rad + 1.0f && glm::dot(lt.spotDir, tc / tl) < cosf(min(3.14159f, acosf(max(-1.0f, min(1.0f, lt.cosOut))) + asinf(min(1.0f, rad / tl)))))
+							continue;
+						spotNear = true;
+					}
+					nearLights.push_back(&lt);
+				}
+				float maxEdge = shadowMode == 0 ? 1e9f : (shadowMode == 1 ? 96.0f : 40.0f);
+				if (spotNear)
+					maxEdge = min(maxEdge, 32.0f);	// a cone's edge needs points close enough to show its shape
 				struct pv { vec3 p, st; };
 				std::function<void(const pv &, const pv &, const pv &, int)> sub = [&](const pv &a, const pv &b, const pv &c, int depth)
 				{
 					const float e = max(glm::length(a.p - b.p), max(glm::length(b.p - c.p), glm::length(c.p - a.p)));
-					if (e > maxEdge && depth < 5)
+					bool edgeCut = false;	// a spot cone's edge crosses this triangle: cut finer there only
+					if (spotNear && e > 3.0f && depth < 11)
+						for (const light_t *pl : nearLights)
+						{
+							if (!pl->spot)
+								continue;
+							int inOut = 0, inIn = 0;
+							for (const pv *v : { &a, &b, &c })
+							{
+								const vec3 dv = v->p - pl->org;
+								const float dl = glm::length(dv);
+								const float f = dl > 0.01f ? glm::dot(pl->spotDir, dv / dl) : 1.0f;
+								inOut += f > pl->cosOut;
+								inIn += f >= pl->cosIn;
+							}
+							if ((inOut != 0 && inOut != 3) || (inIn != 0 && inIn != 3))
+							{
+								edgeCut = true;
+								break;
+							}
+						}
+					if ((e > maxEdge && depth < 5) || edgeCut)
 					{
 						const pv ab = { (a.p + b.p) * 0.5f, (a.st + b.st) * 0.5f }, bc = { (b.p + c.p) * 0.5f, (b.st + c.st) * 0.5f }, ca = { (c.p + a.p) * 0.5f, (c.st + a.st) * 0.5f };
 						sub(a, ab, ca, depth + 1);
@@ -659,16 +748,6 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				if (shadowMode > 0)
 					budget -= (int)face->litPts.size();
 
-				// only the lights that can reach this face
-				std::vector<const light_t *> nearLights;
-				for (const light_t &lt : lights)
-				{
-					if (glm::length(lt.org - centre) - rad > lt.light / lt.wait)
-						continue;
-					if (glm::dot(n, lt.org) - face->plane.dist < -0.5f)	// behind the face's plane
-						continue;
-					nearLights.push_back(&lt);
-				}
 				if (!nearLights.empty() || skyAmbient.x + skyAmbient.y + skyAmbient.z > 0)
 					for (size_t i = 0; i < face->litPts.size(); i++)
 					{
@@ -685,11 +764,20 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 							const float c = glm::dot(n, d / dist);
 							if (c <= 0)
 								continue;
+							float spotK = 1.0f;
+							if (lt.spot)
+							{	// outside the cone: nothing; between the soft and outer cone: fades out (as ericw-tools does)
+								const float f = glm::dot(lt.spotDir, -d / dist);
+								if (f <= lt.cosOut)
+									continue;
+								if (f < lt.cosIn)
+									spotK = (f - lt.cosOut) / (lt.cosIn - lt.cosOut);
+							}
 							if (lt.oneSided && glm::dot(lt.dir, p - lt.org) + lt.off < -0.5f)	// nothing behind the emitting face (the point sits "off" units out from it)
 								continue;
 							if (shadowMode > 0 && !occluders.empty() && blocked(lt, p + n * 1.5f))
 								continue;
-							face->litCols[i] += lt.color * (val / 255.0f * (0.5f + 0.5f * c));
+							face->litCols[i] += lt.color * (val * spotK / 255.0f * (0.5f + 0.5f * c));
 						}
 					}
 				for (const vec3 &c : face->litCols)
