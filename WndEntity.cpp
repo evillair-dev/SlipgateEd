@@ -725,7 +725,10 @@ static struct {
 	DWORD animStart;
 	HWND combo;				// picks the animation
 	bool hiddenForDrag;		// out of the way while a splitter is dragged
+	bool noDrag;			// the Add Entity dialog's: no drag-create from the model
 } g_ep;
+static decltype(g_ep) g_epSaved;	// the panel's state while the Add Entity dialog has its own preview
+static bool g_epSwapped;
 
 #define EP_COMBO_H	24
 #define EP_TIMER	1
@@ -940,6 +943,7 @@ static bool EntPreview_HitBox(int x, int y)
 
 static void EntPreview_SetHover(bool on)
 {
+	on = on && !g_ep.noDrag;
 	if (g_ep.hover == on)
 		return;
 	g_ep.hover = on;
@@ -1158,7 +1162,8 @@ static LRESULT CALLBACK EntPreview_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARA
 	{
 		PAINTSTRUCT ps;
 		BeginPaint(wnd, &ps);
-		EntPreview_Paint();
+		if (!g_epSwapped || wnd == g_ep.wnd)	// the panel's own waits while the dialog's is up
+			EntPreview_Paint();
 		EndPaint(wnd, &ps);
 		return 0;
 	}
@@ -1262,7 +1267,7 @@ static LRESULT CALLBACK EntPreview_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARA
 		return 0;
 	}
 	case WM_TIMER:
-		if (wParam == EP_TIMER && IsWindowVisible(wnd))
+		if (wParam == EP_TIMER && IsWindowVisible(wnd) && (!g_epSwapped || wnd == g_ep.wnd))
 			InvalidateRect(wnd, NULL, FALSE);
 		return 0;
 
@@ -4724,3 +4729,430 @@ void WndEntity::RefreshEditEntityFlags(int inFlags, bool first)
 WndEntity::RefreshEditEntity
 ==============
 */
+
+/*
+========================================================================
+
+ADD ENTITY DIALOG
+
+the dialog of the 2D views' right-click Create menus: the Entity panel's
+class list (filter, category), 3D preview and description, with Add / Cancel.
+the position comes from the click, so there is no dragging here
+========================================================================
+*/
+
+struct entAddBoxes_t { entBox_t title, filter, cat, list, preview, anim, desc, add, cancel; };
+
+#define EA_W	560		// client size
+#define EA_H	380
+
+static entAddBoxes_t EntAdd_Layout(int w, int h)
+{
+	const int m = 8, gap = 6, rowH = 22, btnW = 64, descH = 64, titleH = 18;
+	entAddBoxes_t L;
+	const int lw = max(150, min(230, w * 38 / 100));
+	L.filter = entBox_t{ m, m, lw, rowH };
+	L.cat = entBox_t{ m, m + rowH + gap, lw, rowH };
+	const int top = m + 2 * (rowH + gap);
+	L.list = entBox_t{ m, top, lw, max(40, h - m - top) };
+	const int rx = m + lw + m, rw = max(60, w - rx - m);
+	L.title = entBox_t{ rx, m, rw, titleH };
+	const int btnY = h - m - rowH;
+	L.desc = entBox_t{ rx, btnY - gap - descH, rw, descH };
+	L.anim = entBox_t{ rx, L.desc.y - gap - rowH, rw, rowH };
+	const int py = m + titleH + 2;
+	L.preview = entBox_t{ rx, py, rw, max(40, L.anim.y - gap - py) };
+	L.add = entBox_t{ rx + rw - 2 * btnW - gap, btnY, btnW, rowH };
+	L.cancel = entBox_t{ rx + rw - btnW, btnY, btnW, rowH };
+	return L;
+}
+
+class EntAddPanel : public ImGuiHost
+{
+public:
+	EntAddPanel() { name = "EntAddPanel"; vbits = 0; minWidth = minHeight = 1; }
+	void Initialize(HWND dlg_, bool point_, bool brush_, bool (*make_)(EntClass *))
+	{
+		dlg = dlg_;
+		point = point_;
+		brush = brush_;
+		make = make_;
+		Create();
+		SetWindowLong(wHwnd, GWL_EXSTYLE, 0);
+		SetWindowLong(wHwnd, GWL_STYLE, WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_TABSTOP);
+		SetParent(wHwnd, dlg);
+		RECT c;
+		GetClientRect(dlg, &c);
+		SetWindowPos(wHwnd, HWND_BOTTOM, 0, 0, c.right, c.bottom, SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+	}
+
+protected:
+	HWND dlg = NULL;
+	bool point = true, brush = true;
+	bool (*make)(EntClass *) = nullptr;
+	std::vector<EntClass *> list;
+	int sel = -1, cat = 0;
+	char filter[64] = "";
+	bool scroll = false, focusFilter = true, listDirty = true;
+	std::vector<char> descBuf;
+	EntClass *descFor = nullptr;
+	std::vector<std::function<void()>> todo;
+
+	// work for after the frame (windows and dialogs must not change while ImGui draws)
+	void Later(std::function<void()> f)
+	{
+		todo.push_back(std::move(f));
+		PostMessage(wHwnd, WM_APP + 7, 0, 0);
+	}
+
+	void Select(int i)
+	{
+		if (i < 0 || i >= (int)list.size())
+			return;
+		sel = i;
+		scroll = true;
+		EntClass *ec = list[i];
+		Later([ec]() { EntPreview_Set(ec); });
+	}
+
+	void Refill()
+	{
+		EntClass *prev = (sel >= 0 && sel < (int)list.size()) ? list[sel] : nullptr;
+		std::string f(filter);
+		for (char &c : f)
+			c = (char)tolower((unsigned char)c);
+		list.clear();
+		for (auto it = EntClass::cbegin(); it != EntClass::cend(); it++)
+		{
+			EntClass *pec = *it;
+			if (pec->IsPointClass() ? !point : !brush)
+				continue;
+			std::string n(pec->name);
+			if (!InEntCategory(n, cat))
+				continue;
+			if (!f.empty())
+			{
+				for (char &c : n)
+					c = (char)tolower((unsigned char)c);
+				if (n.find(f) == std::string::npos)
+					continue;
+			}
+			list.push_back(pec);
+		}
+		std::sort(list.begin(), list.end(), [](const EntClass *a, const EntClass *b) { return _stricmp(a->name.c_str(), b->name.c_str()) < 0; });
+		sel = -1;
+		for (int i = 0; i < (int)list.size(); i++)
+			if (list[i] == prev)
+				sel = i;
+		if (sel >= 0)
+			scroll = true;
+		else if (!list.empty())
+			Select(0);
+	}
+
+	void Add()
+	{
+		if (sel < 0 || sel >= (int)list.size())
+			return;
+		EntClass *ec = list[sel];
+		Later([this, ec]() {
+			if (make && make(ec))
+				EndDialog(dlg, 1);
+		});
+	}
+
+	void Draw() override;
+	int WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam) override
+	{
+		if (uMsg == WM_GETDLGCODE)
+			return DLGC_WANTALLKEYS | DLGC_WANTCHARS | DLGC_WANTARROWS | DLGC_WANTTAB;
+		if (uMsg == WM_APP + 7)
+		{
+			std::vector<std::function<void()>> run;
+			run.swap(todo);
+			for (auto &f : run)
+				f();
+			Redraw();
+			return 0;
+		}
+		return ImGuiHost::WindowProcedure(uMsg, wParam, lParam);
+	}
+};
+
+void EntAddPanel::Draw()
+{
+	ImGuiIO &io = ImGui::GetIO();
+	const entAddBoxes_t L = EntAdd_Layout((int)io.DisplaySize.x, (int)io.DisplaySize.y);
+	if (listDirty)
+	{
+		listDirty = false;
+		Refill();
+	}
+	ImGui::SetNextWindowPos(ImVec2(0, 0));
+	ImGui::SetNextWindowSize(io.DisplaySize);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+	ImGui::Begin("##entadd", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove
+		| ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBringToFrontOnFocus);
+	ImGui::PopStyleVar();
+	ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);
+	ImDrawList *dl = ImGui::GetWindowDrawList();
+	const bool popupOpen = ImGui::IsPopupOpen((ImGuiID)0, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+
+	// filter
+	{
+		const ImGuiID id = ImGui::GetID("##filter");
+		const bool typing = ImGui::GetActiveID() == id, wasEmpty = !filter[0];
+		if (focusFilter)
+		{
+			ImGui::SetKeyboardFocusHere();
+			focusFilter = false;
+		}
+		ImGui::SetCursorPos(EntAt(L.filter));
+		ImGui::SetNextItemWidth((float)L.filter.w);
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(24, EntPadY((float)L.filter.h)));
+		if (ImGui::InputTextWithHint("##filter", "Filter entities...", filter, sizeof(filter), ImGuiInputTextFlags_EscapeClearsAll))
+			listDirty = true;
+		ImGui::PopStyleVar();
+		const ImU32 ink = IM_COL32(150, 152, 155, 255);
+		ImVec2 o = EntAt(L.filter, 4, floorf((L.filter.h - 16) * 0.5f));
+		ImVec2 w0 = ImGui::GetWindowPos();
+		o = ImVec2(o.x + w0.x, o.y + w0.y);
+		dl->AddCircle(ImVec2(o.x + 6.5f, o.y + 6.5f), 4.4f, ink, 0, 1.6f);
+		dl->AddLine(ImVec2(o.x + 9.8f, o.y + 9.8f), ImVec2(o.x + 13.4f, o.y + 13.4f), ink, 2.4f);
+
+		// keys: arrows move the pick, Enter adds, Esc leaves (or clears the filter first)
+		const int n = (int)list.size();
+		if (!popupOpen && n)
+		{
+			if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+				Select(min(n - 1, max(0, sel) + (sel < 0 ? 0 : 1)));
+			if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+				Select(max(0, sel - 1));
+			if (ImGui::IsKeyPressed(ImGuiKey_PageDown))
+				Select(min(n - 1, max(0, sel) + 10));
+			if (ImGui::IsKeyPressed(ImGuiKey_PageUp))
+				Select(max(0, sel - 10));
+		}
+		if (!popupOpen && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))
+			Add();
+		if (!popupOpen && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !(typing && !wasEmpty))
+			Later([this]() { EndDialog(dlg, 0); });
+	}
+
+	// category
+	ImGui::SetCursorPos(EntAt(L.cat));
+	ImGui::SetNextItemWidth((float)L.cat.w);
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6, EntPadY((float)L.cat.h)));
+	if (ImGui::BeginCombo("##cat", entCategories[cat]))
+	{
+		for (int i = 0; i < numEntCategories; i++)
+			if (ImGui::Selectable(entCategories[i], i == cat) && i != cat)
+			{
+				cat = i;
+				listDirty = true;
+			}
+		ImGui::EndCombo();
+	}
+	ImGui::PopStyleVar();
+
+	// the classes
+	{
+		const float rh = ImGui::GetFontSize() + 4;
+		ImGui::SetCursorPos(EntAt(L.list));
+		ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(1, 1));
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+		if (ImGui::BeginChild("##classes", ImVec2((float)L.list.w, (float)L.list.h), ImGuiChildFlags_Borders))
+		{
+			if (scroll && sel >= 0)
+			{
+				float top = sel * rh, view = ImGui::GetWindowHeight() - 2;
+				if (top < ImGui::GetScrollY())
+					ImGui::SetScrollY(top);
+				else if (top + rh > ImGui::GetScrollY() + view)
+					ImGui::SetScrollY(top + rh - view);
+			}
+			scroll = false;
+			ImDrawList *cl = ImGui::GetWindowDrawList();
+			const float w = ImGui::GetContentRegionAvail().x;
+			ImGuiListClipper clip;
+			clip.Begin((int)list.size(), rh);
+			while (clip.Step())
+				for (int i = clip.DisplayStart; i < clip.DisplayEnd; i++)
+				{
+					ImGui::PushID(i);
+					ImVec2 p = ImGui::GetCursorScreenPos();
+					ImGui::InvisibleButton("##row", ImVec2(max(1.0f, w), rh));
+					const bool hov = ImGui::IsItemHovered();
+					if (i == sel || hov)
+						cl->AddRectFilled(p, ImVec2(p.x + w, p.y + rh), ImGui::GetColorU32(i == sel ? ImGuiCol_Header : ImGuiCol_HeaderHovered));
+					if (i == sel)
+						cl->AddRectFilled(p, ImVec2(p.x + 3, p.y + rh), EntCol(Theme::Accent));
+					cl->AddText(ImVec2(p.x + 8, p.y + 2), ImGui::GetColorU32(ImGuiCol_Text), list[i]->name.c_str());
+					if (hov && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+					{
+						Select(i);
+						if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+							Add();
+					}
+					ImGui::PopID();
+				}
+			clip.End();
+		}
+		ImGui::EndChild();
+		ImGui::PopStyleVar(2);
+		ImGui::PopStyleColor();
+	}
+
+	EntClass *cur = (sel >= 0 && sel < (int)list.size()) ? list[sel] : nullptr;
+
+	// the class's name over its preview (the GL window over this panel)
+	if (cur)
+	{
+		ImGui::SetCursorPos(EntAt(L.title, 2, 0));
+		ImGui::PushStyleColor(ImGuiCol_Text, EntCol(Theme::Accent));
+		ImGui::TextUnformatted(cur->name.c_str());
+		ImGui::PopStyleColor();
+	}
+
+	// animation
+	{
+		const Models::animModel_t *m = g_ep.anim;
+		const bool many = m && m->anims.size() > 1;
+		std::string text = "No animation";
+		if (m && !m->anims.empty())
+		{
+			const Models::anim_t &a = m->anims[min(g_ep.animIndex, (int)m->anims.size() - 1)];
+			text = a.name + " (" + std::to_string(a.count) + ")";
+		}
+		ImGui::SetCursorPos(EntAt(L.anim));
+		ImGui::SetNextItemWidth((float)L.anim.w);
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6, EntPadY((float)L.anim.h)));
+		ImGui::BeginDisabled(!many);
+		if (ImGui::BeginCombo("##anim", text.c_str()))
+		{
+			for (int i = 0; i < (int)m->anims.size(); i++)
+			{
+				const Models::anim_t &a = m->anims[i];
+				std::string label = a.name + " (" + std::to_string(a.count) + ")";
+				if (ImGui::Selectable(label.c_str(), i == g_ep.animIndex))
+				{
+					g_ep.animIndex = i;
+					g_ep.animStart = GetTickCount();
+					if (g_ep.wnd)
+						InvalidateRect(g_ep.wnd, NULL, FALSE);
+				}
+			}
+			ImGui::EndCombo();
+		}
+		ImGui::EndDisabled();
+		ImGui::PopStyleVar();
+	}
+
+	// description
+	{
+		if (cur != descFor)
+		{
+			descFor = cur;
+			std::string s = cur ? cur->comments : std::string();
+			s.erase(std::remove(s.begin(), s.end(), '\r'), s.end());
+			descBuf.assign(s.begin(), s.end());
+			descBuf.push_back(0);
+		}
+		ImGui::SetCursorPos(EntAt(L.desc));
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 3));
+		ImGui::InputTextMultiline("##desc", descBuf.data(), descBuf.size(), ImVec2((float)L.desc.w, (float)L.desc.h),
+			ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_WordWrap);
+		ImGui::PopStyleVar();
+	}
+
+	// buttons
+	ImGui::SetCursorPos(EntAt(L.add));
+	ImGui::BeginDisabled(!cur);
+	if (ImGui::Button("Add", ImVec2((float)L.add.w, (float)L.add.h)))
+		Add();
+	ImGui::EndDisabled();
+	ImGui::SetCursorPos(EntAt(L.cancel));
+	if (ImGui::Button("Cancel", ImVec2((float)L.cancel.w, (float)L.cancel.h)))
+		Later([this]() { EndDialog(dlg, 0); });
+
+	ImGui::PopItemFlag();
+	ImGui::End();
+}
+
+static EntAddPanel *s_addPanel;
+static bool (*s_addMake)(EntClass *);
+static bool s_addPoint, s_addBrush;
+
+static INT_PTR CALLBACK EntAddDlgProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	INT_PTR themed;
+	if (Theme::Dialog(dlg, msg, wParam, lParam, themed))
+		return themed;
+	switch (msg)
+	{
+	case WM_INITDIALOG:
+	{
+		const char *stage = "size";
+		try
+		{
+			RECT rc = { 0, 0, EA_W, EA_H }, mr;
+			AdjustWindowRectEx(&rc, GetWindowLong(dlg, GWL_STYLE), FALSE, GetWindowLong(dlg, GWL_EXSTYLE));
+			const int w = rc.right - rc.left, h = rc.bottom - rc.top;
+			GetWindowRect(g_hwndMain, &mr);
+			SetWindowPos(dlg, NULL, mr.left + (mr.right - mr.left - w) / 2, mr.top + (mr.bottom - mr.top - h) / 2, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+			// the preview: the panel's own, made again for this window
+			stage = "preview";
+			EntPreview_Create(dlg);
+			if (g_ep.combo)
+				ShowWindow(g_ep.combo, SW_HIDE);	// the animation list is drawn by the panel
+			const entAddBoxes_t L = EntAdd_Layout(EA_W, EA_H);
+			if (g_ep.wnd)
+				SetWindowPos(g_ep.wnd, NULL, L.preview.x, L.preview.y, L.preview.w, L.preview.h, SWP_NOZORDER | SWP_NOACTIVATE);
+			stage = "panel";
+			s_addPanel = new EntAddPanel();
+			s_addPanel->Initialize(dlg, s_addPoint, s_addBrush, s_addMake);
+			if (s_addPanel->wHwnd)
+				SetFocus(s_addPanel->wHwnd);
+			ShowWindow(dlg, SW_SHOW);
+		}
+		catch (...)
+		{	// never leave the main window disabled behind a dialog that isn't there
+			Log::Print(_S("Add Entity dialog failed at: %s\n") << stage);
+			PostMessage(dlg, WM_CLOSE, 0, 0);
+		}
+		return FALSE;
+	}
+	case WM_CLOSE:
+		EndDialog(dlg, 0);
+		return TRUE;
+	case WM_COMMAND:
+		if (LOWORD(wParam) == IDCANCEL)
+		{
+			EndDialog(dlg, 0);
+			return TRUE;
+		}
+		break;
+	}
+	return FALSE;
+}
+
+// make(class) creates it and says whether it went through; false leaves the dialog open
+bool EntAddDlg_Run(bool point, bool brush, bool (*make)(EntClass *))
+{
+	s_addPoint = point;
+	s_addBrush = brush;
+	s_addMake = make;
+	g_epSaved = g_ep;	// the Entity panel's preview state waits while this dialog has its own
+	g_epSwapped = true;
+	g_ep = decltype(g_ep)();
+	g_ep.noDrag = true;
+	INT_PTR r = DialogBox(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_CREATEENTITY), g_hwndMain, EntAddDlgProc);
+	g_ep = g_epSaved;
+	g_epSwapped = false;
+	if (g_ep.wnd)
+		InvalidateRect(g_ep.wnd, NULL, FALSE);
+	delete s_addPanel;
+	s_addPanel = nullptr;
+	return r == 1;
+}

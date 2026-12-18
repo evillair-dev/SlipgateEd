@@ -1696,72 +1696,9 @@ bool ConfirmClassnameHack(EntClass *desired)
 CreateEntityDlg_Make
 ============
 */
-bool CreateEntityDlg_Make (HWND h)
+static bool CreateEntityDlg_Make (EntClass *pec)
 {
-	int			index;
-	EntClass	*pec;
-
-	index = SendMessage(h, LB_GETCURSEL, 0, 0);
-	pec = (EntClass *)SendMessage(h, LB_GETITEMDATA, index, 0);
-
 	return Entity::Create(pec);
-}
-
-/*
-============
-CreateEntityDlgProc
-============
-*/
-INT_PTR CALLBACK CreateEntityDlgProc (
-    HWND	hwndDlg,// handle to dialog box
-    UINT	uMsg,	// message
-    WPARAM	wParam,	// first message parameter
-    LPARAM	lParam 	// second message parameter
-   )
-{
-	static HWND	h;
-
-	INT_PTR themed;
-	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
-		return themed;
-
-	switch (uMsg)
-    {
-	case WM_INITDIALOG:
-		h = GetDlgItem(hwndDlg, IDC_LIST_CREATEENTITY);
-		FillEntityListbox(h, g_bPointBased, g_bBrushBased);
-		SetFocus(h);
-		return FALSE;
-
-	case WM_COMMAND: 
-		switch (LOWORD(wParam)) 
-		{
-		case IDOK:
-			if (CreateEntityDlg_Make(h))
-				EndDialog(hwndDlg, 1);
-			else
-				SetFocus(hwndDlg);
-			return TRUE;
-			
-		case IDCANCEL:
-			EndDialog(hwndDlg, 0);
-			return TRUE;
-			
-		case IDC_LIST_CREATEENTITY:
-			switch (HIWORD(wParam))
-			{
-			case LBN_DBLCLK:
-				if (CreateEntityDlg_Make(h))
-					EndDialog(hwndDlg, 1);
-				else
-					SetFocus(hwndDlg);
-				break;
-			}
-			break;
-		}
-		return 0;
-	}
-	return FALSE;
 }
 
 /*
@@ -1777,7 +1714,7 @@ void DoCreateEntity (bool bPointbased, bool bBrushbased, bool bSel, const vec3 o
 	//if (!bSel)
 		g_brSelectedBrushes.mins = origin;
 
-	DialogBox(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_CREATEENTITY), g_hwndMain, CreateEntityDlgProc);
+	EntAddDlg_Run(bPointbased, bBrushbased, CreateEntityDlg_Make);
 }
 // <---sikk
 

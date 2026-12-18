@@ -17,6 +17,10 @@ extern WndEntity *g_wndEntity;
 void EntGhost_Draw3D();
 void EntGhost_Draw2D(int axis);
 
+// the Add Entity dialog (2D views' Create menus): class list + preview; make(class) creates it, false keeps the dialog open
+class EntClass;
+bool EntAddDlg_Run(bool point, bool brush, bool (*make)(EntClass *));
+
 class WndEntity : public Window
 {
 	friend class EntPanel;		// the ImGui panel drawing the window (WndEntity.cpp)
