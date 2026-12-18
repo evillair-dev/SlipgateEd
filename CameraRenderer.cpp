@@ -20,6 +20,7 @@
 #include "WndEntity.h"
 #include "WndMain.h"
 #include "QuickLight.h"
+#include "LightStyle.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -319,7 +320,7 @@ static int s_lightPassLights = 0;	// lights (and suns, sky) the light pass found
 
 void CameraRenderer::DrawLightPass(Brush *pList)
 {
-	struct light_t { vec3 org, color; float light, wait; vec3 dir; bool oneSided; float off; bool spot = false; vec3 spotDir = vec3(0, 0, -1); float cosOut = -1, cosIn = -1; };
+	struct light_t { vec3 org, color; float light, wait; vec3 dir; bool oneSided; float off; bool spot = false; vec3 spotDir = vec3(0, 0, -1); float cosOut = -1, cosIn = -1; int style = 0; };
 	static std::vector<light_t> lights;
 	static std::vector<Brush *> occluders;	// solid world brushes that block light
 	static std::vector<std::pair<std::string, light_t>> surfaceLights;	// lights with a _surface key: texture name, the light
@@ -362,6 +363,9 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 					lt.light = 300;
 				if (lt.light < 0)
 					continue;
+				lt.style = e->GetKeyValueInt("style");
+				if (lt.style < 1 || lt.style > 11)
+					lt.style = 0;
 				lt.wait = e->GetKeyValueFloat("wait");
 				if (lt.wait <= 0)
 					lt.wait = 1;
@@ -424,9 +428,11 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 					surfaceLights.push_back({ surf, lt });
 					continue;
 				}
+				if (e->GetKeyValueInt("spawnflags") & 1)
+					lt.color *= 0.25f;	// Start Off: shown dim
 				lights.push_back(lt);
 				mix(lt.org.x); mix(lt.org.y); mix(lt.org.z);
-				mix(lt.light); mix(lt.wait); mix(lt.color.x); mix(lt.color.y); mix(lt.color.z);
+				mix(lt.light); mix(lt.wait); mix(lt.color.x); mix(lt.color.y); mix(lt.color.z); mix((float)lt.style);
 				if (lt.spot)
 				{
 					mix(lt.spotDir.x); mix(lt.spotDir.y); mix(lt.spotDir.z); mix(lt.cosOut); mix(lt.cosIn);
@@ -672,6 +678,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				face->litPts.clear();
 				face->litST.clear();
 				face->litCols.clear();
+				face->litStyle.clear();
 				face->lit = false;
 
 				vec3 centre(0), cst(0);
@@ -756,6 +763,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 					sub(cpv, a, b, 0);
 				}
 				face->litCols.assign(face->litPts.size(), vec3(0));
+				bool anyStyled = false;
 				if (shadowMode > 0)
 					budget -= (int)face->litPts.size();
 
@@ -788,14 +796,40 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 								continue;
 							if (shadowMode > 0 && !occluders.empty() && blocked(lt, p + n * 1.5f))
 								continue;
-							face->litCols[i] += lt.color * (val * spotK / 255.0f * (0.5f + 0.5f * c));
+							if (lt.style)
+							{	// an animated style: kept apart, so the brightness can change without working the light out again
+								if (face->litStyle.empty())
+									face->litStyle.resize(12);
+								if (face->litStyle[lt.style].empty())
+									face->litStyle[lt.style].assign(face->litPts.size(), vec3(0));
+								face->litStyle[lt.style][i] += lt.color * (val * spotK / 255.0f * (0.5f + 0.5f * c));
+								anyStyled = true;
+							}
+							else
+								face->litCols[i] += lt.color * (val * spotK / 255.0f * (0.5f + 0.5f * c));
 						}
 					}
 				for (const vec3 &c : face->litCols)
 					if (c.x + c.y + c.z > 0.004f)
 						face->lit = true;
+				if (anyStyled)
+					face->lit = true;
 			}
 			const int npts = (int)face->litPts.size();
+			const std::vector<vec3> *colsp = &face->litCols;
+			if (!face->litStyle.empty() && (int)face->litCols.size() == npts)
+			{	// the animated styles at their brightness right now
+				static std::vector<vec3> eff;
+				eff = face->litCols;
+				for (int s = 1; s <= 11; s++)
+					if ((int)face->litStyle[s].size() == npts)
+						for (int i = 0; i < npts; i++)
+							eff[i] += face->litStyle[s][i] * LightStyle_Scale(s);
+				colsp = &eff;
+				extern bool g_bAnimModelsDrawn;
+				g_bAnimModelsDrawn = true;
+			}
+			const std::vector<vec3> &cols = *colsp;
 			if (contrast > 0 && npts > 0 && (int)face->litCols.size() == npts)
 			{	// darken what the light doesn't reach: the face is multiplied down, less where it is lit
 				glDisable(GL_TEXTURE_2D);
@@ -805,7 +839,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				glBegin(GL_TRIANGLES);
 				for (int i = 0; i < npts; i++)
 				{
-					const vec3 c = face->litCols[i] * strength * qk;
+					const vec3 c = cols[i] * strength * qk;
 					const float lum = min(1.0f, max(c.x, max(c.y, c.z)));
 					// per channel, so a coloured light leaves its own colour standing and darkens the rest
 					const float ct = contrast * qk;
@@ -840,7 +874,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 			glBegin(GL_TRIANGLES);
 			for (int i = 0; i < npts; i++)
 			{
-				const vec3 c = face->litCols[i] * strength * tint * qk;
+				const vec3 c = cols[i] * strength * tint * qk;
 				glColor3f(min(c.x, 1.0f), min(c.y, 1.0f), min(c.z, 1.0f));
 				if (textured)
 				{
@@ -896,6 +930,7 @@ void CameraRenderer::DrawLightRadii()
 				float mag = max(lt.color.x, max(lt.color.y, lt.color.z));
 				lt.color = mag > 0 ? lt.color / mag : vec3(1);
 			}
+			lt.color *= LightStyle_Brightness(e);
 			lt.sel = (l == 0);
 			lights.push_back(lt);
 		}

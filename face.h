@@ -43,6 +43,7 @@ public:
 
 	// the light preview's per-corner light, kept until the lights or the face change
 	std::vector<vec3> litCols, litPts, litST;	// the face cut into triangles, light at each point (litST = s,t)
+	std::vector<std::vector<vec3>> litStyle;	// light of the animated styles (1-11) at each point, scaled by the style's brightness when drawn
 	unsigned	litStamp = 0, litSig = 0;
 	bool		lit = false;
 

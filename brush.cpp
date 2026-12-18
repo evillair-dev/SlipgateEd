@@ -10,6 +10,7 @@
 #include "Models.h"
 #include "Layers.h"
 #include "select.h"
+#include "LightStyle.h"
 
 bool g_bBoxEntities = false;	// View > Toggle > Show Entities as Boxes (GrayBox always does)
 bool g_bAnimModels = false;	// View > Toggle > Animate Models
@@ -1336,6 +1337,7 @@ void Brush::DrawLight()
 		mag = max(color.x, max(color.y, color.z));
 		color /= mag;	// scale to a normalized light color
 	}
+	color *= LightStyle_Brightness(owner);
 	glColor3f(color[0], color[1], color[2]);
   
 	fMid = mins[2] + (maxs[2] - mins[2]) / 2;

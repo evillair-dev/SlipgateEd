@@ -271,6 +271,29 @@ void FgdReader::GetDefinition(EntClass& ec)
 			k.choices.push_back({ ch.value, ch.label });
 		ec.keys.push_back(k);
 	}
+	// light classes always get the stock Quake style names, whatever the .fgd lists
+	if (!_strnicmp(ec.name.c_str(), "light", 5))
+	{
+		EntClass::KeyDef *sk = nullptr;
+		for (auto &kd : ec.keys)
+			if (!_stricmp(kd.name.c_str(), "style"))
+				sk = &kd;
+		if (!sk)
+		{
+			ec.keys.push_back(EntClass::KeyDef());
+			sk = &ec.keys.back();
+			sk->name = "style";
+			sk->label = "Appearance";
+		}
+		if (sk->choices.empty())
+		{
+			static const char *names[12] = { "Normal", "Flicker (first variety)", "Slow strong pulse", "Candle (first variety)",
+				"Fast strobe", "Gentle pulse", "Flicker (second variety)", "Candle (second variety)",
+				"Candle (third variety)", "Slow strobe", "Flourescent flicker", "Slow pulse, no black" };
+			for (int i = 0; i < 12; i++)
+				sk->choices.push_back({ std::to_string(i), names[i] });
+		}
+	}
 }
 
 // key types for the whole file: integer/choices/flags/targets; a key typed
