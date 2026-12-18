@@ -38,6 +38,7 @@ ManipTool::ManipTool() :
 	lastNudge(nullptr), lastNudgeTime(0),
 	Tool("Manipulate", false)	// not modal
 {
+	inst = this;
 }
 
 ManipTool::~ManipTool()
@@ -89,6 +90,8 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 		swallowRUp = false;
 		return true;
 	}
+	if (GizmoInput3D(uMsg, wParam, lParam, v, vWnd))
+		return true;
 
 	if (Input(uMsg, wParam, lParam))
 		return true;
@@ -207,6 +210,8 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 
 bool ManipTool::Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndGrid &vWnd)
 {
+	if (GizmoInput2D(uMsg, wParam, lParam, v, vWnd))
+		return true;
 	if (Input(uMsg, wParam, lParam))
 		return true;
 
@@ -1387,3 +1392,358 @@ bool ManipTool::Draw1D(ZViewRenderer &v)
 	return false;
 }
 
+// ----------------------------------------------------------------
+// transform gizmos: with the pref on, W/R/Q put a gizmo on the selection.
+// a handle drag is one command; a press off the handles selects and drags as usual
+
+ManipTool *ManipTool::inst = nullptr;
+int ManipTool::gizmo = ManipTool::GZ_NONE;
+int ManipTool::gzHover = -1;
+const void *ManipTool::gzHoverView = nullptr;
+
+static const float gzCol[3][3] = { { 0.93f, 0.30f, 0.38f }, { 0.55f, 0.80f, 0.22f }, { 0.25f, 0.56f, 0.96f } };	// as the axis gizmo
+static const float gzHot[3] = { 1.0f, 0.86f, 0.30f };
+#define GZ_PIX_2D	28.0f	// 2D arm length in pixels
+#define GZ_GRAB_2D	5.0f	// 2D grab distance in pixels
+
+void ManipTool::GizmoKey(int mode)
+{
+	gizmo = (gizmo == mode) ? GZ_NONE : mode;
+	gzHover = -1;
+	WndMain_UpdateWindows(W_SCENE);
+}
+
+bool ManipTool::GizmoShown() const
+{
+	if (!g_cfgEditor.TransformGizmos || gizmo != GZ_TRANSLATE)
+		return false;
+	if (Tool::ModalTool() || Selection::IsEmpty() || !Selection::faces.empty())
+		return false;
+	return state == MT_OFF || gzDrag >= 0;
+}
+
+vec3 ManipTool::GizmoCenter() const
+{
+	if (gzDrag >= 0)
+	{	// follows the drag, and stays on the line the drag measures from
+		vec3 t(0);
+		if (cmdTr)
+			t = cmdTr->trans;
+		return gzOrigin + t;
+	}
+	// from the brushes themselves: the selection's cached bounds are stale after a move
+	vec3 mn(FLT_MAX), mx(-FLT_MAX);
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+	{
+		mn = glm::min(mn, b->mins);
+		mx = glm::max(mx, b->maxs);
+	}
+	if (mn.x > mx.x)
+		return Selection::GetTrueMid();
+	return (mn + mx) * 0.5f;
+}
+
+// arm length: about the same size on screen at any distance
+static float Gizmo_Size3D(CameraView &v, const vec3 &c)
+{
+	return max(4.0f, glm::length(c - v.GetOrigin()) * 0.05f);
+}
+
+// closest approach of a ray and the axis line through c: the axis parameter, and how far apart they pass
+static bool Gizmo_RayAxis(const vec3 &org, const vec3 &dir, const vec3 &c, const vec3 &u, float &t, float &gap)
+{
+	const vec3 w0 = org - c;
+	const float b = glm::dot(dir, u), d0 = glm::dot(dir, w0), e = glm::dot(u, w0);
+	const float denom = 1 - b * b;
+	if (denom < 0.0004f)
+		return false;	// looking straight down the axis
+	const float s = (b * e - d0) / denom;
+	t = (e - b * d0) / denom;
+	if (s <= 0)
+		return false;
+	gap = glm::length((org + dir * s) - (c + u * t));
+	return true;
+}
+
+int ManipTool::GizmoHit3D(CameraView &v, const mouseContext_t &mc, float *tOut) const
+{
+	const vec3 c = GizmoCenter();
+	const float len = Gizmo_Size3D(v, c);
+	const vec3 dir = glm::normalize(mc.ray);
+	int best = -1;
+	float bestGap = len * 0.08f;
+	for (int a = 0; a < 3; a++)
+	{
+		vec3 u(0);
+		u[a] = 1;
+		float t, gap;
+		if (!Gizmo_RayAxis(mc.org, dir, c, u, t, gap))
+			continue;
+		if (t < len * 0.12f || t > len * 1.08f || gap >= bestGap)
+			continue;
+		best = a;
+		bestGap = gap;
+		if (tOut)
+			*tOut = t;
+	}
+	return best;
+}
+
+int ManipTool::GizmoHit2D(GridView &v, const mouseContext_t &mc) const
+{
+	const vec3 c = GizmoCenter();
+	const float sc = v.GetScale();
+	const float len = GZ_PIX_2D / sc, grab = GZ_GRAB_2D / sc;
+	const int du = v.DimU(), dv = v.DimV();
+	int best = -1;
+	float bestGap = grab;
+	for (int k = 0; k < 2; k++)
+	{
+		const int a = k ? dv : du, o = k ? du : dv;
+		const float along = mc.org[a] - c[a], gap = fabs(mc.org[o] - c[o]);
+		if (along < grab || along > len * 1.08f || gap >= bestGap)
+			continue;
+		best = a;
+		bestGap = gap;
+	}
+	return best;
+}
+
+void ManipTool::GizmoMove(const vec3 &delta)
+{
+	const vec3 tr = pointOnGrid(delta);
+	if (!cmdTr)
+	{
+		if (tr == vec3(0))
+			return;
+		StartTranslate();
+	}
+	cmdTr->Translate(tr);
+}
+
+bool ManipTool::GizmoInput3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, WndCamera &vWnd)
+{
+	int mx, my;
+	if (gzDrag >= 0)
+	{
+		switch (uMsg)
+		{
+		case WM_MOUSEMOVE:
+		{
+			vWnd.GetMsgXY(lParam, mx, my);
+			const mouseContext_t mc = v.GetMouseContext(mx, my);
+			vec3 u(0);
+			u[gzDrag] = 1;
+			float t, gap;
+			if (Gizmo_RayAxis(mc.org, glm::normalize(mc.ray), gzOrigin, u, t, gap))
+				GizmoMove(u * (t - gzStart));
+			WndMain_UpdateWindows(W_SCENE);
+			return true;
+		}
+		case WM_LBUTTONUP:
+			DragFinish();
+			gzDrag = -1;
+			hot = false;
+			if (!(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
+				ReleaseCapture();
+			WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+			return true;
+		}
+		return uMsg != WM_COMMAND;	// nothing else mid-drag
+	}
+	if (hot || !GizmoShown())
+		return false;
+
+	if (uMsg == WM_MOUSEMOVE && !(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
+	{
+		vWnd.GetMsgXY(lParam, mx, my);
+		const int h = GizmoHit3D(v, v.GetMouseContext(mx, my), nullptr);
+		if (h != gzHover || gzHoverView != &v)
+		{
+			gzHover = h;
+			gzHoverView = &v;
+			WndMain_UpdateWindows(W_SCENE);
+		}
+		return false;
+	}
+	if (uMsg == WM_LBUTTONDOWN && !ShiftDown() && !CtrlDown() && !AltDown())
+	{
+		vWnd.GetMsgXY(lParam, mx, my);
+		float t = 0;
+		const int h = GizmoHit3D(v, v.GetMouseContext(mx, my), &t);
+		if (h < 0)
+			return false;
+		SetupTranslate();
+		gzOrigin = GizmoCenter();	// before gzDrag is set: the centre follows the drag once it is
+		gzDrag = h;
+		gzStart = t;
+		gzHover = h;
+		gzHoverView = &v;
+		hot = true;
+		SetCapture(vWnd.wHwnd);
+		return true;
+	}
+	return false;
+}
+
+bool ManipTool::GizmoInput2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndGrid &vWnd)
+{
+	int mx, my;
+	if (gzDrag >= 0)
+	{
+		switch (uMsg)
+		{
+		case WM_MOUSEMOVE:
+		{
+			vWnd.GetMsgXY(lParam, mx, my);
+			const mouseContext_t mc = v.GetMouseContext(mx, my);
+			vec3 d(0);
+			d[gzDrag] = mc.org[gzDrag] - gzStart2D[gzDrag];
+			GizmoMove(d);
+			WndMain_UpdateWindows(W_SCENE);
+			return true;
+		}
+		case WM_LBUTTONUP:
+			DragFinish();
+			gzDrag = -1;
+			hot = false;
+			if (!(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
+				ReleaseCapture();
+			WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+			return true;
+		}
+		return uMsg != WM_COMMAND;
+	}
+	if (hot || !GizmoShown())
+		return false;
+
+	if (uMsg == WM_MOUSEMOVE && !(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
+	{
+		vWnd.GetMsgXY(lParam, mx, my);
+		const int h = GizmoHit2D(v, v.GetMouseContext(mx, my));
+		if (h != gzHover || gzHoverView != &v)
+		{
+			gzHover = h;
+			gzHoverView = &v;
+			WndMain_UpdateWindows(W_SCENE);
+		}
+		return false;
+	}
+	if (uMsg == WM_LBUTTONDOWN && !ShiftDown() && !CtrlDown() && !AltDown())
+	{
+		vWnd.GetMsgXY(lParam, mx, my);
+		const mouseContext_t mc = v.GetMouseContext(mx, my);
+		const int h = GizmoHit2D(v, mc);
+		if (h < 0)
+			return false;
+		SetupTranslate();
+		gzOrigin = GizmoCenter();	// before gzDrag is set: the centre follows the drag once it is
+		gzDrag = h;
+		gzStart2D = mc.org;
+		gzHover = h;
+		gzHoverView = &v;
+		hot = true;
+		SetCapture(vWnd.wHwnd);
+		return true;
+	}
+	return false;
+}
+
+static void Gizmo_GLBegin()
+{
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_LINE_BIT | GL_POINT_BIT | GL_POLYGON_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_DEPTH_TEST);
+	glDepthMask(GL_FALSE);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_FOG);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_BLEND);
+	glEnable(GL_LINE_SMOOTH);
+}
+
+// one arm: a stem and an arrowhead; p and q are the two directions across the axis
+static void Gizmo_Arm(const vec3 &c, const vec3 &u, const vec3 &p, const vec3 &q, float len, const float *col, bool lit, bool solidHead)
+{
+	glColor3fv(lit ? gzHot : col);
+	glLineWidth(lit ? 2.0f : 1.0f);
+	glBegin(GL_LINES);
+	glVertex3fv(&c.x);
+	const vec3 base = c + u * (len * 0.72f);
+	glVertex3fv(&base.x);
+	glEnd();
+
+	const vec3 tip = c + u * len;
+	const float r = len * 0.09f;
+	glBegin(GL_TRIANGLE_FAN);
+	glVertex3fv(&tip.x);
+	if (solidHead)
+	{	// a cone in 3D
+		for (int i = 0; i <= 12; i++)
+		{
+			const float ang = (float)i / 12 * 6.2831853f;
+			const vec3 rim = base + (p * cosf(ang) + q * sinf(ang)) * r;
+			glVertex3fv(&rim.x);
+		}
+	}
+	else
+	{	// a flat triangle in 2D
+		const vec3 r1 = base + p * r, r2 = base - p * r;
+		glVertex3fv(&r1.x);
+		glVertex3fv(&r2.x);
+	}
+	glEnd();
+}
+
+void ManipTool::DrawGizmo3D(CameraView &v)
+{
+	if (!inst || !inst->GizmoShown())
+		return;
+	const vec3 c = inst->GizmoCenter();
+	const float len = Gizmo_Size3D(v, c);
+	const int lit = inst->gzDrag >= 0 ? inst->gzDrag : (gzHoverView == &v ? gzHover : -1);
+
+	Gizmo_GLBegin();
+	for (int a = 0; a < 3; a++)
+	{
+		vec3 u(0), p(0), q(0);
+		u[a] = 1;
+		p[(a + 1) % 3] = 1;
+		q[(a + 2) % 3] = 1;
+		Gizmo_Arm(c, u, p, q, len, gzCol[a], a == lit, true);
+	}
+	glPointSize(5);
+	glColor3f(0.85f, 0.85f, 0.88f);
+	glBegin(GL_POINTS);
+	glVertex3fv(&c.x);
+	glEnd();
+	glPopAttrib();
+}
+
+void ManipTool::DrawGizmo2D(GridView &v)
+{
+	if (!inst || !inst->GizmoShown())
+		return;
+	const vec3 c = inst->GizmoCenter();
+	const float len = GZ_PIX_2D / v.GetScale();
+	const int lit = inst->gzDrag >= 0 ? inst->gzDrag : (gzHoverView == &v ? gzHover : -1);
+	const int du = v.DimU(), dv = v.DimV();
+
+	Gizmo_GLBegin();
+	for (int k = 0; k < 2; k++)
+	{
+		const int a = k ? dv : du, o = k ? du : dv;
+		vec3 u(0), p(0);
+		u[a] = 1;
+		p[o] = 1;
+		Gizmo_Arm(c, u, p, vec3(0), len, gzCol[a], a == lit, false);
+	}
+	glPointSize(5);
+	glColor3f(0.85f, 0.85f, 0.88f);
+	glBegin(GL_POINTS);
+	glVertex3fv(&c.x);
+	glEnd();
+	glPopAttrib();
+}

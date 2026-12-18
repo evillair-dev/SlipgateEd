@@ -81,6 +81,7 @@ struct qecfgEditor_t
 	int	CameraSpeed;
 	bool NewMapValve;	// new maps start as Valve220
 	bool CloneToMouse;	// Space clone goes toward the mouse
+	bool TransformGizmos;	// W/Q/R pick a translate/skew/rotate gizmo for the selection
 	int	CloneDist;		// Space clone distance, units; 0 = grid size
 	int	MouseSpeed;	// percent, scales 3D look and orbit
 };

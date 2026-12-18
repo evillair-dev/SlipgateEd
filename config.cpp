@@ -151,6 +151,7 @@ ConfigVarInt	cfgv_CameraSpeed(g_cfgEditor.CameraSpeed, "CameraSpeed", 1024);
 ConfigVarInt	cfgv_MouseSpeed(g_cfgEditor.MouseSpeed, "MouseSpeed", 100);
 ConfigVarBool	cfgv_NewMapValve(g_cfgEditor.NewMapValve, "NewMapValve", 1);
 ConfigVarBool	cfgv_CloneToMouse(g_cfgEditor.CloneToMouse, "CloneToMouse", 1);
+ConfigVarBool	cfgv_TransformGizmos(g_cfgEditor.TransformGizmos, "TransformGizmos", 0);
 ConfigVarInt	cfgv_CloneDist(g_cfgEditor.CloneDist, "CloneDist", 32);
 
 ConfigVar* const cfgEditorVars[] = {
@@ -173,6 +174,7 @@ ConfigVar* const cfgEditorVars[] = {
 	&cfgv_MouseSpeed,
 	&cfgv_NewMapValve,
 	&cfgv_CloneToMouse,
+	&cfgv_TransformGizmos,
 	&cfgv_CloneDist
 };
 const int cfgEditorVarCount = sizeof(cfgEditorVars) / sizeof(ConfigVar*);

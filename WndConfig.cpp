@@ -706,6 +706,7 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_SHADEVAL	4930
 #define IDC_PREF_CLONEMOUSE	4940	// clone toward mouse checkbox
 #define IDC_PREF_CLONEDIST	4941	// clone distance edit
+#define IDC_PREF_GIZMOS	4975	// transform gizmos on W/Q/R
 #define IDC_PREF_NEWFORMAT	4942	// format of new maps
 #define IDC_PREF_LIGHT		4931	// light preview slider: 0-10 = off, 10-100%
 #define IDC_PREF_LIGHTVAL	4932
@@ -1114,6 +1115,14 @@ static void Pref_LayoutEditor(HWND p)
 	L.Check(IDC_CHECK_BRUSHPRECISION);
 	L.Check(IDC_CHECK_LOADLASTMAP);
 	L.Check(IDC_CHECK_LOGCONSOLE);
+	if (!GetDlgItem(p, IDC_PREF_GIZMOS))
+	{
+		HWND c = CreateWindowExA(0, "BUTTON", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+			0, 0, 10, 22, p, (HMENU)(INT_PTR)IDC_PREF_GIZMOS, g_qeglobals.d_hInstance, NULL);
+		SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+		Theme::DarkChild(c, 0);
+	}
+	L.Check(IDC_PREF_GIZMOS, "Translate gizmo (W)");
 
 
 	L.Heading("Camera");
@@ -1853,6 +1862,7 @@ void WndCfg_EditorToWnd(const qecfgEditor_t &ed)
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOGCONSOLE, BM_SETCHECK, (ed.LogConsole ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_VFEEXCLUSIVE, BM_SETCHECK, (ed.VFEModesExclusive ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEMOUSE, BM_SETCHECK, (ed.CloneToMouse ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_GIZMOS, BM_SETCHECK, (ed.TransformGizmos ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_NEWFORMAT, CB_SETCURSEL, ed.NewMapValve ? 1 : 0, 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEDIST, CB_SETCURSEL, ed.CloneDist <= 16 ? 0 : ed.CloneDist >= 64 ? 2 : 1, 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_BRUSHPRECISION, BM_SETCHECK, (ed.BrushPrecision ? BST_CHECKED : BST_UNCHECKED), 0);
@@ -1981,6 +1991,7 @@ void WndCfg_WndToConfigEditor(qecfgEditor_t &cfgEd)
 	cfgEd.VFEModesExclusive = SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_VFEEXCLUSIVE, BM_GETCHECK, 0, 0) != 0;
 	cfgEd.NewMapValve = SendDlgItemMessage(hwndCfgEditor, IDC_PREF_NEWFORMAT, CB_GETCURSEL, 0, 0) == 1;
 	cfgEd.CloneToMouse = SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEMOUSE, BM_GETCHECK, 0, 0) != 0;
+	cfgEd.TransformGizmos = SendDlgItemMessage(hwndCfgEditor, IDC_PREF_GIZMOS, BM_GETCHECK, 0, 0) != 0;
 	cfgEd.CloneDist = 16 << max(0, (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEDIST, CB_GETCURSEL, 0, 0));
 	cfgEd.BrushPrecision = SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_BRUSHPRECISION, BM_GETCHECK, 0, 0) != 0;
 	cfgEd.LoadLastMap = SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOADLASTMAP, BM_GETCHECK, 0, 0);
@@ -2575,6 +2586,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_CHECK_BRUSHPRECISION:
 		case IDC_CHECK_LOADLASTMAP:
 		case IDC_PREF_CLONEMOUSE:
+		case IDC_PREF_GIZMOS:
 		case IDC_PREF_ACTIVEFRAME:
 		case IDC_PREF_PANELSDOCKED:
 			g_needApply = true;
@@ -2669,6 +2681,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 		SendMessageA(tt, TTM_SETDELAYTIME, TTDT_AUTOPOP, 20000);
 		struct { int id; const char *text; } tips[] = {
 			{ IDC_CHECK_VFEEXCLUSIVE, "Vertex, edge and face editing are mutually exclusive: switching to one turns the others off and deselects their handles. When off, the modes can be combined." },
+			{ IDC_PREF_GIZMOS, "W shows a move gizmo on the selection in the 3D and 2D views; press W again to hide it. Drag an arrow to move along that axis, snapped to the grid." },
 			{ IDC_PREF_CLONEMOUSE, "Space clones to the side the mouse is on (2D: X or Y axis; 3D: nearest horizontal axis). Off: always the same direction." },
 			{ IDC_PREF_NEWFORMAT, "Texture format of new maps. Valve220 allows skewed and free-angle textures; Standard works with every compiler." },
 			{ IDC_PREF_CLONEDIST, "How far Space moves the clone, in units." },

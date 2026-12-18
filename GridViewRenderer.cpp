@@ -5,6 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 #include "GridViewRenderer.h"
+#include "ManipTool.h"
 #include "GridView.h"
 #include "CameraView.h"
 #include "ZView.h"
@@ -835,6 +836,7 @@ void GridViewRenderer::Draw()
 
 	if (!DrawTools())
 		DrawSelection(g_colors.selection);
+	ManipTool::DrawGizmo2D(gv);
 	EntGhost_Draw2D(gv.GetAxis());
 
 	if (gv.GetAxis() != GRID_XY)

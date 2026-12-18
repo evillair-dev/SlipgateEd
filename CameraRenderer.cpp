@@ -805,6 +805,16 @@ void CameraRenderer::DrawLightRadii()
 		return;
 
 
+	{	// a drag that is applied on release (texture lock): the lights are drawn moved meanwhile
+		vec3 ofs(0);
+		for (Tool *t : Tool::stack)
+			if (ManipTool *mt = dynamic_cast<ManipTool*>(t))
+				mt->PendingOffset(ofs);
+		if (ofs != vec3(0))
+			for (auto &lt : lights)
+				lt.org += ofs;
+	}
+
 	vec3 right = cv.GetViewRight(), up = cv.GetViewUp();
 	const int segs = 64;
 	const float step = 2 * (float)Q_PI / segs;
@@ -1664,6 +1674,8 @@ void CameraRenderer::Draw()
 		DrawFaceGrid(&g_map.brActive);
 	if (!DrawTools())
 		DrawSelected(&g_brSelectedBrushes, g_colors.selection);
+	if (!g_bGameViewNow)
+		ManipTool::DrawGizmo3D(cv);
 	SelectTool::DrawFaceDrag();
 
 	glDisable(GL_FOG);	// lines, spheres and helpers stay clear

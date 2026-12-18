@@ -67,6 +67,28 @@ private:
 	void NewCancel3D(WndCamera &vWnd);
 public:
 	static bool swallowAltMenu;	// releasing Alt after a drag must not open the menu
+
+	// transform gizmos (Preferences > Editor): W translate, R rotate, Q skew
+	enum { GZ_NONE, GZ_TRANSLATE, GZ_ROTATE, GZ_SKEW };
+	static int gizmo;	// the gizmo picked by its key; shown while something is selected
+	static void GizmoKey(int mode);	// the key again hides it
+	static void DrawGizmo3D(CameraView &v);
+	static void DrawGizmo2D(GridView &v);
+private:
+	static ManipTool *inst;
+	static int gzHover;	// handle under the mouse, -1 none
+	static const void *gzHoverView;	// the view it is hovered in
+	int gzDrag = -1;	// handle being dragged
+	vec3 gzOrigin;	// gizmo centre at the press
+	float gzStart = 0;	// 3D: where the mouse ray met the axis at the press
+	vec3 gzStart2D;	// 2D: the world point at the press
+	bool GizmoShown() const;
+	vec3 GizmoCenter() const;
+	int GizmoHit3D(CameraView &v, const mouseContext_t &mc, float *t) const;
+	int GizmoHit2D(GridView &v, const mouseContext_t &mc) const;
+	bool GizmoInput3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, WndCamera &vWnd);
+	bool GizmoInput2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndGrid &vWnd);
+	void GizmoMove(const vec3 &delta);
 private:
 	bool altClick = false;
 	// a press is only a drag once the mouse moves; otherwise it's a selection click

@@ -452,6 +452,10 @@ bool QE_KeyDown(int key, int parms)
 	case 'Q':
 		PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_SHOWSIZEINFO, 0);
 		break;
+	case 'W':
+		if (g_cfgEditor.TransformGizmos && !shift && GetKeyState(VK_RBUTTON) >= 0)	// W flies the camera while the right mouse is held
+			ManipTool::GizmoKey(ManipTool::GZ_TRANSLATE);
+		break;
 	case 'S':
 		PostMessage(g_hwndMain, WM_COMMAND, ID_TEXTURES_INSPECTOR, 0);
 		break;
