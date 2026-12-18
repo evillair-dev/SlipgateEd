@@ -14,6 +14,7 @@
 #include "winding.h"
 #include "ArrayTool.h"
 #include "Bridge.h"
+#include "GhostFx.h"
 
 
 Renderer::Renderer() : timing(false)
@@ -48,34 +49,15 @@ void Renderer::DrawPathLines()
 	TargetGraph::edgeGeo line;
 	while (g_map.targetGraph.YieldEdge(line))
 	{
-		vec3 dir = line.end - line.start;
-		vec3 right = CrossProduct(dir, vec3(0, 0, 1));
-		float len = VectorNormalize(dir);
-		if (VectorNormalize(right) < EQUAL_EPSILON)
-			right = vec3(1, 0, 0);
-		glColor3fv(&line.color.r);
-
-		glBegin(GL_LINES);
-		glVertex3fv(&line.start.x);
-		glVertex3fv(&line.end.x);
-
-		int arrows = (int)(len / 256) + 1;
-		for (int i = 0; i < arrows; i++)
+		vec3 col = line.color;
+		switch (line.kind)
 		{
-			vec3 a, b, c;
-			float f = len * (i + 0.5f) / arrows;
-			b = line.start + f * dir;
-
-			a = b + 5.0f * right - 8.0f * dir;
-			glVertex3fv(&a.x);
-			glVertex3fv(&b.x);
-
-			c = b - 5.0f * right - 8.0f * dir;
-			glVertex3fv(&b.x);
-			glVertex3fv(&c.x);
-
+		case TargetGraph::lk_teleport:	col = GhostFx::kTele; break;
+		case TargetGraph::lk_trigger:	col = GhostFx::kTrigger; break;
+		case TargetGraph::lk_mover:		col = GhostFx::kMover; break;
+		case TargetGraph::lk_light:		col = GhostFx::kLight; break;
 		}
-		glEnd();
+		GhostFx::Link(line.start, line.end, col, line.hot ? 1.0f : 0.4f, line.hot);
 	}
 }
 
@@ -83,53 +65,15 @@ void Renderer::DrawPathLines()
 ==================
 DrawChevronLine
 
-a line from a to b with 'count' chevrons along it pointing at b. each chevron has
-four prongs (two crossed V's) so it reads from any side, 3D or 2D. call inside
-glBegin(GL_LINES)
+a link from a to b, to be called inside glBegin(GL_LINES). it only queues: GhostFx::Flush() draws the band,
+the arrow moving along it and the ring at b after the glEnd
 ==================
 */
-// one four-prong chevron with its tip at 'tip', pointing along unit 'dir'. inside glBegin(GL_LINES)
-static void DrawChevron(const vec3 &tip, const vec3 &dir, float h)
+static void DrawChevronLine(const vec3 &a, const vec3 &b, const vec3 &col, float al)
 {
-	vec3 side = glm::cross(dir, vec3(0, 0, 1));
-	if (glm::length(side) < 0.01f)
-		side = vec3(1, 0, 0);
-	side = glm::normalize(side);
-	const vec3 up = glm::normalize(glm::cross(side, dir));
-	for (const vec3 &w : { side, -side, up, -up })
-	{
-		const vec3 t = tip - dir * h + w * h * 0.7f;
-		glVertex3fv(&tip.x);
-		glVertex3fv(&t.x);
-	}
-}
-
-static void DrawChevronLine(const vec3 &a, const vec3 &b, int count)
-{
-	vec3 dir = b - a;
-	const float len = glm::length(dir);
-	if (len < 1.0f)
+	if (glm::length(b - a) < 1.0f)
 		return;
-	dir /= len;
-	vec3 side = glm::cross(dir, vec3(0, 0, 1));
-	if (glm::length(side) < 0.01f)
-		side = vec3(1, 0, 0);
-	side = glm::normalize(side);
-	const vec3 up = glm::normalize(glm::cross(side, dir));
-	const float h = std::min(10.0f, len * 0.1f);
-
-	glVertex3fv(&a.x);
-	glVertex3fv(&b.x);
-	for (int i = 0; i < count; i++)
-	{
-		const vec3 tip = a + dir * (len * (i + 1) / (count + 1) + h * 0.5f);
-		for (const vec3 &w : { side, -side, up, -up })
-		{
-			const vec3 t = tip - dir * h + w * h * 0.7f;
-			glVertex3fv(&tip.x);
-			glVertex3fv(&t.x);
-		}
-	}
+	GhostFx::Queue(a, b, col, al);
 }
 
 /*
@@ -264,12 +208,13 @@ void Renderer::DrawLifts(bool fill)
 					glDisable(GL_DEPTH_TEST);
 				glColor4f(g_colors.doorTravel.r, g_colors.doorTravel.g, g_colors.doorTravel.b, al);
 				glBegin(GL_LINES);
-				ghost(mins + d1, maxs + d1);
-				ghost(mins + d2, maxs + d2);
+				GhostFx::BoxBrackets(mins + d1, maxs + d1);
+				GhostFx::BoxBrackets(mins + d2, maxs + d2);
 				const vec3 c0 = (mins + maxs) * 0.5f;
-				DrawChevronLine(c0, c0 + d1, 2);
-				DrawChevronLine(c0 + d1, c0 + d2, 2);
+				DrawChevronLine(c0, c0 + d1, g_colors.doorTravel, al);
+				DrawChevronLine(c0 + d1, c0 + d2, g_colors.doorTravel, al);
 				glEnd();
+				GhostFx::Flush();
 				if (l == 0)
 					glEnable(GL_DEPTH_TEST);
 				continue;
@@ -293,22 +238,13 @@ void Renderer::DrawLifts(bool fill)
 					glDisable(GL_DEPTH_TEST);	// only the selected one shows through walls
 				glColor4f(g_colors.doorTravel.r, g_colors.doorTravel.g, g_colors.doorTravel.b, al);
 				glBegin(GL_LINES);
-				for (int i = 0; i < 4; i++)
-				{
-					const int j = (i + 1) % 4;
-					for (float z : { lo.z, hi.z })
-					{
-						const vec3 a = corner(lo, hi, i, z), b = corner(lo, hi, j, z);
-						glVertex3fv(&a.x); glVertex3fv(&b.x);
-					}
-					const vec3 u = corner(lo, hi, i, hi.z), d = corner(lo, hi, i, lo.z);
-					glVertex3fv(&u.x); glVertex3fv(&d.x);
-				}
-				{	// link line from where it sits to where it ends up, with arrows
+				GhostFx::BoxBrackets(lo, hi);
+				{	// link line from where it sits to where it ends up, dots flowing along it
 					const vec3 c0 = (mins + maxs) * 0.5f, c1 = c0 + off;
-					DrawChevronLine(c0, c1, 3);
+					DrawChevronLine(c0, c1, g_colors.doorTravel, al);
 				}
 				glEnd();
+				GhostFx::Flush();
 				if (l == 0)
 					glEnable(GL_DEPTH_TEST);
 				continue;
@@ -357,9 +293,10 @@ void Renderer::DrawLifts(bool fill)
 			}
 			{	// travel: a line down the middle from the top to where it waits, with arrows
 				const vec3 mid((mins.x + maxs.x) * 0.5f, (mins.y + maxs.y) * 0.5f, 0);
-				DrawChevronLine(vec3(mid.x, mid.y, top), vec3(mid.x, mid.y, bottom), 3);
+				DrawChevronLine(vec3(mid.x, mid.y, top), vec3(mid.x, mid.y, bottom), g_colors.platTravel, alpha);
 			}
 			glEnd();
+			GhostFx::Flush();
 		}
 	}
 
@@ -473,7 +410,7 @@ void Renderer::DrawTrainPaths()
 			}
 			const vec3 b = pos(n);
 			glColor4f(g_colors.trainPath.r, g_colors.trainPath.g, g_colors.trainPath.b, al);
-			DrawChevronLine(a, b, 3);	// same look as the lift and door travel
+			DrawChevronLine(a, b, g_colors.trainPath, al);	// same look as the lift and door travel
 		}
 
 		// train ghosts at every corner of the chain
@@ -508,6 +445,7 @@ void Renderer::DrawTrainPaths()
 			}
 		}
 		glEnd();
+		GhostFx::Flush();
 	}
 
 	glPopAttrib();
@@ -884,9 +822,10 @@ void Renderer::DrawPushArcs()
 	if (pushes.empty())
 		return;
 
-	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT);
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_POINT_BIT | GL_POLYGON_BIT | GL_DEPTH_BUFFER_BIT);
 	glDisable(GL_TEXTURE_1D);
 	glDisable(GL_TEXTURE_2D);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
@@ -913,12 +852,14 @@ void Renderer::DrawPushArcs()
 		// arc is thrown the way the game does, from "angles" and "speed"
 		vec3 tpos(0);
 		bool aimed = false;
+		Entity *tent = nullptr;
 		const std::string tname = e->GetKeyValue("target");
 		if (!tname.empty() && e->GetKeyValue("_freespeed") != "1")
 			for (Entity *t = g_map.entities.Next(); t != &g_map.entities && !aimed; t = t->Next())
 				if (t != e && t->GetKeyValue("targetname") == tname && t->GetKeyValueVector("origin", tpos))
 				{
 					aimed = true;
+					tent = t;
 					// where its box is now: a move in progress only writes "origin" on release
 					if (t->IsPoint() && t->brushes.ENext() != &t->brushes)
 						tpos = (t->brushes.ENext()->mins + t->brushes.ENext()->maxs) * 0.5f + ofsOf(t);
@@ -1016,42 +957,85 @@ void Renderer::DrawPushArcs()
 
 		const float alpha = std::find(selected.begin(), selected.end(), e) != selected.end() ? 1.0f : 0.45f;
 
-		glLineWidth(2);
-		glColor4f(g_colors.jumpArc.r, g_colors.jumpArc.g, g_colors.jumpArc.b, alpha);
-		glBegin(GL_LINE_STRIP);
-		for (const vec3 &p : path)
-			glVertex3fv(&p.x);
-		glEnd();
-		{	// 3 chevrons along the arc, pointing the way the player flies
-			float total = 0;
-			for (size_t k = 1; k < path.size(); k++)
-				total += glm::length(path[k] - path[k - 1]);
-			if (total > 32)
-			{
-				glBegin(GL_LINES);
-				float walked = 0;
-				int next = 1;
-				for (size_t k = 1; k < path.size() && next <= 3; k++)
-				{
-					walked += glm::length(path[k] - path[k - 1]);
-					if (walked < total * next / 4)
-						continue;
-					vec3 d = path[k] - path[k - 1];
-					if (glm::length(d) > 0.001f)
-						DrawChevron(path[k], glm::normalize(d), std::min(14.0f, total * 0.05f));
-					next++;
-				}
-				glEnd();
+		if (GhostFx::camera)
+		{	// a flat band, wide and not deep
+			glDisable(GL_CULL_FACE);
+			const int st = std::max(1, (int)path.size() / 150);
+			std::vector<vec3> thin;
+			for (size_t k = 0; k < path.size(); k += st)
+				thin.push_back(path[k]);
+			if (thin.back() != path.back())
+				thin.push_back(path.back());
+			GhostFx::Solid(true);
+			GhostFx::Begin();	// band and arrows count as one shape: a pixel is drawn once
+			GhostFx::Ribbon(thin.data(), (int)thin.size(), g_colors.jumpArc, alpha, alpha > 0.99f ? 2.4f : 1.6f);
+		}
+		else
+		{
+			glLineWidth(2);
+			glBegin(GL_LINE_STRIP);
+			for (size_t k = 0; k < path.size(); k++)
+			{	// dim at the pad, strong where it lands
+				glColor4f(g_colors.jumpArc.r, g_colors.jumpArc.g, g_colors.jumpArc.b, alpha * (0.25f + 0.75f * k / path.size()));
+				glVertex3fv(&path[k].x);
 			}
+			glEnd();
+		}
+		{	// dots flowing along the arc, the way the player flies
+			const int stride = std::max(1, (int)path.size() / 150);
+			std::vector<vec3> thin;
+			for (size_t k = 0; k < path.size(); k += stride)
+				thin.push_back(path[k]);
+			if (thin.back() != path.back())
+				thin.push_back(path.back());
+			GhostFx::DotsPath(thin.data(), (int)thin.size(), g_colors.jumpArc, alpha, alpha > 0.99f);
+		}
+		if (GhostFx::camera)
+		{
+			GhostFx::End();
+			GhostFx::Solid(false);
 		}
 		glLineWidth(1);
+
+		auto box = [](const vec3 &lo, const vec3 &hi) {
+			glBegin(GL_LINES);
+			for (int axis = 0; axis < 3; axis++)
+			{
+				const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+				for (int i = 0; i < 4; i++)
+				{
+					vec3 a;
+					a[u] = (i & 1) ? hi[u] : lo[u];
+					a[v] = (i & 2) ? hi[v] : lo[v];
+					a[axis] = lo[axis];
+					glVertex3fv(&a.x);
+					a[axis] = hi[axis];
+					glVertex3fv(&a.x);
+				}
+			}
+			glEnd();
+		};
+		if (tent)
+		{	// the peak marker in the arc's colour
+			vec3 lo = tpos - vec3(8.0f), hi = tpos + vec3(8.0f);
+			if (tent->IsPoint() && tent->brushes.ENext() != &tent->brushes)
+			{
+				lo = tent->brushes.ENext()->mins + ofsOf(tent);
+				hi = tent->brushes.ENext()->maxs + ofsOf(tent);
+			}
+			glColor4f(g_colors.jumpArc.r, g_colors.jumpArc.g, g_colors.jumpArc.b, alpha);
+			box(lo, hi);
+		}
 
 		if (!hit)
 			continue;
 
 		// something just underneath means they came down on it
 		const bool landed = vel.z <= 0 && PlayerBlocked(solids, pos - vec3(0, 0, 12));
-		glColor4f(landed ? 0.2f : 1.0f, landed ? 1.0f : 0.25f, 0.2f, alpha);
+		if (landed)	// the arc's colour; red only when it runs into a wall or ceiling
+			glColor4f(g_colors.jumpArc.r, g_colors.jumpArc.g, g_colors.jumpArc.b, alpha);
+		else
+			glColor4f(1.0f, 0.25f, 0.2f, alpha);
 
 		const vec3 lo = pos + vec3(-16, -16, -24), hi = pos + vec3(16, 16, 32);
 		glBegin(GL_LINES);

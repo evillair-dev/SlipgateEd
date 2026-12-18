@@ -24,6 +24,7 @@
 #include "map.h"
 #include "Renderer.h"
 #include "Models.h"
+#include "GhostFx.h"
 #include "surface.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include "ImGuiHost.h"
@@ -467,12 +468,16 @@ void EntGhost_Draw3D()
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	glEnable(GL_DEPTH_TEST);
 	glDepthFunc(GL_LEQUAL);
-	{	// the model, a little dimmed
-		Models::dim = 0.75f;
-		bool textured = g_cfgUI.DrawMode == CD_TEXTURED;
+	{	// the model as a ghost: the class colour with a pale glow on its edges
+		Models::dim = 0.8f;
+		Models::rim = GhostFx::Animated() ? 0.9f + 0.3f * sinf(GhostFx::Now() * 4.0f) : 1.0f;
+		Models::rimCol = glm::mix(ec->color, vec3(1.0f), 0.65f);
+		if (GhostFx::Animated())
+			g_bAnimModelsDrawn = true;
 		Models::Draw(g_project.basePath, ec->name, 0, g_map.world ? g_map.world->GetKeyValueInt("worldtype") : 0,
-			g_entDrag.ghost, 0, ec->color, textured);
+			g_entDrag.ghost, 0, ec->color, false);
 		Models::dim = 1.0f;
+		Models::rim = 0;
 		glBindTexture(GL_TEXTURE_2D, 0);
 	}
 	glDisable(GL_TEXTURE_2D);

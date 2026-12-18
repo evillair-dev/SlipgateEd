@@ -72,6 +72,21 @@ bool TargetGraph::YieldEdge(edgeGeo &edge)
 		edge.start = mark->from->GetCenter();
 		edge.end = mark->to->GetCenter();
 		edge.color = mark->from->eclass->color;
+		{
+			const std::string &fc = mark->from->eclass->name, &tc = mark->to->eclass->name;
+			if (fc == "trigger_teleport" || tc == "info_teleport_destination" || tc == "misc_teleporter_dest")
+				edge.kind = lk_teleport;
+			else if (!fc.compare(0, 8, "trigger_") || fc == "func_button")
+				edge.kind = lk_trigger;
+			else if (!fc.compare(0, 5, "func_"))
+				edge.kind = lk_mover;
+			else if (!fc.compare(0, 6, "light_") || fc == "light")
+				edge.kind = lk_light;
+			else
+				edge.kind = lk_other;
+			edge.hot = g_cfgUI.PathlineMode != TargetGraph::tgm_all ||
+				Selection::IsEntitySelected(mark->from) || Selection::IsEntitySelected(mark->to);
+		}
 
 		++mark;
 		return true;

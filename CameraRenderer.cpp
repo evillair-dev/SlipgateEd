@@ -21,6 +21,8 @@
 #include "WndMain.h"
 #include "QuickLight.h"
 #include "LightStyle.h"
+#include "Models.h"
+#include "GhostFx.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -1815,6 +1817,7 @@ void CameraRenderer::Draw()
 	const double probeStart = Sys_DoubleTime();
 	bool litFrame = false;
 	struct gameViewScope { gameViewScope() { g_bGameViewNow = g_bGameView; } ~gameViewScope() { g_bGameViewNow = false; } } gameViewOn;
+	struct ghostScope { ghostScope() { GhostFx::camera = true; } ~ghostScope() { GhostFx::camera = false; } } ghostOn;	// only the 3D view animates
 
 	//if (!g_map.brActive.next)
 	//	return;	// not valid yet
@@ -1828,7 +1831,11 @@ void CameraRenderer::Draw()
 		g_colors.camBackground[1],
 		g_colors.camBackground[2],
 		0);
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+	GhostFx::stencilRef = 1;
+
+	Models::eye = cv.GetOrigin();	// for the ghosts' rim glow
+	GhostFx::eye = cv.GetOrigin();
 
 	// set up viewpoint
 	glMatrixMode(GL_PROJECTION);

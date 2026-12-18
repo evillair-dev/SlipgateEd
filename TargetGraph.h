@@ -21,8 +21,12 @@ public:
 		tgm_all
 	};
 
+	enum linkKind { lk_other, lk_teleport, lk_trigger, lk_mover, lk_light };
+
 	struct edgeGeo {
 		vec3 start, end, color;
+		int kind = lk_other;	// what the source does, for the colour
+		bool hot = true;		// touches a selected entity
 	};
 
 	void Clear() { edgeList.clear(); mark = edgeList.end(); }

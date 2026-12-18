@@ -707,6 +707,7 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_CLONEMOUSE	4940	// clone toward mouse checkbox
 #define IDC_PREF_CLONEDIST	4941	// clone distance edit
 #define IDC_PREF_GIZMOS	4975	// transform gizmos on W/Q/R
+#define IDC_PREF_GHOSTANIM	4977	// animate links and ghosts
 #define IDC_PREF_LIGHTAUTO	4976	// Enhanced 3D Lighting: turn off if too slow
 #define IDC_PREF_NEWFORMAT	4942	// format of new maps
 #define IDC_PREF_LIGHT		4931	// light preview slider: 0-10 = off, 10-100%
@@ -1491,6 +1492,15 @@ static void Pref_LayoutUI(HWND p)
 			Theme::DarkChild(c, 0);
 		}
 		check(IDC_PREF_PANELSDOCKED, 1);
+		L.y += L.checkH + 4;
+		if (!GetDlgItem(p, IDC_PREF_GHOSTANIM))
+		{
+			HWND c = CreateWindowExA(0, "BUTTON", "Animate links and ghosts", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+				0, 0, 10, 22, p, (HMENU)(INT_PTR)IDC_PREF_GHOSTANIM, g_qeglobals.d_hInstance, NULL);
+			SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+			Theme::DarkChild(c, 0);
+		}
+		check(IDC_PREF_GHOSTANIM, 0);
 		L.y += L.checkH;
 	}
 	Pref_Tips(p, {
@@ -1515,6 +1525,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_CHECK_NOSTIPPLE, "Draws selection outlines dotted." },
 		{ IDC_CHECK_RADIANTLIGHTS, "Draws light entities as Radiant-style diamonds." },
 		{ IDC_PREF_TBALIGN, "Where the toolbar buttons sit in their rows." },
+		{ IDC_PREF_GHOSTANIM, "Target links in the 3D view show dots flowing toward the target, and ghosts pulse. Off: still, flat lines and rings (a little lighter on a weak GPU)." },
 		{ IDC_PREF_ACTIVEFRAME, "A thin orange frame round the 3D or 2D view you last clicked in." },
 		{ IDC_PREF_PANELSDOCKED, "On: Entity, Surface, Textures and Layers are panes of the layout. Off: they float together as tabs of one window; opening any of them opens it, closing the tab that shows closes it." },
 		{ IDC_CHECK_KEEPLIGHTMODELS, "When Lights are hidden by the View filter, the lights that have a 3D model keep showing it (no diamonds or boxes)." },
@@ -1903,6 +1914,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_SETPOS, TRUE, min(max(0, (ui.LightPreview + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_SETCURSEL, min(max(0, ui.LightShadows), 2), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_SETCHECK, ui.EnhancedLighting ? BST_CHECKED : BST_UNCHECKED, 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_GHOSTANIM, BM_SETCHECK, ui.GhostAnim ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHTAUTO, BM_SETCHECK, ui.LightAutoOff ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_SETPOS, TRUE, min(max(0, (ui.SkyAmbient + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_SETPOS, TRUE, min(max(0, (ui.QuickBlend + 5) / 10), 10));
@@ -2040,6 +2052,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.FogDist = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOG, TBM_GETPOS, 0, 0) * 512;
 	cfgUI.LightShadows = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_GETCURSEL, 0, 0)), 2);
 	cfgUI.EnhancedLighting = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
+	cfgUI.GhostAnim = SendDlgItemMessage(hwndCfgUI, IDC_PREF_GHOSTANIM, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.LightAutoOff = SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHTAUTO, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.SkyAmbient = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.QuickBlend = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_GETPOS, 0, 0) * 10;
@@ -2604,6 +2617,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_PREF_CLONEMOUSE:
 		case IDC_PREF_GIZMOS:
 		case IDC_PREF_LIGHTAUTO:
+		case IDC_PREF_GHOSTANIM:
 		case IDC_PREF_ACTIVEFRAME:
 		case IDC_PREF_PANELSDOCKED:
 			g_needApply = true;

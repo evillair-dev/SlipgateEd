@@ -317,6 +317,9 @@ namespace Models
 
 	// returns false if there's no model, so the caller draws the box instead
 	inline float dim = 1.0f;	// below 1 darkens the next draws (frozen layers)
+	inline float rim = 0;		// above 0: ghost look, a soft glow on the edges turned away from the eye (untextured, unflat draws)
+	inline vec3 rimCol(1.0f);
+	inline vec3 eye(0.0f);		// the camera, set once a frame
 	inline bool flat = false;	// true: no skin, no colour of its own (the caller's glColor), for the selection tint pass
 
 	// the file a class wears, with its frame and skin; false if it has none
@@ -374,6 +377,18 @@ namespace Models
 		return true;
 	}
 
+	// colour of one triangle with the rim glow mixed in: n and centre in world space
+	inline vec3 Rimmed(const vec3 &col, const vec3 &n, const vec3 &centre)
+	{
+		vec3 v = eye - centre;
+		const float l = glm::length(v);
+		if (l < 0.001f)
+			return col;
+		const float f = 1.0f - fabsf(glm::dot(n, v / l));
+		const float r = std::min(1.0f, f * f * f * rim);
+		return col * (1.0f - r) + rimCol * r;
+	}
+
 	inline bool Draw(const std::string &base, const std::string &classname, int spawnflags, int worldtype,
 		const vec3 origin, float angle, const vec3 flatColor, bool textured)
 	{
@@ -419,6 +434,7 @@ namespace Models
 
 			glBegin(GL_TRIANGLES);
 			float light = 1;
+			vec3 triCol(1.0f);
 			for (size_t i = 0; i < part.verts.size(); i++)
 			{
 				const vert_t &v = part.verts[i];
@@ -427,10 +443,23 @@ namespace Models
 					const vec3 &n = part.normal[i / 3];
 					light = FakeShade(vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z)) * dim;
 				}
+				if (i % 3 == 0 && rim > 0 && !flat && !skinned)
+				{
+					const vec3 &n = part.normal[i / 3];
+					vec3 ctr(0.0f);
+					for (int k = 0; k < 3; k++)
+					{
+						const vert_t &w = part.verts[i + k];
+						ctr += vec3(origin.x + w.xyz[0] * c - w.xyz[1] * s, origin.y + w.xyz[0] * s + w.xyz[1] * c, origin.z + w.xyz[2]);
+					}
+					triCol = Rimmed(flatColor * light, vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z), ctr / 3.0f);
+				}
 				if (flat)
 					;	// the caller's colour
 				else if (skinned)
 					glColor3f(light, light, light);
+				else if (rim > 0)
+					glColor3f(triCol.x, triCol.y, triCol.z);
 				else
 					glColor3f(flatColor.x * light, flatColor.y * light, flatColor.z * light);
 				glTexCoord2fv(v.st);
@@ -618,6 +647,13 @@ namespace Models
 				;	// the caller's colour
 			else if (skinned)
 				glColor3f(light, light, light);
+			else if (rim > 0)
+			{
+				const vec3 ctr = origin + vec3(((p[0] + p[1] + p[2]) / 3.0f).x * cs - ((p[0] + p[1] + p[2]) / 3.0f).y * sn,
+					((p[0] + p[1] + p[2]) / 3.0f).x * sn + ((p[0] + p[1] + p[2]) / 3.0f).y * cs, ((p[0] + p[1] + p[2]) / 3.0f).z);
+				const vec3 rc = Rimmed(flatColor * light, vec3(nn.x * cs - nn.y * sn, nn.x * sn + nn.y * cs, nn.z), ctr);
+				glColor3f(rc.x, rc.y, rc.z);
+			}
 			else
 				glColor3f(flatColor.x * light, flatColor.y * light, flatColor.z * light);
 			for (int k = 0; k < 3; k++)
