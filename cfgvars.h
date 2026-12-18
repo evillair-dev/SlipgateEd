@@ -33,6 +33,7 @@ struct qecfgUI_t
 	int		KeepLightModels;	// Lights filtered: their 3D models stay
 	int		ToolbarSize;	// icon size in percent, read at startup
 	int		ToolbarAlign;	// toolbar rows: 0 left, 1 center, 2 right
+	int		LightAutoOff;	// Enhanced 3D Lighting turns itself off on a software renderer or when the first lit frames are too slow
 
 	float	Gamma;
 	float	Brightness;

@@ -41,4 +41,7 @@ private:
 
 };
 
+// startup: a software OpenGL renderer switches Enhanced 3D Lighting off (Prefs "Turn off if too slow")
+void CameraRenderer_CheckRenderer(const char *renderer);
+
 #endif

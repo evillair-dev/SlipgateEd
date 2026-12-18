@@ -34,7 +34,8 @@ ConfigVarInt	cfgv_ShadeStrength(g_cfgUI.ShadeStrength, "ShadeStrength", 50);
 ConfigVarInt	cfgv_GridSize(g_cfgUI.GridSize, "GridSize", 32);
 ConfigVarInt	cfgv_FogOn(g_cfgUI.FogOn, "FogOn", 0);
 ConfigVarInt	cfgv_FogDist(g_cfgUI.FogDist, "FogDist", 2048);
-ConfigVarInt	cfgv_EnhancedLighting(g_cfgUI.EnhancedLighting, "EnhancedLighting", 1);
+ConfigVarInt	cfgv_EnhancedLighting(g_cfgUI.EnhancedLighting, "EnhancedLighting", 0);	// off for new installs: a weak GPU froze on it
+ConfigVarInt	cfgv_LightAutoOff(g_cfgUI.LightAutoOff, "LightAutoOff", 1);
 ConfigVarInt	cfgv_UIFontSize(g_cfgUI.UIFontSize, "UIFontSize", 13);
 ConfigVarInt	cfgv_Contrast(g_cfgUI.Contrast, "Contrast", 50);
 ConfigVarInt	cfgv_SkyAmbient(g_cfgUI.SkyAmbient, "SkyAmbient", 20);
@@ -86,6 +87,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_FogOn,
 	&cfgv_FogDist,
 	&cfgv_EnhancedLighting,
+	&cfgv_LightAutoOff,
 	&cfgv_UIFontSize,
 	&cfgv_Contrast,
 	&cfgv_SkyAmbient,

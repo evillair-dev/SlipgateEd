@@ -315,6 +315,8 @@ of the normal shading with additive blending. the same falloff the compiler uses
 at each face corner is kept on the face until the lights or the face change
 ==============
 */
+static int s_lightPassLights = 0;	// lights (and suns, sky) the light pass found this frame: the slow-GPU check only counts lit frames
+
 void CameraRenderer::DrawLightPass(Brush *pList)
 {
 	struct light_t { vec3 org, color; float light, wait; vec3 dir; bool oneSided; float off; bool spot = false; vec3 spotDir = vec3(0, 0, -1); float cosOut = -1, cosIn = -1; };
@@ -327,6 +329,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 	static vec3 skyAmbient(0);
 	static int budget = 0;
 	static double frameStart = 0;	// time spent working out light this frame is capped, so a big map stays responsive
+	static int facesThisFrame = 0;	// a few faces are always worked out, so it never stalls
 	const int shadowMode = g_cfgUI.LightShadows;
 	static unsigned stamp = 1, lastSig = 0;
 	static bool first = true;
@@ -569,9 +572,16 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 			stamp++;
 		first = false;
 		lastSig = sig;
+		s_lightPassLights = (int)(lights.size() + suns.size()) + (skyAmbient.x + skyAmbient.y + skyAmbient.z > 0 ? 1 : 0);
 	}
 	if (lights.empty() && skyAmbient.x + skyAmbient.y + skyAmbient.z <= 0)
 		return;
+	if (pList == &g_map.brActive)
+	{	// the ~12 ms cap counts the face work only: gathering the lights (surface lights, shadow casters) can take
+		// most of it on its own, and then no face was ever worked out until the camera moved
+		frameStart = Sys_DoubleTime();
+		facesThisFrame = 0;
+	}
 
 	// is the straight line a -> b blocked by any solid brush?
 	auto blocked = [&](const light_t &lt, const vec3 &a)
@@ -652,10 +662,11 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 				sig = (sig ^ u) * 16777619u;
 			}
 			const bool stale = face->litStamp != stamp || face->litSig != sig || face->litPts.empty();
-			if (stale && ((shadowMode > 0 && face->litStamp != stamp && budget <= 0) || Sys_DoubleTime() - frameStart > 0.012))
+			if (stale && facesThisFrame >= 16 && ((shadowMode > 0 && face->litStamp != stamp && budget <= 0) || Sys_DoubleTime() - frameStart > 0.012))
 				WndMain_UpdateWindows(W_CAMERA);	// over this frame's budget (points or ~12 ms): work it out next frame
 			else if (stale)
 			{
+				facesThisFrame++;
 				face->litStamp = stamp;
 				face->litSig = sig;
 				face->litPts.clear();
@@ -1670,9 +1681,104 @@ static void CameraRenderer_DrawFps(int W, int H)
 CameraRenderer::Draw
 ==============
 */
+/*
+==============
+LightProbe
+
+Enhanced 3D Lighting on a weak GPU: once per session the first lit frames are timed
+(the draw ends with glFinish, so the GPU's share counts). Too slow and the lighting is
+switched off, said once in the console. F5 turns it back on; Prefs > "Turn off if too slow"
+stops the check
+==============
+*/
+namespace LightProbe
+{
+	static bool done = false;
+	static int frames = 0, slowRun = 0;
+	static double total = 0;
+	const int skip = 2;			// the first lit frames bake shadows and upload textures: not counted
+	const int count = 30;		// lit frames averaged
+	const double avgMs = 60;	// average above this: off (under ~16 fps)
+	const double stallMs = 400;	// this many in a row stall the editor: off at once
+	const int stallRun = 3;
+
+	static void SwitchOff(const char *why)
+	{
+		done = true;
+		if (!g_cfgUI.EnhancedLighting)
+			return;
+		g_cfgUI.EnhancedLighting = 0;
+		g_qeconfig.Save();
+		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		WndMain_UpdateToggleBand();
+		WndMain_UpdateWindows(W_CAMERA);
+		Log::PrintColor((std::string("Enhanced 3D Lighting turned off: ") + why
+			+ ". F5 turns it back on; Prefs > UI > \"Turn off if too slow\" stops this check.\n").c_str(), Log::WarningColor);
+	}
+
+	// called at startup with the GL renderer string: software OpenGL can't run the light preview
+	void CheckRenderer(const char *renderer)
+	{
+		if (!renderer || !g_cfgUI.LightAutoOff || !g_cfgUI.EnhancedLighting)
+			return;
+		std::string r = renderer;
+		for (char &c : r)
+			c = (char)tolower((unsigned char)c);
+		static const char *soft[] = { "gdi generic", "llvmpipe", "softpipe", "swiftshader", "basic render", "software" };
+		for (const char *s : soft)
+			if (r.find(s) != std::string::npos)
+			{
+				SwitchOff((std::string("software renderer (") + renderer + ")").c_str());
+				return;
+			}
+	}
+
+	static void Frame(double ms)
+	{
+		if (done)
+			return;
+		if (!g_cfgUI.LightAutoOff || !g_cfgUI.EnhancedLighting)
+		{	// switched off by hand (or the check is off) before it finished: nothing to decide this session
+			if (!g_cfgUI.EnhancedLighting)
+				done = true;
+			return;
+		}
+		if (++frames <= skip)
+			return;
+		slowRun = ms > stallMs ? slowRun + 1 : 0;
+		if (slowRun >= stallRun)
+		{
+			char why[96];
+			snprintf(why, sizeof(why), "the 3D view took %.0f ms a frame", ms);
+			SwitchOff(why);
+			return;
+		}
+		total += ms;
+		if (frames - skip < count)
+			return;
+		const double avg = total / count;
+		done = true;
+		if (avg > avgMs)
+		{
+			char why[96];
+			snprintf(why, sizeof(why), "the 3D view averaged %.0f ms a frame (%.0f fps)", avg, 1000.0 / avg);
+			SwitchOff(why);
+		}
+		else
+			Log::PrintColor((std::string("Enhanced 3D Lighting: ") + std::to_string((int)(avg + 0.5)) + " ms a frame, OK\n").c_str(), Log::DimColor);
+	}
+}
+
+void CameraRenderer_CheckRenderer(const char *renderer)
+{
+	LightProbe::CheckRenderer(renderer);
+}
+
 void CameraRenderer::Draw()
 {
 	double	start, end;
+	const double probeStart = Sys_DoubleTime();
+	bool litFrame = false;
 	struct gameViewScope { gameViewScope() { g_bGameViewNow = g_bGameView; } ~gameViewScope() { g_bGameViewNow = false; } } gameViewOn;
 
 	//if (!g_map.brActive.next)
@@ -1747,7 +1853,9 @@ void CameraRenderer::Draw()
 			glGetFloatv(GL_FOG_COLOR, fogCol);
 			glFogfv(GL_FOG_COLOR, black);
 		}
+		s_lightPassLights = 0;
 		DrawLightPass(&g_map.brActive);
+		litFrame = s_lightPassLights > 0;
 		// (not while the selection is being dragged: it is drawn moved, and its light would be left at the old spot as a dark ghost)
 		bool moving = false;
 		for (Tool *t : Tool::stack)
@@ -1796,6 +1904,8 @@ void CameraRenderer::Draw()
 
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glFinish();
+	if (litFrame)
+		LightProbe::Frame((Sys_DoubleTime() - probeStart) * 1000.0);
 	if (timing)
 	{
 		end = Sys_DoubleTime();

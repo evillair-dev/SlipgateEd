@@ -19,6 +19,7 @@ extern "C" {
 	__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
 #include "WndCamera.h"
+#include "CameraRenderer.h"
 #include "WndConsole.h"
 #include "WndSurf.h"
 #include "win_dlg.h"
@@ -261,6 +262,7 @@ void Main_Init()
 			MessageBoxA(g_hwndMain, msg.c_str(), "SlipgateEd: OpenGL too old", MB_OK | MB_ICONWARNING);
 		}
 
+		CameraRenderer_CheckRenderer((const char*)glGetString(GL_RENDERER));	// software OpenGL: Enhanced 3D Lighting off
 		QE_Init();
 		Sys_DeltaTime();
 		WndMain_UpdateWindows(W_SCENE | W_TEXTURE);	// everything draws once with the loaded colours, as after Apply
@@ -371,8 +373,11 @@ void Main_Loop()
 			// update any windows now
 			WndMain_ForceUpdateWindows();
 
-			// if not driving in the camera view, block
-			if (!Tool::HotTool() && !haveQuit && !fpsLive)
+			// if not driving in the camera view, block. Not while a view still has a redraw pending: WaitMessage
+			// doesn't wake for a repaint asked for after the queue was read, so a view that asks for another frame
+			// (the Enhanced lighting works the map out a slice per frame) was left half done until the mouse moved
+			const bool paintPending = HIWORD(GetQueueStatus(QS_PAINT)) != 0;
+			if (!Tool::HotTool() && !haveQuit && !fpsLive && !paintPending)
 				WaitMessage();
 #ifndef _DEBUG
 		}

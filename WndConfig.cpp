@@ -707,6 +707,7 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_CLONEMOUSE	4940	// clone toward mouse checkbox
 #define IDC_PREF_CLONEDIST	4941	// clone distance edit
 #define IDC_PREF_GIZMOS	4975	// transform gizmos on W/Q/R
+#define IDC_PREF_LIGHTAUTO	4976	// Enhanced 3D Lighting: turn off if too slow
 #define IDC_PREF_NEWFORMAT	4942	// format of new maps
 #define IDC_PREF_LIGHT		4931	// light preview slider: 0-10 = off, 10-100%
 #define IDC_PREF_LIGHTVAL	4932
@@ -1428,6 +1429,18 @@ static void Pref_LayoutUI(HWND p)
 		// everything the toolbar's Enhanced 3D Lighting button switches, in one place
 		L.Heading("Enhanced 3D Lighting");
 		L.Check(IDC_PREF_ENHANCED, "Enabled (toolbar sphere button)");
+		{	// same row, right column
+			HWND c = GetDlgItem(p, IDC_PREF_LIGHTAUTO);
+			if (!c)
+			{
+				c = CreateWindowExA(0, "BUTTON", "Turn off if too slow", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+					0, 0, 10, 22, p, (HMENU)(INT_PTR)IDC_PREF_LIGHTAUTO, g_qeglobals.d_hInstance, NULL);
+				SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+				Theme::DarkChild(c, 0);
+			}
+			SetWindowPos(GetDlgItem(p, IDC_PREF_ENHANCED), NULL, L.ctrlX, L.y - L.checkH + (L.checkH - 22) / 2, 220, 22, SWP_NOZORDER | SWP_NOACTIVATE);
+			SetWindowPos(c, NULL, L.ctrlX + 230, L.y - L.checkH + (L.checkH - 22) / 2, 190, 22, SWP_NOZORDER | SWP_NOACTIVATE);
+		}
 		L.y += 6;
 		slider(0, "3D Shading", IDC_PREF_SHADE, IDC_PREF_SHADEVAL, 0, 10, 2, true);
 		combo(1, "Shadows", IDC_PREF_SHADOWS, shadows, 3, true);
@@ -1489,6 +1502,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_ANISO, "Sharper textures at a slant. Off is fastest." },
 		{ IDC_PREF_SHADOWS, "Shadows from light entities in the 3D view." },
 		{ IDC_PREF_FOG, "How far the 3D view fogs out. Fog is switched on in View > Toggle > Fog." },
+		{ IDC_PREF_LIGHTAUTO, "At startup, a software renderer or a slow first few lit frames (under ~16 fps) switch Enhanced 3D Lighting off, with a note in the console. F5 turns it back on." },
 		{ IDC_PREF_ENHANCED, "Shows the light preview, shadows and contrast below in the 3D view. Off gives the plain viewport lighting. Same as the sphere button in the Toggle Band and View > Toggle > Enhanced 3D Lighting." },
 		{ IDC_PREF_QBLEND, "Quick Light (the compiled lightmaps) against the Enhanced lighting. 0% shows the lightmaps only, 100% the Enhanced lighting only, in between mixes them. Faces edited since the compile always use the Enhanced lighting when it is on." },
 		{ IDC_PREF_SKYAMB, "Extra flat light from the map's _sunlight, _sunlight2 and _minlight keys. 30% is the normal amount." },
@@ -1889,6 +1903,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_SETPOS, TRUE, min(max(0, (ui.LightPreview + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_SETCURSEL, min(max(0, ui.LightShadows), 2), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_SETCHECK, ui.EnhancedLighting ? BST_CHECKED : BST_UNCHECKED, 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHTAUTO, BM_SETCHECK, ui.LightAutoOff ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_SETPOS, TRUE, min(max(0, (ui.SkyAmbient + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_SETPOS, TRUE, min(max(0, (ui.QuickBlend + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TOOLALPHA, TBM_SETPOS, TRUE, min(max(1, (ui.ToolOpacity + 5) / 10), 10));
@@ -2025,6 +2040,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.FogDist = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_FOG, TBM_GETPOS, 0, 0) * 512;
 	cfgUI.LightShadows = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_GETCURSEL, 0, 0)), 2);
 	cfgUI.EnhancedLighting = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
+	cfgUI.LightAutoOff = SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHTAUTO, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.SkyAmbient = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.QuickBlend = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.ToolOpacity = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TOOLALPHA, TBM_GETPOS, 0, 0) * 10;
@@ -2587,6 +2603,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_CHECK_LOADLASTMAP:
 		case IDC_PREF_CLONEMOUSE:
 		case IDC_PREF_GIZMOS:
+		case IDC_PREF_LIGHTAUTO:
 		case IDC_PREF_ACTIVEFRAME:
 		case IDC_PREF_PANELSDOCKED:
 			g_needApply = true;
