@@ -2786,35 +2786,29 @@ void WndMain_FoldLayers(bool fold)
 ==================
 WndMain_SelectionChanged
 
-switch the panel when a different sort of thing gets selected: faces open
-Surfaces, entities open Entities, plain world brushes open Textures.
-otherwise the tab stays where it is
+only an entity selection switches the panel (to Entities). faces and plain
+brushes leave the tab where it is, so texturing many walls never jumps around
 ==================
 */
 void WndMain_SelectionChanged()
 {
-	static int last = -1;
-	int tab = -1;
+	static bool last = false;
+	bool ent = false;
 
-	if (Selection::NumFaces())
-		tab = SIDE_SURFACES;
-	else if (Selection::HasBrushes())
-	{
-		tab = SIDE_TEXTURES;
+	if (!Selection::NumFaces() && Selection::HasBrushes())
 		for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
 			if (!b->owner->IsWorld())
 			{
-				tab = SIDE_ENTITIES;	// any entity in the selection wins
+				ent = true;	// any entity in the selection wins
 				break;
 			}
-	}
 
-	// picking faces to texture them leaves the Textures tab where it is
-	if (tab != last && tab != -1 && !(tab == SIDE_SURFACES && g_nSideTab == SIDE_TEXTURES))
-		WndMain_ShowSideTab(tab, false);
-	if (tab != last && tab != -1)	// the floating panel group follows the same rule
-		Group_SelectTab(tab == SIDE_ENTITIES ? M_ENT : tab == SIDE_SURFACES ? M_SURF : M_TEX);
-	last = tab;
+	if (ent && !last)
+	{
+		WndMain_ShowSideTab(SIDE_ENTITIES, false);
+		Group_SelectTab(M_ENT);	// the floating panel group follows the same rule
+	}
+	last = ent;
 }
 
 /*

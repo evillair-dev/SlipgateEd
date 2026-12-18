@@ -115,6 +115,19 @@ void CmdPaste::Do_Impl()
 			continue;
 		}
 
+		// brush entities tagged into a group (generators' triggers; TrenchBroom's "_tb_group" key)
+		{
+			const std::string tag = ent->GetKeyValue("_tb_group");
+			if (!tag.empty() && !ent->IsWorld())
+			{
+				auto it = madeGroups.find(atoi(tag.c_str()));
+				if (it != madeGroups.end())
+					for (b = ent->brushes.ENext(); b != &ent->brushes; b = b->ENext())
+						b->group = it->second;
+				ent->DeleteKeyValue("_tb_group");
+			}
+		}
+
 		// world brushes need to be merged into the existing worldspawn
 		if (ent->IsWorld())
 		{

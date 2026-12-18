@@ -21,6 +21,9 @@
 #include "Theme.h"
 #include "WndLevel.h"
 #include "Groups.h"
+extern bool g_bShowFaceGrid;
+#include "Bridge.h"
+#include "modify.h"
 #include <algorithm>
 
 HWND g_hwndCamera;
@@ -562,11 +565,32 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDESELECTED, "Hide Selected\tH");
 	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDEUNSELECTED, "Hide Unselected\tShift+H");
 	AppendMenuA(menu, MF_STRING, ID_VIEW_HIDESHOW_SHOWHIDDEN, "Show Hidden\tCtrl+H");
+	AppendMenuA(menu, MF_STRING | (g_bShowFaceGrid ? MF_CHECKED : 0), ID_VIEW_SHOWFACEGRID, "Grid on Faces\tShift+G");
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	AppendMenuA(menu, on(brushes), ID_SELECTION_CLONE, "Clone\tSpace");
 	AppendMenuA(menu, on(brushes), ID_SELECTION_DROPTOFLOOR, "Drop to Floor\tShift+D");
 	AppendMenuA(menu, on(brushes && !pointOnly), ID_SELECTION_SNAPTOGRID, "Snap to Grid\tAlt+G");
 	AppendMenuA(menu, on(brushes && !worldOnly && !pointOnly), ID_SELECTION_DROPLIFT, "Drop Lift to Floor\tCtrl+Shift+D");
+
+	{	// same items as Tools > Array and Tools > Generate
+		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+		HMENU arrMenu = CreatePopupMenu();
+		AppendMenuA(arrMenu, on(Selection::g_selMode == sel_brush && brushes), ID_SELECTION_ARRAY, "Stairs...");
+		AppendMenuA(arrMenu, on(Bridge::CanOpen()), ID_GENERATE_BRIDGE, "Bridge...");
+		AppendMenuA(arrMenu, on(Bridge::CanOpen()), ID_ARRAY_BRIDGE, "Arch Bridge...");
+		AppendMenuA(menu, MF_POPUP, (UINT_PTR)arrMenu, "Array");
+		HMENU genMenu = CreatePopupMenu();
+		AppendMenuA(genMenu, MF_STRING, ID_PRIMITIVES_TELEPORTER, "Teleporter");
+		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_JUMPPAD, "Jumppad");
+		AppendMenuA(genMenu, on(Modify::CanInsertWeaponSpawnpad()), ID_GENERATE_WEAPONPAD, "Weapon Spawnpad");
+		AppendMenuA(genMenu, MF_SEPARATOR, 0, NULL);
+		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_DOOR, "Door");
+		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_BUTTONDOOR, "Button Door");
+		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_SECRETDOOR, "Secret Door");
+		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_LIFT, "Lift");
+		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_MOVINGPLAT, "Moving Platform");
+		AppendMenuA(menu, MF_POPUP, (UINT_PTR)genMenu, "Generate");
+	}
 
 	if (brushes && !pointOnly)
 	{

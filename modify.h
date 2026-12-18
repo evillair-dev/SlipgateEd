@@ -25,6 +25,8 @@ void	ConnectEntities();
 void	SetKeyValue(const char *key, const char *value);
 void	SetKeyValueSeries(const char *key, const char *value, const char *firstSuffix);
 	void InsertJumppad();	// a trigger_push pad, where the camera looks
+	void InsertWeaponSpawnpad();	// a 64x64x4 tele_top pad under each selected weapon_ entity
+	bool CanInsertWeaponSpawnpad();	// a weapon_ entity is selected
 	void InsertTeleporter();	// a framed teleporter and its destination, where the camera looks
 	void InsertDoor();			// prewired prefabs, placed like the teleporter: sliding double door
 	void InsertButtonDoor();	// a door opened by a wired button

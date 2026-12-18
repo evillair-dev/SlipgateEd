@@ -710,6 +710,9 @@ LONG WINAPI WndMain_Command(
 	case ID_GENERATE_JUMPPAD:
 		Modify::InsertJumppad();
 		break;
+	case ID_GENERATE_WEAPONPAD:
+		Modify::InsertWeaponSpawnpad();
+		break;
 	case ID_GENERATE_DOOR:
 		Modify::InsertDoor();
 		break;
@@ -924,8 +927,6 @@ LONG WINAPI WndMain_Command(
 	case ID_GRID_TOGGLE:	// sikk - Gridd Toggle
 		g_qeglobals.d_bShowGrid ^= true;
 		g_cfgUI.ShowGrid = g_qeglobals.d_bShowGrid;
-		g_bShowFaceGrid = g_qeglobals.d_bShowGrid;	// 0 also shows/hides the grid on the 3D faces
-		Sys_RegistrySaveInfo("ShowFaceGrid", &g_bShowFaceGrid, sizeof(g_bShowFaceGrid));
 		//PostMessage(g_hwndGrid[0], WM_PAINT, 0, 0);
 		WndMain_UpdateWindows(W_Z | W_XY | W_CAMERA);
 		break;
@@ -1111,6 +1112,7 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	EnableMenuItem(hMenu, ID_ARRAY_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_ARRAY, (Selection::g_selMode == sel_brush && Selection::HasBrushes()) ? MF_ENABLED : MF_GRAYED);
+	EnableMenuItem(hMenu, ID_GENERATE_WEAPONPAD, Modify::CanInsertWeaponSpawnpad() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_GROUP, Groups::CanGroup() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_UNGROUP, Groups::CanUngroup() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_MERGEGROUPS, Groups::CanMerge() ? MF_ENABLED : MF_GRAYED);

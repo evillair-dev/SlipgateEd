@@ -251,6 +251,7 @@
 #define ID_GENERATE_SECRETDOOR          41103
 #define ID_GENERATE_LIFT                41104
 #define ID_GENERATE_MOVINGPLAT          41105
+#define ID_GENERATE_WEAPONPAD           41106
 #define ID_VIEW_SHOWSKIP                40998
 #define ID_MISC_BUILDSETTINGS           40996
 #define ID_SELECTION_DROPTOFLOOR        40995

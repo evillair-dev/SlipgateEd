@@ -767,6 +767,35 @@ void Modify::SetKeyValue(const char *key, const char *value)
 
 /*
 ===============
+Prefab_Group
+
+the generators' map text with its world brushes (the worldspawn part) made a group, and
+its trigger_ brushes tagged into the same group, so the pieces that belong together
+move as one. Point entities (teleporter exit...) and other brush entities (func_door,
+func_plat...) stay out. CmdPaste turns the func_group entity into a Groups group.
+===============
+*/
+static std::string Prefab_Group(std::string text, const std::string &groupName)
+{
+	const std::string world = "\"classname\" \"worldspawn\"\n";
+	size_t at = text.find(world);
+	if (at == std::string::npos)
+		return text;	// no world brushes: nothing to group
+	text.replace(at, world.size(), "\"classname\" \"func_group\"\n\"_tb_type\" \"_tb_group\"\n\"_tb_name\" \"" +
+		groupName + "\"\n\"_tb_id\" \"1\"\n");
+
+	const std::string trig = "\"classname\" \"trigger_";
+	for (size_t p = 0; (p = text.find(trig, p)) != std::string::npos; )
+	{
+		size_t eol = text.find('\n', p);
+		text.insert(eol + 1, "\"_tb_group\" \"1\"\n");
+		p = eol;
+	}
+	return text;
+}
+
+/*
+===============
 Modify::InsertTeleporter
 
 the QBE teleporter: two posts and a beam, a *teleport portal facing the camera,
@@ -865,7 +894,7 @@ void Modify::InsertTeleporter()
 		<< "\"targetname\" \"" << name << "\"\n"
 		<< "\"angle\" \"" << yaw << "\"\n}\n";
 
-	CmdPaste *cmd = new CmdPaste(out.str());
+	CmdPaste *cmd = new CmdPaste(Prefab_Group(out.str(), "Teleporter"));
 	cmd->name = "Insert Teleporter";
 	g_cmdQueue.Complete(cmd);
 	WndMain_UpdateWindows(W_SCENE | W_ENTITY | W_TEXTURE);
@@ -948,8 +977,91 @@ void Modify::InsertJumppad()
 	out << "}\n";
 	out << "{\n\"classname\" \"info_notnull\"\n\"targetname\" \"" << jp << "\"\n\"origin\" \"" << tx << " " << ty << " " << tz << "\"\n}\n";
 
-	CmdPaste *cmd = new CmdPaste(out.str());
+	CmdPaste *cmd = new CmdPaste(Prefab_Group(out.str(), "Jumppad"));
 	cmd->name = "Insert Jumppad";
+	g_cmdQueue.Complete(cmd);
+	WndMain_UpdateWindows(W_SCENE | W_ENTITY | W_TEXTURE);
+}
+
+/*
+===============
+Modify::CanInsertWeaponSpawnpad / InsertWeaponSpawnpad
+
+a 64x64x4 pad under each selected weapon_ point entity: centered on its x/y,
+top 8 units under its origin. tele_top on the top and sides, skip underneath,
+top texture lined up with the pad's corner. One undo step for all of them.
+===============
+*/
+static bool IsWeaponEntity(const Entity *e)
+{
+	return e && e->IsPoint() && e->GetKeyValue("classname").compare(0, 7, "weapon_") == 0;
+}
+
+bool Modify::CanInsertWeaponSpawnpad()
+{
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		if (IsWeaponEntity(b->owner))
+			return true;
+	return false;
+}
+
+void Modify::InsertWeaponSpawnpad()
+{
+	std::string tex = "tele_top";
+	if (!Textures::texMap.count(tex))
+	{
+		tex = g_qeglobals.d_workTexDef.Name();
+		Log::Warning(_S("No \"tele_top\" texture in the loaded wads, using '%s'\n") << tex);
+	}
+
+	std::stringstream out;
+	int pads = 0;
+	const Entity *last = nullptr;
+	out << "{\n\"classname\" \"worldspawn\"\n";
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+	{
+		if (b->owner == last || !IsWeaponEntity(b->owner))
+			continue;
+		last = b->owner;
+
+		const vec3 org = b->owner->GetOrigin();
+		const int cx = (int)floor(org.x + 0.5f), cy = (int)floor(org.y + 0.5f);
+		const int z1 = (int)floor(org.z + 0.5f) - 8, z0 = z1 - 4;
+		const int X0 = cx - 32, X1 = cx + 32, Y0 = cy - 32, Y1 = cy + 32;
+		const int c[6][9] = {
+			{ X0,Y0,z1, X0,Y0,z0, X0,Y1,z0 },	// -x
+			{ X1,Y1,z0, X1,Y0,z0, X1,Y0,z1 },	// +x
+			{ X1,Y0,z0, X0,Y0,z0, X0,Y0,z1 },	// -y
+			{ X0,Y1,z1, X0,Y1,z0, X1,Y1,z0 },	// +y
+			{ X0,Y1,z0, X0,Y0,z0, X1,Y0,z0 },	// -z
+			{ X1,Y0,z1, X0,Y0,z1, X0,Y1,z1 },	// +z
+		};
+		out << "{\n";
+		for (int f = 0; f < 6; f++)
+		{
+			for (int p = 0; p < 3; p++)
+				out << "( " << c[f][p * 3] << " " << c[f][p * 3 + 1] << " " << c[f][p * 3 + 2] << " ) ";
+			if (f == 4)
+				out << "skip 0 0 0 1 1\n";
+			else if (f == 5)	// start the top texture at the pad's -x/+y corner
+				out << tex << " " << -X0 << " " << Y1 << " 0 1 1\n";
+			else
+				out << tex << " 0 0 0 1 1\n";
+		}
+		out << "}\n";
+		pads++;
+	}
+	out << "}\n";
+
+	if (!pads)
+	{
+		Log::Warning("Select a weapon entity first.\n");
+		Sys_Beep();
+		return;
+	}
+
+	CmdPaste *cmd = new CmdPaste(out.str());
+	cmd->name = "Insert Weapon Spawnpad";
 	g_cmdQueue.Complete(cmd);
 	WndMain_UpdateWindows(W_SCENE | W_ENTITY | W_TEXTURE);
 }
@@ -1142,7 +1254,8 @@ struct PrefabOut
 	}
 	void Commit(const char *name)
 	{
-		CmdPaste *cmd = new CmdPaste(out.str());
+		const std::string label = !strncmp(name, "Insert ", 7) ? name + 7 : name;
+		CmdPaste *cmd = new CmdPaste(Prefab_Group(out.str(), label));
 		cmd->name = name;
 		g_cmdQueue.Complete(cmd);
 		WndMain_UpdateWindows(W_SCENE | W_ENTITY | W_TEXTURE);

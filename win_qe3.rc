@@ -112,7 +112,7 @@ BEGIN
             MENUITEM "&Game View",                    ID_VIEW_GAMEVIEW
             MENUITEM "Show &Blocks",                ID_VIEW_SHOWBLOCKS
             MENUITEM "Show Camera &Grid",           ID_VIEW_SHOWCAMERAGRID, CHECKED
-            MENUITEM "Show Grid on &Faces",         ID_VIEW_SHOWFACEGRID, CHECKED
+            MENUITEM "Show Grid on &Faces\tShift+G",  ID_VIEW_SHOWFACEGRID, CHECKED
             MENUITEM "Show Alpha Trans&parency",    ID_VIEW_FENCEALPHA, CHECKED
             MENUITEM "Gray Box: Te&xture on Selection", ID_VIEW_GRAYSELTEX, CHECKED
             MENUITEM "Gray Box: Enhanced &Lighting", ID_VIEW_GRAYLIGHT
@@ -261,14 +261,17 @@ BEGIN
             MENUITEM "&Rock...",                    ID_BRUSH_ROCK
             MENUITEM "&Icosahedron...",             ID_BRUSH_ICOSAHEDRON
         END
-        POPUP "&Generate"
+        POPUP "Arra&y"
         BEGIN
             MENUITEM "&Stairs...",                  ID_SELECTION_ARRAY
             MENUITEM "&Bridge...",                  ID_GENERATE_BRIDGE
             MENUITEM "&Arch Bridge...",             ID_ARRAY_BRIDGE
-            MENUITEM SEPARATOR
+        END
+        POPUP "&Generate"
+        BEGIN
             MENUITEM "&Teleporter",                 ID_PRIMITIVES_TELEPORTER
             MENUITEM "&Jumppad",                    ID_GENERATE_JUMPPAD
+            MENUITEM "&Weapon Spawnpad",            ID_GENERATE_WEAPONPAD
             MENUITEM SEPARATOR
             MENUITEM "&Door",                       ID_GENERATE_DOOR
             MENUITEM "B&utton Door",                ID_GENERATE_BUTTONDOOR
@@ -452,6 +455,25 @@ BEGIN
         MENUITEM "Insert Brush",                ID_SELECTION_INSERTBRUSH
         MENUITEM SEPARATOR
         MENUITEM "Select Entity Color",         ID_MISC_SELECTENTITYCOLOR
+        MENUITEM SEPARATOR
+        POPUP "Arra&y"
+        BEGIN
+            MENUITEM "&Stairs...",                  ID_SELECTION_ARRAY
+            MENUITEM "&Bridge...",                  ID_GENERATE_BRIDGE
+            MENUITEM "&Arch Bridge...",             ID_ARRAY_BRIDGE
+        END
+        POPUP "&Generate"
+        BEGIN
+            MENUITEM "&Teleporter",                 ID_PRIMITIVES_TELEPORTER
+            MENUITEM "&Jumppad",                    ID_GENERATE_JUMPPAD
+            MENUITEM "&Weapon Spawnpad",            ID_GENERATE_WEAPONPAD
+            MENUITEM SEPARATOR
+            MENUITEM "&Door",                       ID_GENERATE_DOOR
+            MENUITEM "B&utton Door",                ID_GENERATE_BUTTONDOOR
+            MENUITEM "S&ecret Door",                ID_GENERATE_SECRETDOOR
+            MENUITEM "&Lift",                       ID_GENERATE_LIFT
+            MENUITEM "&Moving Platform",            ID_GENERATE_MOVINGPLAT
+        END
     END
 END
 
@@ -1105,6 +1127,7 @@ BEGIN
     "H",            ID_SELECTION_CSGHOLLOWNOOVERLAP, VIRTKEY, SHIFT, ALT, NOINVERT
     "V",            ID_EDIT_PASTEATPOINTER, VIRTKEY, SHIFT, CONTROL, NOINVERT
     "G",            ID_SELECTION_SNAPTOGRID, VIRTKEY, ALT, NOINVERT
+    "G",            ID_VIEW_SHOWFACEGRID,   VIRTKEY, SHIFT, NOINVERT
     "T",            ID_SELECTION_SELECTMATCHINGTEXTURES, VIRTKEY, CONTROL, NOINVERT
     "P",            ID_SELECTION_SELECTPARTIALTALL, VIRTKEY, ALT, NOINVERT
     "T",            ID_SELECTION_SELECTTOUCHING, VIRTKEY, ALT, NOINVERT
