@@ -12,6 +12,7 @@
 #include "TextureTool.h"
 #include "WndMain.h"
 #include "ImGuiHost.h"
+#include "PerfProfile.h"
 
 // laptops with two GPUs: ask the NVIDIA / AMD drivers to run the editor on the fast GPU, not the integrated one
 extern "C" {
@@ -262,6 +263,7 @@ void Main_Init()
 			MessageBoxA(g_hwndMain, msg.c_str(), "SlipgateEd: OpenGL too old", MB_OK | MB_ICONWARNING);
 		}
 
+		Perf::FirstRun((const char*)glGetString(GL_RENDERER), (const char*)glGetString(GL_VENDOR));	// first run: Low/Medium/High from the GPU
 		CameraRenderer_CheckRenderer((const char*)glGetString(GL_RENDERER));	// software OpenGL: Enhanced 3D Lighting off
 		QE_Init();
 		Sys_DeltaTime();

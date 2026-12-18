@@ -23,6 +23,7 @@ qecfgProject_t g_project;
 qecfgColors_t g_colors;
 
 Config	g_qeconfig;
+bool	g_perfFirstRun = false;	// no settings file at startup: main.cpp picks a performance level (PerfProfile.h)
 
 // here we are, a big dumbass flat global list of cvars, just like every id engine
 
@@ -596,6 +597,7 @@ bool Config::Load()
 	if (!IO::FileExists(cfgPath) || !cfgFile.Open(cfgPath) || cfgFile.Empty())
 	{
 		// cfg doesn't exist, do first run dialog song and dance
+		g_perfFirstRun = true;
 		projectPresets.emplace_back();	// add one default project
 		StandardColorPresets();
 		g_colors = colorPresets[0];

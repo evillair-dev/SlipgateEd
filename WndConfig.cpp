@@ -15,6 +15,7 @@
 #include "CameraView.h"
 #include "BuildDlg.h"
 #include "ColorTable.h"
+#include "PerfProfile.h"
 #include <algorithm>
 #include <filesystem>
 #include <Shlobj.h>
@@ -709,6 +710,10 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_GIZMOS	4975	// transform gizmos on W/Q/R
 #define IDC_PREF_GHOSTANIM	4977	// animate links and ghosts
 #define IDC_PREF_LIGHTAUTO	4976	// Enhanced 3D Lighting: turn off if too slow
+#define IDC_PREF_PERF	4978	// performance level: Low, Medium, High, Custom (PerfProfile.h)
+#define IDC_PREF_ANIMTEX	4979	// View > Toggle > Animate Textures
+#define IDC_PREF_ANIMMODELS	4980	// View > Toggle > Animate Models
+#define IDC_PREF_BOXES	4981	// View > Toggle > Show Entities as Boxes
 #define IDC_PREF_NEWFORMAT	4942	// format of new maps
 #define IDC_PREF_LIGHT		4931	// light preview slider: 0-10 = off, 10-100%
 #define IDC_PREF_LIGHTVAL	4932
@@ -1412,7 +1417,10 @@ static void Pref_LayoutUI(HWND p)
 		};
 		static const char *const msaa[] = { "Off", "2x", "4x", "8x" };
 		static const char *const shadows[] = { "Off", "Low", "High" };
+		static const char *const perf[] = { "Low", "Medium", "High", "Custom" };
 
+		combo(0, "Performance", IDC_PREF_PERF, perf, 4, true);
+		L.Next(rowPitch);
 		label(0, "Texture Filtering");
 		L.Place(IDC_COMBO_RENDERMODE, cx[0], cw);
 		combo(1, "Antialiasing", IDC_PREF_MSAA, msaa, 4, true);
@@ -1501,12 +1509,31 @@ static void Pref_LayoutUI(HWND p)
 			Theme::DarkChild(c, 0);
 		}
 		check(IDC_PREF_GHOSTANIM, 0);
+		auto newCheck = [&](int id, const char *t) {
+			if (GetDlgItem(p, id))
+				return;
+			HWND c = CreateWindowExA(0, "BUTTON", t, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+				0, 0, 10, 22, p, (HMENU)(INT_PTR)id, g_qeglobals.d_hInstance, NULL);
+			SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+			Theme::DarkChild(c, 0);
+		};
+		newCheck(IDC_PREF_ANIMTEX, "Animate textures");
+		check(IDC_PREF_ANIMTEX, 1);
+		L.y += L.checkH + 4;
+		newCheck(IDC_PREF_ANIMMODELS, "Animate models");
+		check(IDC_PREF_ANIMMODELS, 0);
+		newCheck(IDC_PREF_BOXES, "Show models as boxes");
+		check(IDC_PREF_BOXES, 1);
 		L.y += L.checkH;
 	}
 	Pref_Tips(p, {
 		{ IDC_PREF_LAYOUT0, "Click a layout, then Apply or OK. View > Presets switches right away." },
 		{ IDC_PREF_LAYOUT0 + 1, "Click a layout, then Apply or OK. View > Presets switches right away." },
 		{ IDC_PREF_LAYOUT0 + 2, "Click a layout, then Apply or OK. View > Presets switches right away." },
+		{ IDC_PREF_PERF, "Sets Enhanced 3D Lighting, shadows, antialiasing, anisotropic filtering, models and animations together. Low: no lighting, entities as boxes. Medium: no animations. High: everything on. Changing any of them afterwards shows Custom." },
+		{ IDC_PREF_ANIMTEX, "Water, lava, slime, sky and +0 textures animate in the 3D view. Same as View > Toggle > Animate Textures." },
+		{ IDC_PREF_BOXES, "Entities show as boxes instead of their 3D models (lightest). Same as View > Toggle > Show Entities as Boxes." },
+		{ IDC_PREF_ANIMMODELS, "Entity models play their animation in the 3D view. Same as View > Toggle > Animate Models." },
 		{ IDC_PREF_MSAA, "Antialiasing smooths edges in the 3D view. It applies after a restart." },
 		{ IDC_COMBO_RENDERMODE, "How textures are filtered in the 3D view." },
 		{ IDC_PREF_ANISO, "Sharper textures at a slant. Off is fastest." },
@@ -1727,6 +1754,53 @@ static void Pref_PlacePage(HWND page)
 		SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOZORDER);
 }
 
+// the Performance combo shows the level the controls below match, or Custom
+static Perf::values_t Pref_PerfFromWnd()
+{
+	auto checked = [](int id) { return SendDlgItemMessage(hwndCfgUI, id, BM_GETCHECK, 0, 0) == BST_CHECKED; };
+	Perf::values_t v;
+	v.enhanced = checked(IDC_PREF_ENHANCED);
+	v.shadows = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_GETCURSEL, 0, 0)), 2);
+	int m = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_GETCURSEL, 0, 0);
+	v.msaa = m <= 0 ? 0 : 1 << m;
+	v.aniso = 1 << (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_GETPOS, 0, 0);
+	v.ghostAnim = checked(IDC_PREF_GHOSTANIM);
+	v.autoOff = checked(IDC_PREF_LIGHTAUTO);
+	v.animTex = checked(IDC_PREF_ANIMTEX);
+	v.animModels = checked(IDC_PREF_ANIMMODELS);
+	v.boxes = checked(IDC_PREF_BOXES);
+	return v;
+}
+
+static void Pref_UpdatePerfCombo()
+{
+	if (!hwndCfgUI || !GetDlgItem(hwndCfgUI, IDC_PREF_PERF))
+		return;
+	int level = Perf::Match(Pref_PerfFromWnd());
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_PERF, CB_SETCURSEL, level < 0 ? 3 : level, 0);
+}
+
+// a level was picked: set its controls (applied with Apply or OK, like the rest of the page)
+static void Pref_PerfPicked()
+{
+	int level = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_PERF, CB_GETCURSEL, 0, 0);
+	if (level < Perf::Low || level > Perf::High)
+		return;	// Custom: nothing to set
+	const Perf::values_t v = Perf::Values(level);
+	auto check = [](int id, bool on) { SendDlgItemMessage(hwndCfgUI, id, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0); };
+	check(IDC_PREF_ENHANCED, v.enhanced != 0);
+	if (v.enhanced && SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_GETPOS, 0, 0) <= 0)
+		SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHT, TBM_SETPOS, TRUE, 5);	// the preview was Off: the lighting would show nothing
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SHADOWS, CB_SETCURSEL, v.shadows, 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_SETCURSEL, v.msaa >= 8 ? 3 : v.msaa >= 4 ? 2 : v.msaa >= 2 ? 1 : 0, 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANISO, TBM_SETPOS, TRUE, Pref_AnisoPos(v.aniso));
+	check(IDC_PREF_GHOSTANIM, v.ghostAnim != 0);
+	check(IDC_PREF_LIGHTAUTO, v.autoOff != 0);
+	check(IDC_PREF_ANIMTEX, v.animTex);
+	check(IDC_PREF_ANIMMODELS, v.animModels);
+	check(IDC_PREF_BOXES, v.boxes);
+}
+
 static void Pref_UpdateSliderValues()
 {
 	char sz[16];
@@ -1799,6 +1873,7 @@ static void Pref_UpdateSliderValues()
 		SetDlgItemTextA(hwndCfgUI, IDC_PREF_CONTRASTVAL, sz);
 		InvalidateRect(cs, NULL, FALSE);
 	}
+	Pref_UpdatePerfCombo();
 }
 
 /*
@@ -1916,6 +1991,9 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_SETCHECK, ui.EnhancedLighting ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_GHOSTANIM, BM_SETCHECK, ui.GhostAnim ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHTAUTO, BM_SETCHECK, ui.LightAutoOff ? BST_CHECKED : BST_UNCHECKED, 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANIMTEX, BM_SETCHECK, Textures::animate ? BST_CHECKED : BST_UNCHECKED, 0);	// View > Toggle, not in the settings file
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANIMMODELS, BM_SETCHECK, g_bAnimModels ? BST_CHECKED : BST_UNCHECKED, 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_BOXES, BM_SETCHECK, g_bBoxEntities ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_SETPOS, TRUE, min(max(0, (ui.SkyAmbient + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_SETPOS, TRUE, min(max(0, (ui.QuickBlend + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TOOLALPHA, TBM_SETPOS, TRUE, min(max(1, (ui.ToolOpacity + 5) / 10), 10));
@@ -2340,14 +2418,24 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	const bool reframe = cfgCtx.cfgUI.ActiveViewFrame != g_cfgUI.ActiveViewFrame;
 	const bool redock = cfgCtx.cfgUI.PanelsDocked != g_cfgUI.PanelsDocked;
 	g_cfgUI = cfgCtx.cfgUI;
+	if (hwndCfgUI && GetDlgItem(hwndCfgUI, IDC_PREF_ANIMTEX))
+	{	// the View > Toggle switches on this page (registry, not the settings file)
+		bool tex = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANIMTEX, BM_GETCHECK, 0, 0) == BST_CHECKED;
+		bool models = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANIMMODELS, BM_GETCHECK, 0, 0) == BST_CHECKED;
+		bool boxes = SendDlgItemMessage(hwndCfgUI, IDC_PREF_BOXES, BM_GETCHECK, 0, 0) == BST_CHECKED;
+		if (tex != Textures::animate || models != g_bAnimModels || boxes != g_bBoxEntities)
+		{
+			Perf::SetToggles(tex, models, boxes);
+			WndMain_UpdateWindows(W_CAMERA | W_TEXTURE);
+		}
+	}
 	if (redock)
 		WndMain_PanelDockChanged();
 	if (reframe)
 		RedrawWindow(g_hwndMain, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);	// the pane chrome draws it
 	if (realign)
 		WndMain_PackRebar();
-	if (enhChanged)
-		g_bGameView = g_cfgUI.EnhancedLighting != 0;	// same pairing as the toolbar button
+	(void)enhChanged;	// Game View is its own toggle: Prefs never switch it on
 	{	// colours that are worked into the faces (Gray Box base): the brushes are built again
 		bool facesChanged = false;
 		for (const colorDef_t &d : ColorDefs())
@@ -2532,11 +2620,19 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			case IDC_COMBO_RENDERMODE:
 				Pref_UpdateSliderValues();	// anisotropic only means something for some filters
 				// fall through
+			case IDC_PREF_PERF:
+				Pref_PerfPicked();
+				Pref_UpdateSliderValues();	// also sets the combo back to what the controls match
+				g_needApply = true;
+				return TRUE;
 			case IDC_PREF_MSAA:
+			case IDC_PREF_SHADOWS:
+				Pref_UpdatePerfCombo();
+				g_needApply = true;
+				return TRUE;
 			case IDC_PREF_TBALIGN:
 			case IDC_PREF_NEWFORMAT:
 			case IDC_PREF_CLONEDIST:
-			case IDC_PREF_SHADOWS:
 			case IDC_COMBO_MAPSIZE:
 				g_needApply = true;
 				return TRUE;
@@ -2618,6 +2714,12 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_PREF_GIZMOS:
 		case IDC_PREF_LIGHTAUTO:
 		case IDC_PREF_GHOSTANIM:
+		case IDC_PREF_ANIMTEX:
+		case IDC_PREF_ANIMMODELS:
+		case IDC_PREF_BOXES:
+			Pref_UpdatePerfCombo();
+			g_needApply = true;
+			break;
 		case IDC_PREF_ACTIVEFRAME:
 		case IDC_PREF_PANELSDOCKED:
 			g_needApply = true;
