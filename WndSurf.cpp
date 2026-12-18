@@ -2151,6 +2151,7 @@ protected:
 	void Field(int id, float x, float y, float w, float h);
 	void Spinner(int spin, int field, float x, float y, float w, float h);
 	bool Push(const char *text, int id, float x, float y, float w, float h);
+	bool PushIcon(int icon, const char *tip, int id, float x, float y, float w, float h);
 };
 static SurfPanel *s_panel;
 
@@ -2225,6 +2226,121 @@ void SurfPanel::Spinner(int spin, int field, float x, float y, float w, float h)
 		WndSurf_Spin(spin, wheel > 0 ? -1 : 1);
 }
 
+// the icons of the buttons that used to be text
+enum SurfIcon { SICON_ROTL, SICON_ROTR, SICON_FLIPH, SICON_FLIPV, SICON_RESET, SICON_MATCHGRID,
+	SICON_JLEFT, SICON_JRIGHT, SICON_JTOP, SICON_JBOTTOM, SICON_JCENTER, SICON_FIT };
+
+// an arc of radius r from angle a0 to a1 (screen angles, y down, so growing turns clockwise)
+// with an arrow head at the end
+static void SurfArcArrow(ImDrawList *dl, ImVec2 c, float r, float a0, float a1, ImU32 col, float thick = 1.4f, float head = 1.0f, float headW = 1.0f)
+{
+	dl->PathArcTo(c, r, a0, a1, 24);
+	dl->PathStroke(col, 0, thick);
+	const float dir = a1 > a0 ? 1.0f : -1.0f;
+	const ImVec2 e(c.x + cosf(a1) * r, c.y + sinf(a1) * r);
+	const ImVec2 t(-sinf(a1) * dir, cosf(a1) * dir);	// the way it is heading
+	const ImVec2 n(cosf(a1), sinf(a1));					// outward
+	dl->AddTriangleFilled(ImVec2(e.x + t.x * 3.5f * head, e.y + t.y * 3.5f * head),
+		ImVec2(e.x + n.x * 3.0f * headW, e.y + n.y * 3.0f * headW), ImVec2(e.x - n.x * 3.0f * headW, e.y - n.y * 3.0f * headW), col);
+}
+
+// a 16 px icon centred on c
+static void SurfDrawIcon(ImDrawList *dl, int kind, ImVec2 c, ImU32 col)
+{
+	const float cx = floorf(c.x) + 0.5f, cy = floorf(c.y) + 0.5f;
+	const float pi = 3.14159265f;
+	auto line = [&](float x0, float y0, float x1, float y1) { dl->AddLine(ImVec2(x0, y0), ImVec2(x1, y1), col, 1.0f); };
+	auto box = [&](float x0, float y0, float x1, float y1, bool fill) {
+		if (fill)
+			dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), col);
+		else
+			dl->AddRect(ImVec2(x0, y0), ImVec2(x1, y1), col);
+	};
+	switch (kind)
+	{
+	case SICON_ROTL:	// quarter turn, counter-clockwise
+		SurfArcArrow(dl, ImVec2(cx, cy), 5.5f, -0.2f * pi, -1.5f * pi + 0.0f, col);
+		dl->AddCircleFilled(ImVec2(cx, cy), 1.0f, col);
+		break;
+	case SICON_ROTR:	// quarter turn, clockwise
+		SurfArcArrow(dl, ImVec2(cx, cy), 5.5f, -0.8f * pi, 0.5f * pi + 0.0f, col);
+		dl->AddCircleFilled(ImVec2(cx, cy), 1.0f, col);
+		break;
+	case SICON_FLIPH:	// a shape and its mirror image across a dashed line
+		for (float yy = cy - 6; yy < cy + 6; yy += 3)
+			line(cx, yy, cx, yy + 1.5f);
+		dl->AddTriangleFilled(ImVec2(cx - 2, cy - 5), ImVec2(cx - 2, cy + 5), ImVec2(cx - 7, cy + 5), col);
+		dl->AddTriangle(ImVec2(cx + 2.5f, cy - 5), ImVec2(cx + 2.5f, cy + 5), ImVec2(cx + 7.5f, cy + 5), col);
+		break;
+	case SICON_FLIPV:
+		for (float xx = cx - 6; xx < cx + 6; xx += 3)
+			line(xx, cy, xx + 1.5f, cy);
+		dl->AddTriangleFilled(ImVec2(cx - 5, cy - 2), ImVec2(cx + 5, cy - 2), ImVec2(cx + 5, cy - 7), col);
+		dl->AddTriangle(ImVec2(cx - 5, cy + 2.5f), ImVec2(cx + 5, cy + 2.5f), ImVec2(cx + 5, cy + 7.5f), col);
+		break;
+	case SICON_RESET:	// two arrows chasing round a circle
+		SurfArcArrow(dl, ImVec2(cx, cy), 7.0f, 1.12f * pi, 1.75f * pi, col, 2.6f, 1.4f, 1.3f);
+		SurfArcArrow(dl, ImVec2(cx, cy), 7.0f, 0.12f * pi, 0.75f * pi, col, 2.6f, 1.4f, 1.3f);
+		break;
+	case SICON_MATCHGRID:	// a grid with one crossing picked
+		box(cx - 6, cy - 6, cx + 6, cy + 6, false);
+		line(cx - 2, cy - 6, cx - 2, cy + 6);
+		line(cx + 2, cy - 6, cx + 2, cy + 6);
+		line(cx - 6, cy - 2, cx + 6, cy - 2);
+		line(cx - 6, cy + 2, cx + 6, cy + 2);
+		dl->AddCircleFilled(ImVec2(cx + 2, cy + 2), 2.2f, col);
+		break;
+	case SICON_JLEFT:	// an edge, and the texture snug against it
+		box(cx - 7, cy - 6, cx - 6, cy + 6, true);
+		box(cx - 4, cy - 4, cx + 6, cy + 4, true);
+		break;
+	case SICON_JRIGHT:
+		box(cx + 6, cy - 6, cx + 7, cy + 6, true);
+		box(cx - 6, cy - 4, cx + 4, cy + 4, true);
+		break;
+	case SICON_JTOP:
+		box(cx - 6, cy - 7, cx + 6, cy - 6, true);
+		box(cx - 4, cy - 4, cx + 4, cy + 6, true);
+		break;
+	case SICON_JBOTTOM:
+		box(cx - 6, cy + 6, cx + 6, cy + 7, true);
+		box(cx - 4, cy - 6, cx + 4, cy + 4, true);
+		break;
+	case SICON_JCENTER:
+		line(cx, cy - 7, cx, cy + 7);
+		line(cx - 7, cy, cx + 7, cy);
+		box(cx - 4, cy - 4, cx + 5, cy + 5, true);
+		break;
+	case SICON_FIT:		// corner brackets round a filled panel
+		for (int sx = -1; sx <= 1; sx += 2)
+			for (int sy = -1; sy <= 1; sy += 2)
+			{
+				line(cx + sx * 7, cy + sy * 7, cx + sx * 7, cy + sy * 3);
+				line(cx + sx * 7, cy + sy * 7, cx + sx * 3, cy + sy * 7);
+			}
+		box(cx - 3, cy - 3, cx + 4, cy + 4, true);
+		break;
+	}
+}
+
+// an icon button: the same actions as the text ones, with the old label as its tooltip
+bool SurfPanel::PushIcon(int icon, const char *tip, int id, float x, float y, float w, float h)
+{
+	ImGui::SetCursorPos(ImVec2(x, y));
+	ImGui::PushID(id);
+	bool hit = ImGui::Button("##i", ImVec2(max(1.0f, w), h));
+	ImGui::PopID();
+	const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+	const bool hot = ImGui::IsItemHovered();
+	SurfDrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f),
+		ImGui::GetColorU32(hot ? ImVec4(1, 1, 1, 1) : ImGui::GetStyleColorVec4(ImGuiCol_Text)));
+	if (hot && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+		ImGui::SetTooltip("%s", tip);
+	if (hit)
+		WndSurf_Button(id);
+	return hit;
+}
+
 bool SurfPanel::Push(const char *text, int id, float x, float y, float w, float h)
 {
 	ImGui::SetCursorPos(ImVec2(x, y));
@@ -2283,12 +2399,9 @@ void SurfPanel::Draw()
 			Spinner(e + 1 - SI_SHIFTX + SI_SPINSHIFTX, e + 1, fx + half + gap + half - 17, y, 17, H);
 		}
 		else
-		{	// Angle [value] [-90][+90]
+		{	// Angle [value]
 			Field(SI_ANGLE, fx, y, half - 17, H);
 			Spinner(SI_SPINANGLE, SI_ANGLE, fx + half - 17, y, 17, H);
-			float bw = floorf((half - gap) / 2);
-			Push("-90\xC2\xB0", SI_ROTLEFT, fx + half + gap, y, bw, H);
-			Push("+90\xC2\xB0", SI_ROTRIGHT, fx + half + gap * 2 + bw, y, half - bw - gap, H);
 		}
 		Label("step", stepX - gap - stepL, y, H);
 		Field(SI_STEPSHIFT + row, stepX, y, stepW, H);
@@ -2296,29 +2409,34 @@ void SurfPanel::Draw()
 	}
 	y += groupGap;
 
-	// [Flip H][Flip V][Reset][Match Grid], and Justify's row: equal widths, 4 apart
-	auto row = [&](const char *const *names, const int *ids, int count, float rx, float rw) {
+	// flip, reset and match grid, then Justify's row: icon buttons side by side, 4 apart
+	const float iconW = 30;
+	auto row = [&](const int *icons, const char *const *names, const int *ids, int count, float rx) {
 		for (int i = 0; i < count; i++)
-		{
-			float l = rx + floorf((rw + 4) * i / count), r = rx + floorf((rw + 4) * (i + 1) / count) - 4;
-			Push(names[i], ids[i], l, y, r - l, H);
-		}
+			PushIcon(icons[i], names[i], ids[i], rx + (iconW + 4) * i, y, iconW, H);
 	};
-	static const char *flipN[] = { "Flip H", "Flip V", "Reset", "Match Grid" };
-	static const int flipI[] = { SI_FLIPH, SI_FLIPV, SI_RESET, SI_MATCHGRID };
-	row(flipN, flipI, 4, x, w);
+	// Adjust: flip, the quarter turns and match grid line up with Justify's icons;
+	// Reset is a tall button at the right edge across both rows
+	static const int flipX[] = { SICON_FLIPH, SICON_FLIPV, SICON_ROTL, SICON_ROTR, SICON_MATCHGRID };
+	static const char *flipN[] = { "Flip H", "Flip V", "-90\xC2\xB0", "+90\xC2\xB0", "Match Grid" };
+	static const int flipI[] = { SI_FLIPH, SI_FLIPV, SI_ROTLEFT, SI_ROTRIGHT, SI_MATCHGRID };
+	Label("Adjust", x, y, H);
+	row(flipX, flipN, flipI, 5, fx);
+	float resetW = max(30.0f, min(44.0f, x + w - (fx + (iconW + 4) * 5 + 2)));
+	PushIcon(SICON_RESET, "Reset", SI_RESET, x + w - resetW, y, resetW, H + P);
 	y += P;
-	static const char *justN[] = { "Left", "Right", "Top", "Bottom", "Center" };
+	static const int justX[] = { SICON_JLEFT, SICON_JRIGHT, SICON_JTOP, SICON_JBOTTOM, SICON_JCENTER };
+	static const char *justN[] = { "Justify left", "Justify right", "Justify top", "Justify bottom", "Justify center" };
 	static const int justI[] = { SI_LEFT, SI_RIGHT, SI_TOP, SI_BOTTOM, SI_CENTER };
 	Label("Justify", x, y, H);
-	row(justN, justI, 5, fx, fw);
+	row(justX, justN, justI, 5, fx);
 	y += P + groupGap;
 
 	// [Fit]  W [n]  H [n]
-	const float fitB = 44, wl = 18;
+	const float fitB = 30, wl = 18;
 	float num = max(50.0f, floorf((w - fitB - gap * 3 - wl * 2) / 2));
 	float cx = x;
-	Push("Fit", SI_FIT, cx, y, fitB, H);			cx += fitB + gap * 2;
+	PushIcon(SICON_FIT, "Fit", SI_FIT, cx, y, fitB, H);			cx += fitB + gap * 2;
 	Label("W", cx, y, H);							cx += wl;
 	Field(SI_FITW, cx, y, num - 17, H);
 	Spinner(SI_SPINFITW, SI_FITW, cx + num - 17, y, 17, H);	cx += num + gap;
