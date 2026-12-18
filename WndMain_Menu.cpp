@@ -1365,6 +1365,7 @@ WndMain_RotForModifiers
 */
 int WndMain_RotForModifiers()
 {
+	if (GetKeyState(VK_MENU) < 0) return (GetKeyState(VK_CONTROL) < 0) ? -45 : 45;	// Alt+R / Ctrl+Alt+R
 	if (GetKeyState(VK_SHIFT) < 0) return 180;
 	if (GetKeyState(VK_CONTROL) < 0) return -90;
 	return 90;

@@ -461,9 +461,11 @@ void ManipTool::Flip2D(GridView& v)
 	else Transform_FlipAxis(v.DimU());	// left/right
 }
 
+// R in the 3D view always turns around Z: the look axis tipped brushes onto their side
 void ManipTool::Rotate3D(CameraView &v)
 {
-	Transform_RotateAxis(v.GetForwardAxis(), WndMain_RotForModifiers(), false);
+	(void)v;
+	Transform_RotateAxis(2, WndMain_RotForModifiers(), false);
 }
 
 void ManipTool::Rotate2D(GridView& v)

@@ -19,14 +19,19 @@ public:
 
 	void Rotate(const float degrees, const vec3 pivot, const vec3 axis);
 	void TextureLock(bool lock) { textureLock = lock; }
+	void EntitiesInPlace(bool b) { entInPlace = b; }	// point entities only turn, they don't orbit the pivot
 
 private:
 	bool textureLock;
+	bool entInPlace;
 	float entAngMod;
 
 	mat4 mat;
 	std::vector<Brush*> brMoved;
 	std::vector<Entity*> entMoved;
+	std::vector<Entity*> entAngled;	// brush entities with an angle key (doors, buttons): angle turns with the brushes
+
+	void TurnEntity(Entity *e, const mat4 &m, float angMod);
 
 	CmdFaceMod cmdFM;
 

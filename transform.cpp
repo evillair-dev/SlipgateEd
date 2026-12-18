@@ -72,15 +72,26 @@ void Transform_RotateAxis(int axis, float deg, bool bMouse)
 	while (deg < 0)
 		deg += 360;
 
-	if (deg == 0)
+	if (deg == 0 || Selection::IsEmpty())
 		return;
+
+	// point entities only have a yaw: always turn them around Z. One entity turns in place;
+	// several orbit their true center (the grid-snapped mid can sit far off a small box)
+	vec3 pivot = Selection::GetMid();
+	bool entsOnly = Selection::OnlyPointEntities();
+	if (entsOnly)
+	{
+		axis = 2;
+		pivot = Selection::GetTrueMid();
+	}
 
 	rx[axis] = -1;
 
 	CmdRotate *cmdR = new CmdRotate();
 	cmdR->UseBrushes(&g_brSelectedBrushes);
 	cmdR->TextureLock(g_qeglobals.d_bTextureLock);
-	cmdR->Rotate(deg, Selection::GetMid(), rx);
+	cmdR->EntitiesInPlace(entsOnly && Selection::NumBrushes() == 1);
+	cmdR->Rotate(deg, pivot, rx);
 
 	g_cmdQueue.Complete(cmdR);
 }

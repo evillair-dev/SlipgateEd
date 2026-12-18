@@ -9,7 +9,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 
-CmdRotate::CmdRotate() : textureLock(false), Command("Rotate"), entAngMod(0) {}
+CmdRotate::CmdRotate() : Command("Rotate"), textureLock(false), entInPlace(false), entAngMod(0) {}
 CmdRotate::~CmdRotate() {}
 
 void CmdRotate::UseBrush(Brush *br)
@@ -18,7 +18,13 @@ void CmdRotate::UseBrush(Brush *br)
 		return;
 
 	if (br->owner->IsBrush())
+	{
 		brMoved.push_back(br);
+		Entity *e = br->owner;
+		if (!e->IsWorld() && (e->eclass->form & EntClass::ECF_ANGLE) &&
+			std::find(entAngled.begin(), entAngled.end(), e) == entAngled.end())
+			entAngled.push_back(e);
+	}
 	else
 		entMoved.push_back(br->owner);
 
@@ -46,8 +52,23 @@ void CmdRotate::Rotate(const float degrees, const vec3 pivot, const vec3 axis)
 
 	mat = (tr1 * rot) * tr2;
 
-	// remember angle difference on z for changing point entity angle
-	entAngMod = 360.0f + DotProduct(axis, vec3(0, 0, 1)) * degrees;
+	// remember angle difference on z for changing entity angles (0 when the axis isn't vertical)
+	entAngMod = DotProduct(axis, vec3(0, 0, 1)) * degrees;
+}
+
+// move (unless in place) and turn one entity; angMod is the yaw change in degrees
+void CmdRotate::TurnEntity(Entity *e, const mat4 &m, float angMod)
+{
+	if (e->IsPoint() && !entInPlace)
+		e->Transform(m);
+	if (!(e->eclass->form & EntClass::ECF_ANGLE) || fabs(angMod) < 0.001f)
+		return;
+	float ang = e->GetKeyValueFloat("angle");
+	if (ang < 0)	// -1 up, -2 down: not a yaw
+		return;
+	int a = qround(ang + angMod, 1) % 360;
+	if (a < 0) a += 360;
+	e->SetKeyValue("angle", a);
 }
 
 //==============================
@@ -66,12 +87,9 @@ void CmdRotate::Do_Impl()
 		(*brIt)->Transform(mat, textureLock);
 	}
 	for (auto eIt = entMoved.begin(); eIt != entMoved.end(); ++eIt)
-	{
-		Entity *e = *eIt;
-		e->Transform(mat);
-		if (e->eclass->form & EntClass::ECF_ANGLE)
-			e->SetKeyValue("angle", qround(e->GetKeyValueFloat("angle") + entAngMod, 1) % 360);
-	}
+		TurnEntity(*eIt, mat, entAngMod);
+	for (auto eIt = entAngled.begin(); eIt != entAngled.end(); ++eIt)
+		TurnEntity(*eIt, mat, entAngMod);
 
 	if (brMoved.size())
 		cmdFM.Do();
@@ -81,12 +99,9 @@ void CmdRotate::Undo_Impl()
 {
 	mat4 matinv = glm::inverse(mat);
 	for (auto eIt = entMoved.begin(); eIt != entMoved.end(); ++eIt)
-	{
-		Entity *e = *eIt;
-		e->Transform(matinv);
-		if (e->eclass->form & EntClass::ECF_ANGLE)
-			e->SetKeyValue("angle", qround(e->GetKeyValueFloat("angle") - entAngMod, 1) % 360);
-	}
+		TurnEntity(*eIt, matinv, -entAngMod);
+	for (auto eIt = entAngled.begin(); eIt != entAngled.end(); ++eIt)
+		TurnEntity(*eIt, matinv, -entAngMod);
 
 	if (brMoved.size())
 		cmdFM.Undo();
@@ -95,12 +110,9 @@ void CmdRotate::Undo_Impl()
 void CmdRotate::Redo_Impl()
 {
 	for (auto eIt = entMoved.begin(); eIt != entMoved.end(); ++eIt)
-	{
-		Entity *e = *eIt;
-		e->Transform(mat);
-		if (e->eclass->form & EntClass::ECF_ANGLE)
-			e->SetKeyValue("angle", qround(e->GetKeyValueFloat("angle") + entAngMod, 1) % 360);
-	}
+		TurnEntity(*eIt, mat, entAngMod);
+	for (auto eIt = entAngled.begin(); eIt != entAngled.end(); ++eIt)
+		TurnEntity(*eIt, mat, entAngMod);
 
 	if (brMoved.size())
 		cmdFM.Redo();
