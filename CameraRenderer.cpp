@@ -804,6 +804,7 @@ void CameraRenderer::DrawLightRadii()
 	if (lights.empty())
 		return;
 
+
 	vec3 right = cv.GetViewRight(), up = cv.GetViewUp();
 	const int segs = 64;
 	const float step = 2 * (float)Q_PI / segs;
@@ -1067,9 +1068,17 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 	// Draw selected brushes
 	glMatrixMode(GL_PROJECTION);
 
-	// draw brushes first normally
+	// draw brushes first normally, noting the point entities that drew a model
+	extern bool g_bModelDrawn;
+	std::vector<Brush*> modeled;
 	for (brush = pList->Next(); brush != pList; brush = brush->Next())
+	{
+		g_bModelDrawn = false;
 		brush->Draw();
+		if (g_bModelDrawn && brush->owner->IsPoint())
+			modeled.push_back(brush);
+	}
+	auto isModeled = [&](Brush *b) { return std::find(modeled.begin(), modeled.end(), b) != modeled.end(); };
 
 	// redraw tint on top
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
@@ -1086,8 +1095,28 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 	if (g_cfgUI.DrawMode != CD_GRAYBOX)
 	{
 		for (brush = pList->Next(); brush != pList; brush = brush->Next())
-			for (face = brush->faces; face; face = face->fnext)
-				face->Draw();
+			if (!isModeled(brush))	// a model is tinted itself below: its box faces cut through it and fought it
+				for (face = brush->faces; face; face = face->fnext)
+					face->Draw();
+
+		if (!modeled.empty())
+		{	// the same model again in the selection colour, added over the first draw (same triangles, pulled a hair forward)
+			glEnable(GL_POLYGON_OFFSET_FILL);
+			glPolygonOffset(-1.0f, -1.0f);
+			glDepthMask(GL_FALSE);
+			extern void Brush_ModelFlat(bool on);
+			Brush_ModelFlat(true);
+			for (Brush *b : modeled)
+			{
+				GLSelectionColorAlpha(0.35f);
+				b->Draw();
+			}
+			Brush_ModelFlat(false);
+			glDepthMask(GL_TRUE);
+			glDisable(GL_POLYGON_OFFSET_FILL);
+			glDisable(GL_TEXTURE_2D);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+		}
 
 		// loose faces: a softer tint, pulled forward past the Quick Light pass (it draws its
 		// lightmaps with a polygon offset, which hid the tint), the outline below carries them
@@ -1115,11 +1144,15 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 	glDisable(GL_DEPTH_TEST);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 	glColor3f(1, 1, 1);
+	const GLboolean culled = glIsEnabled(GL_CULL_FACE);
+	glDisable(GL_CULL_FACE);	// an edge between two faces turned away from the camera was missing
 
 	for (brush = pList->Next(); brush != pList; brush = brush->Next())
 		for (face = brush->faces; face; face = face->fnext)
 			face->Draw();
 
+	if (culled)
+		glEnable(GL_CULL_FACE);
 	glEnable(GL_DEPTH_TEST);
 
 }

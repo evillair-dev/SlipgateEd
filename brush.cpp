@@ -14,6 +14,7 @@
 bool g_bBoxEntities = false;	// View > Toggle > Show Entities as Boxes (GrayBox always does)
 bool g_bAnimModels = false;	// View > Toggle > Animate Models
 bool g_bAnimModelsDrawn = false;	// an animated model was drawn last frame: keep redrawing
+bool g_bModelDrawn = false;		// the last Brush::Draw drew a model, not a box (CameraRenderer::DrawSelected tints the model then)
 bool g_bGameView = false;
 bool g_bGameViewNow = false;
 bool g_bShowLights = true;		// View > Toggle > Show Lights (the diamond markers)
@@ -752,6 +753,42 @@ bool Brush_GrayTool(Brush *b)
 	return false;
 }
 
+// CameraRenderer::DrawSelected's tint pass: models drawn untextured in the caller's colour
+void Brush_ModelFlat(bool on)
+{
+	Models::flat = on;
+}
+
+// teleport destinations: a purple ring on the floor, so they don't pass for player starts
+static const vec3 c_teleDestColor(0.62f, 0.38f, 0.95f);
+static bool Brush_IsTeleDest(const Entity *e)
+{
+	return e && e->eclass && (e->eclass->name == "info_teleport_destination" || e->eclass->name == "misc_teleporter_dest");
+}
+static void Brush_DrawTeleRing(const vec3 &mins, const vec3 &maxs)
+{
+	const GLboolean tex = glIsEnabled(GL_TEXTURE_2D);
+	glDisable(GL_TEXTURE_2D);
+	const vec3 mid((mins.x + maxs.x) * 0.5f, (mins.y + maxs.y) * 0.5f, mins.z + 1.0f);
+	const float rad = std::max(maxs.x - mins.x, maxs.y - mins.y) * 0.75f;
+	glColor3f(c_teleDestColor.x, c_teleDestColor.y, c_teleDestColor.z);
+	glLineWidth(2);
+	for (int r = 0; r < 2; r++)
+	{
+		const float rr = r ? rad * 0.6f : rad;
+		glBegin(GL_LINE_LOOP);
+		for (int i = 0; i < 32; i++)
+		{
+			const float a = i * 2 * (float)Q_PI / 32;
+			glVertex3f(mid.x + cosf(a) * rr, mid.y + sinf(a) * rr, mid.z);
+		}
+		glEnd();
+	}
+	glLineWidth(1);
+	if (tex)
+		glEnable(GL_TEXTURE_2D);
+}
+
 /*
 ==================
 Brush::Draw
@@ -769,6 +806,16 @@ void Brush::Draw ()
 
 	if (owner->IsPoint())
 	{
+		g_bModelDrawn = false;
+		const bool teleDest = Brush_IsTeleDest(owner);
+		if (teleDest)
+		{
+			if (g_bGameViewNow)
+				return;	// nothing there in game
+			if (!Models::flat)
+				Brush_DrawTeleRing(mins, maxs);
+		}
+
 		// boxes instead of models: the switch, or GrayBox. Game View shows what the game shows,
 		// so there it's models whatever the switch says
 		bool useModels = g_bShowModels && (g_bGameViewNow || (!g_bBoxEntities && g_cfgUI.DrawMode != CD_GRAYBOX));
@@ -796,15 +843,15 @@ void Brush::Draw ()
 		}
 
 		const bool lightsFiltered = (owner->eclass->showFlags & EFL_LIGHT) && (VIEWFILTER_NOW & EFL_LIGHT);
-		if (g_cfgUI.ShowAngles && !g_bGameViewNow && !lightsFiltered && (owner->eclass->form & EntClass::ECF_ANGLE))
-			DrawFacingAngle();
 
 		if (useModels)
 		{
 			struct dimScope { dimScope(float d) { Models::dim = d; } ~dimScope() { Models::dim = 1.0f; } };
 			dimScope dimmed(Layers::IsFrozen(layer) ? 0.4f : 1.0f);
 			float angle = owner->GetKeyValueFloat("angle");
-			bool textured = g_cfgUI.DrawMode == CD_TEXTURED;
+			const bool modeTextured = g_cfgUI.DrawMode == CD_TEXTURED;	// puts texturing back after the model
+			bool textured = modeTextured && !teleDest;	// teleport destinations: a flat purple ghost of the player
+			const vec3 modelColor = teleDest ? c_teleDestColor : owner->eclass->color;
 			// position from the box rather than the key, so it follows a drag
 			// boxes and the like don't turn with an angle key in game
 			if (owner->eclass->name.compare(0, 5, "item_") == 0 && owner->eclass->name != "item_sigil")
@@ -831,13 +878,18 @@ void Brush::Draw ()
 					const Models::anim_t &a = am->anims[pit->second];
 					if (a.count > 0)
 					{
-						float t = GetTickCount() / 100.0f + (float)((((uintptr_t)this) >> 4) % 13);
+						// the tint pass redraws the same frame, or it would fight the first draw
+						static DWORD animTick = 0;
+						if (!Models::flat)
+							animTick = GetTickCount();
+						float t = animTick / 100.0f + (float)((((uintptr_t)this) >> 4) % 13);
 						int step = (int)t % a.count;
 						vec3 org = mins - owner->eclass->mins;
-						Models::DrawAnim(*am, a.first + step, a.first + (step + 1) % a.count, t - floorf(t), owner->eclass->color, textured, org, angle < 0 ? 0 : angle);
+						Models::DrawAnim(*am, a.first + step, a.first + (step + 1) % a.count, t - floorf(t), modelColor, textured, org, angle < 0 ? 0 : angle);
 						g_bAnimModelsDrawn = true;
+						g_bModelDrawn = true;
 						glBindTexture(GL_TEXTURE_2D, 0);
-						if (textured)
+						if (modeTextured)
 							glEnable(GL_TEXTURE_2D);
 						return;
 					}
@@ -845,10 +897,11 @@ void Brush::Draw ()
 			}
 			if (Models::Draw(g_project.basePath, owner->eclass->name, owner->GetKeyValueInt("spawnflags"),
 				g_map.world->GetKeyValueInt("worldtype"), mins - owner->eclass->mins,
-				angle < 0 ? 0 : angle, owner->eclass->color, textured))
+				angle < 0 ? 0 : angle, modelColor, textured))
 			{
+				g_bModelDrawn = true;
 				glBindTexture(GL_TEXTURE_2D, 0);
-				if (textured)
+				if (modeTextured)
 					glEnable(GL_TEXTURE_2D);
 				return;
 			}
@@ -856,6 +909,10 @@ void Brush::Draw ()
 
 		if (lightsFiltered)
 			return;
+
+		// the facing arrow goes on boxes only: a model shows which way it faces by itself
+		if (g_cfgUI.ShowAngles && !g_bGameViewNow && (owner->eclass->form & EntClass::ECF_ANGLE))
+			DrawFacingAngle();
 
 		if (g_cfgUI.RadiantLights && (owner->eclass->showFlags & EFL_LIGHT) && owner->GetKeyValue("_surface").empty())
 		{

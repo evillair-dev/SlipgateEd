@@ -47,6 +47,7 @@ namespace Models
 		{ "light_flame_small_yellow", "flame2" }, { "light_flame_small_white", "flame2" },
 		{ "info_player_start", "player" }, { "info_player_start2", "player" },
 		{ "info_player_deathmatch", "player" }, { "info_player_coop", "player" },
+		{ "info_teleport_destination", "player" }, { "misc_teleporter_dest", "player" },	// drawn as a purple ghost, see Brush::Draw
 		{ "item_armor1", "armor" }, { "item_armor2", "armor", 0, 1 }, { "item_armorInv", "armor", 0, 2 },
 		{ "item_key1", "s_key" }, { "item_key2", "g_key" }, { "item_sigil", "end1" },
 		{ "item_health", "maps/b_bh25.bsp" }, { "item_shells", "maps/b_shell0.bsp" },
@@ -316,6 +317,7 @@ namespace Models
 
 	// returns false if there's no model, so the caller draws the box instead
 	inline float dim = 1.0f;	// below 1 darkens the next draws (frozen layers)
+	inline bool flat = false;	// true: no skin, no colour of its own (the caller's glColor), for the selection tint pass
 
 	// the file a class wears, with its frame and skin; false if it has none
 	inline bool Resolve(const std::string &classname, int spawnflags, int worldtype, std::string &name, int &frame, int &skin)
@@ -406,7 +408,7 @@ namespace Models
 			unsigned tex = part.tex;
 			if (!tex && !m->skins.empty())
 				tex = m->skins[skin < (int)m->skins.size() ? skin : 0];
-			bool skinned = textured && tex;
+			bool skinned = textured && tex && !flat;
 			if (skinned)
 			{
 				glEnable(GL_TEXTURE_2D);
@@ -425,7 +427,9 @@ namespace Models
 					const vec3 &n = part.normal[i / 3];
 					light = FakeShade(vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z)) * dim;
 				}
-				if (skinned)
+				if (flat)
+					;	// the caller's colour
+				else if (skinned)
 					glColor3f(light, light, light);
 				else
 					glColor3f(flatColor.x * light, flatColor.y * light, flatColor.z * light);
@@ -589,7 +593,7 @@ namespace Models
 		a = a < 0 ? 0 : a % (int)m.frames.size();
 		b = b < 0 ? 0 : b % (int)m.frames.size();
 		const std::vector<float> &fa = m.frames[a], &fb = m.frames[b];
-		bool skinned = textured && m.skin;
+		bool skinned = textured && m.skin && !flat;
 		if (skinned)
 		{
 			glEnable(GL_TEXTURE_2D);
@@ -610,7 +614,9 @@ namespace Models
 			float len = glm::length(n);
 			vec3 nn = len > 0 ? n / len : vec3(0, 0, 1);
 			float light = FakeShade(vec3(nn.x * cs - nn.y * sn, nn.x * sn + nn.y * cs, nn.z)) * dim;
-			if (skinned)
+			if (flat)
+				;	// the caller's colour
+			else if (skinned)
 				glColor3f(light, light, light);
 			else
 				glColor3f(flatColor.x * light, flatColor.y * light, flatColor.z * light);
