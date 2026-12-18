@@ -854,7 +854,7 @@ void Brush::Draw ()
 			float angle = owner->GetKeyValueFloat("angle");
 			const bool modeTextured = g_cfgUI.DrawMode == CD_TEXTURED;	// puts texturing back after the model
 			bool textured = modeTextured && !teleDest;	// teleport destinations: a flat purple ghost of the player
-			const vec3 modelColor = teleDest ? c_teleDestColor : owner->eclass->color;
+			const vec3 modelColor = teleDest ? c_teleDestColor : owner->DisplayColor();
 			struct rimScope {
 				rimScope(bool on) { if (on) { Models::rim = GhostFx::Animated() ? 1.0f + 0.35f * sinf(GhostFx::Now() * 3.0f) : 1.1f; Models::rimCol = vec3(0.9f, 0.78f, 1.0f); } }
 				~rimScope() { Models::rim = 0; }
@@ -1019,6 +1019,11 @@ void Brush::Draw ()
 		else
 		{
 			aoCol[0] = face->d_color[0] * dim; aoCol[1] = face->d_color[1] * dim; aoCol[2] = face->d_color[2] * dim;
+			if (owner->IsPoint() && owner->eclass->name == "item_health")
+			{	// health boxes: coloured by type, shaded like the class colour would be
+				const vec3 hc = owner->DisplayColor() * FakeShade(vec3(face->plane.normal)) * dim;
+				aoCol[0] = hc.r; aoCol[1] = hc.g; aoCol[2] = hc.b;
+			}
 			aoCol[3] = !(showFlags & BFL_TRANS) ? (gray ? 1.0f : 0.6f)
 				: (face->texdef.Tex() && (face->texdef.Tex()->showflags & BFL_LIQUID)) ? 0.6f	// liquids keep their own see-through
 				: Brush_ToolAlpha();	// clip, hint, trigger: Prefs > Tool Brush Opacity

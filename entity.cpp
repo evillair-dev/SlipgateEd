@@ -18,6 +18,26 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+/*
+==================
+Entity::DisplayColor
+
+The colour of the entity's box: the class colour, except health pickups,
+which differ by type so the three read apart at a glance.
+==================
+*/
+vec3 Entity::DisplayColor() const
+{
+	if (eclass->name == "item_health")
+	{
+		const int sf = GetKeyValueInt("spawnflags");
+		if (sf & 2) return vec3(0.20f, 0.72f, 1.00f);	// megahealth: bright blue
+		if (sf & 1) return vec3(0.62f, 0.50f, 0.14f);	// rotten: dull olive
+		return vec3(0.25f, 0.82f, 0.30f);				// normal: green
+	}
+	return eclass->color;
+}
+
 Entity::Entity() :
 	next(this), prev(this), epairs(nullptr), eclass(nullptr),
 	showflags(0)

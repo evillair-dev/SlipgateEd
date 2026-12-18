@@ -63,6 +63,8 @@ public:
 	bool	GetKeyValueVector(const std::string& key, vec3 &out) const;
 	void 	DeleteKeyValue(const std::string& key);
 
+	vec3	DisplayColor() const;	// the class colour, varied by type (health: normal / rotten / mega)
+
 	bool	IsFiltered() const;
 	vec3	GetCenter() const;
 

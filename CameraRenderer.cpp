@@ -25,6 +25,7 @@
 #include "GhostFx.h"
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <unordered_map>
 
 
 // a renderer is bound to one view for its entire lifetime
@@ -1715,6 +1716,149 @@ static void CameraRenderer_DrawFps(int W, int H)
 
 /*
 ==============
+EntityNames_Draw
+
+View > Show Names in the 3D view: each entity's classname in a small dark tag above it,
+tinted with its colour. Tags fade out between 65% and 100% of the Name Distance preference
+(the selection fades later), and are depth tested so walls hide them. Nearest 128 only.
+==============
+*/
+static void EntityNames_Draw(CameraView &cv, const glm::mat4 &matProj)
+{
+	if (!g_cfgUI.ShowNames || g_bGameViewNow)
+		return;
+
+	struct tag_t { std::string text; vec3 col; float sx, sy, depth, alpha, dist; };
+	std::vector<tag_t> tags;
+	const int W = cv.GetWidth(), H = cv.GetHeight();
+	const vec3 eye = cv.GetOrigin();
+	const float farDist = (float)max(g_cfgEditor.NameDist, 64);
+
+	Brush *lists[2] = { &g_brSelectedBrushes, &g_map.brActive };
+	for (int l = 0; l < 2; l++)
+	{
+		const bool sel = l == 0;
+		for (Brush *br = lists[l]->Next(); br != lists[l]; br = br->Next())
+		{
+			Entity *e = br->owner;
+			if (!e || e->IsWorld() || br != e->brushes.ENext() || br->IsFiltered() || e->IsFiltered())
+				continue;	// one tag per entity, on its first brush
+			vec3 mins = br->mins, maxs = br->maxs;
+			for (Brush *b = br->ENext(); b != &e->brushes; b = b->ENext())
+			{
+				mins = glm::min(mins, b->mins);
+				maxs = glm::max(maxs, b->maxs);
+			}
+			const vec3 top((mins.x + maxs.x) * 0.5f, (mins.y + maxs.y) * 0.5f, maxs.z + 6);
+			const float dist = glm::length(top - eye);
+			const float fadeEnd = sel ? farDist * 2 : farDist, fadeStart = fadeEnd * 0.65f;
+			if (dist >= fadeEnd)
+				continue;
+			const glm::vec4 clip = matProj * glm::vec4(top.x, top.y, top.z, 1.0f);
+			if (clip.w <= 1.0f)
+				continue;	// behind the camera
+			const float sx = (clip.x / clip.w * 0.5f + 0.5f) * W;
+			const float sy = (clip.y / clip.w * 0.5f + 0.5f) * H;
+			const float z = clip.z / clip.w * 0.5f + 0.5f;
+			if (sx < -200 || sx > W + 200 || sy < -20 || sy > H + 20 || z <= 0 || z >= 1)
+				continue;
+
+			tag_t t;
+			t.text = e->GetKeyValue("classname");
+			if (t.text.compare(0, 5, "light") == 0)
+			{
+				const std::string style = e->GetKeyValue("style");
+				if (!style.empty() && style != "0")
+					t.text += " (style " + style + ")";
+			}
+			if (t.text.empty())
+				continue;
+			const vec3 c = e->DisplayColor();
+			t.col = sel ? vec3(1.0f, 0.75f, 0.35f) : c + (vec3(1) - c) * 0.35f;	// lifted toward white so dark classes read
+			t.sx = sx; t.sy = sy; t.depth = z; t.dist = dist;
+			t.alpha = dist <= fadeStart ? 1.0f : 1.0f - (dist - fadeStart) / (fadeEnd - fadeStart);
+			tags.push_back(t);
+		}
+	}
+	if (tags.empty())
+		return;
+
+	// nearest 128, then drawn far to near so near tags lie on top
+	std::sort(tags.begin(), tags.end(), [](const tag_t &a, const tag_t &b) { return a.dist < b.dist; });
+	if (tags.size() > 128)
+		tags.resize(128);
+	std::reverse(tags.begin(), tags.end());
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_TRANSFORM_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_FOG);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_STENCIL_TEST);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LEQUAL);
+	glDepthMask(GL_FALSE);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0, W, 0, H, 0, -1);	// z = window depth, so the tags sit at their entity's depth
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+
+	// text widths, measured once per string: draw it unseen and see how far the raster position moves
+	static std::unordered_map<std::string, float> widths;
+	const float boxH = 14, padX = 4;
+	for (const tag_t &t : tags)
+	{
+		auto it = widths.find(t.text);
+		if (it == widths.end())
+		{
+			GLfloat end[4];
+			glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+			glRasterPos3f(0, 10, 0);
+			glCallLists((GLsizei)t.text.size(), GL_UNSIGNED_BYTE, t.text.c_str());
+			glGetFloatv(GL_CURRENT_RASTER_POSITION, end);
+			glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+			if (widths.size() > 512)
+				widths.clear();
+			it = widths.emplace(t.text, end[0]).first;
+		}
+		const float w = it->second + 2 * padX;
+		const float x0 = floorf(t.sx - w * 0.5f), y0 = floorf(t.sy);
+		const float z = t.depth - 0.00002f;	// a hair in front, so the entity's own top doesn't eat it
+
+		glColor4f(0.07f, 0.075f, 0.08f, 0.72f * t.alpha);
+		glBegin(GL_QUADS);
+		glVertex3f(x0, y0, z);
+		glVertex3f(x0 + w, y0, z);
+		glVertex3f(x0 + w, y0 + boxH, z);
+		glVertex3f(x0, y0 + boxH, z);
+		glEnd();
+
+		// a raster position outside the view is invalid and draws nothing: set it inside, then move it
+		glColor4f(t.col.x, t.col.y, t.col.z, t.alpha);
+		const float tx = x0 + padX, ty = y0 + 4;
+		const float cx = min(max(tx, 0.0f), (float)W - 1), cy = min(max(ty, 0.0f), (float)H - 1);
+		glRasterPos3f(cx, cy, z);
+		if (cx != tx || cy != ty)
+			glBitmap(0, 0, 0, 0, tx - cx, ty - cy, NULL);
+		glCallLists((GLsizei)t.text.size(), GL_UNSIGNED_BYTE, t.text.c_str());
+	}
+
+	glPopMatrix();
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	glPopAttrib();
+}
+
+/*
+==============
 CameraRenderer::Draw
 ==============
 */
@@ -1938,6 +2082,7 @@ void CameraRenderer::Draw()
 	if (!g_bGameViewNow)
 	{
 		DrawAxis();
+		EntityNames_Draw(cv, matProj);
 		DrawGroupLabels();
 	}
 #if QE_SHOW_FPS

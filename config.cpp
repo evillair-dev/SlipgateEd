@@ -154,6 +154,7 @@ ConfigVarBool	cfgv_CubicClip(g_cfgEditor.CubicClip, "CubicClip", 1);
 ConfigVarInt	cfgv_CubicScale(g_cfgEditor.CubicScale, "CubicScale", 32);
 ConfigVarInt	cfgv_CameraSpeed(g_cfgEditor.CameraSpeed, "CameraSpeed", 1024);
 ConfigVarInt	cfgv_MouseSpeed(g_cfgEditor.MouseSpeed, "MouseSpeed", 100);
+ConfigVarInt	cfgv_NameDist(g_cfgEditor.NameDist, "NameDistance", 1024);
 ConfigVarBool	cfgv_NewMapValve(g_cfgEditor.NewMapValve, "NewMapValve", 1);
 ConfigVarBool	cfgv_CloneToMouse(g_cfgEditor.CloneToMouse, "CloneToMouse", 1);
 ConfigVarBool	cfgv_TransformGizmos(g_cfgEditor.TransformGizmos, "TransformGizmos", 0);
@@ -177,6 +178,7 @@ ConfigVar* const cfgEditorVars[] = {
 	&cfgv_CubicScale,
 	&cfgv_CameraSpeed,
 	&cfgv_MouseSpeed,
+	&cfgv_NameDist,
 	&cfgv_NewMapValve,
 	&cfgv_CloneToMouse,
 	&cfgv_TransformGizmos,

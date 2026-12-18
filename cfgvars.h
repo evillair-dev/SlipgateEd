@@ -86,6 +86,7 @@ struct qecfgEditor_t
 	bool TransformGizmos;	// W/Q/R pick a translate/skew/rotate gizmo for the selection
 	int	CloneDist;		// Space clone distance, units; 0 = grid size
 	int	MouseSpeed;	// percent, scales 3D look and orbit
+	int	NameDist;	// 3D view: entity names fade out toward this distance, units
 };
 
 struct qecfgColors_t

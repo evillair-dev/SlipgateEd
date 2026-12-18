@@ -257,7 +257,7 @@ LONG WINAPI WndMain_Command(
 		break;
 	case ID_VIEW_SHOWNAMES:
 		g_cfgUI.ShowNames ^= true;
-		WndMain_UpdateWindows(W_XY);
+		WndMain_UpdateWindows(W_XY | W_CAMERA);
 		break;
 	case ID_VIEW_SHOWSIZEINFO:
 		g_cfgUI.ShowSizeInfo ^= true;

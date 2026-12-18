@@ -812,7 +812,7 @@ void GridViewRenderer::Draw()
 		if (gv.CullBrush(brush))
 			continue;
 
-		vec3 col = (brush->owner != e && brush->owner) ? brush->owner->eclass->color : g_colors.brush;
+		vec3 col = (brush->owner != e && brush->owner) ? brush->owner->DisplayColor() : g_colors.brush;
 		if (Layers::IsFrozen(brush->layer))
 			col = col * 0.35f + g_colors.gridBackground * 0.65f;	// frozen: faded into the background
 		else if (brush->group)

@@ -697,6 +697,8 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_CAMSPEED	4921
 #define IDC_PREF_TURNVAL	4922
 #define IDC_PREF_CAMSPEEDVAL	4923
+#define IDC_PREF_NAMEDIST	4982	// 3D entity names: fade distance slider, 1-16 = 256-4096 units
+#define IDC_PREF_NAMEDISTVAL	4983
 #define PREF_CAMSPEED_100	1024	// CameraSpeed at 100%, its old default
 #define IDC_PREF_ANISO		4924	// anisotropic filtering slider: 0 off, 1-4 = 2x-16x
 #define IDC_PREF_ANISOVAL	4925
@@ -1139,13 +1141,14 @@ static void Pref_LayoutEditor(HWND p)
 	ShowWindow(GetDlgItem(p, IDC_SPIN_MOUSESPEED), SW_HIDE);
 	static const struct { int id, val; const char *label, *hint; } sliders[] = {
 		{ IDC_PREF_TURN, IDC_PREF_TURNVAL, "Mouse Turn", "How fast the 3D view turns and orbits when you look around with the mouse." },
-		{ IDC_PREF_CAMSPEED, IDC_PREF_CAMSPEEDVAL, "Camera Speed", "How fast the 3D camera moves: flying with the keys or right mouse, and wheel steps." } };
+		{ IDC_PREF_CAMSPEED, IDC_PREF_CAMSPEEDVAL, "Camera Speed", "How fast the 3D camera moves: flying with the keys or right mouse, and wheel steps." },
+		{ IDC_PREF_NAMEDIST, IDC_PREF_NAMEDISTVAL, "Name Distance", "View > Show Names: how far entity names show in the 3D view. They fade out toward this distance." } };
 	for (auto &s : sliders)
 	{
 		L.Label(s.label);
 		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
 			0, 0, 10, 10, p, (HMENU)(INT_PTR)s.id, g_qeglobals.d_hInstance, NULL);
-		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(1, 40));
+		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(1, s.id == IDC_PREF_NAMEDIST ? 16 : 40));
 		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
 		SendMessage(tb, TBM_SETPAGESIZE, 0, 5);
 		Theme::Paint(L.Place(s.id, x, 380, 30), Pref_PaintSlider);
@@ -1166,6 +1169,9 @@ static void Pref_UpdateCameraValues()
 	SetDlgItemTextA(hwndCfgEditor, IDC_PREF_CAMSPEEDVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgEditor, IDC_PREF_TURN), NULL, FALSE);
 	InvalidateRect(GetDlgItem(hwndCfgEditor, IDC_PREF_CAMSPEED), NULL, FALSE);
+	sprintf(sz, "%d", (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_NAMEDIST, TBM_GETPOS, 0, 0) * 256);
+	SetDlgItemTextA(hwndCfgEditor, IDC_PREF_NAMEDISTVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgEditor, IDC_PREF_NAMEDIST), NULL, FALSE);
 }
 
 // a layout card: a small flat drawing of the panes, the name under it.
@@ -1951,6 +1957,7 @@ void WndCfg_EditorToWnd(const qecfgEditor_t &ed)
 	SetDialogInt(hwndCfgEditor, IDC_EDIT_MOUSESPEED, ed.MouseSpeed);
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_TURN, TBM_SETPOS, TRUE, min(max(1, (int)lroundf(ed.MouseSpeed / 10.0f)), 40));
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CAMSPEED, TBM_SETPOS, TRUE, Pref_CamSpeedPos(ed.CameraSpeed));
+	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_NAMEDIST, TBM_SETPOS, TRUE, min(max(1, (ed.NameDist + 128) / 256), 16));
 	Pref_UpdateCameraValues();
 
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_AUTOSAVE, BM_SETCHECK, (ed.Autosave ? BST_CHECKED : BST_UNCHECKED), 0);
@@ -2082,6 +2089,11 @@ void WndCfg_WndToConfigEditor(qecfgEditor_t &cfgEd)
 	g_cmdQueue.SetSize((int)cfgEd.UndoLevels);
 
 	cfgEd.MouseSpeed = (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_TURN, TBM_GETPOS, 0, 0) * 10;
+	{	// keep a distance that isn't a slider step unless the slider was moved
+		int pos = (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_NAMEDIST, TBM_GETPOS, 0, 0);
+		if (pos != min(max(1, (g_cfgEditor.NameDist + 128) / 256), 16))
+			cfgEd.NameDist = pos * 256;
+	}
 	{	// keep a speed set elsewhere (the camera speed slider) unless this one was moved
 		int pos = (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CAMSPEED, TBM_GETPOS, 0, 0);
 		if (pos != Pref_CamSpeedPos(g_cfgEditor.CameraSpeed))
@@ -2565,7 +2577,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		return TRUE;
 
 	case WM_HSCROLL:
-		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_TURN) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CAMSPEED))
+		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_TURN) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CAMSPEED) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_NAMEDIST))
 		{
 			g_needApply = true;
 			Pref_UpdateCameraValues();
