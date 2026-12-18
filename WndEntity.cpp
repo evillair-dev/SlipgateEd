@@ -79,6 +79,19 @@ struct entLayout_t
 	bool commentShown, wadsShown;
 };
 static entLayout_t g_entLay;
+static const int ENT_ARROW = 18, ENT_ARROW_GAP = 3;
+static int g_flagItemW[EntClass::MAX_FLAGS];	// each spawnflag's box + label width as the panel last drew it (0: not yet)
+
+// a spawnflag's label, short: "Not on Easy" reads "Not Easy", "Not in Deathmatch" "Not DM"
+static std::string EntFlagLabel(std::string label)
+{
+	if (!label.compare(0, 7, "Not on ") || !label.compare(0, 7, "Not in "))
+		label.erase(4, 3);
+	size_t dm = label.find("Deathmatch");	// "!Deathmatch" reads "!DM"
+	if (dm != std::string::npos)
+		label.replace(dm, 10, "DM");
+	return label;
+}	// the panel's angle arrows: square size and gap
 
 class EntPanel;
 static EntPanel *s_entPanel;	// draws the window; the Win32 controls stay hidden as the values
@@ -92,6 +105,23 @@ static void EntChoice_Show(bool on)
 	if (!EntPanel_On())
 		ShowWindow(g_choiceBtn, on ? SW_SHOWNA : SW_HIDE);
 	EntPanel_Redraw();
+}
+
+// where the choices / targets menu opens: under the row's dropdown arrow when the
+// key list opened it (screen pixels), else under the choices button
+static bool g_choiceAtSet;
+static POINT g_choiceAt;
+static POINT EntChoice_At()
+{
+	if (g_choiceAtSet)
+	{
+		g_choiceAtSet = false;
+		return g_choiceAt;
+	}
+	RECT r = {};
+	if (g_choiceBtn)
+		GetWindowRect(g_choiceBtn, &r);
+	return POINT{ r.left, r.bottom };
 }
 
 // the class the key boxes talk about: the selected entity's, else the one picked in the list
@@ -2112,7 +2142,7 @@ void WndEntity::CreateControls()
 	Theme::KeyHasChoices = [](const char *key) -> bool {
 		const EntClass *pec = KeyClass();
 		const EntClass::KeyDef *kd = pec ? pec->FindKey(key) : nullptr;
-		return (kd && !kd->choices.empty()) || (pec && TargetKey_Kind(key));
+		return (kd && !kd->choices.empty()) || (pec && TargetKey_Kind(key)) || (pec && !_stricmp(key, "angle"));
 	};
 	ResizeControls();
 	FillClassList();
@@ -2287,13 +2317,28 @@ public:
 protected:
 	std::vector<std::function<void()>> todo;
 	char	filterBuf[64] = "";
-	char	keyBuf[1024] = "", valueBuf[1024] = "";
 	std::vector<char> descBuf;
-	bool	filterActive = false, keyActive = false, valueActive = false, descActive = false;
-	RECT	valueRect = {};		// the value box, client pixels: the wheel over it steps the number (WindowProcedure)
+	bool	filterActive = false, descActive = false;
+	RECT	valueRect = {};		// the selected row's value cell, client pixels: the wheel over it steps the number (WindowProcedure)
 	bool	releaseValue = false;	// a wheel step while typing in it: let go so it shows the new number
 	int		wheelCarry = 0;		// fine-grained wheels send less than a notch at a time
-	int		focusField = 0;		// 1 key, 2 value, 3 filter: takes the keyboard on the next frame
+	int		focusField = 0;		// 1 new key, 2 selected row's value, 3 filter: takes the keyboard on the next frame
+
+	// editing in the key list itself: the value cell of one row, or a new row at the end
+	std::string	editKey;			// the row whose value is typed in, empty when none
+	std::string	editOrig;			// ...and its value before
+	char	editBuf[1024] = "";
+	bool	editFocus = false, editDirty = false;
+	const Entity *editEnt = nullptr;	// what was selected when it started: another selection drops the edit
+	int		newKey = 0;				// the new row: 0 none, 1 typing the key, 2 typing the value
+	char	newKeyBuf[256] = "", newValBuf[1024] = "";
+	bool	newFocus = false, newScroll = false;
+	bool	editWasActive = false, newWasActive = false, newClickLast = false;	// typing last frame (Esc may end it before we look)
+	ImGuiID	editId = 0;
+	bool	noFocusEdit = false;	// a dropdown's pick: the value box taking focus is not a request to type
+	void	StartEdit(const std::string &key);
+	void	StartNewKey();
+	void	EndEdit(bool commit);
 	bool	selectAll = false;	// ...with its text selected
 	int		focusList = 0;		// 1 class list, 2 key list: the arrow keys move its selection
 	int		scrollTo = 0;		// the list whose selection should be scrolled into view
@@ -2316,7 +2361,7 @@ protected:
 				bool stepped = false;
 				for (int i = 0; i < abs(n); i++)
 					stepped |= g_wndEntity->WheelValue(n > 0);
-				if (stepped && valueActive)
+				if (stepped && !editKey.empty())
 					releaseValue = true;
 				Redraw();
 				return 0;
@@ -2341,8 +2386,11 @@ protected:
 	void DrawSplitter(int bar, const entBox_t &b);
 	void DrawDescription(const entBox_t &b);
 	void DrawKeyList(const entBox_t &b);
-	void DrawField(int which, const entBox_t &b);
-	void DrawChoice(const entBox_t &b);
+	void DrawKeyButtons(const entBox_t &b);
+	void DrawAngleArrows(bool &picked);
+	void DrawAnglePopup();
+	bool	openAngle = false;		// the angle row's arrow was clicked: the arrows pop up under it
+	ImVec2	anglePos;
 	void DrawCheck(HWND check, int id, const entBox_t &b);
 	void DrawButton(HWND button, const entBox_t &b, bool wrap = false);
 	void ListKeys();
@@ -2758,12 +2806,92 @@ void EntPanel::DrawDescription(const entBox_t &b)
 }
 
 // "key<tab>value" rows as a two column table, like Theme::DrawKeyValueRow
+// the selection's first entity: an edit started on another one is dropped
+static const Entity *EntPanel_SelEnt()
+{
+	return Selection::HasBrushes() ? g_brSelectedBrushes.Next()->owner : nullptr;
+}
+
+// type in the value cell of the row with this key; the hidden boxes already hold the pair
+void EntPanel::StartEdit(const std::string &key)
+{
+	WndEntity *we = g_wndEntity;
+	EndEdit(true);
+	newKey = 0;
+	if (key.empty() || !Selection::HasBrushes() || PushLock_Blocks(key.c_str(), false))
+		return;
+	editKey = key;
+	std::string v;
+	if (EntText(we->w_hwndCtrls[WndEntity::ENT_KEYFIELD]) == key)
+		v = EntText(we->w_hwndCtrls[WndEntity::ENT_VALUEFIELD]);
+	strncpy(editBuf, v.c_str(), sizeof(editBuf) - 1);
+	editBuf[sizeof(editBuf) - 1] = 0;
+	editOrig = v;
+	editFocus = true;
+	editDirty = false;
+	editEnt = EntPanel_SelEnt();
+	Redraw();
+}
+
+// a new row at the end of the list: the key, then its value
+void EntPanel::StartNewKey()
+{
+	EndEdit(true);
+	if (!Selection::HasBrushes())
+		return;
+	newKey = 1;
+	newKeyBuf[0] = newValBuf[0] = 0;
+	newFocus = true;
+	newScroll = true;
+	editEnt = EntPanel_SelEnt();
+	Redraw();
+}
+
+// done typing in a value cell: apply what changed, or (commit false) leave it as it was
+void EntPanel::EndEdit(bool commit)
+{
+	if (editKey.empty())
+		return;
+	WndEntity *we = g_wndEntity;
+	if (commit && editDirty && editEnt == EntPanel_SelEnt())
+	{
+		std::string k = editKey, v = editBuf;
+		Later([we, k, v]() {
+			we->SetKeyValue(k.c_str(), v.c_str());
+			WndMain_UpdateWindows(W_CAMERA | W_ENTITY);
+		});
+	}
+	else if (EntText(we->w_hwndCtrls[WndEntity::ENT_KEYFIELD]) == editKey)
+		SetWindowTextA(we->w_hwndCtrls[WndEntity::ENT_VALUEFIELD], editOrig.c_str());	// it followed the typing: back as it was
+	if (editId && ImGui::GetActiveID() == editId)
+		ImGui::ClearActiveID();
+	editKey.clear();
+	editDirty = false;
+	editWasActive = false;
+}
+
 void EntPanel::DrawKeyList(const entBox_t &b)
 {
 	WndEntity *we = g_wndEntity;
 	HWND lb = we->w_hwndCtrls[WndEntity::ENT_PROPS];
 	const int n = (int)SendMessage(lb, LB_GETCOUNT, 0, 0), sel = (int)SendMessage(lb, LB_GETCURSEL, 0, 0);
 	const float rh = floorf(ImGui::GetFontSize() + 7);
+
+	// another selection under an edit: drop it, it was meant for the old one
+	if ((!editKey.empty() || newKey) && editEnt != EntPanel_SelEnt())
+	{
+		EndEdit(false);
+		newKey = 0;
+	}
+	if (releaseValue)
+	{	// the wheel stepped (and applied) the value being typed: show the new number
+		if (editId && ImGui::GetActiveID() == editId)
+			ImGui::ClearActiveID();
+		editKey.clear();
+		editDirty = editWasActive = false;
+		releaseValue = false;
+	}
+
 	ImGui::SetCursorPos(EntAt(b));
 	ImGui::PushStyleColor(ImGuiCol_ChildBg, EntCol(Theme::Field));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(1, 1));
@@ -2782,18 +2910,46 @@ void EntPanel::DrawKeyList(const entBox_t &b)
 		ImDrawList *dl = ImGui::GetWindowDrawList();
 		const float w = ImGui::GetContentRegionAvail().x;
 		const float fy = floorf((rh - ImGui::GetFontSize()) * 0.5f);
+		const ImVec2 clipMin = ImGui::GetWindowPos(), clipMax = ImVec2(clipMin.x + ImGui::GetWindowWidth(), clipMin.y + ImGui::GetWindowHeight());
 		const int pushLock = PushLock_State();	// jump pads aimed at a peak: lock on angles / speed
+		const bool esc = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+		bool editSeen = false;
+
+		// a cell's text box: no frame of its own, the text where the row's text would be
+		auto cellStyle = [&](bool push) {
+			if (push)
+			{
+				ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7, fy));
+				ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
+				ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+				ImGui::PushStyleColor(ImGuiCol_FrameBg, EntCol(Theme::Field));
+			}
+			else
+			{
+				ImGui::PopStyleColor();
+				ImGui::PopStyleVar(3);
+			}
+		};
+
 		ImGuiListClipper clip;
 		clip.Begin(n, rh);
+		if (!editKey.empty())
+			for (int i = 0; i < n; i++)	// the row being typed in is drawn even when scrolled away
+			{
+				std::string t = EntListText(lb, i);
+				if (t.substr(0, t.find('\t')) == editKey)
+				{
+					clip.IncludeItemByIndex(i);
+					break;
+				}
+			}
 		while (clip.Step())
 			for (int i = clip.DisplayStart; i < clip.DisplayEnd; i++)
 			{
 				ImGui::PushID(i);
 				ImVec2 p = ImGui::GetCursorScreenPos();
-				ImGui::InvisibleButton("##row", ImVec2(max(1.0f, w), rh));
-				const bool selected = i == sel, hov = ImGui::IsItemHovered();	// no hover shade, like the listbox
 				const float l = p.x, t = p.y, r = p.x + w, btm = p.y + rh;
-				dl->AddRectFilled(p, ImVec2(r, btm), EntCol(selected ? Theme::Button : Theme::Field));
+				float split = floorf(l + w * 2 / 5);
 
 				std::string text = EntListText(lb, i);
 				std::string key = text, value;
@@ -2804,11 +2960,23 @@ void EntPanel::DrawKeyList(const entBox_t &b)
 					key = text.substr(0, tab);
 					value = text.substr(tab + 1);
 				}
-				float split = floorf(l + w * 2 / 5);
+				const bool editing = !editKey.empty() && key == editKey;
+				editSeen |= editing;
+
+				// the whole row selects; while its value is typed in, only the key cell
+				ImGui::InvisibleButton("##row", ImVec2(max(1.0f, editing ? split - l : w), rh));
+				const bool selected = i == sel, hov = ImGui::IsItemHovered();	// no hover shade, like the listbox
+				dl->AddRectFilled(p, ImVec2(r, btm), EntCol(selected ? Theme::Button : Theme::Field));
 				dl->AddRectFilled(ImVec2(l, btm - 1), ImVec2(r, btm), EntCol(Theme::Panel));
 				dl->AddRectFilled(ImVec2(split, t), ImVec2(split + 1, btm), EntCol(Theme::Panel));
 				if (selected)
+				{
 					dl->AddRectFilled(ImVec2(l, t), ImVec2(l + 3, btm), EntCol(Theme::Accent));
+					// the wheel over its value steps the number (WindowProcedure)
+					valueRect = { (LONG)max(split, clipMin.x), (LONG)max(t, clipMin.y), (LONG)min(r, clipMax.x), (LONG)min(btm, clipMax.y) };
+					if (valueRect.bottom <= valueRect.top)
+						valueRect = {};
+				}
 
 				// rows without item data are keys that aren't set: grey
 				const bool unset = !SendMessage(lb, LB_GETITEMDATA, i, 0);
@@ -2839,7 +3007,8 @@ void EntPanel::DrawKeyList(const entBox_t &b)
 				{	// a swatch of the color, or an empty square when it isn't set
 					rightEnd = (float)sw.left - 6;
 					float c[3];
-					if (hasValue && sscanf(value.c_str(), "%f %f %f", &c[0], &c[1], &c[2]) == 3)
+					const char *shown = editing ? editBuf : value.c_str();
+					if ((hasValue || editing) && sscanf(shown, "%f %f %f", &c[0], &c[1], &c[2]) == 3)
 					{
 						float mx = max(c[0], max(c[1], c[2]));
 						float scale = mx > 1 ? 1.0f / 255 : 1.0f;	// 0-255 values work too
@@ -2857,43 +3026,213 @@ void EntPanel::DrawKeyList(const entBox_t &b)
 				}
 				ImGui::PushStyleColor(ImGuiCol_Text, ink);
 				ImGui::RenderTextEllipsis(dl, ImVec2(l + 8, t + fy), ImVec2(split - 4, btm), split - 4, key.c_str(), nullptr, nullptr);
-				if (lockedRow)
-				{	// derived: dimmed like a key that isn't set
-					ImGui::PopStyleColor();
+				ImGui::PopStyleColor();
+				if (lockedRow)	// derived: dimmed like a key that isn't set
 					ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(130, 130, 130, 255));
-				}
-				if (hasValue && rightEnd > split + 8)
+				else
+					ImGui::PushStyleColor(ImGuiCol_Text, ink);
+				if (!editing && hasValue && rightEnd > split + 8)
 					ImGui::RenderTextEllipsis(dl, ImVec2(split + 8, t + fy), ImVec2(rightEnd, btm), rightEnd, value.c_str(), nullptr, nullptr);
 				ImGui::PopStyleColor();
 				if (choices)
-					EntChevron(dl, r - 12, floorf((t + btm) * 0.5f), selected ? IM_COL32(190, 190, 190, 255) : IM_COL32(125, 125, 125, 255), 3, 1);
+				{
+					const bool onArrow = !editing && hov && ImGui::GetMousePos().x >= r - 22;
+					EntChevron(dl, r - 12, floorf((t + btm) * 0.5f), onArrow ? EntCol(Theme::Text) : selected ? IM_COL32(190, 190, 190, 255) : IM_COL32(125, 125, 125, 255), 3, 1);
+				}
 
-				if (hov && (ImGui::IsMouseClicked(ImGuiMouseButton_Left)))
+				if (editing)
+				{	// the value cell becomes a text box: Enter applies, Esc leaves it as it was,
+					// clicking elsewhere applies what was typed
+					ImGui::SetCursorScreenPos(ImVec2(split + 1, t));
+					ImGuiInputTextFlags fl = ImGuiInputTextFlags_EnterReturnsTrue;
+					if (editFocus && GetFocus() == wHwnd)
+					{
+						ImGui::SetKeyboardFocusHere();
+						fl |= ImGuiInputTextFlags_AutoSelectAll;
+						editFocus = false;
+					}
+					cellStyle(true);
+					ImGui::SetNextItemWidth(max(1.0f, rightEnd - split - 1));
+					const bool enter = ImGui::InputText("##edit", editBuf, sizeof(editBuf), fl);
+					cellStyle(false);
+					editId = ImGui::GetItemID();
+					if (ImGui::IsItemActivated())
+						Later([we]() { we->BringToTop(); });
+					if (ImGui::IsItemEdited())
+					{
+						editDirty = true;
+						SetWindowTextA(we->w_hwndCtrls[WndEntity::ENT_VALUEFIELD], editBuf);	// the color swatch reads it
+					}
+					const bool act = ImGui::IsItemActive();
+					if (enter)
+					{
+						if (unset)
+							editDirty = true;	// a default taken as it is
+						EndEdit(true);
+					}
+					else if (esc && (act || editWasActive))
+						EndEdit(false);
+					else if (ImGui::IsItemDeactivated())
+						EndEdit(true);
+					else
+						editWasActive = act;
+					ImGui::SetCursorScreenPos(ImVec2(l, btm));
+				}
+
+				if (hov && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
 				{
 					focusList = 2;
 					ImVec2 m = ImGui::GetMousePos();
 					InflateRect(&sw, 3, 3);
 					POINT mp = { (LONG)m.x, (LONG)m.y };
 					const bool onSwatch = colorKey && PtInRect(&sw, mp);
-					Later([we, lb, i, onSwatch, onLock, key]() {
+					const bool onArrow = choices && !onLock && !onSwatch && m.x >= r - 22;
+					const bool onValue = !editing && m.x > split && !onLock && !onSwatch && !onArrow && !lockedRow;
+					const bool dbl = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !onLock && !onSwatch && !lockedRow;
+					if (!editing)
+						EndEdit(true);	// another row: what was typed in the last one goes in
+					POINT below = { (LONG)split, (LONG)btm };
+					ClientToScreen(wHwnd, &below);
+					const ImVec2 belowCell(split, btm);
+					Later([this, we, lb, i, onSwatch, onLock, onArrow, onValue, dbl, key, below, belowCell]() {
 						if (onLock)
-						{	// select the row too, so the value box shows what the lock did
+						{	// select the row too, so the help shows what the lock did
 							EntList_Select(lb, i);
 							PushLock_Toggle();
 						}
 						else if (onSwatch)
-						{	// fill the key and value fields like a normal click, then the color picker
+						{	// fill the hidden key and value like a normal click, then the color picker
 							SendMessage(lb, LB_SETCURSEL, i, 0);
+							noFocusEdit = true;
 							we->EditKeyValue();
+							if (GetFocus() == we->w_hwndCtrls[WndEntity::ENT_VALUEFIELD])
+								SetFocus(wHwnd);
+							noFocusEdit = false;
 							we->SelectEntityColor(key.c_str());
 						}
+						else if (onArrow && !_stricmp(key.c_str(), "angle"))
+						{	// the direction arrows pop up under the value cell
+							SendMessage(lb, LB_SETCURSEL, i, 0);
+							noFocusEdit = true;
+							we->EditKeyValue();
+							if (GetFocus() == we->w_hwndCtrls[WndEntity::ENT_VALUEFIELD])
+								SetFocus(wHwnd);
+							noFocusEdit = false;
+							openAngle = true;
+							anglePos = belowCell;
+						}
+						else if (onArrow)
+						{	// the key's choices, or the map's targetnames, under the value cell
+							SendMessage(lb, LB_SETCURSEL, i, 0);
+							noFocusEdit = true;
+							we->EditKeyValue();
+							g_choiceAt = below;
+							g_choiceAtSet = true;
+							we->ChoicePopup();
+							g_choiceAtSet = false;
+							noFocusEdit = false;
+							if (GetFocus() == we->w_hwndCtrls[WndEntity::ENT_VALUEFIELD])
+								SetFocus(wHwnd);
+						}
 						else
+						{
 							EntList_Select(lb, i);
+							if (onValue || dbl)
+								StartEdit(key);
+						}
 					});
 				}
 				ImGui::PopID();
 			}
 		clip.End();
+		if (!editKey.empty() && !editSeen && !editFocus)
+			EndEdit(true);	// its row is gone (the list was filled again)
+
+		if (newKey)
+		{	// a new key: type its name, Enter (or Tab) for its value, Enter to add it; Esc drops it
+			ImVec2 p = ImGui::GetCursorScreenPos();
+			const float l = p.x, t = p.y, r = p.x + w, btm = p.y + rh;
+			const float split = floorf(l + w * 2 / 5);
+			dl->AddRectFilled(p, ImVec2(r, btm), EntCol(Theme::Button));
+			dl->AddRectFilled(ImVec2(split, t), ImVec2(split + 1, btm), EntCol(Theme::Panel));
+			dl->AddRectFilled(ImVec2(l, t), ImVec2(l + 3, btm), EntCol(Theme::Accent));
+			const bool tabKey = ImGui::IsKeyPressed(ImGuiKey_Tab, false);
+			const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left) || newClickLast;	// a click may end the typing a frame later
+			newClickLast = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+			bool keyActive = false, valActive = false, deact = false, done = false, add = false;
+			cellStyle(true);
+
+			ImGui::SetCursorScreenPos(ImVec2(l + 3, t));
+			ImGuiInputTextFlags fl = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CharsNoBlank;
+			if (newFocus && newKey == 1 && GetFocus() == wHwnd)
+			{
+				ImGui::SetKeyboardFocusHere();
+				newFocus = false;
+			}
+			ImGui::SetNextItemWidth(max(1.0f, split - l - 3));
+			bool enter = ImGui::InputTextWithHint("##newkey", "key", newKeyBuf, sizeof(newKeyBuf), fl);
+			keyActive = ImGui::IsItemActive();
+			deact |= ImGui::IsItemDeactivated();
+			if (ImGui::IsItemActivated())
+				Later([we]() { we->BringToTop(); });
+			if ((enter || (keyActive && tabKey)) && newKeyBuf[0])
+			{
+				newKey = 2;
+				newFocus = true;
+				if (ImGui::GetActiveID())
+					ImGui::ClearActiveID();
+				keyActive = false;
+			}
+
+			ImGui::SetCursorScreenPos(ImVec2(split + 1, t));
+			fl = ImGuiInputTextFlags_EnterReturnsTrue;
+			if (newFocus && newKey == 2 && GetFocus() == wHwnd)
+			{
+				ImGui::SetKeyboardFocusHere();
+				newFocus = false;
+			}
+			ImGui::SetNextItemWidth(max(1.0f, r - split - 5));
+			enter = ImGui::InputTextWithHint("##newval", "value", newValBuf, sizeof(newValBuf), fl);
+			valActive = ImGui::IsItemActive();
+			deact |= ImGui::IsItemDeactivated();
+			if (enter)
+				add = done = true;
+			else if (valActive && tabKey)
+			{	// back to the key
+				newKey = 1;
+				newFocus = true;
+				ImGui::ClearActiveID();
+				valActive = false;
+			}
+			cellStyle(false);
+			ImGui::SetCursorScreenPos(ImVec2(l, btm));
+			ImGui::Dummy(ImVec2(1, 1));
+
+			if (esc && (deact || keyActive || valActive || newWasActive))
+				done = true;
+			else if (deact && clicked && !keyActive && !valActive && !newFocus)
+				add = done = true;	// clicked away: keep it if it has both halves
+			if (add && newKeyBuf[0] && newValBuf[0] && editEnt == EntPanel_SelEnt())
+			{
+				std::string k = newKeyBuf, v = newValBuf;
+				Later([we, k, v]() {
+					we->SetKeyValue(k.c_str(), v.c_str());
+					WndMain_UpdateWindows(W_CAMERA | W_ENTITY);
+				});
+			}
+			newWasActive = !done && (keyActive || valActive);
+			if (done)
+			{
+				newKey = 0;
+				if (ImGui::GetActiveID())
+					ImGui::ClearActiveID();
+			}
+			if (newScroll)
+			{
+				ImGui::SetScrollHereY(1.0f);
+				newScroll = false;
+			}
+		}
 	}
 	if (b.h > 0)
 		ImGui::EndChild();
@@ -2901,121 +3240,184 @@ void EntPanel::DrawKeyList(const entBox_t &b)
 	ImGui::PopStyleColor();
 }
 
-// 0 the key box, 1 the value box. Enter in the key goes on to the value, Enter in
-// the value applies the pair and goes back to the key; Tab swaps; Esc leaves for the camera
-void EntPanel::DrawField(int which, const entBox_t &b)
+// the row under the key list: [+] [-] on the left, Show default properties on the right
+void EntPanel::DrawKeyButtons(const entBox_t &b)
 {
 	WndEntity *we = g_wndEntity;
-	HWND hid = we->w_hwndCtrls[which ? WndEntity::ENT_VALUEFIELD : WndEntity::ENT_KEYFIELD];
-	char *buf = which ? valueBuf : keyBuf;
-	bool &active = which ? valueActive : keyActive;
-	if (which && releaseValue)
-	{	// stepped by the wheel while typing in it: ImGui keeps its own copy of the text, so let go
-		// (the step started from what was typed) and take the box again, showing the new number
-		if (active && ImGui::GetActiveID())
-			ImGui::ClearActiveID();
-		active = false;
-		releaseValue = false;
-		focusField = 2;
-		selectAll = true;
-	}
-	if (!active)
-		strncpy(buf, EntText(hid).c_str(), 1023);
-	ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue;
-	const bool locked = which && PushLock_Blocks(keyBuf, false);	// a jump pad's derived angles / speed
-	if (locked)
-		flags |= ImGuiInputTextFlags_ReadOnly;
-	if (focusField == which + 1 && GetFocus() == wHwnd)
-	{
-		ImGui::SetKeyboardFocusHere();
-		if (selectAll)
-			flags |= ImGuiInputTextFlags_AutoSelectAll;
-		focusField = 0;
-		selectAll = false;
-	}
-	const bool esc = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
-	const bool tab = ImGui::IsKeyPressed(ImGuiKey_Tab, false);
-	ImGui::SetCursorPos(EntAt(b));
-	ImGui::SetNextItemWidth((float)max(1, b.w));
-	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, EntPadY((float)b.h)));
-	ImGui::PushID(which);
-	if (locked)
-		ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(130, 130, 130, 255));
-	const bool enter = ImGui::InputText("##kv", buf, 1024, flags);
-	if (locked)
-		ImGui::PopStyleColor();
-	ImGui::PopID();
-	ImGui::PopStyleVar();
-	if (which)
-	{
-		const ImVec2 a = ImGui::GetItemRectMin(), c = ImGui::GetItemRectMax();
-		valueRect = { (LONG)a.x, (LONG)a.y, (LONG)c.x, (LONG)c.y };
-	}
-	if (ImGui::IsItemActivated())
-		Later([we]() { we->BringToTop(); });
-	if (ImGui::IsItemEdited())
-		SetWindowTextA(hid, buf);	// the hidden box follows every keystroke (the color swatch reads it)
-	const bool wasActive = active;
-	active = ImGui::IsItemActive();
-	if (enter)
-	{
-		if (!which)
-		{
-			SendMessageA(we->w_hwndCtrls[WndEntity::ENT_VALUEFIELD], WM_SETTEXT, 0, (LPARAM)"");
-			valueBuf[0] = 0;
-			focusField = 2;
-		}
-		else
-		{
-			Later([we]() { we->SetKeyValue(); });
-			focusField = 1;
-			selectAll = true;
-		}
-	}
-	else if (active && tab)
-	{
-		if (ImGui::GetActiveID())
-			ImGui::ClearActiveID();
-		active = false;
-		focusField = which ? 1 : 2;
-		selectAll = true;
-	}
-	else if (wasActive && !active && esc)
-		Later([]() { g_wndCamera->Focus(); });
+	HWND lb = we->w_hwndCtrls[WndEntity::ENT_PROPS];
+	const int sel = (int)SendMessage(lb, LB_GETCURSEL, 0, 0);
+	const bool any = Selection::HasBrushes();
+	const bool canDel = any && sel >= 0 && SendMessage(lb, LB_GETITEMDATA, sel, 0) != 0;	// a key that is set
+	ImDrawList *dl = ImGui::GetWindowDrawList();
+	const float s = 18, cy = floorf(b.y + (b.h - s) * 0.5f);
 
-	// the wheel over the value box steps a number, or a key's choices: WindowProcedure (valueRect)
+	// a small square button with a + or - drawn in lines
+	auto icon = [&](const char *id, float x, bool plus, bool enabled, const char *tip) -> bool {
+		ImGui::SetCursorPos(ImVec2(x, cy));
+		bool hit = ImGui::InvisibleButton(id, ImVec2(s, s)) && enabled;
+		const bool hov = enabled && ImGui::IsItemHovered(), act = enabled && ImGui::IsItemActive();
+		ImVec2 a = ImGui::GetItemRectMin(), e = ImGui::GetItemRectMax();
+		dl->AddRectFilled(a, e, EntCol(act ? Theme::Hot : hov ? Theme::Button : Theme::Field), 3.0f);
+		const ImU32 ink = !enabled ? IM_COL32(90, 90, 90, 255) : hov ? EntCol(Theme::Text) : IM_COL32(170, 170, 170, 255);
+		const float mx = floorf((a.x + e.x) * 0.5f), my = floorf((a.y + e.y) * 0.5f);
+		dl->AddRectFilled(ImVec2(mx - 4, my), ImVec2(mx + 5, my + 1), ink);
+		if (plus)
+			dl->AddRectFilled(ImVec2(mx, my - 4), ImVec2(mx + 1, my + 5), ink);
+		if (hov)
+			ImGui::SetTooltip("%s", tip);
+		return hit;
+	};
+	if (icon("##addkey", (float)b.x, true, any, "Add a key"))
+		StartNewKey();
+	if (icon("##delkey", b.x + s + 4, false, canDel, "Remove the selected key"))
+	{
+		EndEdit(false);
+		Later([we]() { we->RemoveKeyValue(); });
+	}
+
+	HWND chk = we->w_hwndDefaults;
+	bool on = SendMessage(chk, BM_GETCHECK, 0, 0) == BST_CHECKED;
+	const char *label = "Show default properties";
+	ImGui::PushFont(nullptr, SmallPx());	// the size of the spawnflags under it
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 0));
+	const float cw = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label).x;
+	ImGui::SetCursorPos(ImVec2(max(b.x + 2 * s + 12, b.x + b.w - cw), b.y + floorf((b.h - ImGui::GetFrameHeight()) * 0.5f)));
+	if (ImGui::Checkbox(label, &on))
+		Later([we, chk, on]() {
+			SendMessage(chk, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
+			SendMessage(we->w_hwndEntDialog, WM_COMMAND, MAKEWPARAM(IDC_E_DEFAULTS, BN_CLICKED), (LPARAM)chk);
+		});
+	ImGui::PopStyleVar();
+	ImGui::PopFont();
 }
 
-// at the end of the value box, for keys with choices (an arrow) or colors (a swatch)
-void EntPanel::DrawChoice(const entBox_t &b)
+// a filled arrow centred on c pointing at (dx, dy), screen y down; s is half its length
+static void EntArrow(ImDrawList *dl, ImVec2 c, float dx, float dy, float s, ImU32 col)
 {
-	if (!g_choiceShown || b.w <= 0)
-		return;
-	ImGui::SetCursorPos(EntAt(b));
-	bool hit = ImGui::InvisibleButton("##choices", ImVec2((float)b.w, (float)b.h));
-	ImDrawList *dl = ImGui::GetWindowDrawList();
-	ImVec2 a = EntAt(b), e = EntEnd(b);
-	// a small rounded button like the field beside it, a shade lighter on hover
-	const bool hov = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
-	dl->AddRectFilled(a, e, EntCol(act ? Theme::Hot : hov ? Theme::Button : Theme::Field), 4.0f);
-	float cx = floorf((a.x + e.x) * 0.5f), cy = floorf((a.y + e.y) * 0.5f);
-	HANDLE swatch = g_choiceBtn ? GetPropA(g_choiceBtn, "EqdSwatch") : NULL;
-	if (swatch)
-	{	// a color key: a swatch of the value instead of an arrow
-		COLORREF c = (COLORREF)((INT_PTR)swatch & 0xFFFFFF);
-		dl->AddRectFilled(ImVec2(cx - 6, cy - 6), ImVec2(cx + 6, cy + 6), EntCol(c));
-		dl->AddRect(ImVec2(cx - 6, cy - 6), ImVec2(cx + 6, cy + 6), IM_COL32(130, 130, 130, 255));
+	const float px = -dy, py = dx;	// across it
+	const ImVec2 tip(c.x + dx * s, c.y + dy * s);
+	const ImVec2 neck(c.x + dx * (s * 0.1f), c.y + dy * (s * 0.1f));
+	const ImVec2 tail(c.x - dx * s, c.y - dy * s);
+	const float head = s * 0.85f, shaft = s * 0.32f;
+	dl->AddTriangleFilled(tip, ImVec2(neck.x + px * head, neck.y + py * head), ImVec2(neck.x - px * head, neck.y - py * head), col);
+	ImVec2 q[4] = { ImVec2(neck.x + px * shaft, neck.y + py * shaft), ImVec2(neck.x - px * shaft, neck.y - py * shaft),
+		ImVec2(tail.x - px * shaft, tail.y - py * shaft), ImVec2(tail.x + px * shaft, tail.y + py * shaft) };
+	dl->AddConvexPolyFilled(q, 4, col);
+}
+
+// the angle arrows: 8 small arrows round the current angle, Up and Dn (the -1 / -2
+// the game reads as up and down: an arrow against a bar) in a column beside them.
+// drawn where the cursor is; picked is set when one is clicked
+void EntPanel::DrawAngleArrows(bool &picked)
+{
+	WndEntity *we = g_wndEntity;
+	int cur = INT_MIN;
+	bool mixed = false;
+	if (EntityView::entEpair_t *kv = we->ev ? we->ev->FindKV("angle") : nullptr)
+	{
+		mixed = kv->mixed;
+		if (!mixed)
+			cur = atoi(kv->kv.GetValue().c_str());
 	}
+	ImDrawList *dl = ImGui::GetWindowDrawList();
+	const float s = (float)ENT_ARROW, g = (float)ENT_ARROW_GAP, upX = 6;
+	const ImVec2 o = ImGui::GetCursorScreenPos();
+
+	// one small square button at a grid cell
+	auto btn = [&](int col, int rowAt, int value, float extraX) {
+		const ImVec2 a(o.x + col * (s + g) + extraX, o.y + rowAt * (s + g));
+		ImGui::SetCursorScreenPos(a);
+		ImGui::PushID(value);
+		const bool hit = ImGui::InvisibleButton("##ang", ImVec2(s, s));
+		ImGui::PopID();
+		const bool hov = ImGui::IsItemHovered(), act = ImGui::IsItemActive(), on = cur == value && !mixed;
+		dl->AddRectFilled(a, ImVec2(a.x + s, a.y + s), EntCol(on ? Theme::Accent : act ? Theme::Hot : hov ? Theme::Button : Theme::Field), 3.0f);
+		if (hit)
+		{
+			picked = true;
+			Later([we, value]() { we->ApplyAngle(value); });
+		}
+		return ImVec2(a.x + s * 0.5f, a.y + s * 0.5f);
+	};
+	auto ink = [&](int value) {
+		return cur == value && !mixed ? IM_COL32(255, 255, 255, 255) : IM_COL32(190, 190, 190, 255);
+	};
+
+	static const int grid[3][3] = { { 135, 90, 45 }, { 180, INT_MIN, 0 }, { 225, 270, 315 } };
+	for (int r = 0; r < 3; r++)
+		for (int c = 0; c < 3; c++)
+		{
+			const int value = grid[r][c];
+			if (value == INT_MIN)
+				continue;
+			const ImVec2 m = btn(c, r, value, 0);
+			const float rad = value * IM_PI / 180.0f;
+			EntArrow(dl, m, cosf(rad), -sinf(rad), s * 0.3f, ink(value));
+		}
+
+	// the middle: the angle as it is now
+	char num[16];
+	if (mixed)
+		strcpy(num, "*");
+	else if (cur == INT_MIN)
+		strcpy(num, "-");
+	else if (cur == -1)
+		strcpy(num, "Up");
+	else if (cur == -2)
+		strcpy(num, "Dn");
 	else
-		EntChevron(dl, cx, cy, hov ? EntCol(Theme::Text) : IM_COL32(160, 160, 160, 255), 3, 1);
-	if (hit)
-		Later([]() { g_wndEntity->ChoicePopup(); });
+		snprintf(num, sizeof(num), "%d", cur);
+	ImGui::PushFont(nullptr, SmallPx());
+	const ImVec2 ts = ImGui::CalcTextSize(num);
+	const ImVec2 mid(o.x + (s + g) + s * 0.5f, o.y + (s + g) + s * 0.5f);
+	dl->AddText(ImVec2(floorf(mid.x - ts.x * 0.5f), floorf(mid.y - ts.y * 0.5f)), EntCol(Theme::Text), num);
+	ImGui::PopFont();
+
+	// Up and Dn, a little apart
+	for (int k = 0; k < 2; k++)
+	{
+		const int value = k ? -2 : -1, rowAt = k ? 2 : 0;
+		const ImVec2 m = btn(3, rowAt, value, upX);
+		const float dy = k ? 1.0f : -1.0f, len = s * 0.3f;
+		EntArrow(dl, ImVec2(m.x, m.y + dy * 1.5f), 0, dy, len * 0.8f, ink(value));
+		const float barY = floorf(m.y + dy * (len + 2.5f));
+		dl->AddRectFilled(ImVec2(m.x - len, barY - (k ? 0 : 1)), ImVec2(m.x + len + 1, barY + (k ? 1 : 0)), ink(value));
+	}
+	// what the arrows took, for the popup's size
+	ImGui::SetCursorScreenPos(o);
+	ImGui::Dummy(ImVec2(4 * s + 3 * g + upX, 3 * s + 2 * g));
+}
+
+// the arrows as a popup under the angle row; a pick closes it
+void EntPanel::DrawAnglePopup()
+{
+	if (openAngle)
+	{
+		ImGui::OpenPopup("##angles");
+		openAngle = false;
+	}
+	// under the row, or as low as it fits in the panel
+	const float popH = (float)(3 * ENT_ARROW + 2 * ENT_ARROW_GAP + 12);
+	ImGui::SetNextWindowPos(ImVec2(anglePos.x, max(0.0f, min(anglePos.y, ImGui::GetIO().DisplaySize.y - popH))));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6, 6));
+	ImGui::PushStyleColor(ImGuiCol_PopupBg, EntCol(Theme::Panel));
+	ImGui::PushStyleColor(ImGuiCol_Border, EntCol(Theme::Edge));
+	if (ImGui::BeginPopup("##angles", ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize))
+	{
+		bool picked = false;
+		DrawAngleArrows(picked);
+		if (picked || !Selection::HasBrushes())
+			ImGui::CloseCurrentPopup();
+		ImGui::EndPopup();
+	}
+	ImGui::PopStyleColor(2);
+	ImGui::PopStyleVar();
 }
 
 // a spawnflag (three states: on, off, mixed across the selection)
 void EntPanel::DrawCheck(HWND check, int id, const entBox_t &b)
 {
-	std::string label = EntText(check);
+	std::string label = EntFlagLabel(EntText(check));
 	const LRESULT state = SendMessage(check, BM_GETCHECK, 0, 0);
 	const bool enabled = IsWindowEnabled(check) != 0;
 	bool on = state == BST_CHECKED;
@@ -3091,6 +3493,12 @@ void EntPanel::ListKeys()
 	}
 	if (focusList == 1 && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))
 		Later([we]() { we->CreateEntity(); g_wndCamera->Focus(); });	// like a double click
+	if (focusList == 2 && sel >= 0 && to == sel && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) || ImGui::IsKeyPressed(ImGuiKey_F2, false)))
+	{	// type in the selected row's value
+		std::string t = EntListText(lb, sel);
+		std::string key = t.substr(0, t.find('\t'));
+		Later([this, we, key]() { we->EditKeyValue(); StartEdit(key); });
+	}
 }
 
 /*
@@ -3114,7 +3522,7 @@ void EntPanel::Draw()
 		if (f == we->w_hwndCtrls[WndEntity::ENT_KEYFIELD])
 			focusField = 1;
 		else if (f == we->w_hwndCtrls[WndEntity::ENT_VALUEFIELD])
-			focusField = 2;
+			focusField = noFocusEdit ? 0 : 2;
 		else if (f == we->w_hwndFilter)
 			focusField = 3;
 		else if (f == we->w_hwndCtrls[WndEntity::ENT_CLASSLIST])
@@ -3157,44 +3565,44 @@ void EntPanel::Draw()
 	DrawSplitter(1, L.split1);
 	DrawKeyList(L.props);
 
-	{	// Show default properties
-		HWND chk = we->w_hwndDefaults;
-		bool on = SendMessage(chk, BM_GETCHECK, 0, 0) == BST_CHECKED;
-		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 0));
-		ImGui::SetCursorPos(EntAt(L.defaults, 0, floorf((L.defaults.h - ImGui::GetFrameHeight()) * 0.5f)));
-		if (ImGui::Checkbox("Show default properties", &on))
-			Later([we, chk, on]() {
-				SendMessage(chk, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
-				SendMessage(we->w_hwndEntDialog, WM_COMMAND, MAKEWPARAM(IDC_E_DEFAULTS, BN_CLICKED), (LPARAM)chk);
-			});
-		ImGui::PopStyleVar();
+	DrawKeyButtons(L.defaults);
+
+	// the editing code gave a hidden box the keyboard: the key list takes it instead
+	if (focusField == 1 || focusField == 2)
+	{
+		HWND lb = we->w_hwndCtrls[WndEntity::ENT_PROPS];
+		const int sel = (int)SendMessage(lb, LB_GETCURSEL, 0, 0);
+		if (focusField == 1)
+			StartNewKey();
+		else if (sel >= 0)
+		{
+			std::string t = EntListText(lb, sel);
+			StartEdit(t.substr(0, t.find('\t')));
+		}
+		focusField = 0;
 	}
 
-	// Key: / Value: centred in their 40 px, then the boxes
-	auto label = [](const char *text, const entBox_t &b) {
-		ImVec2 sz = ImGui::CalcTextSize(text);
-		ImGui::SetCursorPos(ImVec2(b.x + floorf((b.w - sz.x) * 0.5f), b.y + floorf((b.h - sz.y) * 0.5f)));
-		ImGui::TextUnformatted(text);
-	};
-	label(EntText(we->w_hwndCtrls[WndEntity::ENT_KEYLABEL]).c_str(), L.keyLabel);
-	label(EntText(we->w_hwndCtrls[WndEntity::ENT_VALUELABEL]).c_str(), L.valueLabel);
-	DrawField(0, L.keyField);
-	entBox_t valueBox = L.valueField;
-	if (!g_choiceShown)
-		valueBox.w = L.keyField.w;	// nothing at its end: as wide as the key box
-	DrawField(1, valueBox);
-	DrawChoice(L.choice);
-
 	ImGui::PushFont(nullptr, SmallPx());	// the spawnflags are info-sized
+	{	// their widths, for packing them on rows (ResizeControls): again when a label changed
+		bool changed = false;
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 0));
+		for (int i = 0; i < EntClass::MAX_FLAGS; i++)
+			if (L.flagShown[i])
+			{
+				std::string label = EntFlagLabel(EntText(we->w_hwndCtrls[WndEntity::ENT_CHECK1 + i]));
+				const int iw = (int)ceilf(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label.c_str()).x);
+				changed |= g_flagItemW[i] != iw;
+				g_flagItemW[i] = iw;
+			}
+		ImGui::PopStyleVar();
+		if (changed)
+			Later([we]() { we->ResizeControls(); });
+	}
 	for (int i = 0; i < EntClass::MAX_FLAGS; i++)
 		if (L.flagShown[i])
 			DrawCheck(we->w_hwndCtrls[WndEntity::ENT_CHECK1 + i], GetDlgCtrlID(we->w_hwndCtrls[WndEntity::ENT_CHECK1 + i]), L.flags[i]);
 	ImGui::PopFont();
-	for (int i = 0; i < 10; i++)
-		DrawButton(we->w_hwndCtrls[WndEntity::ENT_DIR0 + i], L.dir[i]);
-	DrawButton(we->w_hwndCtrls[WndEntity::ENT_ADDPROP], L.addKey);
-	DrawButton(we->w_hwndCtrls[WndEntity::ENT_DELPROP], L.delKey);
-	DrawButton(we->w_hwndCtrls[WndEntity::ENT_CREATE], L.create, true);
+	DrawAnglePopup();
 
 	ListKeys();
 
@@ -3243,11 +3651,14 @@ void WndEntity::UpdateWadsShown()
 void WndEntity::ResizeControls()
 {
 	// rows: checkboxes 22, entry boxes 24 with 4 between; the buttons are a grid of 3 rows of 24
-	const int pad = 4, row = 22, fieldH = 24, fieldGap = 4, btnH = 24, btnGap = 4, angleH = 3 * btnH + 2 * btnGap, bar = 8;
+	const bool panel = EntPanel_On();
+	// the ImGui panel sets the angle from the key list (its arrows pop up from the angle row);
+	// without the panel, the 3 rows of buttons at the bottom
+	const int pad = 4, row = 22, fieldH = 24, fieldGap = 4, btnH = 24, btnGap = 4, bar = 8;
+	const int angleH = !panel ? 3 * btnH + 2 * btnGap : 0;
 	int		i, y;
 	int		width = max(64, (int)clientRect.right - 2 * pad);
-	RECT	rectAngle = { pad, clientRect.bottom - angleH - pad, 300, angleH };	// right/bottom are sizes
-	const bool panel = EntPanel_On();
+	RECT	rectAngle = { pad, clientRect.bottom - angleH - (angleH ? pad : 0), 300, angleH };	// right/bottom are sizes
 	entLayout_t &L = g_entLay;
 
 	// WM_SETREDRAW TRUE would show a closed window, so only use it on an open one
@@ -3272,8 +3683,24 @@ void WndEntity::ResizeControls()
 	}
 
 	// top to bottom: class list, description, key/value table, entry boxes, flags, buttons
-	const int flagCols = 3;
-	int flagsH = (numShown + flagCols - 1) / flagCols * row;
+	// the panel packs them by their width, a small gap apart; else 3 columns
+	const int flagCols = 3, flagGap = 12;
+	int flowX[EntClass::MAX_FLAGS], flowRow[EntClass::MAX_FLAGS], flowRows = 0;
+	for (i = 0, flowX[0] = 0; i < numShown; i++)
+	{
+		const int iw = g_flagItemW[shown[i]] ? g_flagItemW[shown[i]] : 100;
+		int x = i ? flowX[i - 1] + (g_flagItemW[shown[i - 1]] ? g_flagItemW[shown[i - 1]] : 100) + flagGap : 0;
+		int r = i ? flowRow[i - 1] : 0;
+		if (i && x + iw > width)
+		{
+			x = 0;
+			r++;
+		}
+		flowX[i] = x;
+		flowRow[i] = r;
+		flowRows = r + 1;
+	}
+	int flagsH = panel ? flowRows * row : (numShown + flagCols - 1) / flagCols * row;
 	// filter row: as tall as the dropdown's closed box, which the font decides
 	int filterH = row;
 	if (w_hwndCategory)
@@ -3284,7 +3711,9 @@ void WndEntity::ResizeControls()
 	}
 	int top = pad + filterH + pad;	// filter box above the class list
 	int wadsH = w_hwndWads && wadsShown ? WadPanel_Height() + 20 + pad : 0;	// Wad Files under the key/value boxes
-	int avail = max(150, rectAngle.top - flagsH - row - 2 * fieldH - fieldGap - 4 * pad - 2 * bar - (top - pad) - wadsH);
+	// the ImGui panel edits values in the key list itself: no key / value boxes under it
+	const int fieldsH = panel ? 0 : 2 * fieldH + fieldGap + pad;
+	int avail = max(150, rectAngle.top - flagsH - row - fieldsH - 3 * pad - 2 * bar - (top - pad) - wadsH);
 	availH = avail;
 	int listH = avail * listPct / 10000;
 	int commentH = avail * commentPct / 10000;
@@ -3331,7 +3760,8 @@ void WndEntity::ResizeControls()
 	L.valueField = { pad + 44, vy, width - 44 - choiceW, fieldH };
 	// exactly the value box's top and bottom, sharing its right border
 	L.choice = { L.valueField.x + L.valueField.w + 3, vy, pad + width - (L.valueField.x + L.valueField.w) - 3, fieldH };
-	y = vy + fieldH + pad;
+	if (!panel)
+		y = vy + fieldH + pad;
 	L.wadsShown = w_hwndWads && wadsShown;
 	if (L.wadsShown)
 	{
@@ -3340,7 +3770,10 @@ void WndEntity::ResizeControls()
 	}
 
 	for (i = 0; i < numShown; i++)
-		L.flags[shown[i]] = { pad + (i % flagCols) * (width / flagCols), y + (i / flagCols) * row, width / flagCols, row };
+		if (panel)
+			L.flags[shown[i]] = { pad + flowX[i], y + flowRow[i] * row, g_flagItemW[shown[i]] ? g_flagItemW[shown[i]] : 100, row };
+		else
+			L.flags[shown[i]] = { pad + (i % flagCols) * (width / flagCols), y + (i / flagCols) * row, width / flagCols, row };
 
 	// buttons on one grid of 3 rows: the 8 directions around an empty middle, Up and Dn beside
 	// the top and bottom rows, then Add Key | Del Key over a tall Create Entity
@@ -3407,7 +3840,7 @@ void WndEntity::ResizeControls()
 	place(w_hwndCtrls[ENT_ADDPROP], L.addKey);
 	place(w_hwndCtrls[ENT_DELPROP], L.delKey);
 	ShowWindow(w_hwndCtrls[ENT_COLOR], SW_HIDE);	// colors are set with the swatch beside the value box
-	place(w_hwndCtrls[ENT_CREATE], L.create);
+	ShowWindow(w_hwndCtrls[ENT_CREATE], SW_HIDE);	// entities come from a drag, a double click or the right-click menu
 
 	if (dragging)
 		RedrawWindow(w_hwndEntDialog, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
@@ -3839,6 +4272,26 @@ void WndEntity::ChoicePopup()
 	}
 	const EntClass *pec = KeyClass();
 	const EntClass::KeyDef *kd = pec && key[0] ? pec->FindKey(key) : nullptr;
+	if ((!kd || kd->choices.empty()) && !_stricmp(key, "angle") && Selection::HasBrushes())
+	{	// no ImGui panel (it pops up its arrows instead): the directions as a menu
+		static const int dirs[] = { 0, 45, 90, 135, 180, 225, 270, 315, -1, -2 };
+		HMENU menu = CreatePopupMenu();
+		for (int i = 0; i < 10; i++)
+		{
+			char label[16];
+			if (dirs[i] < 0)
+				strcpy(label, dirs[i] == -1 ? "Up" : "Down");
+			else
+				snprintf(label, sizeof(label), "%d", dirs[i]);
+			AppendMenuA(menu, MF_STRING | (atoi(value) == dirs[i] && value[0] ? MF_CHECKED : 0), 1 + i, label);
+		}
+		POINT at = EntChoice_At();
+		int pick = EntMenu_Track(menu, at.x, at.y, w_hwndEntDialog);
+		DestroyMenu(menu);
+		if (pick > 0)
+			ApplyAngle(dirs[pick - 1]);
+		return;
+	}
 	if ((!kd || kd->choices.empty()) && key[0] && TargetKey_Kind(key) && Selection::HasBrushes())
 	{
 		TargetPopup(key, value);
@@ -3854,9 +4307,8 @@ void WndEntity::ChoicePopup()
 		UINT flags = MF_STRING | (kd->choices[i].first == value ? MF_CHECKED : 0);
 		AppendMenuA(menu, flags, 1 + i, label.c_str());
 	}
-	RECT r;
-	GetWindowRect(g_choiceBtn, &r);
-	int pick = EntMenu_Track(menu, r.left, r.bottom, w_hwndEntDialog);
+	POINT at = EntChoice_At();
+	int pick = EntMenu_Track(menu, at.x, at.y, w_hwndEntDialog);
 	DestroyMenu(menu);
 	if (pick > 0)
 	{
@@ -3934,9 +4386,8 @@ void WndEntity::TargetPopup(const char *key, const char *value)
 		item(fresh, "New name\t" + fresh);
 	}
 
-	RECT r;
-	GetWindowRect(g_choiceBtn, &r);
-	int pick = EntMenu_Track(menu, r.left, r.bottom, w_hwndEntDialog);
+	POINT at = EntChoice_At();
+	int pick = EntMenu_Track(menu, at.x, at.y, w_hwndEntDialog);
 	DestroyMenu(menu);
 	if (pick > 0 && pick <= (int)picks.size())
 	{
@@ -3975,8 +4426,23 @@ void WndEntity::CreateEntity()
 		return;	// just refuse silently here, they know what they did
 
 	if (!Selection::HasBrushes())
-	{
-		g_vCamera.GetAimPoint(g_brSelectedBrushes.mins);	// FIXME: dum
+	{	// nothing selected: a point entity where the middle of the 3D view looks, resting
+		// on the surface there (like the right-click menu). brush classes need brushes
+		if (!ec->IsPointClass())
+		{
+			WndMain_Status("Select brushes to make them this entity, or drag the class into a view", 0);
+			return;
+		}
+		vec3 origin;
+		RECT cr = {};
+		if (g_wndCamera && g_wndCamera->wHwnd)
+			GetClientRect(g_wndCamera->wHwnd, &cr);
+		if (cr.right <= 0 || cr.bottom <= 0 || !WndCamera_DropOrigin(ec, cr.right / 2, cr.bottom / 2, origin))
+			g_vCamera.GetAimPoint(origin);
+		Selection::DeselectAll();
+		g_brSelectedBrushes.mins = origin;	// Entity::Create reads the spot from here
+		Entity::Create(ec);
+		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
 	}
 	else if (Selection::OnlyPointEntities() && ec->IsPointClass())
 	{
