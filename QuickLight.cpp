@@ -151,9 +151,11 @@ namespace QuickLight
 			}
 			int version;
 			memcpy(&version, &d[0], 4);
-			if (version != 29)
+			// 29 = standard; "BSP2" / "2PSB" = 32-bit faces and edges (qbsp -bsp2)
+			const bool wide = version == 0x32505342 || version == 0x42535032;
+			if (version != 29 && !wide)
 			{
-				why = "only BSP version 29 is read (this one is " + std::to_string(version) + "); don't pass -bsp2 to qbsp";
+				why = "unknown BSP version " + std::to_string(version);
 				return false;
 			}
 			Lump L[15];
@@ -168,9 +170,27 @@ namespace QuickLight
 			auto planes = Get<bplane>(d, L[1]);
 			auto verts = Get<glm::vec3>(d, L[3]);
 			auto texinfo = Get<btexinfo>(d, L[6]);
-			auto faces = Get<bface>(d, L[7]);
-			struct bedge { unsigned short v[2]; };
-			auto edges = Get<bedge>(d, L[12]);
+			struct bface32 { int plane, side, firstedge, numedges, texinfo; unsigned char styles[4]; int lightofs; };
+			struct bedge { unsigned int v[2]; };
+			std::vector<bface32> faces;
+			std::vector<bedge> edges;
+			if (wide)
+			{
+				faces = Get<bface32>(d, L[7]);
+				edges = Get<bedge>(d, L[12]);
+			}
+			else
+			{
+				for (const bface &o : Get<bface>(d, L[7]))
+				{
+					bface32 f = { o.plane, o.side, o.firstedge, (int)(unsigned short)o.numedges, o.texinfo, { 0, 0, 0, 0 }, o.lightofs };
+					memcpy(f.styles, o.styles, 4);
+					faces.push_back(f);
+				}
+				struct bedge16 { unsigned short v[2]; };
+				for (const bedge16 &o : Get<bedge16>(d, L[12]))
+					edges.push_back({ { o.v[0], o.v[1] } });
+			}
 			auto surfedges = Get<int>(d, L[13]);
 			const unsigned char *lighting = L[8].len ? &d[L[8].ofs] : nullptr;
 			const int lightLen = L[8].len;
@@ -214,15 +234,21 @@ namespace QuickLight
 			struct Hit { Face *face; LFace lf; };
 			std::vector<Hit> hits;
 			int unmatched = 0;
-			for (const bface &bf : faces)
+			for (const bface32 &bf : faces)
 			{
-				if (bf.lightofs < 0 || bf.styles[0] != 0 || bf.numedges < 3 || bf.texinfo < 0 || bf.texinfo >= (int)texinfo.size())
+				if (bf.lightofs < 0 || bf.styles[0] != 0 || bf.numedges < 3 || bf.plane < 0 || bf.plane >= (int)planes.size() || bf.texinfo < 0 || bf.texinfo >= (int)texinfo.size())
 					continue;
 				std::vector<glm::vec3> pts;
 				for (int i = 0; i < bf.numedges; i++)
 				{
+					if (bf.firstedge < 0 || (size_t)(bf.firstedge + i) >= surfedges.size())
+						break;
 					const int se = surfedges[bf.firstedge + i];
-					const unsigned short v = se >= 0 ? edges[se].v[0] : edges[-se].v[1];
+					if ((size_t)(se >= 0 ? se : -se) >= edges.size())
+						break;
+					const unsigned int v = se >= 0 ? edges[se].v[0] : edges[-se].v[1];
+					if (v >= verts.size())
+						break;
 					pts.push_back(verts[v]);
 				}
 				glm::vec3 nrm(planes[bf.plane].n[0], planes[bf.plane].n[1], planes[bf.plane].n[2]);
@@ -245,7 +271,7 @@ namespace QuickLight
 					const glm::vec3 fn = glm::vec3(f->plane.normal);
 					if (glm::dot(fn, nrm) < 0.999f || fabsf((float)f->plane.dist - dist) > 0.6f)
 						continue;
-					if (_stricmp(f->texdef.Tex()->name.c_str(), tn.c_str()))
+					if (!tn.empty() && _stricmp(f->texdef.Tex()->name.c_str(), tn.c_str()))	// no name: qbsp found the texture in no wad, match by plane and position only
 						continue;
 					if (!PointInFace(f, c))
 						continue;
@@ -386,15 +412,28 @@ namespace QuickLight
 			if (!ReadAll(logPath, d))
 				return;
 			std::string s(d.begin(), d.end());
-			std::string tail;
-			int lines = 0;
-			for (size_t i = s.size(); i > 0 && lines < 14; i--)
+			// one clean line each: split on \r and \n, trim, drop blanks and progress-only lines (100%*****, [ 45%])
+			std::vector<std::string> out;
+			std::string cur;
+			s.push_back('\n');
+			for (char c : s)
 			{
-				if (s[i - 1] == '\n')
-					lines++;
-				tail.insert(tail.begin(), s[i - 1]);
+				if (c != '\r' && c != '\n')
+				{
+					cur.push_back(c);
+					continue;
+				}
+				size_t a = cur.find_first_not_of(" \t");
+				size_t b = cur.find_last_not_of(" \t");
+				std::string t = a == std::string::npos ? std::string() : cur.substr(a, b - a + 1);
+				cur.clear();
+				if (t.empty() || t.find_first_not_of("0123456789.%*=#[]|/\\- ") == std::string::npos)
+					continue;
+				out.push_back(t);
 			}
-			Log::Print(tail.c_str());
+			size_t from = out.size() > 14 ? out.size() - 14 : 0;
+			for (size_t i = from; i < out.size(); i++)
+				Log::Print(("  " + out[i] + "\n").c_str());
 		}
 	}
 
