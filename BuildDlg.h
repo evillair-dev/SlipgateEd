@@ -248,19 +248,192 @@ namespace Build
 
 	inline bool Checked(int id) { return SendDlgItemMessageA(window, id, BM_GETCHECK, 0, 0) == BST_CHECKED; }
 
+	//	the output box. The compilers redraw their progress in place ("[ 45%]  est: 00:00:12\r"):
+	//	those updates become one live bar line, rewritten as they come, like a console does
+	inline int liveStart = -1;		// where the live bar line starts in the box, -1 if none
+	inline int liveBucket = -1;	// the bar redraws every 10%
+	inline std::string pending;		// a line that hasn't ended yet
+
+	inline std::wstring Widen(const std::string &s)
+	{
+		if (s.empty())
+			return L"";
+		int n = MultiByteToWideChar(CP_ACP, 0, s.data(), (int)s.size(), NULL, 0);
+		std::wstring w(n, L'\0');
+		MultiByteToWideChar(CP_ACP, 0, s.data(), (int)s.size(), &w[0], n);
+		return w;
+	}
+
+	inline void ReplaceTail(int from, const std::wstring &text)
+	{
+		HWND edit = GetDlgItem(window, ID_OUTPUT);
+		int end = GetWindowTextLengthW(edit);
+		SendMessageW(edit, EM_SETSEL, from < 0 ? end : from, end);
+		SendMessageW(edit, EM_REPLACESEL, FALSE, (LPARAM)text.c_str());
+	}
+
+	inline void EndLive()
+	{
+		if (liveStart < 0)
+			return;
+		liveStart = -1;
+		liveBucket = -1;
+		ReplaceTail(-1, L"\r\n");
+	}
+
+	// a progress segment: "[ 45%] ...", "[100%] ...", "[done] ...", "[|]", or a bare "45%".
+	// pct gets -1 for a spinner only, rest gets the text after the bracket (eta, elapsed time)
+	inline bool ParseProgress(const std::string &seg, int &pct, std::string &rest)
+	{
+		size_t a = seg.find_first_not_of(" \t");
+		if (a == std::string::npos)
+			return false;
+		std::string t = seg.substr(a, seg.find_last_not_of(" \t") + 1 - a);
+		pct = -1;
+		rest.clear();
+		if (t[0] == '[')
+		{
+			size_t b = t.find(']');
+			if (b == std::string::npos || b > 6)
+				return false;
+			std::string in = t.substr(1, b - 1);
+			if (in == "done")
+				pct = 100;
+			else if (in.size() == 1 && strchr("|/-\\", in[0]))
+				pct = -1;
+			else
+			{
+				size_t d = in.find_first_not_of(' ');
+				if (d == std::string::npos || in.back() != '%')
+					return false;
+				std::string num = in.substr(d, in.size() - 1 - d);
+				if (num.empty() || num.size() > 3 || num.find_first_not_of("0123456789") != std::string::npos)
+					return false;
+				pct = atoi(num.c_str());
+			}
+			size_t r = t.find_first_not_of(' ', b + 1);
+			if (r != std::string::npos)
+				rest = t.substr(r);
+			return true;
+		}
+		if (t.size() >= 2 && t.size() <= 4 && t.back() == '%' && t.find_first_not_of("0123456789") == t.size() - 1)
+		{
+			pct = atoi(t.c_str());
+			return true;
+		}
+		return false;
+	}
+
+	//	[##########--------]  60%  /  est: 00:00:12  (drawn with block glyphs)
+	inline std::wstring Bar(int pct, const std::string &rest, bool final)
+	{
+		const int cells = 20;
+		std::wstring s = L"[";
+		if (pct < 0)
+			s += std::wstring(cells, L'\u2591');	// count unknown yet: empty bar
+		else
+		{
+			if (pct > 100)
+				pct = 100;
+			int full = pct * cells / 100;
+			s += std::wstring(full, L'\u2588') + std::wstring(cells - full, L'\u2591');
+		}
+		s += L"] ";
+		wchar_t num[8] = L"     ";
+		if (pct >= 0)
+			swprintf(num, 8, L"%3d%%", pct);
+		s += num;
+		
+		if (!rest.empty())
+			s += L" " + Widen(rest);
+		return s;
+	}
+
+	inline void ShowProgress(int pct, const std::string &rest, bool final)
+	{
+		int bucket = pct < 0 ? -1 : pct / 10;
+		if (!final && liveStart >= 0 && bucket == liveBucket)
+			return;	// same 10% step: keep the line as it is
+		liveBucket = bucket;
+		HWND edit = GetDlgItem(window, ID_OUTPUT);
+		if (liveStart < 0)
+			liveStart = GetWindowTextLengthW(edit);
+		ReplaceTail(liveStart, Bar(pct, rest, final));
+		if (final)
+			EndLive();
+	}
+
+	// one line or progress update, without its end
+	inline void Segment(const std::string &seg, bool lineEnd)
+	{
+		int pct;
+		std::string rest;
+		if (ParseProgress(seg, pct, rest))
+		{
+			ShowProgress(pct, rest, lineEnd && pct == 100);
+			return;
+		}
+		if (seg.find_first_not_of(" \t") == std::string::npos)
+		{	// an empty redraw, or the blank that clears the bar line
+			if (lineEnd && liveStart < 0)
+				ReplaceTail(-1, L"\r\n");
+			return;
+		}
+		EndLive();
+		ReplaceTail(-1, Widen(seg) + (lineEnd ? L"\r\n" : L""));
+	}
+
+	inline void Flush()
+	{
+		if (!pending.empty())
+			Segment(pending, false);
+		pending.clear();
+		EndLive();
+	}
+
+	inline void ClearOutput()
+	{
+		SetDlgItemTextA(window, ID_OUTPUT, "");
+		liveStart = -1;
+		liveBucket = -1;
+		pending.clear();
+	}
+
 	inline void Print(const std::string &text)
 	{
-		std::string out;
-		for (char c : text)
+		std::string all = pending + text;
+		pending.clear();
+		size_t i = 0, from = 0;
+		while (i < all.size())
 		{
-			if (c == '\r') continue;
-			if (c == '\n') out += '\r';
-			out += c;
+			char c = all[i];
+			if (c == '\n')
+			{
+				Segment(all.substr(from, i - from), true);
+				from = ++i;
+			}
+			else if (c == '\r' || c == '\b')
+			{
+				if (c == '\r' && i + 1 == all.size())
+					break;	// "\r\n" may be split between two reads
+				if (c == '\r' && all[i + 1] == '\n')
+				{
+					Segment(all.substr(from, i - from), true);
+					i += 2;
+					from = i;
+					continue;
+				}
+				Segment(all.substr(from, i - from), false);	// redrawn in place
+				while (i < all.size() && (all[i] == '\r' || all[i] == '\b'))
+					i++;
+				from = i;
+			}
+			else
+				i++;
 		}
+		pending = all.substr(from);
 		HWND edit = GetDlgItem(window, ID_OUTPUT);
-		int end = GetWindowTextLengthA(edit);
-		SendMessageA(edit, EM_SETSEL, end, end);
-		SendMessageA(edit, EM_REPLACESEL, FALSE, (LPARAM)out.c_str());
+		SendMessageW(edit, EM_SCROLLCARET, 0, 0);
 	}
 
 	inline void SetBusy(bool b)
@@ -491,7 +664,7 @@ namespace Build
 		if (busy)
 			return;
 		ReadControls();
-		SetDlgItemTextA(window, ID_OUTPUT, "");
+		ClearOutput();
 		const profile_t &p = settings.profiles[settings.current];
 
 		if (settings.maps.empty() || (compile && settings.tools.empty()) || (launch && settings.game.empty()))
@@ -687,6 +860,7 @@ namespace Build
 			return 0;
 		}
 		case MSG_DONE:
+			Flush();
 			SetBusy(false);
 			if (wParam && settings.closeOnRun)
 				ShowWindow(wnd, SW_HIDE);
@@ -771,7 +945,9 @@ namespace Build
 		lower(Add("BUTTON", "Run only", button, 380, 370, 80, 30, ID_RUN), 370);
 		lower(Add("BUTTON", "Reset", button, 468, 370, 62, 30, ID_RESET), 370);
 		lower(Add("BUTTON", "Customize", button, 538, 370, 90, 30, ID_CUSTOMIZE), 370);
-		HWND out = Add("EDIT", "", WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL, 12, 410, 616, 130, ID_OUTPUT);	// read-only after theming (below)
+		// a Unicode box, for the progress bar glyphs; read-only after theming (below)
+		HWND out = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL,
+			12, 410, 616, 130, window, (HMENU)(INT_PTR)ID_OUTPUT, g_qeglobals.d_hInstance, NULL);
 		lower(out, 410);
 		lower(Add("BUTTON", "", check, 12, 551, 18, 18, ID_CLOSE), 551);
 		lower(Add("STATIC", "Close when the game starts", 0, 36, 550, 300, 20), 550);
