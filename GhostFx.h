@@ -6,6 +6,7 @@
 #ifndef __GHOSTFX_H__
 #define __GHOSTFX_H__
 
+#include "AnimClock.h"
 #include <vector>
 #include <cmath>
 
@@ -17,7 +18,7 @@ namespace GhostFx
 	inline bool camera = false;	// set while the 3D view draws: only it animates
 
 	inline bool Animated() { return camera && g_cfgUI.GhostAnim != 0; }
-	inline float Now() { return (float)(GetTickCount() % 600000) / 1000.0f; }
+	inline float Now() { return (float)(AnimTick() % 600000) / 1000.0f; }
 	inline float Frac(float v) { return v - floorf(v); }
 
 	// link colours by what the source does

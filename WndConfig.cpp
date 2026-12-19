@@ -697,6 +697,8 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_CAMSPEED	4921
 #define IDC_PREF_TURNVAL	4922
 #define IDC_PREF_CAMSPEEDVAL	4923
+#define IDC_PREF_NAMEDIST	4982	// 3D entity names: fade distance slider, 1-16 = 256-4096 units
+#define IDC_PREF_NAMEDISTVAL	4983
 #define PREF_CAMSPEED_100	1024	// CameraSpeed at 100%, its old default
 #define IDC_PREF_ANISO		4924	// anisotropic filtering slider: 0 off, 1-4 = 2x-16x
 #define IDC_PREF_ANISOVAL	4925
@@ -931,13 +933,12 @@ static void Pref_PaintSlider(HWND wnd, HDC dc)
 	}
 	RECT track = { ch.left, cy - 2, ch.right, cy + 2 };
 	Theme::Fill(mem, track, Theme::Field);
-	const bool on = IsWindowEnabled(wnd) != FALSE;	// disabled: grey fill and a dim knob, so it doesn't look stuck
 	RECT fill = { ch.left, cy - 2, tx, cy + 2 };
-	Theme::Fill(mem, fill, on ? Theme::Accent : Theme::Edge);
+	Theme::Fill(mem, fill, Theme::Accent);
 
 	bool focus = GetFocus() == wnd;
 	RECT knob = { tx - 6, cy - 9, tx + 6, cy + 9 };
-	Theme::Fill(mem, knob, on ? RGB(200, 202, 205) : RGB(95, 97, 100));
+	Theme::Fill(mem, knob, RGB(200, 202, 205));
 	Theme::Frame(mem, knob, focus ? Theme::Accent : Theme::Edge);
 
 	BitBlt(dc, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
@@ -1103,7 +1104,7 @@ static void Pref_LayoutEditor(HWND p)
 	L.Place(IDC_EDIT_UNDOLEVELS, x, 80);
 	L.Spin(IDC_SPIN_UNDOLEVELS, IDC_EDIT_UNDOLEVELS);
 	L.Static(IDC_PREF_LABEL, "Clone distance", x2, L.y, 124, L.rowH, SS_RIGHT | SS_CENTERIMAGE);
-	{ static const char *const it[] = { "16", "32", "64" }; combo(IDC_PREF_CLONEDIST, 70, it, 3); }
+	{ static const char *const it[] = { "0", "16", "32", "64" }; combo(IDC_PREF_CLONEDIST, 70, it, 4); }
 	L.Unit("units", x + 468, 60);
 	L.Next();
 	L.Label("Autosave");
@@ -1140,13 +1141,14 @@ static void Pref_LayoutEditor(HWND p)
 	ShowWindow(GetDlgItem(p, IDC_SPIN_MOUSESPEED), SW_HIDE);
 	static const struct { int id, val; const char *label, *hint; } sliders[] = {
 		{ IDC_PREF_TURN, IDC_PREF_TURNVAL, "Mouse Turn", "How fast the 3D view turns and orbits when you look around with the mouse." },
-		{ IDC_PREF_CAMSPEED, IDC_PREF_CAMSPEEDVAL, "Camera Speed", "How fast the 3D camera moves: flying with the keys or right mouse, and wheel steps." } };
+		{ IDC_PREF_CAMSPEED, IDC_PREF_CAMSPEEDVAL, "Camera Speed", "How fast the 3D camera moves: flying with the keys or right mouse, and wheel steps." },
+		{ IDC_PREF_NAMEDIST, IDC_PREF_NAMEDISTVAL, "Name Distance", "View > Show Names: how far entity names show in the 3D view. They fade out toward this distance." } };
 	for (auto &s : sliders)
 	{
 		L.Label(s.label);
 		HWND tb = CreateWindowExA(0, TRACKBAR_CLASSA, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBS_NOTICKS,
 			0, 0, 10, 10, p, (HMENU)(INT_PTR)s.id, g_qeglobals.d_hInstance, NULL);
-		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(1, 40));
+		SendMessage(tb, TBM_SETRANGE, TRUE, MAKELONG(1, s.id == IDC_PREF_NAMEDIST ? 16 : 40));
 		SendMessage(tb, TBM_SETLINESIZE, 0, 1);
 		SendMessage(tb, TBM_SETPAGESIZE, 0, 5);
 		Theme::Paint(L.Place(s.id, x, 380, 30), Pref_PaintSlider);
@@ -1167,6 +1169,9 @@ static void Pref_UpdateCameraValues()
 	SetDlgItemTextA(hwndCfgEditor, IDC_PREF_CAMSPEEDVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgEditor, IDC_PREF_TURN), NULL, FALSE);
 	InvalidateRect(GetDlgItem(hwndCfgEditor, IDC_PREF_CAMSPEED), NULL, FALSE);
+	sprintf(sz, "%d", (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_NAMEDIST, TBM_GETPOS, 0, 0) * 256);
+	SetDlgItemTextA(hwndCfgEditor, IDC_PREF_NAMEDISTVAL, sz);
+	InvalidateRect(GetDlgItem(hwndCfgEditor, IDC_PREF_NAMEDIST), NULL, FALSE);
 }
 
 // a layout card: a small flat drawing of the panes, the name under it.
@@ -1850,8 +1855,8 @@ static void Pref_UpdateSliderValues()
 
 
 	const bool enhanced = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
-	// the lighting values stay editable while Enhanced 3D Lighting is off: they apply once it is on
-	(void)enhanced;
+	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SHADE), enhanced);
+	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SKYAMB), enhanced);
 	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10);
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_SKYAMBVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_SKYAMB), NULL, FALSE);
@@ -1861,10 +1866,11 @@ static void Pref_UpdateSliderValues()
 	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_GETPOS, 0, 0) * 10);
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_QBLENDVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_QBLEND), NULL, FALSE);
-
+	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_LIGHT), enhanced);	// all of these only count while Enhanced 3D Lighting is on
+	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SHADOWS), enhanced);
 	{	// contrast belongs to the light preview: greyed while that is off
 		HWND cs = GetDlgItem(hwndCfgUI, IDC_PREF_CONTRAST);
-		EnableWindow(cs, light > 0);
+		EnableWindow(cs, enhanced && light > 0);
 		int con = (int)SendMessage(cs, TBM_GETPOS, 0, 0) * 10;
 		if (light > 0 && con > 0)
 			sprintf(sz, "%d%%", con);
@@ -1951,6 +1957,7 @@ void WndCfg_EditorToWnd(const qecfgEditor_t &ed)
 	SetDialogInt(hwndCfgEditor, IDC_EDIT_MOUSESPEED, ed.MouseSpeed);
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_TURN, TBM_SETPOS, TRUE, min(max(1, (int)lroundf(ed.MouseSpeed / 10.0f)), 40));
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CAMSPEED, TBM_SETPOS, TRUE, Pref_CamSpeedPos(ed.CameraSpeed));
+	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_NAMEDIST, TBM_SETPOS, TRUE, min(max(1, (ed.NameDist + 128) / 256), 16));
 	Pref_UpdateCameraValues();
 
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_AUTOSAVE, BM_SETCHECK, (ed.Autosave ? BST_CHECKED : BST_UNCHECKED), 0);
@@ -1964,7 +1971,7 @@ void WndCfg_EditorToWnd(const qecfgEditor_t &ed)
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEMOUSE, BM_SETCHECK, (ed.CloneToMouse ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_GIZMOS, BM_SETCHECK, (ed.TransformGizmos ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_NEWFORMAT, CB_SETCURSEL, ed.NewMapValve ? 1 : 0, 0);
-	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEDIST, CB_SETCURSEL, ed.CloneDist <= 16 ? 0 : ed.CloneDist >= 64 ? 2 : 1, 0);
+	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEDIST, CB_SETCURSEL, ed.CloneDist <= 0 ? 0 : ed.CloneDist <= 16 ? 1 : ed.CloneDist >= 64 ? 3 : 2, 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_BRUSHPRECISION, BM_SETCHECK, (ed.BrushPrecision ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOADLASTMAP, BM_SETCHECK, (ed.LoadLastMap ? BST_CHECKED : BST_UNCHECKED), 0);
 
@@ -2082,6 +2089,11 @@ void WndCfg_WndToConfigEditor(qecfgEditor_t &cfgEd)
 	g_cmdQueue.SetSize((int)cfgEd.UndoLevels);
 
 	cfgEd.MouseSpeed = (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_TURN, TBM_GETPOS, 0, 0) * 10;
+	{	// keep a distance that isn't a slider step unless the slider was moved
+		int pos = (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_NAMEDIST, TBM_GETPOS, 0, 0);
+		if (pos != min(max(1, (g_cfgEditor.NameDist + 128) / 256), 16))
+			cfgEd.NameDist = pos * 256;
+	}
 	{	// keep a speed set elsewhere (the camera speed slider) unless this one was moved
 		int pos = (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CAMSPEED, TBM_GETPOS, 0, 0);
 		if (pos != Pref_CamSpeedPos(g_cfgEditor.CameraSpeed))
@@ -2097,7 +2109,7 @@ void WndCfg_WndToConfigEditor(qecfgEditor_t &cfgEd)
 	cfgEd.NewMapValve = SendDlgItemMessage(hwndCfgEditor, IDC_PREF_NEWFORMAT, CB_GETCURSEL, 0, 0) == 1;
 	cfgEd.CloneToMouse = SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEMOUSE, BM_GETCHECK, 0, 0) != 0;
 	cfgEd.TransformGizmos = SendDlgItemMessage(hwndCfgEditor, IDC_PREF_GIZMOS, BM_GETCHECK, 0, 0) != 0;
-	cfgEd.CloneDist = 16 << max(0, (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEDIST, CB_GETCURSEL, 0, 0));
+	{ int ci = (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEDIST, CB_GETCURSEL, 0, 0); cfgEd.CloneDist = ci <= 0 ? 0 : 16 << (ci - 1); }
 	cfgEd.BrushPrecision = SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_BRUSHPRECISION, BM_GETCHECK, 0, 0) != 0;
 	cfgEd.LoadLastMap = SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_LOADLASTMAP, BM_GETCHECK, 0, 0);
 }
@@ -2565,7 +2577,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		return TRUE;
 
 	case WM_HSCROLL:
-		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_TURN) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CAMSPEED))
+		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_TURN) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CAMSPEED) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_NAMEDIST))
 		{
 			g_needApply = true;
 			Pref_UpdateCameraValues();
@@ -2619,8 +2631,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			{
 			case IDC_COMBO_RENDERMODE:
 				Pref_UpdateSliderValues();	// anisotropic only means something for some filters
-				g_needApply = true;
-				return TRUE;
+				// fall through
 			case IDC_PREF_PERF:
 				Pref_PerfPicked();
 				Pref_UpdateSliderValues();	// also sets the combo back to what the controls match
@@ -2818,7 +2829,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 			{ IDC_PREF_GIZMOS, "W shows a move gizmo on the selection in the 3D and 2D views; press W again to hide it. Drag an arrow to move along that axis, snapped to the grid." },
 			{ IDC_PREF_CLONEMOUSE, "Space clones to the side the mouse is on (2D: X or Y axis; 3D: nearest horizontal axis). Off: always the same direction." },
 			{ IDC_PREF_NEWFORMAT, "Texture format of new maps. Valve220 allows skewed and free-angle textures; Standard works with every compiler." },
-			{ IDC_PREF_CLONEDIST, "How far Space moves the clone, in units." },
+			{ IDC_PREF_CLONEDIST, "How far Space moves the clone, in units. 0 = clone in place." },
 			{ IDC_CHECK_BRUSHPRECISION, "Keeps brush plane points as decimals instead of rounding them to whole numbers: when saving, and also while editing with Grid Snap on (the editor no longer snaps the planes of existing brushes). Needed to keep decimal brushes, such as Quarry bends, exact. Some compilers and engines may not read decimal plane points." },
 		};
 		for (auto &t : tips)

@@ -3,6 +3,7 @@
 //==============================
 
 #include "pre.h"
+#include "AnimClock.h"
 #include "qe3.h"
 #include "cfgvars.h"
 #include "Tokenizer.h"
@@ -76,7 +77,7 @@ void Textures::WarpST(Texture *t, const vec3 &p, const float *st, float *out)
 	out[1] = st[1];
 	if (!animate || !t || t->name.empty() || t->name[0] != '*')
 		return;
-	const float tm = (float)Sys_DoubleTime();
+	const float tm = (float)(AnimTick() / 1000.0);
 	animDrawn = true;
 	out[0] += 0.035f * sinf(p.y * 0.04f + tm * 1.6f) + 0.02f * sinf(p.z * 0.05f + tm * 1.1f);
 	out[1] += 0.035f * sinf(p.x * 0.04f + tm * 1.3f) + 0.02f * sinf(p.z * 0.05f + tm * 1.9f);
@@ -90,7 +91,7 @@ bool Textures::DrawSky(Texture *t, const double *normal, const std::vector<vec3>
 	const double ax = fabs(normal[0]), ay = fabs(normal[1]), az = fabs(normal[2]);
 	const int ua = ax >= ay && ax >= az ? 1 : 0, va = (az >= ax && az >= ay) ? 1 : 2;
 	animDrawn = true;
-	const float tm = (float)Sys_DoubleTime();
+	const float tm = (float)(AnimTick() / 1000.0);
 	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT);
 	glEnable(GL_TEXTURE_2D);
 	glColor4f(dim, dim, dim, 1.0f);
@@ -140,7 +141,7 @@ Texture *Textures::Frame(Texture *t, bool firstOnly)
 	}
 	animDrawn = true;
 	// quake cycles at 5 frames a second
-	const size_t frame = (size_t)(Sys_DoubleTime() * 5.0) % t->animSeq.size();
+	const size_t frame = (size_t)((AnimTick() / 1000.0) * 5.0) % t->animSeq.size();
 	return t->animSeq[frame];
 }
 TextureGroup				Textures::group_solid;

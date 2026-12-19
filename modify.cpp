@@ -222,7 +222,7 @@ void Modify::Clone()
 	if (Selection::g_selMode != sel_brush) return;
 	if (!Selection::HasBrushes()) return;
 
-	float dist = g_cfgEditor.CloneDist > 0 ? (float)g_cfgEditor.CloneDist : 32.0f;
+	float dist = (float)max(0, g_cfgEditor.CloneDist);	// 0 = clone in place
 	vec3 delta(dist);
 
 	vec3 dir;

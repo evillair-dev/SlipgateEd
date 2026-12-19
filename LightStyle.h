@@ -2,6 +2,7 @@
 // Quake's light styles for the editor preview: the brightness a light entity has right now.
 // "style" 0 is steady, 1-11 are the stock animated patterns (10 steps a second, as in game);
 // Start Off (spawnflag 1) shows dim. Returns 0.12 .. 1.
+#include "AnimClock.h"
 #include <string>
 #include <windows.h>
 #include "entity.h"
@@ -17,7 +18,7 @@ inline float LightStyle_Scale(int s)
 		return 1.0f;
 	const char *p = pat[s];
 	const int n = (int)strlen(p);
-	return (p[(GetTickCount() / 100) % n] - 'a') / 12.0f;	// 'a' dark, 'm' normal, 'z' double
+	return (p[(AnimTick() / 100) % n] - 'a') / 12.0f;	// 'a' dark, 'm' normal, 'z' double
 }
 
 inline float LightStyle_Brightness(Entity *e)

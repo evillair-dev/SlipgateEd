@@ -3,6 +3,7 @@
 //==============================
 
 #include "pre.h"
+#include "AnimClock.h"
 #include "qe3.h"
 #include "parse.h"
 #include "winding.h"
@@ -11,7 +12,6 @@
 #include "Layers.h"
 #include "select.h"
 #include "LightStyle.h"
-#include "GhostFx.h"
 
 bool g_bBoxEntities = false;	// View > Toggle > Show Entities as Boxes (GrayBox always does)
 bool g_bAnimModels = false;	// View > Toggle > Animate Models
@@ -773,21 +773,20 @@ static void Brush_DrawTeleRing(const vec3 &mins, const vec3 &maxs)
 	glDisable(GL_TEXTURE_2D);
 	const vec3 mid((mins.x + maxs.x) * 0.5f, (mins.y + maxs.y) * 0.5f, mins.z + 1.0f);
 	const float rad = std::max(maxs.x - mins.x, maxs.y - mins.y) * 0.75f;
-	glPushAttrib(GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_POLYGON_BIT | GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT);
-	GhostFx::Solid(true);
-	glDisable(GL_CULL_FACE);
-	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-	glEnable(GL_BLEND);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	if (GhostFx::Animated())
-	{	// a soft band breathing out from the middle, so it reads as an exit
-		g_bAnimModelsDrawn = true;
-		const float f = GhostFx::Frac(GhostFx::Now() * 0.7f);
-		GhostFx::Annulus(mid, rad * (0.3f + 0.7f * f), 1.5f, c_teleDestColor, 0.7f * (1.0f - f));
+	glColor3f(c_teleDestColor.x, c_teleDestColor.y, c_teleDestColor.z);
+	glLineWidth(2);
+	for (int r = 0; r < 2; r++)
+	{
+		const float rr = r ? rad * 0.6f : rad;
+		glBegin(GL_LINE_LOOP);
+		for (int i = 0; i < 32; i++)
+		{
+			const float a = i * 2 * (float)Q_PI / 32;
+			glVertex3f(mid.x + cosf(a) * rr, mid.y + sinf(a) * rr, mid.z);
+		}
+		glEnd();
 	}
-	GhostFx::Annulus(mid, rad, 1.8f, c_teleDestColor, 0.9f);
-	GhostFx::Annulus(mid, rad * 0.6f, 1.2f, c_teleDestColor, 0.6f);
-	glPopAttrib();
+	glLineWidth(1);
 	if (tex)
 		glEnable(GL_TEXTURE_2D);
 }
@@ -854,11 +853,7 @@ void Brush::Draw ()
 			float angle = owner->GetKeyValueFloat("angle");
 			const bool modeTextured = g_cfgUI.DrawMode == CD_TEXTURED;	// puts texturing back after the model
 			bool textured = modeTextured && !teleDest;	// teleport destinations: a flat purple ghost of the player
-			const vec3 modelColor = teleDest ? c_teleDestColor : owner->DisplayColor();
-			struct rimScope {
-				rimScope(bool on) { if (on) { Models::rim = GhostFx::Animated() ? 1.0f + 0.35f * sinf(GhostFx::Now() * 3.0f) : 1.1f; Models::rimCol = vec3(0.9f, 0.78f, 1.0f); } }
-				~rimScope() { Models::rim = 0; }
-			} rimmed(teleDest);	// the teleport exit: a ghost with a lavender rim
+			const vec3 modelColor = teleDest ? c_teleDestColor : owner->eclass->color;
 			// position from the box rather than the key, so it follows a drag
 			// boxes and the like don't turn with an angle key in game
 			if (owner->eclass->name.compare(0, 5, "item_") == 0 && owner->eclass->name != "item_sigil")
@@ -888,7 +883,7 @@ void Brush::Draw ()
 						// the tint pass redraws the same frame, or it would fight the first draw
 						static DWORD animTick = 0;
 						if (!Models::flat)
-							animTick = GetTickCount();
+							animTick = AnimTick();
 						float t = animTick / 100.0f + (float)((((uintptr_t)this) >> 4) % 13);
 						int step = (int)t % a.count;
 						vec3 org = mins - owner->eclass->mins;
@@ -1019,11 +1014,6 @@ void Brush::Draw ()
 		else
 		{
 			aoCol[0] = face->d_color[0] * dim; aoCol[1] = face->d_color[1] * dim; aoCol[2] = face->d_color[2] * dim;
-			if (owner->IsPoint() && owner->eclass->name == "item_health")
-			{	// health boxes: coloured by type, shaded like the class colour would be
-				const vec3 hc = owner->DisplayColor() * FakeShade(vec3(face->plane.normal)) * dim;
-				aoCol[0] = hc.r; aoCol[1] = hc.g; aoCol[2] = hc.b;
-			}
 			aoCol[3] = !(showFlags & BFL_TRANS) ? (gray ? 1.0f : 0.6f)
 				: (face->texdef.Tex() && (face->texdef.Tex()->showflags & BFL_LIQUID)) ? 0.6f	// liquids keep their own see-through
 				: Brush_ToolAlpha();	// clip, hint, trigger: Prefs > Tool Brush Opacity

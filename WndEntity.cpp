@@ -25,14 +25,16 @@
 #include "Renderer.h"
 #include "Models.h"
 #include "GhostFx.h"
+#include "AnimClock.h"
 #include "surface.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include "ImGuiHost.h"
 #include "imgui/imgui.h"
 #include "imgui/imgui_internal.h"
 #include <functional>
-#include <algorithm>
 #include <set>
+#include <map>
+#include <algorithm>
 
 #define IDC_E_DEFAULTS	5050
 #define IDC_E_CHOICES	5060
@@ -71,7 +73,7 @@ static bool g_choiceShown;	// ...and whether it shows (the ImGui panel draws it)
 struct entBox_t { int x, y, w, h; };
 struct entLayout_t
 {
-	entBox_t filter, category, classList, splitV, preview, combo, split0, comment, split1, props, defaults;
+	entBox_t filter, mapBtn, pause, category, classList, splitV, preview, combo, split0, comment, split1, props, defaults;
 	entBox_t keyLabel, keyField, valueLabel, valueField, choice, wads;
 	entBox_t flags[EntClass::MAX_FLAGS];
 	bool flagShown[EntClass::MAX_FLAGS];
@@ -303,6 +305,8 @@ static bool ShowDefaultKeys()
 	return on != 0;
 }
 
+static bool EntSelectRowIfInMap(HWND lb, int row);
+static std::string EntListText(HWND list, int i);
 static int LoadPct(const char *name, int fallback)
 {
 	DWORD value = 0, size = sizeof(value);
@@ -458,8 +462,64 @@ static void EntGhost_Box(const vec3 &mn, const vec3 &mx, const vec3 &col, float 
 	glDisable(GL_BLEND);
 }
 
+// "In Map" list: the entity of the clicked row pulses in the views
+static Entity *g_entGlow = nullptr;
+
+static bool EntGlow_Bounds(vec3 &mn, vec3 &mx)
+{
+	if (!g_entGlow)
+		return false;
+	const Entity &list = g_map.entities;
+	bool found = false;
+	if (list.IsLinked())
+		for (Entity *e = list.Next(); e != &list && !found; e = e->Next())
+			found = e == g_entGlow;
+	if (!found || !g_entGlow->eclass)
+	{
+		g_entGlow = nullptr;
+		return false;
+	}
+	if (g_entGlow->IsPoint())
+	{
+		mn = g_entGlow->GetOrigin() + g_entGlow->eclass->mins;
+		mx = g_entGlow->GetOrigin() + g_entGlow->eclass->maxs;
+		return true;
+	}
+	bool any = false;
+	for (Brush *b = g_entGlow->brushes.ENext(); b != &g_entGlow->brushes; b = b->ENext())
+	{
+		mn = any ? glm::min(mn, b->mins) : b->mins;
+		mx = any ? glm::max(mx, b->maxs) : b->maxs;
+		any = true;
+	}
+	return any;
+}
+
+static void EntGlow_Draw(int axis)
+{
+	vec3 mn, mx;
+	if (!EntGlow_Bounds(mn, mx))
+		return;
+	extern bool g_bAnimModelsDrawn;
+	g_bAnimModelsDrawn = true;	// keeps the redraw timer pulsing it
+	const float pulse = 0.5f + 0.5f * sinf((float)(GetTickCount() % 100000) * 0.008f);
+	const vec3 col = glm::mix(g_entGlow->eclass->color, vec3(1.0f), 0.55f);
+	vec3 pad(2.0f);
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_DEPTH_BUFFER_BIT | GL_POLYGON_BIT);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_LINE_STIPPLE);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_DEPTH_TEST);	// seen through walls, to find it
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	EntGhost_Box(mn - pad, mx + pad, col, 0.15f + 0.3f * pulse, axis);
+	EntGhost_Box(mn - pad * 2.0f, mx + pad * 2.0f, col, 0.05f + 0.1f * pulse, axis);
+	glPopAttrib();
+}
+
 void EntGhost_Draw3D()
 {
+	EntGlow_Draw(-1);
 	if (g_entDrag.ghostView < 0 || !g_entDrag.shape)	// shown in every view, wherever the cursor is
 		return;
 	const EntClass *ec = g_entDrag.shape;
@@ -487,6 +547,7 @@ void EntGhost_Draw3D()
 
 void EntGhost_Draw2D(int axis)
 {
+	EntGlow_Draw(axis);
 	if (g_entDrag.ghostView < 0 || !g_entDrag.shape)
 		return;
 	const EntClass *ec = g_entDrag.shape;
@@ -740,7 +801,7 @@ static void EntPreview_FillAnims()
 		return;
 	SendMessage(g_ep.combo, CB_RESETCONTENT, 0, 0);
 	g_ep.animIndex = 0;
-	g_ep.animStart = GetTickCount();
+	g_ep.animStart = AnimTick();
 	const Models::animModel_t *m = g_ep.anim;
 	bool many = m && m->anims.size() > 1;
 	if (m)
@@ -1053,8 +1114,7 @@ static void EntPreview_Render(int w, int h)
 	if (g_ep.anim && !g_ep.anim->anims.empty())
 	{	// play the picked animation at Quake's 10 frames a second, blended between frames
 		const Models::anim_t &a = g_ep.anim->anims[min(g_ep.animIndex, (int)g_ep.anim->anims.size() - 1)];
-		extern bool g_bAnimModels;
-		float t = g_bAnimModels ? (GetTickCount() - g_ep.animStart) / 100.0f : 0.0f;	// View > Toggle > Animate Models
+		float t = (AnimTick() - g_ep.animStart) / 100.0f;	// panel previews always play; Animate Models is 3D view only
 		int step = (int)t % a.count;
 		Models::DrawAnim(*g_ep.anim, a.first + step, a.first + (step + 1) % a.count, t - floorf(t), ec->color, true);
 		drawn = true;
@@ -1799,7 +1859,7 @@ BOOL CALLBACK WndEntity::EntityDlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 		if (HIWORD(wParam) == CBN_SELCHANGE)
 		{
 			g_ep.animIndex = max(0, (int)SendMessage(g_ep.combo, CB_GETCURSEL, 0, 0));
-			g_ep.animStart = GetTickCount();
+			g_ep.animStart = AnimTick();
 			if (g_ep.wnd)
 				InvalidateRect(g_ep.wnd, NULL, FALSE);
 		}
@@ -1941,8 +2001,12 @@ BOOL CALLBACK WndEntity::EntityDlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 			}
 
 			case LBN_DBLCLK:
-				CreateEntity();
+			{
+				int cur = (int)SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_GETCURSEL, 0, 0);
+				if (!EntSelectRowIfInMap(w_hwndCtrls[ENT_CLASSLIST], cur))
+					CreateEntity();
 				g_wndCamera->Focus();
+			}
 				break;
 			}
 			break;
@@ -2082,6 +2146,53 @@ int WndEntity::OnResized()
 ========================================================================
 */
 
+// "In map" toggle for the class list: only classes the current map uses
+static bool g_entInMap = LoadPct("EntInMap", 0) != 0;
+
+static std::vector<Entity*> EntMapEnts()
+{	// the map's entities except the world, in map order
+	std::vector<Entity*> out;
+	const Entity &list = g_map.entities;
+	if (list.IsLinked())
+		for (Entity *e = list.Next(); e != &list; e = e->Next())
+			if (e->eclass && e != g_map.world)
+				out.push_back(e);
+	return out;
+}
+static std::vector<Entity*> g_entMapSeen;
+static std::map<std::string, Entity*> g_entRowEnt;	// "In Map" rows: the entity each row stands for
+
+static std::string EntRowLabel(const Entity *e, int k, int digits)
+{	// what tells same-class rows apart: its number in the map and its name
+	char num[16];
+	sprintf(num, "#%0*d", digits, k);
+	std::string tn = e->GetKeyValue("targetname");
+	return tn.empty() ? std::string(num) : std::string(num) + "  " + tn;
+}
+
+// "In Map" mode double click: select that entity and zoom the views on it
+static bool EntSelectRowIfInMap(HWND lb, int row)
+{
+	if (!g_entInMap)
+		return false;
+	if (row < 0)
+		return true;
+	auto it = g_entRowEnt.find(EntListText(lb, row));
+	if (it == g_entRowEnt.end())
+		return true;
+	Entity *e = it->second;
+	std::vector<Entity*> now = EntMapEnts();
+	if (std::find(now.begin(), now.end(), e) == now.end())
+		return true;
+	Selection::DeselectAll();
+	g_entGlow = nullptr;
+	for (Brush *b = e->brushes.ENext(); b != &e->brushes; b = b->ENext())
+		Selection::SelectBrush(b);
+	Selection::HandleChange();	// the bounds the views centre on
+	PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_CENTERONSELECTION, 0);
+	return true;
+}
+
 /*
 ===============
 WndEntity::FillClassList
@@ -2090,6 +2201,14 @@ WndEntity::FillClassList
 void WndEntity::FillClassList()
 {
 	int			iIndex;
+	std::map<const EntClass*, std::vector<Entity*>> inMap;
+	g_entRowEnt.clear();
+	if (g_entInMap)
+	{
+		g_entMapSeen = EntMapEnts();
+		for (Entity *e : g_entMapSeen)
+			inMap[e->eclass].push_back(e);
+	}
 
 	// only classes whose name contains the filter text (any case)
 	char filter[64] = "";
@@ -2110,6 +2229,8 @@ void WndEntity::FillClassList()
 	{
 		if (!InEntCategory(std::string((*ecIt)->name), cat))
 			continue;
+		if (g_entInMap && !inMap.count(*ecIt))
+			continue;
 		if (filter[0])
 		{
 			std::string name((*ecIt)->name);
@@ -2117,6 +2238,19 @@ void WndEntity::FillClassList()
 				c = (char)tolower((unsigned char)c);
 			if (name.find(filter) == std::string::npos)
 				continue;
+		}
+		if (g_entInMap)
+		{	// one row per entity of the class in the map
+			const std::vector<Entity*> &v = inMap[*ecIt];
+			const int digits = v.size() >= 100 ? 3 : v.size() >= 10 ? 2 : 1;
+			for (size_t k = 0; k < v.size(); k++)
+			{
+				std::string row = (*ecIt)->name + "\t" + EntRowLabel(v[k], (int)k + 1, digits);
+				g_entRowEnt[row] = v[k];
+				iIndex = SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_ADDSTRING, 0, (LPARAM)row.c_str());
+				SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_SETITEMDATA, iIndex, (LPARAM)(*ecIt));
+			}
+			continue;
 		}
 		iIndex = SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_ADDSTRING, 0, (LPARAM)(*ecIt)->name.data());
 		SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_SETITEMDATA, iIndex, (LPARAM)(*ecIt));
@@ -2139,6 +2273,8 @@ void WndEntity::FillClassList()
 
 void WndEntity::GetMapState(std::map<std::string, std::string> &kv)
 {
+	kv["ent.inmap"] = g_entInMap ? "1" : "0";
+	kv["ent.paused"] = g_animPaused ? "1" : "0";
 	kv["ent.cat"] = std::to_string(w_hwndCategory ? (int)SendMessage(w_hwndCategory, CB_GETCURSEL, 0, 0) : 0);
 	kv["ent.class"] = g_ep.ec ? g_ep.ec->name : std::string();
 	kv["ent.anim"] = std::to_string(g_ep.animIndex);
@@ -2158,6 +2294,8 @@ void WndEntity::SetMapState(const std::map<std::string, std::string> &kv)
 	if (commentPct > 0)
 		commentPct = max(500, min(commentPct, 9000 - listPct));
 	classPct = max(1000, min(num("ent.classpct", classPct), 9000));
+	g_entInMap = num("ent.inmap", LoadPct("EntInMap", 0)) != 0;
+	AnimSetPaused(num("ent.paused", 0) != 0);
 	int cat = num("ent.cat", -1);
 	if (w_hwndCategory && cat >= 0 && cat < (int)SendMessage(w_hwndCategory, CB_GETCOUNT, 0, 0))
 		SendMessage(w_hwndCategory, CB_SETCURSEL, cat, 0);
@@ -2174,7 +2312,7 @@ void WndEntity::SetMapState(const std::map<std::string, std::string> &kv)
 			if (g_ep.anim && anim >= 0 && anim < (int)g_ep.anim->anims.size())
 			{
 				g_ep.animIndex = anim;
-				g_ep.animStart = GetTickCount();
+				g_ep.animStart = AnimTick();
 				if (g_ep.combo)
 					SendMessage(g_ep.combo, CB_SETCURSEL, anim, 0);
 			}
@@ -2192,6 +2330,18 @@ void WndEntity::SelectCurrentClass()
 		return;
 	EntClass *pec = g_brSelectedBrushes.Next()->owner->eclass;
 	int nIndex = (int)SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)pec->name.data());
+	if (g_entInMap)
+	{	// the row of the selected entity itself
+		nIndex = LB_ERR;
+		const Entity *cur = g_brSelectedBrushes.Next()->owner;
+		const int n = (int)SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_GETCOUNT, 0, 0);
+		for (int i = 0; i < n && nIndex == LB_ERR; i++)
+		{
+			auto it = g_entRowEnt.find(EntListText(w_hwndCtrls[ENT_CLASSLIST], i));
+			if (it != g_entRowEnt.end() && it->second == cur)
+				nIndex = i;
+		}
+	}
 	if (nIndex != LB_ERR)
 		SendMessage(w_hwndCtrls[ENT_CLASSLIST], LB_SETCURSEL, nIndex, 0);
 	EntPreview_Set(pec, EntPreview_SelectedFlags(pec));
@@ -2319,6 +2469,8 @@ void WndEntity::UpdateUI()
 	if (open)
 		SendMessage(g_hwndEntity, WM_SETREDRAW, 0, 0);
 	ev->Refresh();
+	if (g_entInMap && EntMapEnts() != g_entMapSeen)
+		FillClassList();	// entities were added or deleted
 
 	if (!Selection::HasBrushes())
 	{
@@ -2513,6 +2665,8 @@ protected:
 	}
 
 	void DrawFilter(const entBox_t &b);
+	void DrawMapToggle(const entBox_t &b);
+	void DrawPauseButton(const entBox_t &b);
 	void DrawDropBox(const char *id, HWND combo, const entBox_t &b);
 	void DrawClassList(const entBox_t &b);
 	void DrawSplitter(int bar, const entBox_t &b);
@@ -2628,6 +2782,12 @@ static void EntList_Select(HWND list, int row)
 {
 	SendMessage(list, LB_SETCURSEL, row, 0);
 	SendMessage(g_wndEntity->w_hwndEntDialog, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(list), LBN_SELCHANGE), (LPARAM)list);
+	if (g_entInMap && GetDlgCtrlID(list) == IDC_E_LIST)
+	{	// "In Map": the row's entity glows in the views
+		auto it = g_entRowEnt.find(EntListText(list, row));
+		g_entGlow = it == g_entRowEnt.end() ? nullptr : it->second;
+		WndMain_UpdateWindows(W_XY | W_CAMERA);
+	}
 }
 
 // the dropdown's entries as a menu under its box; the GL preview would hide an ImGui list
@@ -2642,7 +2802,19 @@ static void EntDrop_Popup(HWND owner, HWND combo, POINT below)
 		char text[256] = "";
 		if (SendMessageA(combo, CB_GETLBTEXTLEN, i, 0) < (LRESULT)sizeof(text))
 			SendMessageA(combo, CB_GETLBTEXT, i, (LPARAM)text);
-		AppendMenuA(menu, MF_STRING | (i == cur ? MF_CHECKED : 0), 1 + i, text);
+		UINT gray = 0;
+		if (g_entInMap && GetDlgCtrlID(combo) == IDC_E_CATEGORY && i != cur)
+		{	// "Filter Used": categories with nothing in the map are greyed
+			bool any = false;
+			for (const Entity *e : g_entMapSeen)
+				if (InEntCategory(std::string(e->eclass->name), i))
+				{
+					any = true;
+					break;
+				}
+			gray = any ? 0 : MF_GRAYED;
+		}
+		AppendMenuA(menu, MF_STRING | gray | (i == cur ? MF_CHECKED : 0), 1 + i, text);
 	}
 	int pick = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, below.x, below.y, 0, owner, NULL);
 	DestroyMenu(menu);
@@ -2734,6 +2906,64 @@ void EntPanel::DrawFilter(const entBox_t &b)
 	dl->AddLine(ImVec2(o.x + 9.8f, o.y + 9.8f), ImVec2(o.x + 13.4f, o.y + 13.4f), ink, 2.4f);
 }
 
+// small toggle: limit the class list to the classes in the current map
+void EntPanel::DrawMapToggle(const entBox_t &b)
+{
+	if (b.w <= 0 || b.h <= 0)
+		return;
+	WndEntity *we = g_wndEntity;
+	const float fh = ImGui::GetFrameHeight();
+	ImGui::SetCursorPos(EntAt(b, 0, floorf((b.h - fh) * 0.5f)));
+	bool on = g_entInMap;
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(3, 3));
+	const bool hit = ImGui::Checkbox("Filter Used##inmap", &on);
+	ImGui::PopStyleVar();
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("Filter entities currently in map\nOne row per entity; click glows it, double click selects it");
+	if (hit)
+		Later([we, on]() {
+			g_entInMap = on;
+			g_entGlow = nullptr;
+			SavePct("EntInMap", g_entInMap ? 1 : 0);
+			we->FillClassList();
+			we->SelectCurrentClass();
+		});
+}
+
+// pause / play for the animations (3D view and the previews), next to the animation dropdown
+void EntPanel::DrawPauseButton(const entBox_t &b)
+{
+	if (b.w <= 0 || b.h <= 0)
+		return;
+	ImGui::SetCursorPos(EntAt(b));
+	const bool hit = ImGui::InvisibleButton("##animpause", ImVec2((float)b.w, (float)b.h));
+	const bool hov = ImGui::IsItemHovered();
+	ImDrawList *dl = ImGui::GetWindowDrawList();
+	const float r = ImGui::GetStyle().FrameRounding;
+	dl->AddRectFilled(EntAt(b), EntEnd(b), ImGui::GetColorU32(hov ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg), r);
+	dl->AddRect(EntAt(b), EntEnd(b), ImGui::GetColorU32(ImGuiCol_Border), r);
+	const float cx = b.x + b.w * 0.5f, cy = b.y + b.h * 0.5f;
+	if (g_animPaused)
+	{	// paused: the play triangle, same colour as the bars
+		const ImU32 col = ImGui::GetColorU32(ImGuiCol_Text);
+		dl->AddTriangleFilled(ImVec2(cx - 4, cy - 6), ImVec2(cx - 4, cy + 6), ImVec2(cx + 6, cy), col);
+	}
+	else
+	{	// running: the pause bars
+		const ImU32 col = ImGui::GetColorU32(ImGuiCol_Text);
+		dl->AddRectFilled(ImVec2(cx - 5, cy - 6), ImVec2(cx - 1.5f, cy + 6), col);
+		dl->AddRectFilled(ImVec2(cx + 1.5f, cy - 6), ImVec2(cx + 5, cy + 6), col);
+	}
+	if (hov)
+		ImGui::SetTooltip(g_animPaused ? "Play animations" : "Pause animations");
+	if (hit)
+		Later([]() {
+			AnimSetPaused(!g_animPaused);
+			WndMain_UpdateWindows(W_CAMERA);
+			EntPanel_Redraw();
+		});
+}
+
 // a closed dropdown like the Win32 ones; the click opens its entries as a menu
 void EntPanel::DrawDropBox(const char *id, HWND combo, const entBox_t &b)
 {
@@ -2810,7 +3040,15 @@ void EntPanel::DrawClassList(const entBox_t &b)
 				if (hov)	// a class can be dragged out to a view
 					ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 				std::string text = EntListText(lb, i);
-				dl->AddText(ImVec2(p.x + 8, p.y + 2), ImGui::GetColorU32(ImGuiCol_Text), text.c_str());
+				const size_t tab = text.find('\t');
+				if (tab != std::string::npos)
+				{	// "In Map" row: class, then the entity's number and name dimmed
+					dl->AddText(ImVec2(p.x + 8, p.y + 2), ImGui::GetColorU32(ImGuiCol_Text), text.c_str(), text.c_str() + tab);
+					dl->AddText(ImVec2(p.x + 8 + ImGui::CalcTextSize(text.c_str(), text.c_str() + tab).x + 8, p.y + 2),
+						ImGui::GetColorU32(ImGuiCol_TextDisabled), text.c_str() + tab + 1);
+				}
+				else
+					dl->AddText(ImVec2(p.x + 8, p.y + 2), ImGui::GetColorU32(ImGuiCol_Text), text.c_str());
 				if (hov && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
 				{
 					focusList = 1;
@@ -2821,8 +3059,9 @@ void EntPanel::DrawClassList(const entBox_t &b)
 						EntList_Select(lb, i);
 						g_entDrag.armed = false;
 						if (twice)
-						{	// the listbox's double click: create it
-							we->CreateEntity();
+						{	// the listbox's double click: create it (Map mode: go to one in the map)
+							if (!EntSelectRowIfInMap(lb, i))
+								we->CreateEntity();
 							g_wndCamera->Focus();
 						}
 						else
@@ -3624,7 +3863,12 @@ void EntPanel::ListKeys()
 		Later([lb, to]() { EntList_Select(lb, to); });
 	}
 	if (focusList == 1 && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))
-		Later([we]() { we->CreateEntity(); g_wndCamera->Focus(); });	// like a double click
+		Later([we, lb]() {	// like a double click
+			int cur = (int)SendMessage(lb, LB_GETCURSEL, 0, 0);
+			if (!EntSelectRowIfInMap(lb, cur))
+				we->CreateEntity();
+			g_wndCamera->Focus();
+		});
 	if (focusList == 2 && sel >= 0 && to == sel && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) || ImGui::IsKeyPressed(ImGuiKey_F2, false)))
 	{	// type in the selected row's value
 		std::string t = EntListText(lb, sel);
@@ -3687,10 +3931,12 @@ void EntPanel::Draw()
 	ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);	// Tab is the key/value boxes' own
 
 	DrawFilter(L.filter);
+	DrawMapToggle(L.mapBtn);
 	DrawDropBox("##category", we->w_hwndCategory, L.category);
 	DrawClassList(L.classList);
 	DrawSplitter(2, L.splitV);
 	DrawDropBox("##anim", g_ep.combo, L.combo);
+	DrawPauseButton(L.pause);
 	DrawSplitter(0, L.split0);
 	if (L.commentShown)
 		DrawDescription(L.comment);
@@ -3866,13 +4112,17 @@ void WndEntity::ResizeControls()
 
 	// where everything goes
 	const int catW = min(100, width / 3);
-	L.filter = { pad, pad, width - catW - pad, filterH };
+	const int mapW = 92;
+	L.filter = { pad, pad, width - catW - pad - mapW - 2, filterH };
+	L.mapBtn = { width - catW - mapW, pad, mapW, filterH };
 	L.category = { pad + width - catW, pad, catW, filterH };
 	y = top;
 	L.classList = { pad, y, classW, listH };
 	L.splitV = { pad + classW, y, bar, listH };
 	L.preview = { pad + classW + bar, y, previewW, previewH };
-	L.combo = { pad + classW + bar, y + comboY, previewW, comboH };
+	const int pauseW = min(comboH + 6, previewW / 3);
+	L.combo = { pad + classW + bar, y + comboY, previewW - pauseW - 2, comboH };
+	L.pause = { pad + classW + bar + previewW - pauseW, y + comboY, pauseW, comboH };
 	L.split0 = { pad, y + listH, width, bar };
 	y += listH + bar;
 	L.comment = { pad, y, width, commentH };
@@ -5038,7 +5288,7 @@ void EntAddPanel::Draw()
 				if (ImGui::Selectable(label.c_str(), i == g_ep.animIndex))
 				{
 					g_ep.animIndex = i;
-					g_ep.animStart = GetTickCount();
+					g_ep.animStart = AnimTick();
 					if (g_ep.wnd)
 						InvalidateRect(g_ep.wnd, NULL, FALSE);
 				}
