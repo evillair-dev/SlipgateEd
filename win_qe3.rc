@@ -102,6 +102,7 @@ BEGIN
             MENUITEM "Show A&xis",                  ID_VIEW_SHOWAXIS, CHECKED
             MENUITEM "Show &Angles",                ID_VIEW_SHOWANGLES, CHECKED
             MENUITEM "Group &Names",                ID_VIEW_SHOWGROUPNAMES, CHECKED
+            MENUITEM "Group &Wireframe",            ID_VIEW_SHOWGROUPWIRE, CHECKED
             MENUITEM "&Monster Hulls",              ID_VIEW_SHOWMONSTERHULLS
             MENUITEM "Show Entities as &Boxes",     ID_VIEW_SHOWBOXES
             MENUITEM "&Fog",                        ID_VIEW_FOG
@@ -113,6 +114,7 @@ BEGIN
             MENUITEM "Show &Blocks",                ID_VIEW_SHOWBLOCKS
             MENUITEM "Show Camera &Grid",           ID_VIEW_SHOWCAMERAGRID, CHECKED
             MENUITEM "Show Grid on &Faces\tShift+G",  ID_VIEW_SHOWFACEGRID, CHECKED
+            MENUITEM "Hide Hidden Handles in &Vertex Mode\tCtrl+Alt+H", ID_VIEW_HIDEOCCLUDED, CHECKED
             MENUITEM "Show Alpha Trans&parency",    ID_VIEW_FENCEALPHA, CHECKED
             MENUITEM "Gray Box: Te&xture on Selection", ID_VIEW_GRAYSELTEX, CHECKED
             MENUITEM "Gray Box: Enhanced &Lighting", ID_VIEW_GRAYLIGHT
@@ -279,6 +281,8 @@ BEGIN
             MENUITEM "S&ecret Door",                ID_GENERATE_SECRETDOOR
             MENUITEM "&Lift",                       ID_GENERATE_LIFT
             MENUITEM "&Moving Platform",            ID_GENERATE_MOVINGPLAT
+            MENUITEM SEPARATOR
+            MENUITEM "Te&rrain... (experimental)",  ID_GENERATE_TERRAIN
         END
     END
     POPUP "&Grid"
@@ -475,6 +479,8 @@ BEGIN
             MENUITEM "S&ecret Door",                ID_GENERATE_SECRETDOOR
             MENUITEM "&Lift",                       ID_GENERATE_LIFT
             MENUITEM "&Moving Platform",            ID_GENERATE_MOVINGPLAT
+            MENUITEM SEPARATOR
+            MENUITEM "Te&rrain... (experimental)",  ID_GENERATE_TERRAIN
         END
     END
 END
@@ -1127,6 +1133,7 @@ BEGIN
     "V",            ID_EDIT_PASTEATPOINTER, VIRTKEY, SHIFT, CONTROL, NOINVERT
     "G",            ID_SELECTION_SNAPTOGRID, VIRTKEY, ALT, NOINVERT
     "G",            ID_VIEW_SHOWFACEGRID,   VIRTKEY, SHIFT, NOINVERT
+    "H",            ID_VIEW_HIDEOCCLUDED,   VIRTKEY, CONTROL, ALT, NOINVERT
     "T",            ID_SELECTION_SELECTMATCHINGTEXTURES, VIRTKEY, CONTROL, NOINVERT
     "P",            ID_SELECTION_SELECTPARTIALTALL, VIRTKEY, ALT, NOINVERT
     "T",            ID_SELECTION_SELECTTOUCHING, VIRTKEY, ALT, NOINVERT

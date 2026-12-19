@@ -16,6 +16,7 @@ public:
 	~CameraRenderer();
 
 	glm::mat4 matProj;
+	bool outlineDepth = false;	// DrawSelected: depth-test the outline, so lines behind a surface stay hidden
 	void Draw();
 	void DrawSelected(Brush	*pList, vec3 selColor);
 	void DrawGrayBoxSelection(Brush *pList);

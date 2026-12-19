@@ -7,6 +7,7 @@
 #include "qe3.h"
 #include "ArrayTool.h"
 #include "Bridge.h"
+#include "Terrain.h"
 #include "WndTexture.h"
 #include "select.h"
 #include "TextureTool.h"
@@ -318,6 +319,7 @@ void Main_Loop()
 				if (!Build::Message(&msg) &&
 					!ArrayTool::Message(&msg) &&
 					!Bridge::Message(&msg) &&
+					!Terrain::Message(&msg) &&
 					!IsDialogMessage(g_hwndSurfaceDlg, &msg) &&
 					!IsDialogMessage(g_texTool->hwndReplaceDlg, &msg) &&
 					!IsDialogMessage(g_hwndSetKeyvalsDlg, &msg)

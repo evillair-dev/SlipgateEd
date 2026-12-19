@@ -21,6 +21,7 @@
 #include "WndMain.h"
 #include "QuickLight.h"
 #include "LightStyle.h"
+#include "Terrain.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -1284,8 +1285,16 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 		return;
 	}
 
-	// non-zbuffered outline
-	glDisable(GL_DEPTH_TEST);
+	// non-zbuffered outline (or, in vertex mode with the occlusion option, depth-tested and pulled a hair forward)
+	if (outlineDepth)
+	{
+		glEnable(GL_DEPTH_TEST);
+		glDepthFunc(GL_LEQUAL);
+		glEnable(GL_POLYGON_OFFSET_LINE);
+		glPolygonOffset(-1.0f, -4.0f);
+	}
+	else
+		glDisable(GL_DEPTH_TEST);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 	glColor3f(1, 1, 1);
 	const GLboolean culled = glIsEnabled(GL_CULL_FACE);
@@ -1297,6 +1306,7 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 
 	if (culled)
 		glEnable(GL_CULL_FACE);
+	glDisable(GL_POLYGON_OFFSET_LINE);
 	glEnable(GL_DEPTH_TEST);
 
 }
@@ -1401,6 +1411,8 @@ can be told from loose brushes
 */
 void CameraRenderer::DrawGroups()
 {
+	if (!g_cfgUI.ShowGroupWire)
+		return;
 	bool any = false;
 	for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive && !any; b = b->Next())
 		any = b->group != 0;
@@ -1920,6 +1932,7 @@ void CameraRenderer::Draw()
 		DrawPushArcs();
 		DrawArrayGhosts(true);
 		DrawBridgeGhosts(true);
+		Terrain::DrawGhost(true);
 	}
 	DrawLightRadii();	// (hides itself in game view)
 	DrawQuickToast();

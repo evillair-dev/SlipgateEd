@@ -764,14 +764,29 @@ void GeoTool::DrawPointSet(std::vector<handle>::iterator &start, std::vector<han
 
 bool GeoTool::Draw3D(CameraRenderer &rc)
 {
+	rc.outlineDepth = g_cfgUI.HideOccluded;
 	rc.DrawSelected(&g_brSelectedBrushes, g_colors.selection);
-	glDisable(GL_DEPTH_TEST);
+	rc.outlineDepth = false;
+	if (g_cfgUI.HideOccluded)
+	{	// handles behind a surface stay hidden (the points are pulled a hair forward so the ones on it show)
+		glEnable(GL_DEPTH_TEST);
+		glDepthFunc(GL_LEQUAL);
+		glDepthMask(GL_FALSE);
+		glEnable(GL_POLYGON_OFFSET_POINT);
+		glPolygonOffset(-2.0f, -16.0f);
+	}
+	else
+		glDisable(GL_DEPTH_TEST);
 	DrawPoints();
+	glDisable(GL_POLYGON_OFFSET_POINT);
+	glDepthMask(GL_TRUE);
+	glDisable(GL_DEPTH_TEST);
 	if (hotView == rc.GetDisplayView())
 		DrawSelectionBox();
 	glEnable(GL_DEPTH_TEST);
 	return true;
 }
+
 
 bool GeoTool::Draw2D(GridViewRenderer &gr)
 {
@@ -781,4 +796,3 @@ bool GeoTool::Draw2D(GridViewRenderer &gr)
 		DrawSelectionBox();
 	return true;
 }
-

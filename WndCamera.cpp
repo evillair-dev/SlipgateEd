@@ -23,6 +23,7 @@
 #include "Groups.h"
 extern bool g_bShowFaceGrid;
 #include "Bridge.h"
+#include "Terrain.h"
 #include "modify.h"
 #include <algorithm>
 
@@ -579,6 +580,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 		}
 		HMENU toolMenu = CreatePopupMenu();
 		AppendMenuA(toolMenu, MF_STRING | (g_bShowFaceGrid ? MF_CHECKED : 0), ID_VIEW_SHOWFACEGRID, "Grid on Faces\tShift+G");
+		AppendMenuA(toolMenu, MF_STRING | (g_cfgUI.HideOccluded ? MF_CHECKED : 0), ID_VIEW_HIDEOCCLUDED, "Hide Hidden Handles in Vertex Mode\tCtrl+Alt+H");
 		AppendMenuA(toolMenu, on(brushes && !worldOnly && !pointOnly), ID_SELECTION_DROPLIFT, "Drop Lift to Floor\tCtrl+Shift+D");
 		WndLevel_AddToLayerMenu(toolMenu, brushes ? 0 : MF_GRAYED);
 		AppendMenuA(menu, MF_POPUP, (UINT_PTR)toolMenu, "Tools");
@@ -605,6 +607,8 @@ void WndCamera::DoPopupMenu(int x, int y)
 		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_SECRETDOOR, "Secret Door");
 		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_LIFT, "Lift");
 		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_MOVINGPLAT, "Moving Platform");
+		AppendMenuA(genMenu, MF_SEPARATOR, 0, NULL);
+		AppendMenuA(genMenu, on(Terrain::CanOpen() || Terrain::active), ID_GENERATE_TERRAIN, "Terrain... (experimental)");
 		AppendMenuA(menu, MF_POPUP, (UINT_PTR)genMenu, "Generate");
 	}
 

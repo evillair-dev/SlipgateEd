@@ -74,6 +74,8 @@ ConfigVarBool	cfgv_ShowSizeInfo(g_cfgUI.ShowSizeInfo, "ShowSizeInfo", 1);
 ConfigVarBool	cfgv_ShowWorkzone(g_cfgUI.ShowWorkzone, "ShowWorkzone", 0);
 ConfigVarBool	cfgv_ShowAngles(g_cfgUI.ShowAngles, "ShowAngles", 1);
 ConfigVarBool	cfgv_ShowGroupNames(g_cfgUI.ShowGroupNames, "ShowGroupNames", 1);
+ConfigVarBool	cfgv_ShowGroupWire(g_cfgUI.ShowGroupWire, "ShowGroupWire", 1);
+ConfigVarBool	cfgv_HideOccluded(g_cfgUI.HideOccluded, "HideOccluded", 1);
 ConfigVarBool	cfgv_ShowMonsterHulls(g_cfgUI.ShowMonsterHulls, "ShowMonsterHulls", 0);
 ConfigVarBool	cfgv_TextureLock(g_cfgUI.TextureLock, "TextureLock", 1);
 ConfigVarBool	cfgv_TextureVertexLock(g_cfgUI.TextureVertexLock, "TextureVertexLock", 0);
@@ -126,6 +128,8 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_ShowWorkzone,
 	&cfgv_ShowAngles,
 	&cfgv_ShowGroupNames,
+	&cfgv_ShowGroupWire,
+	&cfgv_HideOccluded,
 	&cfgv_ShowMonsterHulls,
 
 	&cfgv_TextureLock,

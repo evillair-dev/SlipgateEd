@@ -33,6 +33,7 @@ extern bool g_bGrayLight;
 #include "EntFilter.h"
 #include "ArrayTool.h"
 #include "Bridge.h"
+#include "Terrain.h"
 #include "WndSurf.h"
 #include "WndConfig.h"
 
@@ -285,6 +286,10 @@ LONG WINAPI WndMain_Command(
 		g_cfgUI.ShowGroupNames ^= true;
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
+	case ID_VIEW_SHOWGROUPWIRE:
+		g_cfgUI.ShowGroupWire ^= true;
+		WndMain_UpdateWindows(W_CAMERA);
+		break;
 	case ID_VIEW_SHOWMONSTERHULLS:
 		g_cfgUI.ShowMonsterHulls ^= true;
 		WndMain_UpdateWindows(W_XY | W_CAMERA);
@@ -516,6 +521,14 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_GRAYSELTEX:
 		g_bGraySelTex = !g_bGraySelTex;
 		Sys_RegistrySaveInfo("GraySelTex", &g_bGraySelTex, sizeof(g_bGraySelTex));
+		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		WndMain_UpdateWindows(W_CAMERA);
+		break;
+	case ID_GENERATE_TERRAIN:
+		Terrain::Open();
+		break;
+	case ID_VIEW_HIDEOCCLUDED:
+		g_cfgUI.HideOccluded = !g_cfgUI.HideOccluded;
 		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
@@ -1118,11 +1131,13 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWWORKZONE, g_cfgUI.ShowWorkzone);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWANGLES, g_cfgUI.ShowAngles);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPNAMES, g_cfgUI.ShowGroupNames);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPWIRE, g_cfgUI.ShowGroupWire);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMONSTERHULLS, g_cfgUI.ShowMonsterHulls);
 	EnableMenuItem(hMenu, ID_ARRAY_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_ARRAY, (Selection::g_selMode == sel_brush && Selection::HasBrushes()) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_WEAPONPAD, Modify::CanInsertWeaponSpawnpad() ? MF_ENABLED : MF_GRAYED);
+	EnableMenuItem(hMenu, ID_GENERATE_TERRAIN, (Terrain::CanOpen() || Terrain::active) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_GROUP, Groups::CanGroup() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_UNGROUP, Groups::CanUngroup() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_MERGEGROUPS, Groups::CanMerge() ? MF_ENABLED : MF_GRAYED);
@@ -1227,6 +1242,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_LIGHTPREVIEW,	g_cfgUI.EnhancedLighting != 0);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_QUICKLIGHT,	QuickLight::enabled && QuickLight::Loaded());
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWFACEGRID,	g_bShowFaceGrid);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_HIDEOCCLUDED, g_cfgUI.HideOccluded);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_FENCEALPHA,	g_bFenceAlpha);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_GRAYSELTEX,	g_bGraySelTex);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_GRAYLIGHT,	g_bGrayLight);
