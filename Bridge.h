@@ -12,6 +12,7 @@ namespace Bridge
 {
 	extern bool active;
 	extern std::vector<std::vector<vec3>> rings;	// the cross sections, end to end
+	extern std::vector<std::vector<vec3>> fill;		// Fill: prisms (front loop, then back loop) up to the arch's rectangle
 
 	bool CanOpen();		// two selected faces with the same number of corners
 	void Open(bool plain = false);	// plain: a straight loft (Generate > Bridge) instead of the arch

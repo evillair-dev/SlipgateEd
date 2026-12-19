@@ -755,6 +755,40 @@ void Renderer::DrawBridgeGhosts(bool fill)
 				glEnd();
 			}
 		}
+		// Fill: the prisms up to the rectangle, a little dimmer
+		for (const auto &pr : Bridge::fill)
+		{
+			const int m = (int)pr.size() / 2;
+			for (int e = 0; e < 2 + m; e++)
+			{
+				std::vector<vec3> poly;
+				if (e < 2)
+					for (int i = 0; i < m; i++) poly.push_back(pr[e * m + i]);
+				else
+				{
+					const int i = e - 2, i2 = (i + 1) % m;
+					poly = { pr[i], pr[i2], pr[m + i2], pr[m + i] };
+				}
+				if (fill && pass == 0)
+				{
+					vec3 nrm = glm::cross(poly[1] - poly[0], poly[2] - poly[0]);
+					float len = glm::length(nrm);
+					if (len > 0.001f)
+						nrm /= len;
+					const float sh = 0.4f + 0.7f * FakeShade(nrm);
+					glColor4f(std::min(1.0f, 0.45f * sh), std::min(1.0f, 0.75f * sh), std::min(1.0f, 0.9f * sh), 0.3f);
+					glBegin(GL_POLYGON);
+				}
+				else
+				{
+					glColor4f(0.45f, 0.85f, 1.0f, 0.6f);
+					glBegin(GL_LINE_LOOP);
+				}
+				for (auto &p : poly)
+					glVertex3f(p.x, p.y, p.z);
+				glEnd();
+			}
+		}
 	}
 	glPopAttrib();
 }

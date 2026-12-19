@@ -24,6 +24,7 @@
 
 bool Bridge::active = false;
 std::vector<std::vector<vec3>> Bridge::rings;
+std::vector<std::vector<vec3>> Bridge::fill;
 
 namespace
 {
@@ -31,13 +32,15 @@ namespace
 	bool straight = false;		// Generate > Bridge (a plain loft) instead of Arch Bridge
 	int MinCuts() { return straight ? 0 : 1; }
 	const char *Name() { return straight ? "Bridge" : "Arch Bridge"; }
-	enum { ID_CUTS = 4301, ID_GROUP, ID_SKIP, ID_FLOW, ID_WARN, ID_SPIN = 4320, ID_INFO };
+	enum { ID_CUTS = 4301, ID_GROUP, ID_SKIP, ID_FLOW, ID_WARN, ID_FILL, ID_SPIN = 4320, ID_INFO };
 
 	HWND g_dlg = NULL;
 	int cuts = 6;
 	bool flowTex = true;		// textures carry on from one segment to the next
 	bool ready = false;			// the panel's checkboxes exist (the spinner fires change messages while it is built)
 	bool skipInside = true;		// the faces between segments (and against the picked faces) get "skip"
+	bool fillOn = false;		// Fill: brushes above the arch out to a rectangle
+	bool canFill = false;		// the faces look the same way (a round arch), so there is a rectangle to fill
 
 	// the two picked faces, copied at the start so nothing dangles if the map changes
 	std::vector<vec3> fa, fb;
@@ -133,6 +136,96 @@ namespace
 		EnableWindow(GetDlgItem(dlg, IDOK), !refused);
 	}
 
+	/*
+	Fill: the space between the arch's outside and the rectangle around it (the outer sides of the
+	legs, up to the top of the arch). One brush per arch segment: the segment's outer edge at the
+	bottom, and its two ring lines carried on outward from the arch's centre to the rectangle, with
+	the rectangle's corner where they reach different sides. Each is the region between two rays
+	from the centre, so it is convex and the pieces meet edge to edge
+	*/
+	void ComputeFill()
+	{
+		Bridge::fill.clear();
+		canFill = false;
+		const auto &R = Bridge::rings;
+		const int n = (int)fa.size();
+		if (straight || R.size() < 3 || n < 3 || glm::dot(glm::normalize(na), glm::normalize(nb)) < 0.99f)
+			return;
+		vec3 ca(0), cb(0);
+		for (int i = 0; i < n; i++) { ca += fa[i]; cb += fb[i]; }
+		ca /= (float)n; cb /= (float)n;
+		const vec3 up = glm::normalize(na), d = cb - ca, dp = d - up * glm::dot(d, up);
+		if (glm::length(dp) < 1.0f)
+			return;
+		const vec3 hx = glm::normalize(dp), wz = glm::cross(hx, up), O = ca + dp * 0.5f;
+		canFill = true;
+		if (!fillOn)
+			return;
+		// each ring's outermost corner, in the arch's plane (x across, y up from the springing)
+		std::vector<glm::vec2> outer;
+		float zmin = 1e30f, zmax = -1e30f;
+		for (auto &r : R)
+		{
+			glm::vec2 best(0);
+			float bd = -1;
+			for (auto &p : r)
+			{
+				const vec3 q = p - O;
+				const glm::vec2 v(glm::dot(q, hx), glm::dot(q, up));
+				zmin = std::min(zmin, glm::dot(q, wz));
+				zmax = std::max(zmax, glm::dot(q, wz));
+				if (glm::dot(v, v) > bd) { bd = glm::dot(v, v); best = v; }
+			}
+			outer.push_back(best);
+		}
+		if (zmax - zmin < 1)
+			return;
+		const float L = outer.front().x, Rr = outer.back().x;
+		float T = 0;
+		for (auto &o : outer) T = std::max(T, o.y);
+		if (Rr - L < 2 || T < 1)
+			return;
+		// where each ring line, carried on from the centre, meets the rectangle (and which side: 0 left, 1 top, 2 right)
+		std::vector<glm::vec2> hit;
+		std::vector<int> side;
+		for (auto &o : outer)
+		{
+			glm::vec2 dir = glm::length(o) > 1e-3f ? glm::normalize(o) : glm::vec2(0, 1);
+			float t = 1e30f;
+			int sd = 1;
+			if (dir.y > 1e-4f) { float k = (T - o.y) / dir.y; if (k < t) { t = k; sd = 1; } }
+			if (dir.x < -1e-4f) { float k = (L - o.x) / dir.x; if (k < t) { t = k; sd = 0; } }
+			if (dir.x > 1e-4f) { float k = (Rr - o.x) / dir.x; if (k < t) { t = k; sd = 2; } }
+			if (t > 1e29f) t = 0;
+			t = std::max(0.0f, t);
+			hit.push_back(o + dir * t);
+			side.push_back(sd);
+		}
+		auto to3 = [&](const glm::vec2 &v, float z) {
+			const vec3 p = O + hx * v.x + up * v.y + wz * z;
+			return vec3(std::round(p.x), std::round(p.y), std::round(p.z));
+		};
+		for (size_t j = 0; j + 1 < outer.size(); j++)
+		{
+			std::vector<glm::vec2> poly = { outer[j], outer[j + 1], hit[j + 1] };
+			if (side[j] != side[j + 1] && std::abs(side[j] - side[j + 1]) == 1)
+				poly.push_back(glm::vec2(std::min(side[j], side[j + 1]) == 0 ? L : Rr, T));
+			poly.push_back(hit[j]);
+			float area = 0;
+			for (size_t i = 0; i < poly.size(); i++)
+			{
+				const glm::vec2 &a = poly[i], &b = poly[(i + 1) % poly.size()];
+				area += a.x * b.y - b.x * a.y;
+			}
+			if (std::fabs(area) < 8)
+				continue;	// the crown: nothing above it
+			std::vector<vec3> prism;
+			for (auto &v : poly) prism.push_back(to3(v, zmin));
+			for (auto &v : poly) prism.push_back(to3(v, zmax));
+			Bridge::fill.push_back(prism);
+		}
+	}
+
 	// the cross sections (see BridgeMath.h)
 	void Compute()
 	{
@@ -141,12 +234,14 @@ namespace
 		if (refused)
 		{
 			Bridge::rings.clear();
+			Bridge::fill.clear();
 			return;
 		}
 		if (straight)
 			BridgeMath::Loft(fa, fb, cuts, Bridge::rings);
 		else
 			BridgeMath::Rings(fa, fb, na, nb, cuts, Bridge::rings);
+		ComputeFill();
 		// debug: what the math was given and what it made
 		Log::Print(_S("Bridge debug: cuts %i, nA (%g %g %g), nB (%g %g %g)") << cuts << na.x << na.y << na.z << nb.x << nb.y << nb.z);
 		for (int w = 0; w < 2; w++)
@@ -170,14 +265,14 @@ namespace
 
 	// one convex brush around two neighboring rings: the hull of their corners, found with whole
 	// number math so coplanar corners really do share a plane
-	Brush *MakeSegment(const std::vector<vec3> &r0, const std::vector<vec3> &r1)
+	Brush *MakeSegment(const std::vector<vec3> &r0, const std::vector<vec3> &r1, bool ringSkip = true)
 	{
 		std::vector<BridgeMath::plane_t> planes = BridgeMath::Hull(r0, r1);
 		if (planes.empty())
 			return nullptr;
 
 		Texture *skipTex = nullptr;
-		if (skipInside)
+		if (skipInside && ringSkip)
 		{
 			auto it = Textures::texMap.find("skip");
 			if (it != Textures::texMap.end())
@@ -375,6 +470,7 @@ namespace
 		if (ready)
 		{
 			flowTex = SendDlgItemMessage(dlg, ID_FLOW, BM_GETCHECK, 0, 0) == BST_CHECKED;
+			fillOn = SendDlgItemMessage(dlg, ID_FILL, BM_GETCHECK, 0, 0) == BST_CHECKED;
 			skipInside = SendDlgItemMessage(dlg, ID_SKIP, BM_GETCHECK, 0, 0) == BST_CHECKED;
 		}
 	}
@@ -402,14 +498,26 @@ namespace
 			}
 		if (flowTex && !straight)
 			FlowTextures(segs);
+		int fillMade = 0;
+		for (size_t j = 0; j < Bridge::fill.size(); j++)
+		{	// the prism's two loops: front and back of the arch
+			const auto &pr = Bridge::fill[j];
+			const size_t m = pr.size() / 2;
+			if (Brush *b = MakeSegment(std::vector<vec3>(pr.begin(), pr.begin() + m), std::vector<vec3>(pr.begin() + m, pr.end()), false))
+			{
+				made.push_back(b);
+				fillMade++;
+			}
+		}
 		if (made.empty())
 		{
 			MessageBeep(MB_ICONEXCLAMATION);
 			Log::Warning(_S("%s: the faces gave no valid brushes.") << Name());
 			return;
 		}
-		if ((int)made.size() < (int)Bridge::rings.size() - 1)
-			Log::Warning(_S("%s: %i of %i segments were flat and skipped.") << Name() << (int)(Bridge::rings.size() - 1 - made.size()) << (int)(Bridge::rings.size() - 1));
+		const int segMade = (int)made.size() - fillMade;
+		if (segMade < (int)Bridge::rings.size() - 1)
+			Log::Warning(_S("%s: %i of %i segments were flat and skipped.") << Name() << (int)(Bridge::rings.size() - 1 - segMade) << (int)(Bridge::rings.size() - 1));
 
 		const bool group = SendDlgItemMessage(dlg, ID_GROUP, BM_GETCHECK, 0, 0) == BST_CHECKED;
 		Selection::DeselectAll();	// the picked faces
@@ -429,7 +537,7 @@ namespace
 		{
 			ready = false;
 			SetWindowTextA(dlg, Name());
-			const int rows = straight ? 3 : 4, warnH = 30;
+			const int rows = straight ? 3 : 5, warnH = 30;
 			int clientH = pad + rows * (rowH + rowGap) + warnH + footerH;	// the message row ends exactly where the footer begins
 			RECT wr = { 0, 0, clientW, clientH };
 			AdjustWindowRectEx(&wr, GetWindowLong(dlg, GWL_STYLE), FALSE, GetWindowLong(dlg, GWL_EXSTYLE));
@@ -461,6 +569,9 @@ namespace
 				pad, y + 2 * (rowH + rowGap), clientW - 2 * pad, rowH, dlg, (HMENU)(INT_PTR)ID_FLOW, inst, NULL);
 			SendMessage(fl, BM_SETCHECK, flowTex ? BST_CHECKED : BST_UNCHECKED, 0);
 
+			HWND fi = straight ? NULL : CreateWindowExA(0, "BUTTON", "Fill to a rectangle", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+				pad, y + 3 * (rowH + rowGap), clientW - 2 * pad, rowH, dlg, (HMENU)(INT_PTR)ID_FILL, inst, NULL);
+
 			HWND wn = CreateWindowExA(0, "STATIC", "", WS_CHILD | WS_VISIBLE,
 				pad, y + (rows - 1) * (rowH + rowGap), clientW - 2 * pad, warnH - 4, dlg, (HMENU)(INT_PTR)ID_WARN, inst, NULL);
 
@@ -469,13 +580,15 @@ namespace
 				bx, by, btnW, btnH, dlg, (HMENU)(INT_PTR)IDOK, inst, NULL);
 			HWND cancel = CreateWindowExA(0, "BUTTON", "Cancel", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
 				bx + btnW + btnGap, by, btnW, btnH, dlg, (HMENU)(INT_PTR)IDCANCEL, inst, NULL);
-			for (HWND c : { l, f, g, sk, fl, wn, ok, cancel })
+			for (HWND c : { l, f, g, sk, fl, fi, wn, ok, cancel })
 				SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
 			Theme::DarkDialog(dlg);
 			Window::DarkTitleBar(dlg);
 			// set last, in case the theme pass touched the buttons
 			SendDlgItemMessage(dlg, ID_SKIP, BM_SETCHECK, skipInside ? BST_CHECKED : BST_UNCHECKED, 0);
 			SendDlgItemMessage(dlg, ID_FLOW, BM_SETCHECK, flowTex ? BST_CHECKED : BST_UNCHECKED, 0);
+			SendDlgItemMessage(dlg, ID_FILL, BM_SETCHECK, fillOn ? BST_CHECKED : BST_UNCHECKED, 0);
+			EnableWindow(GetDlgItem(dlg, ID_FILL), canFill);
 			SendDlgItemMessage(dlg, ID_GROUP, BM_SETCHECK, BST_UNCHECKED, 0);
 			ready = true;
 			UpdateWarn(dlg);
@@ -512,6 +625,12 @@ namespace
 			{
 				Bridge::Close();
 				return TRUE;
+			}
+			if (LOWORD(wParam) == ID_FILL)
+			{	// the ghost shows the fill at once
+				ReadFields(dlg);
+				Compute();
+				WndMain_UpdateWindows(W_SCENE);
 			}
 			return TRUE;
 		case WM_MOUSEWHEEL:
@@ -587,6 +706,7 @@ void Bridge::Open(bool plain)
 	cuts = straight ? 0 : 6;
 	skipInside = true;		// every panel opens with these
 	flowTex = true;
+	fillOn = false;
 	Compute();
 
 	struct alignas(4) { DLGTEMPLATE t; WORD menu, cls, title, pad; } tpl = {};
@@ -609,6 +729,7 @@ void Bridge::Close()
 {
 	active = false;
 	rings.clear();
+	fill.clear();
 	delete texSrc;
 	texSrc = nullptr;
 	if (g_dlg)
