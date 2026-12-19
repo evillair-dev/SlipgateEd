@@ -86,7 +86,7 @@ namespace Models
 	}
 
 	// a loose file wins over the paks, and later paks win over earlier ones
-	inline bool ReadGameFile(const std::string &base, const std::string &name, std::vector<char> &out)
+	inline bool ReadGameDir(const std::string &base, const std::string &name, std::vector<char> &out)
 	{
 		std::ifstream loose(base + "/" + name, std::ios::binary | std::ios::ate);
 		if (loose)
@@ -114,6 +114,20 @@ namespace Models
 			}
 		}
 		return false;
+	}
+
+	// the mod's folder first, then Quake's own id1 beside it (a mod only holds what it changes)
+	inline bool ReadGameFile(const std::string &base, const std::string &name, std::vector<char> &out)
+	{
+		if (ReadGameDir(base, name, out))
+			return true;
+		std::string b = base;
+		while (!b.empty() && (b.back() == '/' || b.back() == '\\'))
+			b.pop_back();
+		size_t p = b.find_last_of("/\\");
+		if (p == std::string::npos || !_stricmp(b.c_str() + p + 1, "id1"))
+			return false;
+		return ReadGameDir(b.substr(0, p) + "/id1", name, out);
 	}
 
 	inline unsigned MakeSkin(const unsigned char *pixels, int w, int h)

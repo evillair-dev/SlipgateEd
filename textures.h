@@ -61,6 +61,7 @@ namespace Textures
 
 	// textures from the map's compiled .bsp, for names no loaded wad has (the map file is left alone)
 	int LoadBspTextures(const std::string& bspPath, bool quiet);	// returns how many were added
+	std::string BspSource();	// the .bsp textures were last filled in from, "" if none
 	int LoadMapBspTextures();	// the .bsp next to the map, or in the build / project maps folder
 	void MenuLoadBsp();
 	void MenuExtractWad();	// Tools: write a .bsp's textures out as a .wad

@@ -24,6 +24,7 @@
 #include "WndEntity.h"
 #include "WndGrid.h"
 #include "WndFiles.h"
+#include "Mods.h"
 
 extern bool g_startupLoad;	// map.cpp: Map::Load of startup.map is not an autosave recovery
 
@@ -790,8 +791,22 @@ bool QE_InitProject()
 	Log::Print(_S("defaultWads: %s\n") << g_project.defaultWads);
 	Log::Print(_S("paletteFile: %s\n") << g_project.paletteFile);
 
+	// the entities of the open map point at the entity classes that are about to be replaced:
+	// free the map first (New() below makes a fresh one), or they dangle and the next redraw crashes
+	if (g_map.world)
+		g_map.Free();
+
 	EntClassInitializer eci;
-	eci.InitForProject();
+	try
+	{
+		eci.InitForProject();
+	}
+	catch (qe3_exception &ex)
+	{
+		// a bad or unreadable definitions file: keep whatever classes were loaded before
+		Log::Warning(_S("Entity definitions not loaded: %s\n") << ex.what());
+		Theme::Message(g_hwndMain, (std::string("Entity definitions not loaded:\n") + ex.what()).c_str(), "SlipgateEd", MB_OK | MB_ICONWARNING);
+	}
 	EntFilter::Apply();	// the category filter list comes from the loaded defs
 
 	if (g_wndEntity)	// not created yet when the first-run project setup runs; it fills its own list when created
@@ -799,6 +814,7 @@ bool QE_InitProject()
 	//FillBSPMenu();
 
 	g_map.New();
+	Mods::UpdateStatus();
 
 	return true;
 }

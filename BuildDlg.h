@@ -19,6 +19,7 @@
 #include "Window.h"
 #include "Theme.h"
 #include "FilePick.h"
+#include "Mods.h"
 
 extern std::string g_buildCfg;	// config.cpp: the settings kept in the settings file
 
@@ -667,6 +668,11 @@ namespace Build
 		ClearOutput();
 		const profile_t &p = settings.profiles[settings.current];
 
+		// a mod profile builds into its own maps folder (the Maps setting stays as it was)
+		struct MapsGuard { std::string saved; bool on; ~MapsGuard() { if (on) settings.maps = saved; } } mapsGuard{ settings.maps, Mods::IsMod() };
+		if (mapsGuard.on)
+			settings.maps = Mods::MapsDir();
+
 		if (settings.maps.empty() || (compile && settings.tools.empty()) || (launch && settings.game.empty()))
 		{
 			Print("Set Tools, Maps and Game first.\n");
@@ -701,7 +707,7 @@ namespace Build
 		job.launch = launch;
 		job.game = settings.game;
 		job.gameDir = gameDir;
-		job.gameArgs = expand(p.gameArgs);
+		job.gameArgs = Mods::GameArgs(expand(p.gameArgs));	// -game <mod> for a mod profile
 		job.workDir = settings.maps;
 
 		std::string source = map;	// what the compiler reads
@@ -752,6 +758,16 @@ namespace Build
 					step.args = Replace(step.args, "{map}", source);
 				}
 				step.args = expand(step.args);
+				{	// a mod's textures live in its own wad folder: qbsp is told where
+					std::string prog = step.program;
+					for (char &c : prog) c = (char)tolower((unsigned char)c);
+					if (Mods::IsMod() && prog.find("qbsp") != std::string::npos && step.args.find("-wadpath") == std::string::npos)
+					{
+						std::string wp = Mods::Clean(g_project.wadPath);
+						if (!wp.empty())
+							step.args += " -wadpath \"" + wp + "\"";
+					}
+				}
 				job.steps.push_back(step);
 			}
 		}

@@ -8,6 +8,7 @@
 #include "WndMain.h"
 #include "map.h"
 #include "Tool.h"
+#include "Mods.h"
 
 /*
 ===============================================================
@@ -69,6 +70,22 @@ void WndMain_UpdateGridStatusBar()
 	WndMain_Status(gridstatus, 1);
 }
 
+// a click on the mod field (the last one) opens the mod menu
+static LRESULT CALLBACK ModClickProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
+{
+	if (msg == WM_LBUTTONUP)
+	{
+		RECT r;
+		POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		if (SendMessage(wnd, SB_GETRECT, 4, (LPARAM)&r) && PtInRect(&r, pt))
+		{
+			Mods::ShowMenu(GetParent(wnd));
+			return 0;
+		}
+	}
+	return DefSubclassProc(wnd, msg, wParam, lParam);
+}
+
 /*
 ==============
 WndMain_CreateStatusBar
@@ -77,7 +94,7 @@ WndMain_CreateStatusBar
 void WndMain_CreateStatusBar(HWND hWnd)
 {
 	HWND hwndSB;
-	int partsize[4] = { 256, 800, 1100, -1 };	// room for the field dividers
+	int partsize[5] = { 256, 800, 1100, 1400, -1 };	// room for the field dividers; the last one is the mod
 
 	hwndSB = CreateStatusWindow(
 		QE3_STATUSBAR_STYLE,	// window styles
@@ -86,11 +103,13 @@ void WndMain_CreateStatusBar(HWND hWnd)
 		ID_STATUSBAR);			// window ID
 
 
-	SendMessage(hwndSB, SB_SETPARTS, 4, (LPARAM)partsize); // EER
+	SendMessage(hwndSB, SB_SETPARTS, 5, (LPARAM)partsize); // EER
 	SetWindowSubclass(hwndSB, Theme::StatusProc, 1, 0);
+	SetWindowSubclass(hwndSB, ModClickProc, 2, 0);
 	SendMessage(hwndSB, WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
 
 	g_hwndStatus = hwndSB;
+	Mods::UpdateStatus();
 }
 
 

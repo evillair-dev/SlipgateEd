@@ -848,7 +848,7 @@ static std::string Wad_FullPath(const std::string& wadfile)
 		return wadfile;
 	// the wad manager can write names relative to the map file or to the
 	// Quake folder; older maps have names relative to the project's wad folder
-	std::string candidates[5];
+	std::string candidates[7];
 	candidates[0] = g_project.wadPath + wadfile;
 	candidates[3] = g_project.wadPath + IO::FileName(wadfile);	// "gfx/start.wad" when the wad folder already is gfx
 	if (!g_map.name.empty())
@@ -871,6 +871,14 @@ static std::string Wad_FullPath(const std::string& wadfile)
 		GetModuleFileNameA(NULL, exe, MAX_PATH);
 		std::string d(exe);
 		candidates[4] = d.substr(0, d.find_last_of('\\') + 1) + IO::FileName(wadfile);
+	}
+	if (!g_cfgEditor.QuakePath.empty())
+	{	// a mod without wads of its own uses Quake's: id1/gfx, then id1
+		std::string q = g_cfgEditor.QuakePath;
+		if (q.back() != '/' && q.back() != '\\')
+			q.push_back('/');
+		candidates[5] = q + "id1/gfx/" + IO::FileName(wadfile);
+		candidates[6] = q + "id1/" + IO::FileName(wadfile);
 	}
 	for (auto& c : candidates)
 		if (!c.empty() && IO::FileExists(c))
@@ -1064,6 +1072,9 @@ has, sit in the browser as their own group, and never go in the wad key, so the
 map file is unchanged: to keep them, extract them to a wad with a wad tool
 ==================
 */
+static std::string g_lastBspSource;	// the .bsp the textures were last filled in from
+std::string Textures::BspSource() { return g_lastBspSource; }
+
 static std::string Bsp_Find()
 {
 	if (g_map.name.empty())
@@ -1086,6 +1097,13 @@ static std::string Bsp_Find()
 	for (const std::string &c : cands)
 		if (IO::FileExists(c))
 			return c;
+	// a map saved under a new name has no .bsp yet: the one its textures came from is kept in the map
+	if (g_map.world)
+	{
+		const std::string kept = g_map.world->GetKeyValue("_sge_texbsp");
+		if (!kept.empty() && IO::FileExists(kept))
+			return kept;
+	}
 	return std::string();
 }
 
@@ -1122,6 +1140,7 @@ int Textures::LoadBspTextures(const std::string& bspPath, bool quiet)
 		return 0;
 	}
 	const int added = tg->numTextures;
+	g_lastBspSource = bspPath;
 	groups.push_back(tg);
 	AddToNameMap(tg);
 	LibraryChanged();

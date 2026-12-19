@@ -26,11 +26,6 @@ bool EntClassInitializer::InitForProject()
 {
 	StringViewList classnames;
 
-	// eliminate all existing entclasses
-	EntClass::Reset();
-	EPair::defaultTypes.clear();
-	ModelSpecs::Clear();
-
 	// the Entity Definitions path is one file, a wildcard, or several of those
 	// separated by ; (e.g. Quake.fgd;extra.fgd). only .fgd is read: an old .def or
 	// .qc in the list is skipped with a warning. on conflicts the file listed first
@@ -95,9 +90,19 @@ bool EntClassInitializer::InitForProject()
 	}
 	if (readers.empty())
 	{
-		Error("No entity definitions specified");
+		// nothing was read: the classes in use stay as they are (the caller can carry on with them)
+		Error("No usable entity definitions (only .fgd files are read). The previous definitions were kept.");
 		return false;
 	}
+
+	// only now, with every file in hand, drop the old classes. the map must hold no
+	// entities at this point (QE_InitProject frees it first): they point at these classes
+	extern void WndEntity_ClassesReset();
+	WndEntity_ClassesReset();
+	EntClass::Reset();
+	EPair::defaultTypes.clear();
+	ModelSpecs::Clear();
+
 
 	// build classname list
 	for (auto &rd : readers)

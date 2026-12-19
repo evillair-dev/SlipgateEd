@@ -6,6 +6,8 @@
 #include "qe3.h"
 #include "map.h"
 #include "WndConfig.h"
+#include "Mods.h"
+#define IDC_BUTTON_CUSTOMPROJ 4999
 #include "win_dlg.h"
 #include "strlib.h"
 #include "IO.h"
@@ -1597,9 +1599,25 @@ static void Pref_LayoutProject(HWND p)
 	L.Heading("Project");
 	L.Label("Current Project");
 	L.Place(IDC_COMBO_PROJECT, x, 220);
-	SetDlgItemTextA(p, IDC_BUTTON_NEWPROJ, "New...");
+	SetDlgItemTextA(p, IDC_BUTTON_NEWPROJ, "Add Mod...");
 	L.Place(IDC_BUTTON_NEWPROJ, x + 228, 80, 26);
-	L.Place(IDC_BUTTON_DELPROJ, x + 314, 80, 26);
+	L.Place(IDC_BUTTON_DELPROJ, x + 400, 80, 26);
+	{	// "+ Custom" sits between them: a plain Quake profile with the details open
+		HWND del = GetDlgItem(p, IDC_BUTTON_DELPROJ);
+		HWND cust = GetDlgItem(p, IDC_BUTTON_CUSTOMPROJ);
+		if (!cust)
+		{
+			cust = CreateWindowExA(0, "BUTTON", "+ Custom", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 80, 26, p,
+				(HMENU)(INT_PTR)IDC_BUTTON_CUSTOMPROJ, g_qeglobals.d_hInstance, NULL);
+			SendMessageA(cust, WM_SETFONT, SendMessageA(del, WM_GETFONT, 0, 0), FALSE);
+			Theme::DarkChild(cust, 0);	// dark like its neighbours
+		}
+		RECT r;
+		GetWindowRect(GetDlgItem(p, IDC_BUTTON_NEWPROJ), &r);
+		POINT tl = { r.left, r.top };
+		ScreenToClient(p, &tl);
+		SetWindowPos(cust, NULL, tl.x + 86, tl.y, 80, r.bottom - r.top, SWP_NOZORDER);
+	}
 	L.Next();
 	L.Check(IDC_CHECK_EXTTARGETS);
 
@@ -2729,8 +2747,30 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			WndCfg_GetDefaultWads(hwndDlg);
 			break;
 		case IDC_BUTTON_NEWPROJ:
-			WndCfg_DoNewProject();
+		{
+			const std::string picked = Mods::AddModFromFolder(GetAncestor(hwndDlg, GA_ROOT));	// the folder fills in the rest
+			const int at = picked.empty() ? -1 : Mods::Find(picked);
+			if (at >= 0)
+			{
+				WndCfg_ProjectPresetsToWnd();
+				SendDlgItemMessage(hwndCfgProject, IDC_COMBO_PROJECT, CB_SETCURSEL, (WPARAM)at, 0);
+				WndCfg_ProjectComboChanged();
+			}
 			break;
+		}
+		case IDC_BUTTON_CUSTOMPROJ:
+		{
+			std::string picked;
+			Mods::OpenDialog(GetAncestor(hwndDlg, GA_ROOT), false, true, &picked, true);
+			const int at = picked.empty() ? -1 : Mods::Find(picked);
+			if (at >= 0)
+			{
+				WndCfg_ProjectPresetsToWnd();
+				SendDlgItemMessage(hwndCfgProject, IDC_COMBO_PROJECT, CB_SETCURSEL, (WPARAM)at, 0);
+				WndCfg_ProjectComboChanged();
+			}
+			break;
+		}
 		case IDC_BUTTON_DELPROJ:
 			WndCfg_DoDeleteProject();
 			break;

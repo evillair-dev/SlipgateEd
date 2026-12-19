@@ -786,6 +786,16 @@ static struct {
 static decltype(g_ep) g_epSaved;	// the panel's state while the Add Entity dialog has its own preview
 static bool g_epSwapped;
 
+// the class list is rebuilt (project or mod change): the preview must not keep a pointer into the old one
+void WndEntity_ClassesReset()
+{
+	g_ep.ec = nullptr;
+	g_ep.anim = nullptr;
+	g_ep.spawnflags = 0;
+	g_epSaved.ec = nullptr;
+	g_epSaved.anim = nullptr;
+}
+
 #define EP_COMBO_H	24
 #define EP_TIMER	1
 
@@ -2195,6 +2205,22 @@ WndEntity::FillClassList
 */
 void WndEntity::FillClassList()
 {
+	// the definitions may have just been reloaded (project or mod switch): classes the preview
+	// and the drag still point at are gone, so let go of any that no longer exist
+	{
+		auto alive = [](const EntClass *ec) {
+			for (auto it = EntClass::cbegin(); it != EntClass::cend(); it++)
+				if (*it == ec)
+					return true;
+			return false;
+		};
+		if (g_ep.ec && !alive(g_ep.ec))
+			EntPreview_Set(nullptr);
+		if (g_entDrag.ec && !alive(g_entDrag.ec))
+			g_entDrag.ec = nullptr, g_entDrag.shape = nullptr, g_entDrag.armed = g_entDrag.active = false, g_entDrag.ghostView = -1;
+		else if (g_entDrag.shape && !alive(g_entDrag.shape))
+			g_entDrag.shape = nullptr;
+	}
 	int			iIndex;
 	std::map<const EntClass*, std::vector<Entity*>> inMap;
 	g_entRowEnt.clear();

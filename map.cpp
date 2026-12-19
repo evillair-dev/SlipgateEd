@@ -5,6 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 #include "map.h"
+#include "Mods.h"
 #include "Theme.h"
 #include "select.h"
 #include "modify.h"
@@ -150,6 +151,13 @@ void Map::Save(const std::string& filename, bool autosave)
 	// and the game ignore keys they don't know
 	world->SetKeyValueFVector("_camera_pos", g_vCamera.GetOrigin());
 	world->SetKeyValueFVector("_camera_angles", g_vCamera.GetAngles());
+	Mods::TagWorld(world);	// which mod profile the map was made for
+	{	// a map without a .bsp of its own (Save As) keeps where its filled-in textures came from
+		const std::string src = Textures::BspSource();
+		std::string own = filename.substr(0, filename.find_last_of('.')) + ".bsp";
+		if (!src.empty() && !IO::FileExists(own) && _stricmp(src.c_str(), own.c_str()))
+			world->SetKeyValue("_sge_texbsp", src);
+	}
 
 	MapWriter mOut;
 	mOut.WriteMap(*this, fOut);
@@ -282,6 +290,7 @@ void Map::Load(const std::string& filename, const std::string& contentFrom)
 	}
 
 	Sys_BeginWait();
+	Mods::PeekForMap(src);	// a map made for a mod switches to its profile first
 
 	if (g_qeglobals.bGridSnap)
 	{

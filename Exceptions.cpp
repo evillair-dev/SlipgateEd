@@ -2,6 +2,9 @@
 #include "qe3.h"
 #include "StringFormatter.h"
 #include "map.h"
+#include <fstream>
+#include <filesystem>
+#include "cfgvars.h"
 //#include <cstdarg>
 
 /*
@@ -12,6 +15,29 @@ alert the user and try to save the scene to a crash file if an unrecoverable
 exception makes it all the way to the top
 =================
 */
+// the map writer walks the entities: after a crash it can fault again. this is
+// kept free of C++ objects so a __try can wrap it, and so the dead save is dropped
+static void CrashWrite(const char* path)
+{
+	g_map.Save(path);
+}
+
+static bool CrashWriteGuarded(const char* path)
+{
+#ifdef _MSC_VER
+	__try {
+		CrashWrite(path);
+		return true;
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER) {
+		return false;
+	}
+#else
+	CrashWrite(path);
+	return true;
+#endif
+}
+
 int CrashSave(const char* reason)
 {
 	static bool crashSaving = false;
@@ -32,7 +58,21 @@ int CrashSave(const char* reason)
 	//sprintf(crashmap, "%s\\crash.%i%i%i%i%i%i.map", g_qePath, time.wHour, time.wMinute, time.wSecond, time.wDay, time.wMonth, time.wYear);
 	crashmap = std::string(_S("%s\\crash.%i%i%i%i%i%i.map") << g_qePath << time.wHour << time.wMinute << time.wSecond << time.wDay << time.wMonth << time.wYear);
 	try {
-		g_map.Save(crashmap.c_str());
+		// what happened, in a text file beside the map (a crash map that fails to write is 0 bytes and says nothing)
+		{
+			std::ofstream rep(crashmap + ".txt");
+			rep << reason << "\nproject: " << g_project.name
+				<< "\nentityFiles: " << g_project.entityFiles
+				<< "\nbasePath: " << g_project.basePath
+				<< "\nmap: " << (g_map.hasFilename ? g_map.name : std::string("(unnamed)")) << "\n";
+		}
+		if (!CrashWriteGuarded(crashmap.c_str()))
+		{
+			std::error_code ec;
+			std::filesystem::remove(crashmap, ec);
+			std::filesystem::remove(crashmap + ".tmp", ec);
+			throw 0;
+		}
 		//sprintf(badnews, "%s\r\nMap written to %s.", reason, crashmap);
 		badnews += std::string(_S("\r\nMap written to %s.")  << crashmap);
 	}
