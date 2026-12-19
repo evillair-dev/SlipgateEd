@@ -26,21 +26,63 @@
 #include "WndFiles.h"
 #include "Mods.h"
 
+extern bool g_bShowFaceGrid;
 extern bool g_startupLoad;	// map.cpp: Map::Load of startup.map is not an autosave recovery
 
-// startup.map next to the exe: shown at startup when there is no last map, and by File > New.
-// Loaded unnamed, so saving asks for a name. false if there is no such file.
+// A new map (start up with no last map, File > New): worldspawn plus a 512x512 floor in the
+// dark gray sge_gray texture (SGE_startup.wad, next to the exe), camera above it. Built as map text and
+// loaded unnamed, so saving asks for a name. Always true; false only if the temp file fails.
 bool QE_LoadStartupMap()
 {
-	char exe[_MAX_PATH];
-	GetModuleFileNameA(NULL, exe, _MAX_PATH);
-	std::string sm(exe);
-	sm = sm.substr(0, sm.find_last_of('\\') + 1) + "startup.map";
-	if (GetFileAttributesA(sm.c_str()) == INVALID_FILE_ATTRIBUTES)
+	auto box = [](int x0, int y0, int z0, int x1, int y1, int z1, bool valve)
+	{
+		const char *T = "sge_gray";
+		auto P = [](int x, int y, int z) { char b[64]; snprintf(b, sizeof(b), "( %i %i %i ) ", x, y, z); return std::string(b); };
+		auto F = [&](const std::string &pts, const char *ax)
+		{
+			return pts + T + (valve ? std::string(" ") + ax + " 0 1 1\n" : std::string(" 0 0 0 1 1\n"));
+		};
+		std::string s = "{\n";
+		s += F(P(x1, y0, z1) + P(x0, y0, z1) + P(x0, y1, z1), "[ 1 0 0 0 ] [ 0 -1 0 0 ]");	// top
+		s += F(P(x0, y1, z0) + P(x0, y0, z0) + P(x1, y0, z0), "[ 1 0 0 0 ] [ 0 -1 0 0 ]");	// bottom
+		s += F(P(x0, y1, z0) + P(x1, y1, z0) + P(x1, y1, z1), "[ 1 0 0 0 ] [ 0 0 -1 0 ]");	// +y
+		s += F(P(x1, y0, z0) + P(x0, y0, z0) + P(x0, y0, z1), "[ 1 0 0 0 ] [ 0 0 -1 0 ]");	// -y
+		s += F(P(x1, y1, z0) + P(x1, y0, z0) + P(x1, y0, z1), "[ 0 1 0 0 ] [ 0 0 -1 0 ]");	// +x
+		s += F(P(x0, y0, z0) + P(x0, y1, z0) + P(x0, y1, z1), "[ 0 1 0 0 ] [ 0 0 -1 0 ]");	// -x
+		return s + "}\n";
+	};
+
+	const bool valve = g_cfgEditor.NewMapValve;
+	std::string txt = "{\n\"classname\" \"worldspawn\"\n";
+	if (valve)
+		txt += "\"mapversion\" \"220\"\n";
+	txt += "\"wad\" \"SGE_startup.wad\"\n";
+	txt += "\"_camera_pos\" \"0 -620 360\"\n\"_camera_angles\" \"-30 90 0\"\n";
+	txt += box(-256, -256, -32, 256, 256, 0, valve);
+	txt += "}\n";
+
+	char tmpDir[_MAX_PATH], tmp[_MAX_PATH];
+	GetTempPathA(_MAX_PATH, tmpDir);
+	if (!GetTempFileNameA(tmpDir, "sge", 0, tmp))
 		return false;
+	FILE *f = fopen(tmp, "wb");
+	if (!f)
+		return false;
+	fwrite(txt.data(), 1, txt.size(), f);
+	fclose(f);
+
 	g_startupLoad = true;
-	g_map.Load("", sm);
+	g_map.Load("", tmp);
 	g_startupLoad = false;
+	DeleteFileA(tmp);
+
+	// grid 64 and the grid on faces
+	g_qeglobals.d_nGridSize = 64;
+	g_cfgUI.GridSize = 64;
+	g_bShowFaceGrid = true;
+	Sys_RegistrySaveInfo("ShowFaceGrid", &g_bShowFaceGrid, sizeof(g_bShowFaceGrid));
+	if (g_hwndMain)
+		SendMessage(g_hwndMain, WM_COMMAND, ID_GRID_64, 0);
 	return true;
 }
 

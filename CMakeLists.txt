@@ -33,8 +33,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/fgds")
 		COMMENT "Copying fgds/ next to the exe")
 endif()
 
-# the startup map and its wad (put startup.map and SGE_startup.wad in the source root) go next to the exe
-foreach(f startup.map SGE_startup.wad)
+# the wad with the new-map floor texture (put SGE_startup.wad in the source root) goes next to the exe
+foreach(f SGE_startup.wad)
 	if(EXISTS "${CMAKE_SOURCE_DIR}/${f}")
 		add_custom_command(TARGET quaked3 POST_BUILD
 			COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/${f}" "$<TARGET_FILE_DIR:quaked3>/${f}"
