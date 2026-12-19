@@ -34,6 +34,7 @@ extern bool g_bGrayLight;
 #include "ArrayTool.h"
 #include "Bridge.h"
 #include "Terrain.h"
+#include "Curves.h"
 #include "WndSurf.h"
 #include "WndConfig.h"
 
@@ -526,6 +527,9 @@ LONG WINAPI WndMain_Command(
 		break;
 	case ID_GENERATE_TERRAIN:
 		Terrain::Open();
+		break;
+	case ID_GENERATE_PIPE:
+		Curves::Open();
 		break;
 	case ID_VIEW_HIDEOCCLUDED:
 		g_cfgUI.HideOccluded = !g_cfgUI.HideOccluded;
@@ -1138,6 +1142,7 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	EnableMenuItem(hMenu, ID_SELECTION_ARRAY, (Selection::g_selMode == sel_brush && Selection::HasBrushes()) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_WEAPONPAD, Modify::CanInsertWeaponSpawnpad() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_TERRAIN, (Terrain::CanOpen() || Terrain::active) ? MF_ENABLED : MF_GRAYED);
+	EnableMenuItem(hMenu, ID_GENERATE_PIPE, (Curves::CanOpen() && !Curves::active) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_GROUP, Groups::CanGroup() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_UNGROUP, Groups::CanUngroup() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_MERGEGROUPS, Groups::CanMerge() ? MF_ENABLED : MF_GRAYED);

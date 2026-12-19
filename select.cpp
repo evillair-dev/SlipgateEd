@@ -1201,6 +1201,9 @@ bool Selection::GetBounds(vec3& mins, vec3& maxs)
 	if (IsEmpty())
 		return false;
 
+	// always from the brushes as they are now: the cached bounds go stale when a fresh clone is
+	// moved, so R turned it about where it was
+	CalcBounds();
 	mins = g_vMins;
 	maxs = g_vMaxs;
 	return true;

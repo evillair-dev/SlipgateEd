@@ -8,6 +8,7 @@
 #include "ArrayTool.h"
 #include "Bridge.h"
 #include "Terrain.h"
+#include "Curves.h"
 #include "WndTexture.h"
 #include "select.h"
 #include "TextureTool.h"
@@ -320,6 +321,7 @@ void Main_Loop()
 					!ArrayTool::Message(&msg) &&
 					!Bridge::Message(&msg) &&
 					!Terrain::Message(&msg) &&
+					!Curves::Message(&msg) &&
 					!IsDialogMessage(g_hwndSurfaceDlg, &msg) &&
 					!IsDialogMessage(g_texTool->hwndReplaceDlg, &msg) &&
 					!IsDialogMessage(g_hwndSetKeyvalsDlg, &msg)

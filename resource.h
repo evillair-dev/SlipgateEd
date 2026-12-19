@@ -253,6 +253,7 @@
 #define ID_GENERATE_MOVINGPLAT          41105
 #define ID_GENERATE_WEAPONPAD           41106
 #define ID_GENERATE_TERRAIN             41107
+#define ID_GENERATE_PIPE                41112
 #define ID_VIEW_HIDEOCCLUDED            41108
 #define ID_VIEW_SHOWGROUPWIRE           41109
 #define ID_TEXTURES_LOADBSP             41120

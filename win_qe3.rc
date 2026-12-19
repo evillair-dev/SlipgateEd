@@ -282,6 +282,7 @@ BEGIN
             MENUITEM "&Lift",                       ID_GENERATE_LIFT
             MENUITEM "&Moving Platform",            ID_GENERATE_MOVINGPLAT
             MENUITEM SEPARATOR
+            MENUITEM "&Pipe...",                    ID_GENERATE_PIPE
             MENUITEM "Te&rrain... (experimental)",  ID_GENERATE_TERRAIN
         END
     END
@@ -480,6 +481,7 @@ BEGIN
             MENUITEM "&Lift",                       ID_GENERATE_LIFT
             MENUITEM "&Moving Platform",            ID_GENERATE_MOVINGPLAT
             MENUITEM SEPARATOR
+            MENUITEM "&Pipe...",                    ID_GENERATE_PIPE
             MENUITEM "Te&rrain... (experimental)",  ID_GENERATE_TERRAIN
         END
     END

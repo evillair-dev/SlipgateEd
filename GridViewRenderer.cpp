@@ -13,6 +13,7 @@
 #include "WndZChecker.h"
 #include "Tool.h"
 #include "Terrain.h"
+#include "Curves.h"
 #include "select.h"
 #include "map.h"
 #include "Layers.h"
@@ -831,6 +832,7 @@ void GridViewRenderer::Draw()
 	DrawArrayGhosts(false);
 	DrawBridgeGhosts(false);
 	Terrain::DrawGhost(false);
+	Curves::DrawGhost(false);
 
 	// draw pointfile
 	if (g_qeglobals.d_nPointfileDisplayList)

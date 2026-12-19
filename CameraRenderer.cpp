@@ -22,6 +22,7 @@
 #include "QuickLight.h"
 #include "LightStyle.h"
 #include "Terrain.h"
+#include "Curves.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -1933,6 +1934,7 @@ void CameraRenderer::Draw()
 		DrawArrayGhosts(true);
 		DrawBridgeGhosts(true);
 		Terrain::DrawGhost(true);
+		Curves::DrawGhost(true);
 	}
 	DrawLightRadii();	// (hides itself in game view)
 	DrawQuickToast();
