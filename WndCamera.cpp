@@ -508,7 +508,6 @@ void WndCamera::DoPopupMenu(int x, int y)
 		AppendMenuA(grpMenu, on(Groups::CanRename()), ID_SELECTION_RENAMEGROUPS, "Rename Selected Groups\tCtrl+Alt+G");
 		AppendMenuA(menu, MF_POPUP, (UINT_PTR)grpMenu, "Group");
 	}
-	WndLevel_AddToLayerMenu(menu, brushes ? 0 : MF_GRAYED);
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	HMENU selMenu = CreatePopupMenu();
 	AppendMenuA(selMenu, MF_STRING, ID_SELECTION_SELECTALL, "Select All\tCtrl+A");
@@ -562,15 +561,32 @@ void WndCamera::DoPopupMenu(int x, int y)
 		AppendMenuA(texMenu, MF_STRING, ID_TEXTURES_INSPECTOR, "Surface Inspector\tS");
 		AppendMenuA(menu, MF_POPUP, (UINT_PTR)texMenu, "Texture");
 	}
-	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDESELECTED, "Hide Selected\tH");
-	AppendMenuA(menu, on(brushes), ID_VIEW_HIDESHOW_HIDEUNSELECTED, "Hide Unselected\tShift+H");
-	AppendMenuA(menu, MF_STRING, ID_VIEW_HIDESHOW_SHOWHIDDEN, "Show Hidden\tCtrl+H");
-	AppendMenuA(menu, MF_STRING | (g_bShowFaceGrid ? MF_CHECKED : 0), ID_VIEW_SHOWFACEGRID, "Grid on Faces\tShift+G");
+	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+	{
+		HMENU visMenu = CreatePopupMenu();
+		AppendMenuA(visMenu, on(brushes), ID_VIEW_HIDESHOW_HIDESELECTED, "Hide Selected\tH");
+		AppendMenuA(visMenu, on(brushes), ID_VIEW_HIDESHOW_HIDEUNSELECTED, "Hide Unselected\tShift+H");
+		AppendMenuA(visMenu, MF_STRING, ID_VIEW_HIDESHOW_SHOWHIDDEN, "Show Hidden\tCtrl+H");
+		AppendMenuA(menu, MF_POPUP, (UINT_PTR)visMenu, "Visibility");
+		if (brushes && !pointOnly)
+		{
+			HMENU csgMenu = CreatePopupMenu();
+			AppendMenuA(csgMenu, MF_STRING, ID_SELECTION_CSGHOLLOW, "Hollow\tAlt+H");
+			AppendMenuA(csgMenu, MF_STRING, ID_SELECTION_CSGHOLLOWNOOVERLAP, "Hollow (No Overlap)\tAlt+Shift+H");
+			AppendMenuA(csgMenu, MF_STRING, ID_SELECTION_CSGSUBTRACT, "Subtract\tAlt+S");
+			AppendMenuA(csgMenu, on(Selection::NumBrushes() > 1), ID_SELECTION_CSGMERGE, "Merge\tM");
+			AppendMenuA(menu, MF_POPUP, (UINT_PTR)csgMenu, "CSG");
+		}
+		HMENU toolMenu = CreatePopupMenu();
+		AppendMenuA(toolMenu, MF_STRING | (g_bShowFaceGrid ? MF_CHECKED : 0), ID_VIEW_SHOWFACEGRID, "Grid on Faces\tShift+G");
+		AppendMenuA(toolMenu, on(brushes && !worldOnly && !pointOnly), ID_SELECTION_DROPLIFT, "Drop Lift to Floor\tCtrl+Shift+D");
+		WndLevel_AddToLayerMenu(toolMenu, brushes ? 0 : MF_GRAYED);
+		AppendMenuA(menu, MF_POPUP, (UINT_PTR)toolMenu, "Tools");
+	}
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	AppendMenuA(menu, on(brushes), ID_SELECTION_CLONE, "Clone\tSpace");
 	AppendMenuA(menu, on(brushes), ID_SELECTION_DROPTOFLOOR, "Drop to Floor\tShift+D");
 	AppendMenuA(menu, on(brushes && !pointOnly), ID_SELECTION_SNAPTOGRID, "Snap to Grid\tAlt+G");
-	AppendMenuA(menu, on(brushes && !worldOnly && !pointOnly), ID_SELECTION_DROPLIFT, "Drop Lift to Floor\tCtrl+Shift+D");
 
 	{	// same items as Tools > Array and Tools > Generate
 		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
@@ -590,15 +606,6 @@ void WndCamera::DoPopupMenu(int x, int y)
 		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_LIFT, "Lift");
 		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_MOVINGPLAT, "Moving Platform");
 		AppendMenuA(menu, MF_POPUP, (UINT_PTR)genMenu, "Generate");
-	}
-
-	if (brushes && !pointOnly)
-	{
-		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
-		AppendMenuA(menu, MF_STRING, ID_SELECTION_CSGHOLLOW, "CSG Hollow\tAlt+H");
-		AppendMenuA(menu, MF_STRING, ID_SELECTION_CSGHOLLOWNOOVERLAP, "CSG Hollow (No Overlap)\tAlt+Shift+H");
-		AppendMenuA(menu, MF_STRING, ID_SELECTION_CSGSUBTRACT, "CSG Subtract\tAlt+S");
-		AppendMenuA(menu, on(Selection::NumBrushes() > 1), ID_SELECTION_CSGMERGE, "CSG Merge\tM");
 	}
 
 	// entities
