@@ -15,6 +15,25 @@
 #include "WndTexList.h"
 
 HWND g_hwndTexture;
+
+bool TexNameSuggest(const std::string &typed, std::string &full)
+{
+	std::string key = typed;
+	for (char &ch : key)
+		ch = (char)tolower((unsigned char)ch);
+	auto it = Textures::texMap.lower_bound(key);
+	for (int n = 0; it != Textures::texMap.end() && n < 400; ++it, ++n)
+	{
+		if (it->first.compare(0, key.size(), key) != 0)
+			break;
+		if (it->first.size() > key.size() && it->second)
+		{
+			full = typed + it->first.substr(key.size());
+			return true;
+		}
+	}
+	return false;
+}
 static LRESULT CALLBACK TexScrollProc(HWND wnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
 WndTexture::WndTexture()
@@ -46,7 +65,7 @@ void WndTexture::Initialize()
 	w_hwndSearch = CreateWindowEx(0, "EDIT", "", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL,
 		0, 0, 10, 10, wHwnd, NULL, g_qeglobals.d_hInstance, NULL);
 	SendMessage(w_hwndSearch, WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
-	Theme::SearchBox(w_hwndSearch);
+	Theme::SearchBox(w_hwndSearch, L"Search...", TexNameSuggest);
 	const char *labels[TEXBTN_COUNT] = { "Usage", "Group", "Used" };
 	for (int i = 0; i < TEXBTN_COUNT; i++)
 	{

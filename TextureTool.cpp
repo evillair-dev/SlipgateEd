@@ -862,7 +862,7 @@ static void FR_OpenPicker(HWND dlg, int field, HWND under)
 	g_pick.search = CreateWindowA("EDIT", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
 		0, 0, 10, 10, g_hwndTexPick, (HMENU)FR_PICKSEARCH, g_qeglobals.d_hInstance, NULL);
 	SendMessage(g_pick.search, WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
-	Theme::SearchBox(g_pick.search, L"Search textures...");
+	Theme::SearchBox(g_pick.search, L"Search textures...", TexNameSuggest);
 	g_pick.searchProc = (WNDPROC)GetWindowLongPtr(g_pick.search, GWLP_WNDPROC);
 	SetWindowLongPtr(g_pick.search, GWLP_WNDPROC, (LONG_PTR)FR_PickSearchProc);
 

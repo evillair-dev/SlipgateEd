@@ -981,7 +981,7 @@ static LRESULT CALLBACK TexSearch_Proc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 			0, 0, 10, 10, wnd, NULL, g_qeglobals.d_hInstance, NULL);
 		SendMessage(g_texStripSearch, WM_SETFONT, (WPARAM)Theme::UIFont(), TRUE);
 		Theme::DarkChild(g_texStripSearch, 0);	// bordered like every other field
-		Theme::SearchBox(g_texStripSearch);
+		Theme::SearchBox(g_texStripSearch, L"Search...", TexNameSuggest);
 		return 0;
 	case WM_CTLCOLOREDIT:
 		SetTextColor((HDC)wParam, Theme::Text);

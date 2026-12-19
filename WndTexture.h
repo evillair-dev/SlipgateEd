@@ -44,4 +44,7 @@ private:
 	bool rMoved;
 };
 
+// search-box autocomplete: first texture name (alphabetical) that starts with the typed text
+bool TexNameSuggest(const std::string &typed, std::string &full);
+
 #endif

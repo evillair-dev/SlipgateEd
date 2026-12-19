@@ -1614,28 +1614,78 @@ namespace Theme
 					(GetGValue(fg) * a + GetGValue(bg) * (256 - a)) >> 8, (GetBValue(fg) * a + GetBValue(bg) * (256 - a)) >> 8));
 			}
 	}
-	inline LRESULT CALLBACK SearchBoxProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
+	// inline autocomplete: grey completion after the caret, Tab / Right accepts. the provider returns
+	// the full name that starts with the typed text (false = none)
+	typedef bool (*SuggestFn)(const std::string &typed, std::string &full);
+	inline bool SearchGhost(HWND wnd, SuggestFn fn, std::string &typed, std::string &rest)
 	{
+		if (!fn)
+			return false;
+		int len = GetWindowTextLengthA(wnd);
+		DWORD a = 0, b = 0;
+		SendMessage(wnd, EM_GETSEL, (WPARAM)&a, (LPARAM)&b);
+		if (len <= 0 || len > 60 || (int)a != len || (int)b != len)
+			return false;
+		char buf[64] = "";
+		GetWindowTextA(wnd, buf, sizeof(buf));
+		typed = buf;
+		std::string full;
+		if (!fn(typed, full) || full.size() <= typed.size())
+			return false;
+		rest = full.substr(typed.size());
+		return true;
+	}
+	inline LRESULT CALLBACK SearchBoxProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR ref)
+	{
+		SuggestFn fn = (SuggestFn)ref;
 		if (msg == WM_NCDESTROY)
 			RemoveWindowSubclass(wnd, SearchBoxProc, id);
+		if (fn)
+		{
+			std::string typed, rest;
+			if (msg == WM_GETDLGCODE && SearchGhost(wnd, fn, typed, rest))
+				return DefSubclassProc(wnd, msg, wParam, lParam) | DLGC_WANTTAB;
+			if ((msg == WM_KEYDOWN && (wParam == VK_TAB || wParam == VK_RIGHT)) && SearchGhost(wnd, fn, typed, rest))
+			{
+				SetWindowTextA(wnd, (typed + rest).c_str());
+				SendMessage(wnd, EM_SETSEL, 10000, 10000);
+				return 0;
+			}
+			if (msg == WM_CHAR && wParam == VK_TAB)
+				return 0;	// no beep
+		}
 		LRESULT r = DefSubclassProc(wnd, msg, wParam, lParam);
+		if (fn && (msg == WM_CHAR || msg == WM_KEYUP || msg == WM_LBUTTONUP || msg == WM_SETTEXT || msg == WM_KILLFOCUS))
+			InvalidateRect(wnd, NULL, TRUE);	// the ghost follows the text and caret
 		if (msg == WM_PAINT || msg == WM_ERASEBKGND || msg == WM_SETFOCUS || msg == WM_KILLFOCUS || msg == WM_SIZE)
 		{
 			RECT c;
 			GetClientRect(wnd, &c);
 			HDC dc = GetDC(wnd);
 			DrawMagnifier(dc, 4, (c.bottom - 16) / 2, Field, RGB(150, 152, 155));
+			std::string typed, rest;
+			if (msg == WM_PAINT && GetFocus() == wnd && SearchGhost(wnd, fn, typed, rest))
+			{
+				LRESULT pos = SendMessage(wnd, EM_POSFROMCHAR, (WPARAM)typed.size(), 0);
+				int x = (short)LOWORD(pos), y = (short)HIWORD(pos);
+				HGDIOBJ old = SelectObject(dc, (HFONT)SendMessage(wnd, WM_GETFONT, 0, 0));
+				SetBkMode(dc, TRANSPARENT);
+				SetTextColor(dc, RGB(100, 103, 108));
+				IntersectClipRect(dc, 0, 0, c.right - 2, c.bottom);
+				TextOutA(dc, x, y, rest.c_str(), (int)rest.size());
+				SelectObject(dc, old);
+			}
 			ReleaseDC(wnd, dc);
 		}
 		return r;
 	}
 	// themed edit (one border, field colors from the parent's WM_CTLCOLOREDIT) with the magnifier
-	inline void SearchBox(HWND edit, const wchar_t *cue = L"Search...")
+	inline void SearchBox(HWND edit, const wchar_t *cue = L"Search...", SuggestFn suggest = nullptr)
 	{
 		SendMessage(edit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(24, 2));
 		if (cue)
 			SendMessageW(edit, 0x1501 /*EM_SETCUEBANNER*/, TRUE, (LPARAM)cue);
-		SetWindowSubclass(edit, SearchBoxProc, 7, 0);
+		SetWindowSubclass(edit, SearchBoxProc, 7, (DWORD_PTR)suggest);
 	}
 
 	// a draggable gap: dark strip with a short grip in the middle
