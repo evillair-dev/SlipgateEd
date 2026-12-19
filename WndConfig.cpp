@@ -1093,52 +1093,71 @@ static void Pref_LayoutEditor(HWND p)
 		Theme::DarkChild(e, 0);
 		L.Place(id, x + 390, w);
 	};
-	const int x2 = x + 260;
 	L.Heading("Editing");
-	L.Label("Map Size");
-	L.Place(IDC_COMBO_MAPSIZE, x, 160);
-	L.Unit("units", x + 168);
-	L.Static(IDC_PREF_LABEL, "New map format", x2, L.y, 124, L.rowH, SS_RIGHT | SS_CENTERIMAGE);
-	{ static const char *const it[] = { "Standard", "Valve220" }; combo(IDC_PREF_NEWFORMAT, 110, it, 2); }
-	L.Next();
-	L.Label("Undo Levels");
-	L.Place(IDC_EDIT_UNDOLEVELS, x, 80);
-	L.Spin(IDC_SPIN_UNDOLEVELS, IDC_EDIT_UNDOLEVELS);
-	L.Static(IDC_PREF_LABEL, "Clone distance", x2, L.y, 124, L.rowH, SS_RIGHT | SS_CENTERIMAGE);
-	{ static const char *const it[] = { "0", "16", "32", "64" }; combo(IDC_PREF_CLONEDIST, 70, it, 4); }
-	L.Unit("units", x + 468, 60);
-	L.Next();
-	L.Label("Autosave");
-	SetDlgItemTextA(p, IDC_CHECK_AUTOSAVE, "Every");
-	L.Place(IDC_CHECK_AUTOSAVE, x, 64, 22);
-	L.Place(IDC_EDIT_AUTOSAVE, x + 66, 70);
-	L.Spin(IDC_SPIN_AUTOSAVE, IDC_EDIT_AUTOSAVE);
-	L.Unit("minutes", x + 144);
-	{
-		HWND c = CreateWindowExA(0, "BUTTON", "Clone toward mouse", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-			x2 + 130, L.y + 3, 190, 22, p, (HMENU)(INT_PTR)IDC_PREF_CLONEMOUSE, g_qeglobals.d_hInstance, NULL);
-		SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
-		Theme::DarkChild(c, 0);	// made after the page was themed: the dark check box
+	{	// two columns like the other pages: map settings left, saving + cloning right
+		const int lx[2] = { 20, 380 }, lw = 120;
+		const int cx[2] = { lx[0] + lw + 8, lx[1] + lw + 8 };
+		auto lab = [&](const char *t, int col) {
+			L.Static(IDC_PREF_LABEL, t, lx[col], L.y, lw, L.rowH, SS_RIGHT | SS_CENTERIMAGE);
+		};
+		auto unit = [&](const char *t, int col, int dx, int w) {
+			L.Static(IDC_PREF_LABEL, t, cx[col] + dx, L.y, w, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+		};
+		auto mkcheck = [&](int id) {
+			if (GetDlgItem(p, id)) return;
+			HWND c = CreateWindowExA(0, "BUTTON", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+				0, 0, 10, 22, p, (HMENU)(INT_PTR)id, g_qeglobals.d_hInstance, NULL);
+			SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+			Theme::DarkChild(c, 0);	// made after the page was themed: the dark check box
+		};
+		auto chk = [&](int id, int col, const char *text = NULL) {
+			if (text) SetDlgItemTextA(p, id, text);
+			SetWindowPos(GetDlgItem(p, id), NULL, cx[col] - 4, L.y + (L.checkH - 22) / 2, 250, 22, SWP_NOZORDER | SWP_NOACTIVATE);
+		};
+		L.y += 4;
+		// row 1
+		lab("Map Size", 0);
+		L.Place(IDC_COMBO_MAPSIZE, cx[0], 150);
+		unit("units", 0, 158, 50);
+		lab("Autosave", 1);
+		SetDlgItemTextA(p, IDC_CHECK_AUTOSAVE, "Every");
+		L.Place(IDC_CHECK_AUTOSAVE, cx[1], 56, 22);
+		L.Place(IDC_EDIT_AUTOSAVE, cx[1] + 58, 64);
+		L.Spin(IDC_SPIN_AUTOSAVE, IDC_EDIT_AUTOSAVE);
+		unit("minutes", 1, 130, 60);
+		L.Next();
+		// row 2
+		lab("New map format", 0);
+		{ static const char *const it[] = { "Standard", "Valve220" }; combo(IDC_PREF_NEWFORMAT, 110, it, 2); }
+		L.Place(IDC_PREF_NEWFORMAT, cx[0], 110);
+		lab("Backups", 1);
+		{ static const char *const it[] = { "Off", "1", "2", "3", "4", "5", "6", "7", "8", "9" }; combo(IDC_PREF_BACKUPS, 70, it, 10); }
+		L.Place(IDC_PREF_BACKUPS, cx[1], 70);
+		unit("copies (.bak1, .bak2 ...)", 1, 78, 150);
+		L.Next();
+		// row 3
+		lab("Undo Levels", 0);
+		L.Place(IDC_EDIT_UNDOLEVELS, cx[0], 80);
+		L.Spin(IDC_SPIN_UNDOLEVELS, IDC_EDIT_UNDOLEVELS);
+		lab("Clone distance", 1);
+		{ static const char *const it[] = { "0", "16", "32", "64" }; combo(IDC_PREF_CLONEDIST, 70, it, 4); }
+		L.Place(IDC_PREF_CLONEDIST, cx[1], 70);
+		unit("units", 1, 78, 60);
+		L.Next();
+		L.y += 4;
+		// options: left = editing behaviour, right = cloning and startup
+		mkcheck(IDC_PREF_GIZMOS);
+		mkcheck(IDC_PREF_CLONEMOUSE);
+		chk(IDC_CHECK_VFEEXCLUSIVE, 0);
+		chk(IDC_PREF_CLONEMOUSE, 1, "Clone toward mouse");
+		L.y += L.checkH;
+		chk(IDC_CHECK_BRUSHPRECISION, 0);
+		chk(IDC_CHECK_LOADLASTMAP, 1);
+		L.y += L.checkH;
+		chk(IDC_PREF_GIZMOS, 0, "Translate gizmo (W)");
+		chk(IDC_CHECK_LOGCONSOLE, 1);
+		L.y += L.checkH;
 	}
-	L.Next();
-	L.Label("Backups");
-	L.Static(IDC_PREF_LABEL, "Keep", x2, L.y, 124, L.rowH, SS_RIGHT | SS_CENTERIMAGE);
-	{ static const char *const it[] = { "Off", "1", "2", "3", "4", "5", "6", "7", "8", "9" }; combo(IDC_PREF_BACKUPS, 70, it, 10); }
-	L.Unit("copies (.bak1, .bak2 ...)", x + 468, 150);
-	L.Next();
-	L.Check(IDC_CHECK_VFEEXCLUSIVE);
-	L.Check(IDC_CHECK_BRUSHPRECISION);
-	L.Check(IDC_CHECK_LOADLASTMAP);
-	L.Check(IDC_CHECK_LOGCONSOLE);
-	if (!GetDlgItem(p, IDC_PREF_GIZMOS))
-	{
-		HWND c = CreateWindowExA(0, "BUTTON", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-			0, 0, 10, 22, p, (HMENU)(INT_PTR)IDC_PREF_GIZMOS, g_qeglobals.d_hInstance, NULL);
-		SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
-		Theme::DarkChild(c, 0);
-	}
-	L.Check(IDC_PREF_GIZMOS, "Translate gizmo (W)");
-
 
 	L.Heading("Camera");
 	// mouse turn (MouseSpeed) and camera speed (CameraSpeed) as sliders; the old
