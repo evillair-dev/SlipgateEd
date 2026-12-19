@@ -6,6 +6,8 @@
 #include "EntFilter.h"
 #include "qe3.h"
 #include "map.h"
+#include "SafeSave.h"
+#include "Theme.h"
 #include "select.h"
 #include "points.h"
 
@@ -207,6 +209,18 @@ void QE_Init ()
 
 	// sikk - Update User Interface
 	WndMain_UpdateMenu();
+
+	// an unnamed map left an autosave behind: the last session ended without saving
+	if (!g_project.autosaveFile.empty() && SafeSave::MTime(g_project.autosaveFile))
+	{
+		if (Theme::Message(g_hwndMain, _S("An autosave of an unsaved map from %s was found. Restore it?") << SafeSave::TimeText(SafeSave::MTime(g_project.autosaveFile)),
+			"Recover map", MB_YESNO | MB_ICONQUESTION) == IDYES)
+		{
+			g_map.Load("", g_project.autosaveFile);
+			return;
+		}
+		SafeSave::Remove(g_project.autosaveFile);
+	}
 
 	// check command line for a map to load at startup
 	char szMap[_MAX_PATH];
@@ -672,11 +686,14 @@ QE_SaveMap
 */
 void QE_SaveMap()
 {
-	if (!g_map.hasFilename)
+	const bool wasUntitled = !g_map.hasFilename;
+	if (wasUntitled)
 		if (!Dlg_MapSaveAs())
 			return;
 	
 	g_map.Save();	// ignore region
+	if (wasUntitled)
+		SafeSave::Remove(g_project.autosaveFile);
 	g_cmdQueue.SetSaved();
 	g_map.autosaveTime = clock();
 
@@ -693,33 +710,42 @@ If x minutes have passed since making a change and the map hasn't been saved, sa
 */
 void QE_CheckAutoSave ()
 {
-	//static clock_t s_start;
-	clock_t        now;
+	static clock_t s_last = 0;
+	static bool s_dirty = false;
 
-	if (!g_cfgEditor.Autosave)	// sikk - Preferences Dialog
+	if (!g_cfgEditor.Autosave)
 		return;
-	if (!g_cmdQueue.IsModified() || g_map.autosaveTime == -1)
-		return;
-
-	now = clock();
-
-	if (!g_map.autosaveTime)
+	if (!g_cmdQueue.IsModified())
 	{
-		g_map.autosaveTime = now;
+		if (s_dirty)	// back to the saved state (undo): the side file is stale
+			SafeSave::Remove(SafeSave::AutosavePath(g_map.hasFilename, g_map.name, g_project.autosaveFile));
+		s_dirty = false;
 		return;
 	}
 
-	if (now - g_map.autosaveTime > (CLOCKS_PER_SEC * 60 * g_cfgEditor.AutosaveTime))	// sikk - Preferences Dialog
+	clock_t now = clock();
+	if (!s_dirty)	// the timer starts at the first unsaved change, and no command resets it
 	{
-		Log::Print("Autosaving...\n");
-		WndMain_Status("Autosaving...", 0);
+		s_dirty = true;
+		s_last = now;
+		return;
+	}
 
-		g_map.Save(g_project.autosaveFile);
-
-		Log::Print("Autosave successful.\n");
-		WndMain_Status("Autosave successful.", 0);
-
-		g_map.autosaveTime = -1;
+	if (now - s_last > (CLOCKS_PER_SEC * 60 * g_cfgEditor.AutosaveTime))
+	{
+		s_last = now;
+		try
+		{
+			g_map.Save(SafeSave::AutosavePath(g_map.hasFilename, g_map.name, g_project.autosaveFile), true);
+			const std::string as = SafeSave::AutosavePath(g_map.hasFilename, g_map.name, g_project.autosaveFile);
+			Log::Print((std::string("Autosaved ") + std::filesystem::path(as).filename().string() + "\n").c_str());
+			WndMain_Status("Autosaved.", 0);
+			WndMain_UpdateWindows(W_CONSOLE);
+		}
+		catch (...)
+		{
+			Log::Warning("Autosave failed.");
+		}
 	}
 }
 

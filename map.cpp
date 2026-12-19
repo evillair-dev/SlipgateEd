@@ -17,6 +17,7 @@
 #include "Layers.h"
 #include "Groups.h"
 #include "IO.h"
+#include "SafeSave.h"
 
 #include "CameraView.h"
 #include "GridView.h"
@@ -133,17 +134,13 @@ void Map::Save()
 	Save(name);
 }
 
-void Map::Save(const std::string& filename)
+void Map::Save(const std::string& filename, bool autosave)
 {
-//	if (!use_region)
-	{
-		if (IO::FileExists(filename))
-			IO::RenameFile(filename, IO::ChangeExtension(filename, "bak"));
-	}
-
-	std::ofstream fOut(filename, std::ios::out | std::ios::trunc);
+	// written whole to a temp file first: a failed or interrupted save leaves the old map untouched
+	const std::string tmp = filename + ".tmp";
+	std::ofstream fOut(tmp, std::ios::out | std::ios::trunc);
 	if (fOut.fail())
-		Error(_S("Couldn't write to %s!\n") << filename);
+		Error(_S("Couldn't write to %s!\n") << tmp);
 
 	//if (use_region)
 	//	RegionAdd();
@@ -157,13 +154,37 @@ void Map::Save(const std::string& filename)
 	MapWriter mOut;
 	mOut.WriteMap(*this, fOut);
 
+	fOut.flush();
+	bool wrote = !fOut.fail();
 	fOut.close();
+	wrote = wrote && !fOut.fail();
 
 	//if (use_region)
 	//	RegionRemove();
 
+	std::error_code ec;
+	if (!wrote || std::filesystem::file_size(tmp, ec) == 0 || ec)
+	{
+		SafeSave::Remove(tmp);
+		Error(_S("Saving %s failed (disk full?). The existing file was not changed.\n") << filename);
+	}
+
+	if (!autosave)
+		SafeSave::RotateBackups(filename, g_cfgEditor.BackupCount);
+	if (!SafeSave::Replace(tmp, filename))
+	{
+		SafeSave::Remove(tmp);
+		Error(_S("Couldn't replace %s! The existing file was not changed.\n") << filename);
+	}
+
+	if (autosave)
+	{
+		return;
+	}
+
+	SafeSave::Remove(SafeSave::AutosavePath(true, filename, ""));	// saved: nothing left to recover
 	MapState::Store(filename);	// also files a Save As under its new name
-	Log::Print("Saved.\n");
+	Log::Print(_S("Saved %s\n") << std::filesystem::path(filename).filename().string());
 	WndMain_Status("Saved.", 0);
 }
 
@@ -231,12 +252,32 @@ load wads
 build brush data
 ================
 */
-void Map::Load(const std::string& filename)
+void Map::Load(const std::string& filename, const std::string& contentFrom)
 {
 	bool bSnapCheck = false;
 	double loadStart = Sys_DoubleTime();
 
 	Log::PrintColor(_S("\nLoading map %s\n") << filename, Log::AccentColor);
+
+	// an autosave newer than the map means the last session ended without saving
+	std::string src = contentFrom.empty() ? filename : contentFrom;
+	bool recovered = !contentFrom.empty();
+	if (contentFrom.empty() && !filename.empty())
+	{
+		const std::string as = SafeSave::AutosavePath(true, filename, "");
+		time_t ta = SafeSave::MTime(as);
+		if (ta && ta > SafeSave::MTime(filename))
+		{
+			if (Theme::Message(GetActiveWindow(), _S("An autosave from %s is newer than this map. Restore it?") << SafeSave::TimeText(ta),
+				"Recover map", MB_YESNO | MB_ICONQUESTION) == IDYES)
+			{
+				src = as;
+				recovered = true;
+			}
+			else
+				SafeSave::Remove(as);
+		}
+	}
 
 	Sys_BeginWait();
 
@@ -253,7 +294,7 @@ void Map::Load(const std::string& filename)
 	// but leaves a ton of freed space in brush/face pools, and never at the end
 	Entity elist;
 	Brush blist;
-	if (!LoadFromFile(filename, elist, blist))
+	if (!LoadFromFile(src, elist, blist))
 	{
 		Log::Error(_S("Couldn't load %s") << filename);
 		if (bSnapCheck)
@@ -264,7 +305,7 @@ void Map::Load(const std::string& filename)
 
 	Free();
 	name = filename;
-	hasFilename = true;
+	hasFilename = !filename.empty();
 
 	// now merge the fully loaded data into the scene
 	elist.MergeListIntoList(&entities);
@@ -402,7 +443,8 @@ void Map::Load(const std::string& filename)
 
 	SanityCheck();
 
-	MapState::Restore(name);
+	if (hasFilename)
+		MapState::Restore(name);
 	WndMain_UpdateWindows(W_ALL);
 	WndMain_SetInspectorMode(W_TEXTURE);
 
@@ -418,6 +460,12 @@ void Map::Load(const std::string& filename)
 		counts += (const std::string &)(_S(", %i layer%s") << layers << (layers == 1 ? "" : "s"));
 	Log::Print((counts + "\n").c_str());
 	Log::PrintColor(_S("Map loaded in %2 s (brushes built in %3 s)\n") << (Sys_DoubleTime() - loadStart) << buildTime, Log::GoodColor);
+	if (recovered)
+	{
+		Layers::dirty = true;	// not saved yet: the title shows *, closing asks
+		WndMain_UpdateTitle();
+		Log::Warning("Restored from autosave. Save to keep it.");
+	}
 
 	Sys_EndWait();
 }

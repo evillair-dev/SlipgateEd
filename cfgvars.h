@@ -70,6 +70,7 @@ struct qecfgEditor_t
 	bool LogConsole;
 	bool LoadLastMap;
 	int	AutosaveTime;
+	int	BackupCount;	// rolling .bakN copies kept on save, 0 = none
 	bool Autosave;
 
 	int	MapSize;

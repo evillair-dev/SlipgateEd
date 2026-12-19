@@ -60,9 +60,9 @@ public:
 
 	void	New();
 	void	Save();	// does not change name
-	void	Save(const std::string& filename);	// changes map name to filename
+	void	Save(const std::string& filename, bool autosave = false);	// atomic; autosave = no backups, no state, no messages
 	void	SaveSelection(const std::string& filename);
-	void	Load(const std::string& filename);
+	void	Load(const std::string& filename, const std::string& contentFrom = "");	// contentFrom: read this file but keep filename as the map's name (recovery)
 
 	void	Free();
 	Entity* CreateWorldspawn();

@@ -142,7 +142,8 @@ ConfigVarString	cfgv_QuakePath(g_cfgEditor.QuakePath, "QuakePath", "c:/quake/");
 ConfigVarBool	cfgv_LogConsole(g_cfgEditor.LogConsole, "LogConsole", 1);	// on for the betas: testers can send sge.log
 ConfigVarBool	cfgv_LoadLastMap(g_cfgEditor.LoadLastMap, "LoadLastMap", 1);
 ConfigVarInt	cfgv_AutosaveTime(g_cfgEditor.AutosaveTime, "AutosaveTime", 5);
-ConfigVarBool	cfgv_Autosave(g_cfgEditor.Autosave, "Autosave", 0);
+ConfigVarBool	cfgv_Autosave(g_cfgEditor.Autosave, "Autosave", 1);
+ConfigVarInt	cfgv_BackupCount(g_cfgEditor.BackupCount, "BackupCount", 3);
 
 ConfigVarInt	cfgv_MapSize(g_cfgEditor.MapSize, "MapSize", 8192);
 ConfigVarInt	cfgv_UndoLevels(g_cfgEditor.UndoLevels, "UndoLevels", 32);
@@ -154,6 +155,7 @@ ConfigVarBool	cfgv_CubicClip(g_cfgEditor.CubicClip, "CubicClip", 1);
 ConfigVarInt	cfgv_CubicScale(g_cfgEditor.CubicScale, "CubicScale", 32);
 ConfigVarInt	cfgv_CameraSpeed(g_cfgEditor.CameraSpeed, "CameraSpeed", 1024);
 ConfigVarInt	cfgv_MouseSpeed(g_cfgEditor.MouseSpeed, "MouseSpeed", 100);
+ConfigVarInt	cfgv_NameDist(g_cfgEditor.NameDist, "NameDistance", 1024);
 ConfigVarBool	cfgv_NewMapValve(g_cfgEditor.NewMapValve, "NewMapValve", 1);
 ConfigVarBool	cfgv_CloneToMouse(g_cfgEditor.CloneToMouse, "CloneToMouse", 1);
 ConfigVarBool	cfgv_TransformGizmos(g_cfgEditor.TransformGizmos, "TransformGizmos", 0);
@@ -166,6 +168,7 @@ ConfigVar* const cfgEditorVars[] = {
 	&cfgv_LoadLastMap,
 	&cfgv_AutosaveTime,
 	&cfgv_Autosave,
+	&cfgv_BackupCount,
 
 	&cfgv_MapSize,
 	&cfgv_UndoLevels,
@@ -177,6 +180,7 @@ ConfigVar* const cfgEditorVars[] = {
 	&cfgv_CubicScale,
 	&cfgv_CameraSpeed,
 	&cfgv_MouseSpeed,
+	&cfgv_NameDist,
 	&cfgv_NewMapValve,
 	&cfgv_CloneToMouse,
 	&cfgv_TransformGizmos,

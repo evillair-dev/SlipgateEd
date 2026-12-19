@@ -13,6 +13,7 @@ FILE DIALOGS
 #include "Theme.h"
 
 #include "map.h"
+#include "SafeSave.h"
 #include "Command.h"
 #include "FilePick.h"
 
@@ -37,8 +38,12 @@ ConfirmModified
 */
 bool ConfirmModified()
 {
+	const std::string autosave = SafeSave::AutosavePath(g_map.hasFilename, g_map.name, g_project.autosaveFile);
 	if (!g_cmdQueue.IsModified())
+	{
+		SafeSave::Remove(autosave);
 		return true;
+	}
 
 	switch (Theme::Message(g_hwndMain, 
 		_S("Save Changes to %s?") << (g_map.name.empty() ? "untitled" : g_map.name), 
@@ -49,6 +54,7 @@ bool ConfirmModified()
 		QE_SaveMap();
 		return true;
 	case IDNO:
+		SafeSave::Remove(autosave);	// discarded on purpose: don't offer it back
 		return true;
 	case IDCANCEL:
 		return false;

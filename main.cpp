@@ -304,6 +304,10 @@ void Main_Loop()
 #endif
 			Sys_DeltaTime();
 			QuickLight::Poll();
+			{	// WM_TIMER is starved while the views keep repainting: check the autosave here too
+				static DWORD s_autoTick = 0;
+				if (GetTickCount() - s_autoTick > 1000) { s_autoTick = GetTickCount(); QE_CheckAutoSave(); }
+			}
 			while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
 			{
 				Main_HandleMWheel(msg);

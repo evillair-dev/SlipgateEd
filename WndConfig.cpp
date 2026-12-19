@@ -708,6 +708,7 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_SHADE		4929	// 3D shading slider: 0-10 = 0-100%
 #define IDC_PREF_SHADEVAL	4930
 #define IDC_PREF_CLONEMOUSE	4940	// clone toward mouse checkbox
+#define IDC_PREF_BACKUPS	4985	// backups kept per map: combo Off, 1-9
 #define IDC_PREF_CLONEDIST	4941	// clone distance edit
 #define IDC_PREF_GIZMOS	4975	// transform gizmos on W/Q/R
 #define IDC_PREF_GHOSTANIM	4977	// animate links and ghosts
@@ -1119,6 +1120,11 @@ static void Pref_LayoutEditor(HWND p)
 		SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
 		Theme::DarkChild(c, 0);	// made after the page was themed: the dark check box
 	}
+	L.Next();
+	L.Label("Backups");
+	L.Static(IDC_PREF_LABEL, "Keep", x2, L.y, 124, L.rowH, SS_RIGHT | SS_CENTERIMAGE);
+	{ static const char *const it[] = { "Off", "1", "2", "3", "4", "5", "6", "7", "8", "9" }; combo(IDC_PREF_BACKUPS, 70, it, 10); }
+	L.Unit("copies (.bak1, .bak2 ...)", x + 468, 150);
 	L.Next();
 	L.Check(IDC_CHECK_VFEEXCLUSIVE);
 	L.Check(IDC_CHECK_BRUSHPRECISION);
@@ -1963,6 +1969,7 @@ void WndCfg_EditorToWnd(const qecfgEditor_t &ed)
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_AUTOSAVE, BM_SETCHECK, (ed.Autosave ? BST_CHECKED : BST_UNCHECKED), 0);
 	sprintf(sz, "%d", (int)ed.AutosaveTime);
 	SetDlgItemText(hwndCfgEditor, IDC_EDIT_AUTOSAVE, sz);
+	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_BACKUPS, CB_SETCURSEL, min(max(0, (int)ed.BackupCount), 9), 0);
 
 	// TexProjectionMode is in the surface dlg
 
@@ -2084,6 +2091,7 @@ void WndCfg_WndToConfigEditor(qecfgEditor_t &cfgEd)
 
 	cfgEd.Autosave = SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_AUTOSAVE, BM_GETCHECK, 0, 0) != 0;
 	cfgEd.AutosaveTime = GetDialogInt(hwndCfgEditor, IDC_EDIT_AUTOSAVE);
+	cfgEd.BackupCount = max(0, (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_BACKUPS, CB_GETCURSEL, 0, 0));
 
 	cfgEd.UndoLevels = GetDialogInt(hwndCfgEditor, IDC_EDIT_UNDOLEVELS);
 	g_cmdQueue.SetSize((int)cfgEd.UndoLevels);
@@ -2645,6 +2653,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			case IDC_PREF_TBALIGN:
 			case IDC_PREF_NEWFORMAT:
 			case IDC_PREF_CLONEDIST:
+			case IDC_PREF_BACKUPS:
 			case IDC_COMBO_MAPSIZE:
 				g_needApply = true;
 				return TRUE;
@@ -2829,6 +2838,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 			{ IDC_PREF_GIZMOS, "W shows a move gizmo on the selection in the 3D and 2D views; press W again to hide it. Drag an arrow to move along that axis, snapped to the grid." },
 			{ IDC_PREF_CLONEMOUSE, "Space clones to the side the mouse is on (2D: X or Y axis; 3D: nearest horizontal axis). Off: always the same direction." },
 			{ IDC_PREF_NEWFORMAT, "Texture format of new maps. Valve220 allows skewed and free-angle textures; Standard works with every compiler." },
+			{ IDC_PREF_BACKUPS, "On every save the previous file is kept as map.bak1 (older ones shift to .bak2, ...). Saves go to a temp file first, so a failed save never damages the map. Autosaves go to map.map.autosave and are offered back after a crash." },
 			{ IDC_PREF_CLONEDIST, "How far Space moves the clone, in units. 0 = clone in place." },
 			{ IDC_CHECK_BRUSHPRECISION, "Keeps brush plane points as decimals instead of rounding them to whole numbers: when saving, and also while editing with Grid Snap on (the editor no longer snaps the planes of existing brushes). Needed to keep decimal brushes, such as Quarry bends, exact. Some compilers and engines may not read decimal plane points." },
 		};
