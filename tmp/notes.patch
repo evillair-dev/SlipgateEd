@@ -1,0 +1,153 @@
+--- a/cfgvars.h
++++ b/cfgvars.h
+@@ -55,6 +55,7 @@
+ 	bool	ShowWorkzone;
+ 	bool	ShowAngles;
+ 	bool	ShowGroupNames;
++	bool	ShowNotes;		// editor_text notes in 3D
+ 	bool	ShowGroupWire;	// the purple wireframe over grouped brushes in 3D
+ 	bool	HideOccluded;	// vertex/edge/face mode in 3D: hide the handles and outline lines behind the surface
+ 	bool	ShowMonsterHulls;
+--- a/config.cpp
++++ b/config.cpp
+@@ -75,6 +75,7 @@
+ ConfigVarBool	cfgv_ShowAngles(g_cfgUI.ShowAngles, "ShowAngles", 1);
+ ConfigVarBool	cfgv_ShowGroupNames(g_cfgUI.ShowGroupNames, "ShowGroupNames", 1);
+ ConfigVarBool	cfgv_ShowGroupWire(g_cfgUI.ShowGroupWire, "ShowGroupWire", 1);
++ConfigVarBool	cfgv_ShowNotes(g_cfgUI.ShowNotes, "ShowNotes", 1);
+ ConfigVarBool	cfgv_HideOccluded(g_cfgUI.HideOccluded, "HideOccluded", 1);
+ ConfigVarBool	cfgv_ShowMonsterHulls(g_cfgUI.ShowMonsterHulls, "ShowMonsterHulls", 0);
+ ConfigVarBool	cfgv_TextureLock(g_cfgUI.TextureLock, "TextureLock", 1);
+@@ -129,6 +130,7 @@
+ 	&cfgv_ShowAngles,
+ 	&cfgv_ShowGroupNames,
+ 	&cfgv_ShowGroupWire,
++	&cfgv_ShowNotes,
+ 	&cfgv_HideOccluded,
+ 	&cfgv_ShowMonsterHulls,
+ 
+--- a/resource.h
++++ b/resource.h
+@@ -255,6 +255,7 @@
+ #define ID_GENERATE_TERRAIN             41107
+ #define ID_VIEW_HIDEOCCLUDED            41108
+ #define ID_VIEW_SHOWGROUPWIRE           41109
++#define ID_VIEW_SHOWNOTES               41130
+ #define ID_TEXTURES_LOADBSP             41120
+ #define ID_TOOLS_EXTRACTWAD             41121
+ #define ID_VIEW_SHOWSKIP                40998
+--- a/win_qe3.rc
++++ b/win_qe3.rc
+@@ -103,6 +103,7 @@
+             MENUITEM "Show &Angles",                ID_VIEW_SHOWANGLES, CHECKED
+             MENUITEM "Group &Names",                ID_VIEW_SHOWGROUPNAMES, CHECKED
+             MENUITEM "Group &Wireframe",            ID_VIEW_SHOWGROUPWIRE, CHECKED
++            MENUITEM "Show Note&s",                 ID_VIEW_SHOWNOTES, CHECKED
+             MENUITEM "&Monster Hulls",              ID_VIEW_SHOWMONSTERHULLS
+             MENUITEM "Show Entities as &Boxes",     ID_VIEW_SHOWBOXES
+             MENUITEM "&Fog",                        ID_VIEW_FOG
+--- a/WndMain_Menu.cpp
++++ b/WndMain_Menu.cpp
+@@ -286,6 +286,10 @@
+ 		g_cfgUI.ShowGroupNames ^= true;
+ 		WndMain_UpdateWindows(W_CAMERA);
+ 		break;
++	case ID_VIEW_SHOWNOTES:
++		g_cfgUI.ShowNotes ^= true;
++		WndMain_UpdateWindows(W_XY | W_CAMERA);
++		break;
+ 	case ID_VIEW_SHOWGROUPWIRE:
+ 		g_cfgUI.ShowGroupWire ^= true;
+ 		WndMain_UpdateWindows(W_CAMERA);
+@@ -1132,6 +1136,7 @@
+ 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWANGLES, g_cfgUI.ShowAngles);
+ 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPNAMES, g_cfgUI.ShowGroupNames);
+ 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPWIRE, g_cfgUI.ShowGroupWire);
++	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWNOTES, g_cfgUI.ShowNotes);
+ 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMONSTERHULLS, g_cfgUI.ShowMonsterHulls);
+ 	EnableMenuItem(hMenu, ID_ARRAY_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
+ 	EnableMenuItem(hMenu, ID_GENERATE_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
+--- a/entity.cpp
++++ b/entity.cpp
+@@ -9,6 +9,7 @@
+ #include "StringFormatter.h"
+ //#include "map.h"
+ #include "select.h"
++#include "Notes.h"
+ //#include "CameraView.h"
+ #include "CmdCreateBrushEntity.h"
+ #include "CmdCreatePointEntity.h"
+@@ -296,6 +297,8 @@
+ */
+ bool Entity::IsFiltered() const
+ {
++	if (!g_cfgUI.ShowNotes && Notes::IsNote(this))
++		return true;
+ 	if (VIEWFILTER_NOW & (showflags | eclass->showFlags))
+ 	 	return true;
+ 
+--- a/CameraRenderer.cpp
++++ b/CameraRenderer.cpp
+@@ -22,6 +22,7 @@
+ #include "QuickLight.h"
+ #include "LightStyle.h"
+ #include "Terrain.h"
++#include "Notes.h"
+ 
+ #include <glm/gtc/matrix_transform.hpp>
+ 
+@@ -1939,6 +1940,7 @@
+ 	if (!g_bGameViewNow)
+ 		DrawGroups();
+ 	EntGhost_Draw3D();
++	Notes::Draw3D();
+ 	if (g_qeglobals.d_nPointfileDisplayList)
+ 		Pointfile_Draw();
+ 	if (!g_bGameViewNow)
+--- a/MapWriter.cpp
++++ b/MapWriter.cpp
+@@ -12,6 +12,7 @@
+ #include "select.h"
+ #include "Layers.h"
+ #include "Groups.h"
++#include "Notes.h"
+ 
+ #include <fstream>
+ #include <algorithm>
+@@ -40,7 +41,7 @@
+ 				WriteLayer(i, map, out);
+ 		WriteGroups(map, out);
+ 		for (Entity* e = map.entities.Next(); e != &map.entities; e = e->Next())
+-			if (!forCompile || !Layers::IsOmitted(Layers::EntityLayer(e)))
++			if ((!forCompile || !Layers::IsOmitted(Layers::EntityLayer(e))) && !(forCompile && Notes::IsNote(e)))
+ 				WriteCompleteEntity(*e, map, out);
+ 		return;
+ 	}
+--- a/FgdReader.cpp
++++ b/FgdReader.cpp
+@@ -10,6 +10,7 @@
+ #include "IO.h"
+ #include "qedefs.h"
+ #include "FgdReader.h"
++#include "Notes.h"
+ #include "TextFileReader.h"
+ #include "EntClass.h"
+ #include "ModelSpecs.h"
+@@ -32,6 +33,17 @@
+ 		files.push_back(path);
+ 	for (auto &file : files)
+ 		ReadFile(file);
++	// the built-in note class (editor_text), unless a file defines it
++	if (!classes.count(Fgd_Lower(Notes::ClassName)))
++	{
++		Fgd::File parsed;
++		Fgd::Parse(Notes::FgdText, parsed);
++		for (auto &c : parsed.classes)
++		{
++			names.push_back(c.name);
++			classes[Fgd_Lower(c.name)] = c;
++		}
++	}
+ }
+ 
+ void FgdReader::ReadFile(const std::string& file)

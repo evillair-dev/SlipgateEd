@@ -10,6 +10,7 @@
 #include "IO.h"
 #include "qedefs.h"
 #include "FgdReader.h"
+#include "Notes.h"
 #include "TextFileReader.h"
 #include "EntClass.h"
 #include "ModelSpecs.h"
@@ -32,6 +33,17 @@ void FgdReader::ReadFromPath(const std::string& path)
 		files.push_back(path);
 	for (auto &file : files)
 		ReadFile(file);
+	// the built-in note class (editor_text), unless a file defines it
+	if (!classes.count(Fgd_Lower(Notes::ClassName)))
+	{
+		Fgd::File parsed;
+		Fgd::Parse(Notes::FgdText, parsed);
+		for (auto &c : parsed.classes)
+		{
+			names.push_back(c.name);
+			classes[Fgd_Lower(c.name)] = c;
+		}
+	}
 }
 
 void FgdReader::ReadFile(const std::string& file)

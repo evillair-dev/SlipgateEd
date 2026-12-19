@@ -12,6 +12,7 @@
 #include "Layers.h"
 #include "select.h"
 #include "LightStyle.h"
+#include "Notes.h"
 
 bool g_bBoxEntities = false;	// View > Toggle > Show Entities as Boxes (GrayBox always does)
 bool g_bAnimModels = false;	// View > Toggle > Animate Models
@@ -809,6 +810,8 @@ void Brush::Draw ()
 	if (owner->IsPoint())
 	{
 		g_bModelDrawn = false;
+		if (Notes::IsNote(owner))
+			return;	// drawn as a pyramid by Notes::Draw3D
 		const bool teleDest = Brush_IsTeleDest(owner);
 		if (teleDest)
 		{

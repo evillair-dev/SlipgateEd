@@ -609,7 +609,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_LIFT, "Lift");
 		AppendMenuA(genMenu, MF_STRING, ID_GENERATE_MOVINGPLAT, "Moving Platform");
 		AppendMenuA(genMenu, MF_SEPARATOR, 0, NULL);
-		AppendMenuA(genMenu, on(Curves::CanOpen() && !Curves::active), ID_GENERATE_PIPE, "Pipe...");
+		AppendMenuA(genMenu, on(Curves::CanOpen() && !Curves::active), ID_GENERATE_PIPE, "Pipe..."); 
 		AppendMenuA(genMenu, on(Terrain::CanOpen() || Terrain::active), ID_GENERATE_TERRAIN, "Terrain... (experimental)");
 		AppendMenuA(menu, MF_POPUP, (UINT_PTR)genMenu, "Generate");
 	}

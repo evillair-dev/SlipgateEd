@@ -12,6 +12,7 @@
 #include "select.h"
 #include "Layers.h"
 #include "Groups.h"
+#include "Notes.h"
 
 #include <fstream>
 #include <algorithm>
@@ -40,7 +41,7 @@ void MapWriter::WriteMap(Map& map, std::ostream& out, const int subset)
 				WriteLayer(i, map, out);
 		WriteGroups(map, out);
 		for (Entity* e = map.entities.Next(); e != &map.entities; e = e->Next())
-			if (!forCompile || !Layers::IsOmitted(Layers::EntityLayer(e)))
+			if ((!forCompile || !Layers::IsOmitted(Layers::EntityLayer(e))) && !(forCompile && Notes::IsNote(e)))
 				WriteCompleteEntity(*e, map, out);
 		return;
 	}

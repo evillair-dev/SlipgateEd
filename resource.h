@@ -256,6 +256,7 @@
 #define ID_GENERATE_PIPE                41112
 #define ID_VIEW_HIDEOCCLUDED            41108
 #define ID_VIEW_SHOWGROUPWIRE           41109
+#define ID_VIEW_SHOWNOTES               41130
 #define ID_TEXTURES_LOADBSP             41120
 #define ID_TOOLS_EXTRACTWAD             41121
 #define ID_VIEW_SHOWSKIP                40998

@@ -9,6 +9,7 @@
 #include "StringFormatter.h"
 //#include "map.h"
 #include "select.h"
+#include "Notes.h"
 //#include "CameraView.h"
 #include "CmdCreateBrushEntity.h"
 #include "CmdCreatePointEntity.h"
@@ -296,6 +297,8 @@ Entity::IsFiltered
 */
 bool Entity::IsFiltered() const
 {
+	if (!g_cfgUI.ShowNotes && Notes::IsNote(this))
+		return true;
 	if (VIEWFILTER_NOW & (showflags | eclass->showFlags))
 	 	return true;
 

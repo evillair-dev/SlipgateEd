@@ -55,6 +55,7 @@ struct qecfgUI_t
 	bool	ShowWorkzone;
 	bool	ShowAngles;
 	bool	ShowGroupNames;
+	bool	ShowNotes;		// editor_text notes in 3D
 	bool	ShowGroupWire;	// the purple wireframe over grouped brushes in 3D
 	bool	HideOccluded;	// vertex/edge/face mode in 3D: hide the handles and outline lines behind the surface
 	bool	ShowMonsterHulls;

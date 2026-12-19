@@ -287,6 +287,10 @@ LONG WINAPI WndMain_Command(
 		g_cfgUI.ShowGroupNames ^= true;
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
+	case ID_VIEW_SHOWNOTES:
+		g_cfgUI.ShowNotes ^= true;
+		WndMain_UpdateWindows(W_XY | W_CAMERA);
+		break;
 	case ID_VIEW_SHOWGROUPWIRE:
 		g_cfgUI.ShowGroupWire ^= true;
 		WndMain_UpdateWindows(W_CAMERA);
@@ -1136,6 +1140,7 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWANGLES, g_cfgUI.ShowAngles);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPNAMES, g_cfgUI.ShowGroupNames);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPWIRE, g_cfgUI.ShowGroupWire);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWNOTES, g_cfgUI.ShowNotes);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMONSTERHULLS, g_cfgUI.ShowMonsterHulls);
 	EnableMenuItem(hMenu, ID_ARRAY_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);

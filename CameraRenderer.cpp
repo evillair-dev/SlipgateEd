@@ -22,6 +22,7 @@
 #include "QuickLight.h"
 #include "LightStyle.h"
 #include "Terrain.h"
+#include "Notes.h"
 #include "Curves.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -1941,6 +1942,7 @@ void CameraRenderer::Draw()
 	if (!g_bGameViewNow)
 		DrawGroups();
 	EntGhost_Draw3D();
+	Notes::Draw3D();
 	if (g_qeglobals.d_nPointfileDisplayList)
 		Pointfile_Draw();
 	if (!g_bGameViewNow)
