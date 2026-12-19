@@ -718,12 +718,7 @@ static bool EntDrag_Drop()
 	{	// the selected brushes become this brush entity
 		if (!ec->name.compare(0, 8, "trigger_"))
 		{
-			if (Texture *t = EntDrag_TriggerTexOrWarn())
-			{
-				TexDef td;
-				td.Set(t);
-				Surface::SetTexdef(td, SFI_ALL & ~SFI_NAME);	// only the name changes
-			}
+			// Entity::Create applies the trigger texture
 		}
 		Entity::Create(ec);
 		WndMain_UpdateWindows(W_SCENE | W_ENTITY);

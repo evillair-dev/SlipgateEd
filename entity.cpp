@@ -12,6 +12,8 @@
 //#include "CameraView.h"
 #include "CmdCreateBrushEntity.h"
 #include "CmdCreatePointEntity.h"
+#include "CmdCompound.h"
+#include "CmdTextureApply.h"
 //#include "parse.h"
 #include "win_dlg.h"
 //#include <iostream>
@@ -525,6 +527,8 @@ Brush *Entity::MakeBrush()
 	return b;
 }
 
+Texture *EntDrag_TriggerTex();	// WndEntity.cpp: finds "trigger" in the loaded wads or the wad folder
+
 /*
 ============
 Entity::Create
@@ -566,6 +570,23 @@ bool Entity::Create (EntClass *ecIn)
 			return true;
 		}
 
+		// trigger_* brushes get the "trigger" texture, in the same undo step
+		CmdTextureApply *cmdTA = nullptr;
+		if (!ecIn->name.compare(0, 8, "trigger_"))
+		{
+			if (Texture *t = EntDrag_TriggerTex())
+			{
+				cmdTA = new CmdTextureApply();
+				cmdTA->UseBrushes(&g_brSelectedBrushes);
+				TexDef td;
+				td.Set(t);
+				cmdTA->Apply(td, SFI_ALL & ~SFI_NAME);	// only the name changes
+				Log::Print(("Brush made " + ecIn->name + ": faces set to \"trigger\"\n").c_str());
+			}
+			else
+				Log::Warning("No \"trigger\" texture in the loaded wads or the wad folder: the brush keeps its texture\n");
+		}
+
 		CmdCreateBrushEntity *cmd;
 		try
 		{
@@ -575,9 +596,18 @@ bool Entity::Create (EntClass *ecIn)
 		catch (qe3_cmd_exception)
 		{
 			delete cmd;
+			delete cmdTA;
 			return false;
 		}
-		g_cmdQueue.Complete(cmd);
+		if (cmdTA)
+		{
+			CmdCompound *cmp = new CmdCompound("Create Trigger");
+			cmp->Complete(cmdTA);
+			cmp->Complete(cmd);
+			g_cmdQueue.Complete(cmp);
+		}
+		else
+			g_cmdQueue.Complete(cmd);
 	}
 	else
 	{
