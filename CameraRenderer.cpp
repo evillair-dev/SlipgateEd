@@ -1728,6 +1728,8 @@ static void CameraRenderer_DrawFps(int W, int H)
 }
 #endif
 
+extern bool g_bShowModels, g_bBoxEntities;
+
 /*
 ==============
 EntityNames_Draw
@@ -1763,7 +1765,18 @@ static void EntityNames_Draw(CameraView &cv, const glm::mat4 &matProj)
 				mins = glm::min(mins, b->mins);
 				maxs = glm::max(maxs, b->maxs);
 			}
-			const vec3 top((mins.x + maxs.x) * 0.5f, (mins.y + maxs.y) * 0.5f, maxs.z + 6);
+			// a point entity wearing a model: the tag sits just over the model, not over its (often taller) box
+			float topZ = maxs.z;
+			if (e->IsPoint() && e->eclass && g_bShowModels && !g_bBoxEntities && g_cfgUI.DrawMode != CD_GRAYBOX)
+			{
+				ModelSpecs::keyLookup = [e](const std::string &k) { return e->GetKeyValue(k); };
+				float mt;
+				if (Models::TopZ(g_project.basePath, e->eclass->name, e->GetKeyValueInt("spawnflags"),
+					g_map.world->GetKeyValueInt("worldtype"), mt))
+					topZ = min(maxs.z, mins.z - e->eclass->mins.z + mt);
+				ModelSpecs::keyLookup = nullptr;
+			}
+			const vec3 top((mins.x + maxs.x) * 0.5f, (mins.y + maxs.y) * 0.5f, topZ + 4);
 			const float dist = glm::length(top - eye);
 			const float fadeEnd = sel ? farDist * 2 : farDist, fadeStart = fadeEnd * 0.65f;
 			if (dist >= fadeEnd)

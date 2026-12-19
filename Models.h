@@ -408,16 +408,9 @@ namespace Models
 		return col * (1.0f - r) + rimCol * r;
 	}
 
-	inline bool Draw(const std::string &base, const std::string &classname, int spawnflags, int worldtype,
-		const vec3 origin, float angle, const vec3 flatColor, bool textured)
+	// the loaded model, cached (failures too, so a missing file is only looked for once)
+	inline const model_t *Get(const std::string &base, const std::string &name, int frame, bool bsp)
 	{
-		std::string name;
-		int frame, skin;
-		if (!Resolve(classname, spawnflags, worldtype, name, frame, skin))
-			return false;
-		bool bsp = name.compare(name.size() - 4, 4, ".bsp") == 0;
-
-		// failures are cached too, so a missing file is only looked for once
 		static std::map<std::string, std::unique_ptr<model_t>> cache;
 		std::string key = base + "|" + name + "|" + std::to_string(frame);
 		auto it = cache.find(key);
@@ -431,7 +424,40 @@ namespace Models
 				Log::Warning(_S("Couldn't load %s from %s\n") << name << base);
 			it = cache.emplace(key, std::move(m)).first;
 		}
-		const model_t *m = it->second.get();
+		return it->second.get();
+	}
+
+	// highest point of an entity's model above its origin; false if it has none
+	inline bool TopZ(const std::string &base, const std::string &classname, int spawnflags, int worldtype, float &top)
+	{
+		std::string name;
+		int frame, skin;
+		if (!Resolve(classname, spawnflags, worldtype, name, frame, skin) || name.size() < 4)
+			return false;
+		const model_t *m = Get(base, name, frame, name.compare(name.size() - 4, 4, ".bsp") == 0);
+		if (!m)
+			return false;
+		bool any = false;
+		for (const part_t &part : m->parts)
+			for (const vert_t &v : part.verts)
+			{
+				if (!any || v.xyz[2] > top)
+					top = v.xyz[2];
+				any = true;
+			}
+		return any;
+	}
+
+	inline bool Draw(const std::string &base, const std::string &classname, int spawnflags, int worldtype,
+		const vec3 origin, float angle, const vec3 flatColor, bool textured)
+	{
+		std::string name;
+		int frame, skin;
+		if (!Resolve(classname, spawnflags, worldtype, name, frame, skin))
+			return false;
+		bool bsp = name.compare(name.size() - 4, 4, ".bsp") == 0;
+
+		const model_t *m = Get(base, name, frame, bsp);
 		if (!m)
 			return false;
 
