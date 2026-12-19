@@ -28,4 +28,5 @@ private:
 	std::map<std::string, Fgd::Class> classes, baseClasses;
 	std::list<std::string> names;				// entity classes in file order (string_views point here)
 	std::set<std::string> filesRead;
+	mutable std::set<std::string> warnedBases;	// a missing base class is reported once, not per class
 };

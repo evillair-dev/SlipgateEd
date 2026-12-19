@@ -342,12 +342,17 @@ namespace Models
 		// the entity definitions' own model(), when the class has one
 		if (const ModelSpecs::Spec *spec = ModelSpecs::Find(classname))
 		{
-			const ModelSpecs::Rule *rule = ModelSpecs::Pick(*spec, spawnflags);
-			if (!rule || rule->path.size() < 5)
+			const ModelSpecs::Rule *picked = ModelSpecs::Pick(*spec, spawnflags);
+			if (!picked)
 				return false;
-			name = rule->path;
-			frame = rule->frame;
-			skin = rule->skin;
+			const ModelSpecs::Rule rule = ModelSpecs::Eval(*picked);	// key references filled in
+			if (rule.path.size() < 5)
+				return false;
+			name = rule.path;
+			for (char &c : name)
+				if (c == '\\') c = '/';
+			frame = rule.frame;
+			skin = rule.skin;
 			std::string ext = name.substr(name.size() - 4);
 			if (ext != ".mdl" && ext != ".bsp")
 				return false;	// sprites and the like aren't drawn
@@ -613,6 +618,8 @@ namespace Models
 		int frame, skin;
 		if (!Resolve(classname, 0, worldtype, name, frame, skin) || name.compare(name.size() - 4, 4, ".mdl"))
 			return nullptr;
+		if (frame > 0)
+			return nullptr;	// the definitions pick a still frame (a corpse): not animated
 		static std::map<std::string, std::unique_ptr<animModel_t>> cache;
 		std::string key = base + "|" + name + "|" + std::to_string(skin);
 		auto it = cache.find(key);

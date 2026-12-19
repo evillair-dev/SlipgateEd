@@ -8,6 +8,7 @@
 #include "WndConfig.h"
 #include "Mods.h"
 #define IDC_BUTTON_CUSTOMPROJ 4999
+#define IDC_BUTTON_RENAMEPROJ 4998
 #include "win_dlg.h"
 #include "strlib.h"
 #include "IO.h"
@@ -438,6 +439,69 @@ INT_PTR CALLBACK ConfigNewProjDlgProc( HWND hwndDlg, UINT uMsg, WPARAM wParam, L
 		return 0;
 	}
 	return FALSE;
+}
+
+/*
+============
+WndCfg_DoRenameProject
+
+the project picked in the list gets a new name (the active one's maps are tagged with it from now on)
+============
+*/
+static std::string s_renameText;
+static INT_PTR CALLBACK ConfigRenameProjDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+	INT_PTR themed;
+	if (Theme::Dialog(hwndDlg, uMsg, wParam, lParam, themed))
+		return themed;
+	switch (uMsg)
+	{
+	case WM_INITDIALOG:
+		SetWindowTextA(hwndDlg, "Rename");
+		SetDialogText(hwndDlg, IDC_EDIT_NEWNAME, s_renameText);
+		SendDlgItemMessage(hwndDlg, IDC_EDIT_NEWNAME, EM_SETSEL, 0, -1);
+		SetFocus(GetDlgItem(hwndDlg, IDC_EDIT_NEWNAME));
+		return FALSE;
+	case WM_COMMAND:
+		if (LOWORD(wParam) == IDOK)
+		{
+			s_renameText = GetDialogText(hwndDlg, IDC_EDIT_NEWNAME);
+			EndDialog(hwndDlg, 1);
+		}
+		else if (LOWORD(wParam) == IDCANCEL)
+			EndDialog(hwndDlg, 0);
+		return 0;
+	}
+	return FALSE;
+}
+
+void WndCfg_DoRenameProject()
+{
+	int i = (int)SendDlgItemMessage(hwndCfgProject, IDC_COMBO_PROJECT, CB_GETCURSEL, 0, 0);
+	auto &pp = g_qeconfig.projectPresets;
+	if (i < 0 || i >= (int)pp.size())
+		return;
+	s_renameText = pp[i].name;
+	if (DialogBox(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_NEWNAME), g_hwndMain, ConfigRenameProjDlgProc) != 1)
+		return;
+	const std::string nm = s_renameText;
+	if (nm.empty() || nm == pp[i].name)
+		return;
+	if (Mods::Find(nm) >= 0)
+	{
+		Theme::Message(g_hwndMain, _S("There is already a project named %s.") << nm, "SlipgateEd: Rename", MB_OK | MB_ICONINFORMATION);
+		return;
+	}
+	pp[i].name = nm;
+	if (i == 0)
+	{	// the active one: no reload needed for a new name
+		g_project.name = nm;
+		Mods::UpdateStatus();
+	}
+	WndCfg_ProjectPresetsToWnd();
+	SendDlgItemMessage(hwndCfgProject, IDC_COMBO_PROJECT, CB_SETCURSEL, (WPARAM)i, 0);
+	WndCfg_ProjectComboChanged();
+	g_qeconfig.Save();
 }
 
 /*
@@ -1601,7 +1665,7 @@ static void Pref_LayoutProject(HWND p)
 	L.Place(IDC_COMBO_PROJECT, x, 220);
 	SetDlgItemTextA(p, IDC_BUTTON_NEWPROJ, "Add Mod...");
 	L.Place(IDC_BUTTON_NEWPROJ, x + 228, 80, 26);
-	L.Place(IDC_BUTTON_DELPROJ, x + 400, 80, 26);
+	L.Place(IDC_BUTTON_DELPROJ, x + 486, 80, 26);
 	{	// "+ Custom" sits between them: a plain Quake profile with the details open
 		HWND del = GetDlgItem(p, IDC_BUTTON_DELPROJ);
 		HWND cust = GetDlgItem(p, IDC_BUTTON_CUSTOMPROJ);
@@ -1617,6 +1681,15 @@ static void Pref_LayoutProject(HWND p)
 		POINT tl = { r.left, r.top };
 		ScreenToClient(p, &tl);
 		SetWindowPos(cust, NULL, tl.x + 86, tl.y, 80, r.bottom - r.top, SWP_NOZORDER);
+		HWND ren = GetDlgItem(p, IDC_BUTTON_RENAMEPROJ);
+		if (!ren)
+		{
+			ren = CreateWindowExA(0, "BUTTON", "Rename", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 80, 26, p,
+				(HMENU)(INT_PTR)IDC_BUTTON_RENAMEPROJ, g_qeglobals.d_hInstance, NULL);
+			SendMessageA(ren, WM_SETFONT, SendMessageA(del, WM_GETFONT, 0, 0), FALSE);
+			Theme::DarkChild(ren, 0);
+		}
+		SetWindowPos(ren, NULL, tl.x + 172, tl.y, 80, r.bottom - r.top, SWP_NOZORDER);
 	}
 	L.Next();
 	L.Check(IDC_CHECK_EXTTARGETS);
@@ -2758,6 +2831,9 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			}
 			break;
 		}
+		case IDC_BUTTON_RENAMEPROJ:
+			WndCfg_DoRenameProject();
+			break;
 		case IDC_BUTTON_CUSTOMPROJ:
 		{
 			std::string picked;

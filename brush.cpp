@@ -858,6 +858,11 @@ void Brush::Draw ()
 			// boxes and the like don't turn with an angle key in game
 			if (owner->eclass->name.compare(0, 5, "item_") == 0 && owner->eclass->name != "item_sigil")
 				angle = 0;
+			// the definitions' model() may read this entity's keys (misc_model's "model", a corpse's "style")
+			struct KeyScope {
+				KeyScope(Entity *e) { ModelSpecs::keyLookup = [e](const std::string &k) { return e->GetKeyValue(k); }; }
+				~KeyScope() { ModelSpecs::keyLookup = nullptr; }
+			} keyScope(owner);
 			if (g_bAnimModels)
 			{
 				const Models::animModel_t *am = Models::LoadAnim(g_project.basePath, owner->eclass->name,

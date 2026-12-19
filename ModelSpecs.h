@@ -7,6 +7,8 @@
 //		model({ "path": ":progs/x.mdl", "skin": 2, "frame": 1 })
 //		model({{ spawnflags & 8 -> { "path": "progs/end4.mdl" }, ":progs/end1.mdl" }})
 //		model("progs/x.mdl")
+//	and TrenchBroom's other forms: unquoted keys, a key's value as the path/skin/frame
+//	({ "path": model, "skin": skin }), and "key == value" conditions (style == 3 -> ...)
 //	only plain std here; Models.h asks it which file to draw
 //==============================
 
@@ -15,6 +17,7 @@
 #include <map>
 #include <cstdlib>
 #include <cctype>
+#include <functional>
 
 namespace ModelSpecs
 {
@@ -23,7 +26,13 @@ namespace ModelSpecs
 		int mask = 0;			// the rule applies when spawnflags & mask; 0 means always
 		std::string path;		// as written, minus a leading ':'
 		int frame = 0, skin = 0;
+		std::string condKey, condVal;	// "key == value" (condKey empty: none); "key & N" on another key uses condVal = "&N"
+		std::string pathKey, skinKey, frameKey;	// the value comes from this key of the entity
 	};
+
+	// the drawn entity's keys, set by the caller around a draw (empty: a preview, no entity)
+	inline std::function<std::string(const std::string &)> keyLookup;
+	inline std::string Key(const std::string &k) { return keyLookup ? keyLookup(k) : std::string(); }
 
 	struct Spec { std::vector<Rule> rules; };
 
@@ -77,6 +86,51 @@ namespace ModelSpecs
 		return e == std::string::npos ? "" : body.substr(q + 1, e - q - 1);
 	}
 
+	// a { } object's pairs: keys and string values with or without quotes; value_is_ident marks bare words
+	struct Pair { std::string key, value; bool ident; };
+	inline std::vector<Pair> ReadObject(const std::string &t)
+	{
+		std::vector<Pair> out;
+		size_t i = t.find('{');
+		if (i == std::string::npos)
+			return out;
+		i++;
+		auto skip = [&]() { while (i < t.size() && (isspace((unsigned char)t[i]) || t[i] == ',')) i++; };
+		auto word = [&](bool &quoted) {
+			std::string w;
+			skip();
+			quoted = false;
+			if (i < t.size() && t[i] == '"')
+			{
+				quoted = true;
+				size_t e = t.find('"', i + 1);
+				if (e == std::string::npos) { i = t.size(); return w; }
+				w = t.substr(i + 1, e - i - 1);
+				i = e + 1;
+				return w;
+			}
+			while (i < t.size() && !isspace((unsigned char)t[i]) && t[i] != ':' && t[i] != ',' && t[i] != '}')
+				w += t[i++];
+			return w;
+		};
+		while (i < t.size())
+		{
+			skip();
+			if (i >= t.size() || t[i] == '}')
+				break;
+			bool q;
+			std::string k = word(q);
+			skip();
+			if (i >= t.size() || t[i] != ':')
+				break;
+			i++;
+			std::string v = word(q);
+			const bool number = !v.empty() && (isdigit((unsigned char)v[0]) || v[0] == '-');
+			out.push_back({ k, v, !q && !number });
+		}
+		return out;
+	}
+
 	// "path", or a { } object, into a rule
 	inline bool ReadTarget(const std::string &text, Rule &r)
 	{
@@ -92,15 +146,27 @@ namespace ModelSpecs
 		}
 		else if (t[0] == '{')
 		{
-			r.path = JsonString(t, "path");
-			r.frame = JsonInt(t, "frame", 0);
-			r.skin = JsonInt(t, "skin", 0);
+			for (const Pair &p : ReadObject(t))
+			{
+				if (p.key == "path")
+				{
+					if (p.ident) r.pathKey = p.value; else r.path = p.value;
+				}
+				else if (p.key == "skin")
+				{
+					if (p.ident) r.skinKey = p.value; else r.skin = std::atoi(p.value.c_str());
+				}
+				else if (p.key == "frame")
+				{
+					if (p.ident) r.frameKey = p.value; else r.frame = std::atoi(p.value.c_str());
+				}
+			}
 		}
 		else
 			return false;
 		if (!r.path.empty() && r.path[0] == ':')
 			r.path.erase(0, 1);
-		return !r.path.empty();
+		return !r.path.empty() || !r.pathKey.empty();
 	}
 
 	// the items of a {{ }} body, split at commas that aren't inside quotes or braces
@@ -146,13 +212,35 @@ namespace ModelSpecs
 				Rule r;
 				size_t arrow = item.find("->");
 				if (arrow != std::string::npos)
-				{	// only "spawnflags & N" conditions are understood; others are skipped
-					std::string cond = item.substr(0, arrow);
-					size_t sf = cond.find("spawnflags"), amp = cond.find('&');
-					if (sf == std::string::npos || amp == std::string::npos || cond.find("&&") != std::string::npos)
+				{	// "key & N" and "key == value" conditions; anything fancier (&&, ||) is skipped
+					std::string cond = Trim(item.substr(0, arrow));
+					if (cond.find("&&") != std::string::npos || cond.find("||") != std::string::npos)
 						continue;
-					r.mask = std::atoi(cond.c_str() + amp + 1);
-					if (r.mask <= 0)
+					size_t eq = cond.find("=="), amp = cond.find('&');
+					if (eq != std::string::npos)
+					{
+						r.condKey = Trim(cond.substr(0, eq));
+						r.condVal = Trim(cond.substr(eq + 2));
+						if (r.condVal.size() >= 2 && r.condVal.front() == '"' && r.condVal.back() == '"')
+							r.condVal = r.condVal.substr(1, r.condVal.size() - 2);
+					}
+					else if (amp != std::string::npos)
+					{
+						const std::string key = Trim(cond.substr(0, amp));
+						const int n = std::atoi(cond.c_str() + amp + 1);
+						if (n <= 0)
+							continue;
+						if (key == "spawnflags")
+							r.mask = n;
+						else
+						{
+							r.condKey = key;
+							r.condVal = "&" + std::to_string(n);
+						}
+					}
+					else
+						continue;
+					if (r.condKey.empty() && !r.mask)
 						continue;
 					if (!ReadTarget(item.substr(arrow + 2), r))
 						continue;
@@ -172,13 +260,50 @@ namespace ModelSpecs
 		return !out.rules.empty();
 	}
 
-	// the rule an entity with these spawnflags wears, or null
+	// the rule an entity with these spawnflags (and keys, through keyLookup) wears, or null
 	inline const Rule *Pick(const Spec &s, int spawnflags)
 	{
 		for (const Rule &r : s.rules)
-			if (!r.mask || (spawnflags & r.mask))
-				return &r;
+		{
+			if (r.mask && !(spawnflags & r.mask))
+				continue;
+			if (!r.condKey.empty())
+			{
+				std::string v = Key(r.condKey);
+				if (!r.condVal.empty() && r.condVal[0] == '&')
+				{
+					if (!(std::atoi(v.c_str()) & std::atoi(r.condVal.c_str() + 1)))
+						continue;
+				}
+				else
+				{
+					if (v.empty())
+						v = "0";	// an unset key counts as 0, like the game
+					const bool num = !r.condVal.empty() && (isdigit((unsigned char)r.condVal[0]) || r.condVal[0] == '-');
+					if (num ? std::atof(v.c_str()) != std::atof(r.condVal.c_str()) : v != r.condVal)
+						continue;
+				}
+			}
+			return &r;
+		}
 		return nullptr;
+	}
+
+	// the rule with its key references filled in from the entity
+	inline Rule Eval(const Rule &r)
+	{
+		Rule o = r;
+		if (!r.pathKey.empty())
+		{
+			o.path = Key(r.pathKey);
+			if (!o.path.empty() && o.path[0] == ':')
+				o.path.erase(0, 1);
+		}
+		if (!r.skinKey.empty())
+			o.skin = std::atoi(Key(r.skinKey).c_str());
+		if (!r.frameKey.empty())
+			o.frame = std::atoi(Key(r.frameKey).c_str());
+		return o;
 	}
 
 	inline void Set(const std::string &classname, const std::string &args)

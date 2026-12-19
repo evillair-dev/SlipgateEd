@@ -244,6 +244,16 @@ namespace Mods
 			p.entityFiles = base + "\\source\\" + fgds[0];
 		else if (fs::exists(fs::path(g_qePath) / "fgds" / (Lower(folder) + ".fgd"), ec))
 			p.entityFiles = "$SGE/fgds/" + Lower(folder) + ".fgd";
+		// a .def beside it fills in what the .fgd lacks (Arcane Dimensions keeps its .def more up to date)
+		for (const char *sub : { "", "source", "mapping" })
+		{
+			std::vector<std::string> defs;
+			if (HasFiles(*sub ? dir / sub : dir, ".def", &defs))
+			{
+				p.entityFiles += ";" + base + (*sub ? "\\" + std::string(sub) : std::string()) + "\\" + defs[0];
+				break;
+			}
+		}
 	}
 
 	// pick a mod folder and add it, filled in from the folder; returns its name ("" if cancelled).
@@ -451,7 +461,7 @@ namespace Mods
 			case ID_BR_FGD:
 			{
 				std::string path;
-				if (FilePick::Show(wnd, FilePick::OPEN, path, NULL, "Entity definitions (*.fgd)\0*.fgd\0", "Select Entity Definitions"))
+				if (FilePick::Show(wnd, FilePick::OPEN, path, NULL, "Entity definitions (*.fgd;*.def)\0*.fgd;*.def\0", "Select Entity Definitions"))
 					SetDlgItemTextA(wnd, ID_FGD, Relative(path).c_str());
 				break;
 			}

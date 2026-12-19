@@ -4,6 +4,7 @@
 #include "EntClassInitializer.h"
 #include "EntClass.h"
 #include "FgdReader.h"
+#include "QcDefReader.h"
 #include "Config.h"
 #include "IO.h"
 #include <memory>
@@ -66,6 +67,9 @@ bool EntClassInitializer::InitForProject()
 	}
 
 	std::vector<std::unique_ptr<EntityDefReader>> readers;
+	// .def/.qc files listed beside an .fgd only fill in what the .fgd leaves out (spawnflag names,
+	// keys the comments mention, classes it lacks): mods like Arcane Dimensions keep them more up to date
+	std::vector<std::unique_ptr<EntityDefReader>> supplements;
 	for (auto &path : paths)
 	{
 		std::string ext = path.substr(path.rfind('.') + 1);
@@ -76,8 +80,17 @@ bool EntClassInitializer::InitForProject()
 			rd = new FgdReader();
 		else if (ext == "qc" || ext == "def")
 		{
-			// the old QuakeC/def reader is gone: .fgd files are the entity definitions now
-			Log::Warning(_S("Skipping '%s': only .fgd entity definitions are read now\n") << path);
+			try
+			{
+				auto sup = std::make_unique<QcDefReader>();
+				sup->ReadFromPath(path);
+				supplements.push_back(std::move(sup));
+				Log::Print(_S("Entity definitions: '%s' fills in what the .fgd lacks\n") << path);
+			}
+			catch (qe3_exception &ex)
+			{
+				Log::Warning(_S("Skipping '%s': %s\n") << path << ex.what());
+			}
 			continue;
 		}
 		else
@@ -87,6 +100,13 @@ bool EntClassInitializer::InitForProject()
 		}
 		readers.emplace_back(rd);
 		rd->ReadFromPath(path);
+	}
+	if (readers.empty() && !supplements.empty())
+	{	// only .def files: they are the definitions
+		Log::Warning("No .fgd listed: the .def file is used on its own (fewer key descriptions)\n");
+		for (auto &sp : supplements)
+			readers.push_back(std::move(sp));
+		supplements.clear();
 	}
 	if (readers.empty())
 	{
@@ -107,8 +127,11 @@ bool EntClassInitializer::InitForProject()
 	// build classname list
 	for (auto &rd : readers)
 		rd->GetClassnames(classnames);
-	if (readers.size() > 1)
+	for (auto &sp : supplements)
+		sp->GetClassnames(classnames);
+	if (readers.size() + supplements.size() > 1)
 		strlib::RemoveDuplicates(classnames);
+	int filledFlags = 0, filledKeys = 0, defOnly = 0;
 
 	// zip the channels of information together
 	for (std::string_view& classname : classnames)
@@ -117,9 +140,66 @@ bool EntClassInitializer::InitForProject()
 
 		// cheap conflict resolution: read in reverse order and let late overwrite early.
 		// each file only fills in the classes it defines
+		bool defined = false;
 		for (size_t i = readers.size(); i-- > 0;)
-			if (readers.size() == 1 || readers[i]->HasClass(ec->name))
+			if ((readers.size() == 1 && supplements.empty()) || readers[i]->HasClass(ec->name))
+			{
 				readers[i]->GetDefinition(*ec);
+				defined = true;
+			}
+		for (auto &sp : supplements)
+		{
+			if (!sp->HasClass(ec->name))
+				continue;
+			if (!defined)
+			{	// a class only the .def has
+				try { sp->GetDefinition(*ec); defined = true; defOnly++; }
+				catch (qe3_exception &ex) { Log::Warning(_S("%s\n") << ex.what()); }
+				continue;
+			}
+			EntClass extra;
+			extra.name = ec->name;	// the reader finds its block by the name
+			try { sp->GetDefinition(extra); }
+			catch (qe3_exception &) { continue; }
+			for (int f = 0; f < EntClass::MAX_FLAGS; f++)
+				if (ec->flagnames[f].empty() && !extra.flagnames[f].empty() && extra.flagnames[f][0] != '!')
+				{
+					ec->flagnames[f] = extra.flagnames[f];
+					filledFlags++;
+				}
+			if (ec->comments.empty() || ec->comments == "Not found in source.")
+				ec->comments = extra.comments;
+			// keys the .def's comments describe, as "key" text lines
+			const std::string &c = extra.comments;
+			for (size_t b = 0; b < c.size();)
+			{
+				size_t e = c.find('\n', b);
+				if (e == std::string::npos)
+					e = c.size();
+				std::string line = c.substr(b, e - b);
+				b = e + 1;
+				size_t q1 = line.find_first_not_of(" \t");
+				if (q1 == std::string::npos || line[q1] != '"')
+					continue;
+				size_t q2 = line.find('"', q1 + 1);
+				if (q2 == std::string::npos || q2 == q1 + 1)
+					continue;
+				std::string key = line.substr(q1 + 1, q2 - q1 - 1);
+				if (key.find(' ') != std::string::npos || ec->FindKey(key))
+					continue;
+				EntClass::KeyDef k;
+				k.name = k.label = key;
+				size_t d = line.find_first_not_of(" \t:-", q2 + 1);
+				if (d != std::string::npos)
+				{
+					k.desc = line.substr(d);
+					while (!k.desc.empty() && (k.desc.back() == '\r' || k.desc.back() == ' '))
+						k.desc.pop_back();
+				}
+				ec->keys.push_back(k);
+				filledKeys++;
+			}
+		}
 
 		FinalizeEntClass(*ec);
 		ec->AddToClassList();
@@ -130,6 +210,8 @@ bool EntClassInitializer::InitForProject()
 	// these are order-independent because there's a correct way some types override others
 	for (auto &rd : readers)
 		rd->GetTypes(EPair::defaultTypes);
+	if (!supplements.empty())
+		Log::Print(_S("  From the .def: %d spawnflag names, %d keys, %d classes the .fgd lacks\n") << filledFlags << filledKeys << defOnly);
 
 	return true;
 }

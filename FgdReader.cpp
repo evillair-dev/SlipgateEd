@@ -8,6 +8,7 @@
 #include "pre.h"
 #include "strlib.h"
 #include "IO.h"
+#include "qedefs.h"
 #include "FgdReader.h"
 #include "TextFileReader.h"
 #include "EntClass.h"
@@ -75,7 +76,16 @@ void FgdReader::ReadFile(const std::string& file)
 	size_t slash = file.find_last_of("\\/");
 	std::string dir = slash == std::string::npos ? "" : file.substr(0, slash + 1);
 	for (auto &inc : parsed.includes)
-		ReadFile(inc.find(':') != std::string::npos || inc[0] == '\\' || inc[0] == '/' ? inc : dir + inc);
+	{
+		std::string path = inc.find(':') != std::string::npos || inc[0] == '\\' || inc[0] == '/' ? inc : dir + inc;
+		if (!IO::FileExists(path))
+		{	// not beside it: the fgds folder next to the exe may have it (shared files like the ericw-tools base)
+			std::string alt = g_qePath + "\\fgds\\" + IO::FileName(inc);
+			if (IO::FileExists(alt))
+				path = alt;
+		}
+		ReadFile(path);
+	}
 }
 
 const Fgd::Class *FgdReader::Find(const std::string& name) const
@@ -112,7 +122,8 @@ void FgdReader::Resolve(const Fgd::Class& c, Fgd::Class& out, int depth) const
 			base = nullptr;	// light : base(Light) must not find itself
 		if (!base)
 		{
-			Log::Warning(_S("Entity definitions: %s names a base class %s that isn't defined\n") << c.name << b);
+			if (warnedBases.insert(Fgd_Lower(b)).second)
+				Log::Warning(_S("Entity definitions: base class %s isn't defined (first used by %s; a missing @include?)\n") << b << c.name);
 			continue;
 		}
 		Resolve(*base, out, depth + 1);

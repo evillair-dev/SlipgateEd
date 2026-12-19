@@ -1,0 +1,1305 @@
+//
+// Include light setup keys from compiler
+//
+
+@include "tyrutils_ericw_base.fgd"
+@include "messages.fgd"
+
+//
+// common baseclasses
+//
+
+@BaseClass = DropToFloor [ spawnflags(Flags) = [ 65536 : "Don't drop to floor" : 0 ] ]
+@BaseClass = Angle [ angle(integer) : "Direction" ]
+@BaseClass = Alpha [ alpha(float) : "Transparency" : "1.0" ]
+@BaseClass = FogSettings : "Fog Settings"
+[
+	fog_info_entity(target_destination) : "Fog info"
+]
+
+
+@BaseClass = Appearflags [
+	spawnflags(Flags) =
+	[
+		256 : "Not on Easy" : 0
+		512 : "Not on Normal" : 0
+		1024 : "Not on Hard" : 0
+		2048 : "Not in Deathmatch" : 0
+	]
+]
+
+@BaseClass = AppearflagsAlt [
+	spawnflags(Flags) =
+	[
+		256 : "Not on Easy" : 0
+		512 : "Not on Normal" : 0
+		1024 : "Not on Hard" : 0
+		2048 : "Not in Deathmatch" : 0
+		32768 : "Coop Only" : 0
+		131072: "Not in coop" : 0
+	]
+]
+
+@BaseClass = Targetname [ targetname(target_source) : "Name" ]
+@BaseClass = Target [
+	target(target_destination) : "Target"
+	killtarget(target_destination) : "Killtarget"
+]
+@BaseClass = TriggerFlags [
+	spawnflags(flags) =
+	[
+		8388608 : "Message all players" : 0
+	]
+]
+
+@BaseClass = Runeflags [
+	spawnflags(flags) =
+	[
+		262144 : "Not if has 0 runes" : 0
+		524288 : "Not if has 1 runes" : 0
+		1048576 : "Not if has 2 runes" : 0
+		2097152 : "Not if has 3 runes" : 0
+		4194304 : "Not if has 4 runes" : 0
+	]
+]
+
+//
+// worldspawn
+//
+
+@SolidClass base(LB_WorldSpawnLight, FogSettings) = worldspawn : "World entity"
+[
+	message(string) : "Level name (Not localized)"
+	worldtype(choices) : "World type" : 0 =
+	[
+		0 : "Medieval"
+		1 : "Metal (Runic)"
+		2 : "Base"
+		3 : "Hub (Resets weapons on start)"
+	]
+	sounds(integer) : "CD track to play" : 0
+	_sky(string) : "Skybox (Path after 'gfx/env/', for example 'mysky/mysky_')"
+	//_fog(string) : "Fog (density, red, green, blue)" //Deprecated. Use fog_density and fog_color instead
+	_skyfog(float) : "Sky fog amount" : "0.5"
+	_wateralpha(float) : "Water transparency" : "1"
+	_slimealpha(float) : "Slime transparency" : "1"
+	_lavaalpha(float) : "Lava transparency" : "1"
+	_telealpha(float) : "Teleport transparency" : "1"
+
+	_ambientsound_water(string) : "Water ambient sound" : "ambience/water1.wav"
+	_ambientsound_sky(string) : "Sky ambient sound" : "ambience/wind2.wav"
+	_ambientsound_lava(string) : "Lava ambient sound" : ""
+	_ambientsound_slime(string) : "Slime ambient sound (Not used)" : ""
+]
+
+//
+// player starts, deathmatch, coop, teleport
+//
+
+@BaseClass base(Appearflags, FogSettings) size(-16 -16 -24, 16 16 32)
+	color(0 255 0) model({ "path": ":progs/player.mdl" }) = PlayerClass []
+
+@PointClass base(PlayerClass) = info_player_start : "Player 1 start" []
+@PointClass base(PlayerClass, Targetname) = info_player_coop : "Player cooperative start" 
+[
+	spawnflags(flags) =
+	[
+		1 : "Start active" : 0
+	]
+
+]
+@PointClass base(PlayerClass) = info_player_start2 : "Player episode return point" []
+@PointClass base(PlayerClass) = testplayerstart : "Test player start" []
+@PointClass base(PlayerClass) = info_player_deathmatch : "Deathmatch start" []
+@PointClass size(-32 -32 0, 32 32 64) base(PlayerClass, Targetname) = info_teleport_destination : "Teleporter destination" []
+
+@PointClass color(200 150 150) = info_null : "info_null (spotlight target)"
+[
+	targetname(target_source) : "Name"
+]
+
+@PointClass base(Appearflags, Target, Targetname) color(200 150 150) = info_notnull : "Wildcard entity" // I love you
+[
+	use(string) : "self.use"
+	think(string) : "self.think"
+	nextthink(integer) : "nextthink"
+	noise(string) : "noise"
+	touch(string) : "self.touch"
+]
+@PointClass base(Appearflags, FogSettings, Runeflags) = info_intermission : "Intermission camera"
+[
+	mangle(string) : "Camera angle (Pitch Yaw Roll)"
+]
+
+//
+// items
+//
+@BaseClass base(AppearflagsAlt, Target, Targetname, DropToFloor, LocalizedMessage, Runeflags) = Item
+[
+	target(string) : "Target"
+	killtarget(string) : "Killtarget"
+	delay(integer) : "Delay"
+	wait(float) : "Respawn timer"
+	spawnflags(flags) = [ 4: "Spawned" : 0]
+]
+@BaseClass size(0 0 0, 32 32 56) color(80 0 200) base(Item) = Ammo
+[
+	spawnflags(flags) =
+	[
+		1 : "Large box" : 0
+		8 : "Safety Respawn (if out of ammo)" : 0
+	]
+]
+
+@PointClass
+    base(Ammo)
+    model(
+        {{
+            spawnflags & 1 ->   ":maps/b_batt1.bsp",
+                                ":maps/b_batt0.bsp"
+        }}
+    ) =
+    item_cells : "Thunderbolt ammo" []
+
+@PointClass
+    base(Ammo)
+    model(
+        {{
+            spawnflags & 1 ->   ":maps/b_rock1.bsp",
+                                ":maps/b_rock0.bsp"
+        }}
+    ) =
+    item_rockets : "Rockets" []
+
+@PointClass
+    base(Ammo)
+    model(
+        {{
+            spawnflags & 1 ->   ":maps/b_shell1.bsp",
+                                ":maps/b_shell0.bsp"
+        }}
+    ) = item_shells : "Shells" []
+
+@PointClass
+    base(Ammo)
+    model(
+        {{
+            spawnflags & 1 ->   ":maps/b_nail1.bsp",
+                                ":maps/b_nail0.bsp"
+        }}
+    ) = item_spikes : "Nailgun/Perforator ammo" []
+
+@PointClass
+    size(0 0 0, 32 32 56)
+    base(Item)
+    model(
+        {{
+            spawnflags & 2 ->   ":maps/b_bh100.bsp",
+            spawnflags & 1 ->   ":maps/b_bh10.bsp",
+                                ":maps/b_bh25.bsp"
+        }}
+    ) =
+    item_health : "Health pack"
+[
+	spawnflags(flags) =
+	[
+		1 : "Rotten" : 0
+		2 : "Megahealth" : 0
+	]
+]
+
+@PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/suit.mdl" }) =
+	item_artifact_envirosuit : "Environmental protection suit" []
+@PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/suit.mdl" }) =
+	item_artifact_lavasuit : "Lava suit" []
+@PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/quaddama.mdl" }) =
+	item_artifact_super_damage : "Quad damage" []
+@PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/invulner.mdl" }) =
+	item_artifact_invulnerability : "Pentagram of Protection" []
+@PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/invisibl.mdl" }) =
+	item_artifact_invisibility : "Ring of Shadows" []
+@PointClass size(-16 -16 -16, 16 16 40) base(Item, Appearflags) model({ "path": ":progs/item_h_hellkn.mdl" }) =
+	item_head_hellknight : "Head of a Hellknight" []
+@PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) =
+	item_draught_stupor : "Draught of Stupor" [
+		height(float) : "Height" : 2048
+				spawnflags(Flags) =
+		[
+			1 : "Override destination" : 0
+		]
+		target(string) : "Override teleport destination"
+]
+@PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) =
+	item_draught_insight : "Draught of Insight" [
+		height(float) : "Height" : -2048
+		spawnflags(Flags) =
+		[
+			1 : "Override destination" : 0
+		]
+		target(string) : "Override teleport destination"
+]
+@PointClass size(-16 -16 0, 16 16 56) base(Item, Appearflags) model({ "path": ":progs/armorshard.mdl" }) =
+	item_armor_shard : "Armor Shard" []
+@PointClass size(-16 -16 0, 16 16 56) base(Target, Targetname) model ({ "path": ":progs/h_player.mdl"}) =	item_upgrade_health : "Upgrade Health" []
+@PointClass size(-16 -16 0, 16 16 56) base(Target, Targetname) model ({ "path": ":progs/backpack.mdl"}) =	item_upgrade_shells : "Upgrade Shells" []
+@PointClass size(-16 -16 0, 16 16 56) base(Target, Targetname) model ({ "path": ":progs/backpack.mdl"}) =	item_upgrade_nails : "Upgrade Nails" []
+@PointClass size(-16 -16 0, 16 16 56) base(Target, Targetname) model ({ "path": ":progs/backpack.mdl"}) =	item_upgrade_rockets : "Upgrade Rockets" []
+@PointClass size(-16 -16 0, 16 16 56) base(Target, Targetname) model ({ "path": ":progs/backpack.mdl"}) =	item_upgrade_cells : "Upgrade Cells" []
+@PointClass size(-16 -16 0, 16 16 56) base(Item, Appearflags) model({ "path": ":progs/armor.mdl", "skin": 2 }) =
+	item_armorInv : "Red armor (200%)" []
+@PointClass size(-16 -16 0, 16 16 56) base(Item, Appearflags) model({ "path": ":progs/armor.mdl", "skin": 1 }) =
+	item_armor2 : "Yellow armor (150%)" []
+@PointClass size(-16 -16 0, 16 16 56) base(Item, Appearflags) model({ "path": ":progs/armor.mdl" }) =
+	item_armor1 : "Green armor (100%)" []
+@PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/w_s_key.mdl" }) =
+	item_key1 : "Silver key"
+[
+	worldtype(choices) : "Key type" : 0 =
+	[
+		1 : "Medieval (Skeleton key)"
+		2 : "Metal (Runic key)"
+		3 : "Base (Keycard)"
+	]
+]
+@PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags) model({ "path": ":progs/w_g_key.mdl" }) =
+	item_key2 : "Gold key"
+[
+	worldtype(choices) : "Key type" : 0 =
+	[
+		1 : "Medieval (Skeleton key)"
+		2 : "Metal (Runic key)"
+		3 : "Base (Keycard)"
+	]
+]
+@PointClass size(-16 -16 -24, 16 16 32) base(Item, Appearflags, Target) 
+model(
+        {{
+            spawnflags & 1  ->   ":progs/mg1_rune1.mdl",
+            spawnflags & 2  ->   ":progs/mg1_rune2.mdl",
+            spawnflags & 4  ->   ":progs/mg1_rune3.mdl",
+            spawnflags & 8  ->   ":progs/mg1_rune4.mdl",
+            spawnflags & 16 ->   ":progs/mg1_rune5.mdl",
+            spawnflags & 32 ->   ":progs/mg1_rune6.mdl",
+                                 ":progs/end1.mdl"
+        }}
+    ) 
+	=	item_sigil : "Sigil"
+[
+	spawnflags(Flags) =
+	[
+		1 : "Episode 1" : 0
+		2 : "Episode 2" : 0
+		4 : "Episode 3" : 0
+		8 : "Episode 4" : 0
+		16: "Episode 5" : 0
+		32: "Episode 6" : 0
+		128: "Spawned" : 0
+	]
+]
+
+//
+// weapons
+//
+
+@BaseClass size(-16 -16 0, 16 16 56) color(0 0 200) base(Item, Appearflags) = Weapon []
+
+@PointClass base(Weapon) model({ "path": ":progs/g_shot.mdl" }) = weapon_supershotgun : "Double-barrelled shotgun" []
+@PointClass base(Weapon) model({ "path": ":progs/g_nail.mdl" }) = weapon_nailgun : "Nailgun" []
+@PointClass base(Weapon) model({ "path": ":progs/g_nail2.mdl" }) = weapon_supernailgun : "Super nailgun" []
+@PointClass base(Weapon) model({ "path": ":progs/g_rock.mdl" }) = weapon_grenadelauncher : "Grenade launcher" []
+@PointClass base(Weapon) model({ "path": ":progs/g_rock2.mdl" }) = weapon_rocketlauncher : "Rocket launcher" []
+@PointClass base(Weapon) model({ "path": ":progs/g_light.mdl" }) = weapon_lightning : "Thunderbolt" []
+@PointClass base(Weapon) model({ "path": ":progs/g_laserg.mdl" }) = weapon_laser_gun : "Laser Cannon" []
+@PointClass base(Weapon) model({ "path": ":progs/g_hammer.mdl" }) = weapon_mjolnir : "Mjolnir"
+[
+	spawnflags(Flags) =
+	[
+		128 : "Teleport player" : 0
+	]
+	height(float) : "teleport distance" : "-2048"
+]
+@PointClass base(Weapon) model({ "path": ":progs/g_bloodshot.mdl" }) = weapon_bloody_sg : "Bloody Shotgun" []
+@PointClass base(Weapon) model({ "path": ":progs/g_bloodshot2.mdl" }) = weapon_bloody_ssg : "Bloody Super Shotgun" []
+
+//
+// monsters
+//
+
+@BaseClass base(Angle, AppearflagsAlt, Target, Targetname, Runeflags) color(220 0 0) = Monster
+[
+	spawnflags(Flags) =
+	[
+		1 : "Ambush" : 0
+		4 : "Spawned" : 0
+		8 : "Spawned Angry" : 0
+		16: "Spawned TFOG" : 0
+		32: "Attack friend" : 0
+		64: "Special monsterjump" : 0
+		4096 : "Wait to walk" : 0
+		8192 : "Nearsighted" : 0
+		16384 : "No slime/lava damage" : 0
+		65536 : "Don't drop to ground" : 0
+	]
+	health_target(string) : "A trigger health relay to target on taking damage" : ""
+	aggro_target(string) : "Targets to fire when the monster is first alerted" : ""
+]
+
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/soldier.mdl" }) = monster_army : "Grunt" []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/soldier.mdl" }) = monster_army_infected : "Grunt Infected" []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 40) model({ "path": ":progs/dog.mdl" }) = monster_dog : "Nasty Doggie" []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 40) model({ "path": ":progs/dog.mdl" }) = monster_demodog : "Explosive Doggie" []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/ogre.mdl" }) = monster_ogre : "Ogre" []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/ogre.mdl" }) = monster_ogre_marksman : "Ogre marksman" []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/ogre.mdl" }) = monster_ogre_rocket : "Ogre Rocket" []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/knight.mdl" }) = monster_knight : "Knight" []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/knight.mdl" }) = monster_knight_infected : "Knight Infected" []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/hknight.mdl" }) = monster_hell_knight : "Hell knight" []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/hknight.mdl" }) = monster_ranged_knight : "Ranged knight"
+[
+	spawnflags(Flags) =
+	[
+		2 : "Don't run" : 0
+	]
+]
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/player.mdl" }) = monster_ghost : "ghost" []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/hknight.mdl" }) = monster_hell_knight_infected : "Hell knight Infected"
+[
+	spawnflags(Flags) = 
+	[
+		65536 : "Start as Corpse A"	: 0
+		8388608 : "Start as Corpse B"	: 0
+	]
+]
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/wizard.mdl" }) = monster_wizard : "Scrag" []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/demon.mdl" }) = monster_demon1 : "Fiend" []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/shambler.mdl" }) = monster_shambler : "Shambler" []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/shambler.mdl" }) = monster_super_shambler : "Super Shambler" []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 40) model({ "path": ":progs/enforcer.mdl" }) = monster_enforcer : "Enforcer" []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/enforcer.mdl" }) = monster_enforcer_infected : "Enforcer Infected" []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/shalrath.mdl" }) = monster_shalrath : "Vore" []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 24) model({ "path": ":progs/tarbaby.mdl" }) = monster_tarbaby : "Spawn" []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 24) model({ "path": ":progs/tarbaby.mdl" }) = monster_slime : "Spawn Slime" []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 24) model({ "path": ":progs/fish.mdl" }) = monster_fish : "Rotfish" []
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/teleporter_eye_blink.mdl" }) = monster_orb : "Orb" []
+@PointClass base(Monster) size(-16 -16 -24, 16 16 32) model({ "path": ":progs/oldone.mdl" }) = monster_oldone : "Shub-Niggurath"
+[
+	spawnflags(Flags) =
+	[
+		2 : "Ignore monster count" : 0
+	]
+]
+@PointClass base(Monster) size(-32 -32 -24, 32 32 64) model({ "path": ":progs/lavaman.mdl" }) = monster_lava_man : "Lava man"
+[
+	spawnflags(Flags) =
+	[
+		1 : "Ambush" : 0
+	]
+]
+@PointClass base(Monster) size(-16 -16 -24, 16 16 32) model({ "path": ":progs/zombie.mdl" }) = monster_zombie : "Zombie"
+[
+	spawnflags(Flags) =
+	[
+		1 : "Crucified" : 0
+		2 : "Ambush" : 0
+		128 : "Alternate Behavior (EXPERIMENTAL!)" : 0
+		8388608 : "Hanging" : 0
+	]
+]
+@PointClass base(Monster) size(-128 -128 -24, 128 128 256) model({ "path": ":progs/boss.mdl" }) = monster_boss : "Chthon" 
+[
+	spawnflags(Flags) =
+	[
+		2 : "Killable" : 0
+	]
+]
+@PointClass base(Monster) size(-128 -128 -24, 128 128 256) model({"path": ":progs/boss.mdl"}) = monster_boss_intro : "Chthon introduction" []
+@PointClass base(Monster) size(-128 -128 -24, 128 128 256) model({"path": ":progs/boss.mdl"}) = monster_boss_final : "Chthon finale" []
+
+//
+// lights
+//
+
+@BaseClass base(LB_PointLight, Target, Targetname) color(255 255 40) = Light
+[
+	style(choices) : "Appearance" = [
+		0 : "Normal"
+		10: "Fluorescent flicker"
+		2 : "Slow, strong pulse"
+		11: "Slow pulse, noblack"
+		5 : "Gentle pulse"
+		1 : "Flicker A"
+		6 : "Flicker B"
+		3 : "Candle A"
+		7 : "Candle B"
+		8 : "Candle C"
+		4 : "Fast strobe"
+		9 : "Slow strobe"
+		// New styles below here
+	]		
+	spawnflags(Flags) = 
+	[ 
+		1 : "Start off" : 0 
+		2 : "Targetname is style" : 0 
+	]
+]
+
+@PointClass size(-8 -8  -8, 8 8  8) base(Light) = light : "Invisible light source" []
+@PointClass size(-8 -8  -8, 8 8  8) base(Light) = light_fluoro : "Fluorescent light" []
+@PointClass size(-8 -8  -8, 8 8  8) base(Light) = light_fluorospark : "Sparking fluorescent light" []
+@PointClass size(-8 -8  -8, 8 8  8) base(Light) = light_globe : "Globe light" []
+@PointClass size(-8 -8 -12, 8 8 20) base(Light) model({ "path": ":progs/flame2.mdl" }) = light_flame_large_yellow : "Large yellow flame" 
+[
+	spawnflags(Flags) =
+	[
+		4 : "Upsidedown model" : 0
+	]
+]
+@PointClass size(-4 -4 -12, 4 4 20) base(Light) model({ "path": ":progs/flame2.mdl" }) = light_flame_small_yellow : "Small yellow flame"
+[
+	spawnflags(Flags) =
+	[
+		4 : "Upsidedown model" : 0
+	]
+]
+@PointClass size(-4 -4 -12, 4 4 20) base(Light) model({ "path": ":progs/flame2.mdl" }) = light_flame_small_white : "Small white flame"
+[
+	spawnflags(Flags) =
+	[
+		4 : "Upsidedown model" : 0
+	]
+]
+@PointClass size(-4 -4 -12, 4 4 20) base(Light) model({ "path": ":progs/flame.mdl" }) = light_torch_small_walltorch : "Small walltorch"
+[
+	spawnflags(Flags) =
+	[
+		4 : "Upsidedown model" : 0
+	]
+]
+
+@PointClass size(-2 -2 0, 2 2 8) base(Light) model({ "path": ":progs/flame3.mdl" }) = light_flame_gas : "Gas flare" []
+@PointClass size(-3 -3 -8, 3 3 12) base(Light) model({ "path": ":progs/candle.mdl" }) = light_candle : "Candle" []
+
+@BaseClass size(-8 -8 -8, 8 8 8) color(255 128 0) base(Target) = KexDynamicLight : "Dynamic KEX light" [
+	_shadowlight(integer) : "If set to 1, the engine will spawn a per-pixel light that cast shadows from the entity's origin when the level is loaded" : 0
+	_shadowlightintensity(float) : "Intensity scalar for the light." : "1.0"
+	_shadowlightcull(choices) : "Enable culling when shadow mapping the affected geometry." : "0" =
+	[
+		0 : "No culling"
+		1 : "Front culling"
+		2 : "Back culling"
+	]
+ 	_shadowlightresolution(choices) : "Override a shadow map resolution. Engine will automatically round the value into powers of 2. If value is 0, then the engine will determine the resolution based on the light's radius. Recommended that you keep the resolution below 2048 in order for other shadow maps to fit on the main shadow texture atlas (which is defined as 8192x8192)" : "0" =
+	[
+		64 : "64"
+		128 : "128"
+		256 : "256"
+		512 : "512"
+		1024 : "1024"
+		2048 : "2048"
+	]
+	_shadowlightradius(float) : "Sets the radius." : "300"
+	_color(color) : "Light color" : "1.0 1.0 1.0"
+	_shadowlightconeangle(float) : "Sets the outer cone angle if this light is a spot light." : "45"
+	_shadowlightstyle(choices) : "Appearance" : "0" = [
+		0 : "Normal"
+		10: "Fluorescent flicker"
+		2 : "Slow, strong pulse"
+		11: "Slow pulse, noblack"
+		5 : "Gentle pulse"
+		1 : "Flicker A"
+		6 : "Flicker B"
+		3 : "Candle A"
+		7 : "Candle B"
+		8 : "Candle C"
+		4 : "Fast strobe"
+		9 : "Slow strobe"
+		// New styles below here
+	]
+	_shadowlightstartfadedistance(float) : "The distance in world units (from player's view position) in which fading begins" : "0"
+	_shadowlightendfadedistance(float) : "The distance in world units (from player's view position) in which the light is fully faded out and not rendered" : "0"
+
+]
+
+@PointClass base(KexDynamicLight) = dynamiclight : "Dynamic KEX light" 
+[
+	spawnflags(Flags) =
+	[
+		1 : "Not in coop" : 0
+	]
+]
+//
+// misc
+//
+
+@SolidClass base(Appearflags, LB_BModelLight, Alpha) = func_illusionary : "Static nonsolid model"  []
+
+@PointClass base(Appearflags, Alpha) color(0 150 220) = air_bubbles : "Air bubbles" []
+@PointClass base() = particle_embers : "Particle Embers" 
+[
+	wait(float) : "Minimum time between particle spawns" : "0.0"
+	delay(float) : "Random added time between particle spawns" : "0.1"
+	size(vector) : "box within which the particles spawn" : "128 128 0"
+	velocity(vector) : "speed scalar per x, y, z" : "1 1 1"
+]
+@PointClass base() = particle_embers_tall : "Particle Embers Tall" 
+[
+	wait(float) : "Minimum time between particle spawns" : "0.0"
+	delay(float) : "Random added time between particle spawns" : "0.1"
+	size(vector) : "box within which the particles spawn" : "128 128 0"
+	velocity(vector) : "speed scalar per x, y, z" : "1 1 2"
+]
+@PointClass base() = particle_tele : "Particle Tele" 
+[
+	wait(float) : "Minimum time between particle spawns" : "0.0"
+	delay(float) : "Random added time between particle spawns" : "0.1"
+]
+@PointClass base() = particle_tele_fountain : "Particle Tele Fountain"
+[
+	wait(float) : "Minimum time between particle spawns" : "0.0"
+	delay(float) : "Random added time between particle spawns" : "0.1"
+	velocity(vector) : "speed scalar per x, y, z" : "1 1 6"
+	spawnflags(Flags) =
+	[
+		1 : "Start Off" : 0
+	]
+]
+@PointClass base(Appearflags, Targetname) =	event_lightning : "Chthon's lightning" []
+@PointClass base(Appearflags) model({ "path": ":progs/lavaball.mdl" }) = misc_fireball : "Small fireball"
+	[ speed(integer) : "Speed" : 40 ]
+@PointClass base(Appearflags, DropToFloor) size(0 0 0, 32 32 64) model({ "path": ":maps/b_explob.bsp" }) = misc_explobox : "Large exploding container" []
+@PointClass base(Appearflags, DropToFloor) size(0 0 0, 32 32 32) model({ "path": ":maps/b_exbox2.bsp" }) = misc_explobox2 : "Small exploding container" []
+@SolidClass base(Appearflags, LB_BModelLight, Alpha) = func_explode : "Custom exploding container" []
+@PointClass base(Appearflags, Target, Targetname) size(-8 -8 -8, 8 8 8) model({ "path": ":progs/teleport.mdl" }) = misc_teleporttrain : "Flying teleporter destination" []
+@PointClass base(Appearflags, Targetname) color(220 150 150) = trap_spikeshooter : "Triggered shooter"
+[
+	spawnflags(Flags) =
+	[
+		1 : "Spike" : 0
+		2 : "Laser" : 0
+	]
+]
+@PointClass base(Appearflags) color(220 150 150) = trap_shooter : "Continuous shooter"
+[
+	nextthink(integer) : "Delay before first spike"
+	wait(integer) : "Delay between spikes"
+	spawnflags(Flags) =
+	[
+		1 : "Spike" : 0
+		2 : "Laser" : 0
+	]
+]
+
+@PointClass base(Target, Targetname, Appearflags) color(128 128 192) = trigger_lightning : "Lightning effect"
+[
+	dmg(float) : "Damage" : "0.0"
+	volume(float) : "Sound volume" : "1.0"
+	style(choices) : "Bolt style" =
+	[
+		0 : "Large Chunky"
+		1 : "Small Chunky"
+		2 : "Small Slim"
+	]
+	spawnflags(Flags) =
+	[
+		1 : "Random target" : 0
+		2 : "Strike backwards" : 0
+		4 : "Don't activate targets" : 0
+		8 : "Activate targets once only" : 0
+		16 : "Silent" : 0
+	]
+	noise(string) : "Sound when firing" : "misc/power.wav"
+]
+
+//
+// ambient sounds
+//
+
+@PointClass base(Appearflags) color(150 0 150) = ambient_drip : "Dripping sound" []
+@PointClass base(Appearflags) color(150 0 150) = ambient_drone : "Engine/machinery sound" []
+@PointClass base(Appearflags) color(150 0 150) = ambient_comp_hum : "Computer background sounds" []
+@PointClass base(Appearflags) color(150 0 150) = ambient_flouro_buzz : "Fluorescent buzzing sound" []
+@PointClass base(Appearflags) color(150 0 150) = ambient_light_buzz : "Buzzing sound from light" []
+@PointClass base(Appearflags) color(150 0 150) = ambient_suck_wind : "Wind sound" []
+@PointClass base(Appearflags) color(150 0 150) = ambient_swamp1 : "Frogs croaking" []
+@PointClass base(Appearflags) color(150 0 150) = ambient_swamp2 : "Frogs croaking B" []
+@PointClass base(Appearflags) color(150 0 150) = ambient_generic : "Custom ambient noise" 
+[
+	noise(string) : "Sound to play (relative to the sounds folder)"
+	volume(float) : "Volume" : "0.5"
+	delay(choices) : "Attenuation" : 3 =
+	[
+		3 : "Static ambient attenuation"
+		2 : "Idle sound attenuation"
+		1 : "Standard sound attenuation"
+	]
+]
+
+@PointClass base(Appearflags) color(150 50 150) = trigger_sound : "Custom noise maker" 
+[
+	noise(string) : "Sound to play (relative to the sounds folder)"
+]
+
+//
+// moving things
+//
+
+@BaseClass base(LB_BModelLight, Appearflags, Alpha) = BModel : "Solid model" []
+
+@SolidClass base(BModel, Angle, Targetname, Target, LocalizedMessage) = func_door : "Basic door"
+[
+	speed(integer) : "Speed" : 100
+	speed2(integer) : "Speed2" : 0
+	sounds(choices) : "Sound" : 0 =
+	[
+        	0: "Silent"
+		1: "Stone"
+		2: "Machine"
+		3: "Stone Chain"
+		4: "Screechy Metal"
+	]
+	wait(float) : "Wait before close" : "3"
+	lip(integer) : "Lip" : 8
+	dmg(integer) : "Damage inflicted when blocked" : 2
+	health(integer) : "Health (shootable)" : 0
+	movedir(vector ) : "Movedir instead of angle and lip" 
+	spawnflags(flags) =
+	[
+		1 : "Starts Open" : 0
+		4 : "Don't link" : 0
+		8 : "Gold Key required" : 0
+        16: "Silver Key required" : 0
+        32: "Toggle" : 0
+		64: "Crusher" : 0
+		128: "Crusher Special Hack" : 0
+		4096: "Nonsolid" : 0
+		32768 : "Coop Only" : 0
+		131072: "Not in coop" : 0
+	]
+	worldtype(choices) : "Lock sound type" : 0 =
+	[
+		1 : "Medieval (Skeleton key)"
+		2 : "Metal (Rune key)"
+		3 : "Base (Keycard)"
+	]
+]
+
+@SolidClass base(BModel, Targetname, Target) = func_door_secret : "Secret door"
+[
+	angle(integer) : "Direction of second move"
+	t_width(integer) : "First move length"
+	t_length(integer) : "Second move length"
+	dmg(integer) : "Damage when blocked" : 2
+	wait(float) : "Wait before close" : "2"
+	sounds(choices) : "Sounds" : 3 =
+	[
+		1: "Medieval"
+		2: "Metal"
+		3: "Base"
+	]
+	spawnflags(flags) =
+	[
+		1 : "Open once" : 0
+		2 : "Move left first" : 0
+		4 : "Move down first" : 0
+		8 : "Not shootable" : 0
+        16 : "Always shootable" : 0
+		32768 : "Coop Only" : 0
+		131072: "Not in coop" : 0
+	]
+]
+
+@SolidClass base(BModel, Targetname) = func_wall : "Wall, starts animation when triggered (if supporting texture)" []
+
+
+@SolidClass base(BModel, Angle, Targetname, Target, LocalizedMessage) = func_button : "Button"
+[
+	speed(integer) : "Speed" : 40
+	lip(integer) : "Lip" : 4
+	movedir(vector ) : "Movedir instead of angle and lip" 
+	health(integer) : "Health (shootable)"
+	sounds(choices) : "Sounds" =
+	[
+		0 : "Steam metal"
+		1 : "Wooden clunk"
+		2 : "Metallic clink"
+		3 : "In-out"
+	]
+	wait(float) : "Wait before reset" : "1"
+	delay(float) : "Delay before trigger"
+	spawnflags(flags) =
+	[
+		8 : "Gold Key required" : 0
+        16: "Silver Key required" : 0
+        32: "Always require key" : 0
+	]
+	
+]
+@SolidClass base(BModel, Angle, Targetname, Target, LocalizedMessage) = func_axe_button : "Axe Button"
+[
+	spawnflags(flags) = [ 1: "No Message" : 0 ]
+]
+
+@SolidClass base(BModel, Targetname) = func_train : "Moving platform"
+[
+	sounds(choices) : "Sound" : 1 =
+	[
+		0: "Silent"
+		1: "Ratchet Metal"
+	]
+	speed(integer) : "Speed (units per second)" : 64
+	target(target_source) : "Target to start at"
+	dmg(integer) : "Damage on block" : 2
+	spawnflags(flags) =
+	[
+		1 : "Not solid" : 0
+	]
+]
+
+@PointClass base(Target, Targetname) size(16 16 16) color(0 255 255) =
+	path_corner : "Waypoint for platforms and monsters"
+[
+	wait(float) : "Wait" : "0"
+]
+
+@SolidClass base(BModel, Targetname) = func_plat : "Elevator"
+[
+	spawnflags(Flags) =
+	[
+		1 : "Low trigger volume" : 0
+	]
+	speed(integer) : "Speed" : 150
+	height(integer) : "Travel altitude (can be negative)" : 0
+	sounds(choices) : "Sound" : 1 =
+	[
+		0: "None"
+		1: "Base fast"
+		2: "Chain Slow"
+	]
+]
+
+@SolidClass base(BModel) = func_episodegate : "Episode Gate"
+[
+	spawnflags(Flags) =
+	[
+		1 : "Episode 1" : 0
+		2 : "Episode 2" : 0
+		4 : "Episode 3" : 0
+		8 : "Episode 4" : 0
+		16: "Episode 5" : 0
+		32: "Episode 6" : 0
+	]
+]
+
+@SolidClass base(BModel) = func_bossgate : "Boss gate" 
+[
+	spawnflags(Flags) =
+	[
+		1 : "Require rune 1" : 1
+		2 : "Require rune 2" : 1
+		4 : "Require rune 3" : 1
+		8 : "Require rune 4" : 1
+		16: "Require rune 5" : 0
+		32: "Require rune 6" : 0
+		64: "Inverse behavior" : 0
+	]
+]
+
+@SolidClass base(BModel, Targetname) = func_toss : "Falling geo"
+[
+	movedir(string) : "Toss direction" : "0 0 1"
+	dest(string) : "Random direction variation" : "0 0 0"
+	delay(float) : "Delay before tossing" : "0.0"
+	speed(float) : "Speed of wave from origin" : "200.0"
+	noise(string) : "Sound on toss"
+	spawnflags(Flags) =
+	[
+		1 : "Toss wave origin" : 0
+		2 : "Remove on stop" : 0
+		4 : "Don't bounce" : 0
+		8 : "Only remove if it fell far" : 0
+	]
+]
+
+@SolidClass base(BModel, Targetname) = func_hurt : "Hurting object"
+[
+	dmg(float) : "Damage dealt" : "10"
+	wait(float) : "Wait between hurts" : "0.2"
+	spawnflags(Flags) =
+	[
+		1 : "Start on" : 0
+	]
+]
+
+@SolidClass base(BModel, Targetname) = func_bob : "Bobbing object"
+[
+	dmg(float) : "Damage dealt when blocked" : "1"
+	wait(float) : "Cycle time" : "10"
+	delay(float) : "Phase offset (0-1)" : "0"
+	dest(string) : "Bob direction" : "0 0 64"
+	dest2(string) : "Bob direction 2" : "0 0 0"
+	spawnflags(Flags) =
+	[
+		1 : "Not solid" : 0
+		2 : "Start on" : 0
+	]
+]
+
+// @SolidClass base(LB_BModelLight) = func_fade : "Fading away detail object"
+// [
+// 	distance(float) : "Furthest distance of full visibility" : "2048"
+// 	lip(float) : "Fade distance" : "256"
+// ]
+
+//
+// triggers
+//
+
+@BaseClass base(AppearflagsAlt, Target, Targetname, TriggerFlags, LocalizedMessage, Runeflags) = Trigger
+[
+	sounds(choices) : "Sound style" : 0 =
+	[
+		0 : "None"
+		1 : "Secret sound"
+		2 : "Beep beep"
+		3 : "Large switch"
+	]
+	delay(float) : "Delay before trigger" : "0"
+]
+
+@SolidClass base(Trigger, Target, Targetname, LocalizedEndtext) = trigger_changelevel : "Trigger: Change level"
+[
+	map(string) : "Next map"
+	spawnflags(flags) =
+	[
+		1: "No intermission" : 0
+	]
+]
+
+@SolidClass base(Trigger) = trigger_once : "Trigger: Activate once"
+[
+	health(integer) : "Health (shootable)"
+	spawnflags(flags) = 
+	[ 
+		1: "Not touchable" : 0 
+		2: "Trigger first" : 0 
+		64: "Require onground" : 0
+	]
+]
+
+@SolidClass base(Trigger) = trigger_multiple : "Trigger: Activate multiple"
+[
+	wait(float) : "Wait before reset" : "0.2"
+	health(integer) : "Health (shootable)"
+	spawnflags(flags) = 
+	[ 
+		1: "Not touchable" : 0 
+		2: "Trigger first" : 0 
+		64: "Require onground" : 0
+	]
+]
+@SolidClass base(Trigger) = trigger_onlyregistered : "Trigger: Registered only"
+[
+	spawnflags(flags) = [ 1: "Not touchable" : 0 ]
+]
+@SolidClass base(Trigger) = trigger_secret : "Trigger: Secret"
+[
+	sounds(choices) : "Sound" : 1 =
+	[
+		1 : "Secret sound"
+		2 : "Beep beep"
+	]
+	spawnflags(flags) = [ 1: "Not touchable" : 0 ]
+]
+
+@SolidClass base(Appearflags, Target, Targetname) = trigger_teleport : "Trigger: Teleporter"
+[
+	spawnflags(Flags) =
+	[
+		1 : "Player only" : 0
+		2 : "Silent" : 0
+		4 : "Ignore targetname" : 0
+		8 : "Require activation first" : 0
+	]
+]
+
+@SolidClass base(Appearflags) = trigger_setskill : "Trigger: Set skill"
+[
+	message(choices) : "Skill to change to" : 1 =
+	[
+        0 : "Easy"
+        1 : "Medium"
+        2 : "Hard"
+        3 : "Nightmare!"
+	]
+]
+@PointClass base() = trigger_relay_setskill : "Trigger relay: set skill"
+[
+	message(choices) : "Skill to change to" : 1 =
+	[
+        0 : "Easy"
+        1 : "Medium"
+        2 : "Hard"
+        3 : "Nightmare!"
+		4 : "Bloody Nightmare!"
+	]
+	targetname(string) : "Targetname"
+]
+@PointClass base() = trigger_relay_killmonster : "Trigger relay: kill monster"
+[
+	target(string) : "Target (what to kill)"
+	targetname(string) : "Targetname"
+]
+@SolidClass base(Trigger) = trigger_multitouch : "Trigger: Multi-touch"
+[
+	spawnflags(flags) = 
+	[ 
+		16: "Ignore first touch" : 0 
+		32: "Ignore emptied" : 0 
+		64: "Require onground" : 0
+	]
+]
+@SolidClass base(LocalizedMessage) = trigger_lore : "Trigger: Lore" []
+@PointClass base(Trigger) color(0 200 255) = trigger_relay : "Trigger: Relay"
+[
+]
+@PointClass base(Trigger) color(0 200 255) = trigger_health_relay : "Trigger: Health Relay"
+[
+	health(float) : "The health threshold to fire the targets. Keep between 0 and 1." : "0.5"
+]
+@PointClass base(Trigger) color(0 200 255) = trigger_door_relay : "Trigger: Door Relay (EXPERIMENTAL)"
+[
+	
+	spawnflags(Flags) = 
+	[
+		1 : "Ignore if top (open)" : 0
+		2 : "Ignore if bottom (closed)" : 0
+	]
+	comment(string) : "Dev comment" : "This forcibly sets the door into the top (open) or bottom (closed) state! Also works on buttons." 
+]
+@PointClass base(Trigger) color(0 200 255) = trigger_doorgroup_relay : "Trigger: Doorgroup Relay (EXPERIMENTAL)"
+[
+	category(string) : "Category" : ""
+	comment(string) : "Dev comment" : "This checks a group of doors. If all of their .state matches their .goal_state, then the signal passes along."
+]
+@PointClass base(Appearflags, Target, Targetname) = trigger_repeater : "Trigger: Repeating"
+[
+	wait(float) : "Minimum time between repeats" : "1.0"
+	pausetime(float) : "Additional random wait between repeats (Keep at 0 for no randomness)" : "0.0"
+	spawnflags(flags) = [ 1: "Start on" : 0 ]
+]
+@PointClass base(Trigger) = trigger_fade : "Trigger: Fade"
+[
+	delay(float) : "How many seconds to fade over" : "1"
+]
+@PointClass base(Targetname, Target) color(66 232 120) = trigger_changetarget : "Trigger: Change target"
+[
+	killtarget(target_destination) : "New target"
+]
+@PointClass base(Trigger) color(64 64 255) = trigger_freeze : "Trigger: Freeze"
+[
+]
+@PointClass base(Trigger) color(255 96 0) = trigger_explosion : "Trigger: Explosion"
+[
+	spawnflags(Flags) = [
+		1: "no damage" : 0 
+		2: "electric fx" : 0]
+]
+@PointClass base(Trigger) color(255 96 0) = trigger_explosion_repeater : "Trigger: Explosion Repeater"
+[
+	spawnflags(Flags) = [
+		1: "no damage" : 0 
+		2: "electric fx" : 0
+		4: "use count" : 0 ]
+	wait(float) : "Time between repeats" : "0.8"
+	delay(float) : "Time before first explosion" : "0.0"
+	pausetime(float) : "Random additional time between repeats" : "0.0"
+	count(integer) : "How many times to explode" : 0
+]
+@PointClass base(Trigger) = trigger_screenshake : "Trigger: Screenshake"
+[
+	spawnflags(Flags) = [ 1: "silent" : 0 ]
+	wait(float) : "Shake duration" : "3.0"
+	dmg(float) : "Shake intensity" : "2.0"
+]
+@SolidClass base(Angle, Appearflags, Targetname) = trigger_monsterjump : "Trigger: Monster jump"
+[
+	spawnflags(Flags) =
+	[
+		64: "Special monsterjump" : 0
+	]
+	speed(integer) : "Jump Speed" : 200
+	height(integer) : "Jump Height" : 200
+	
+]
+@PointClass base(Appearflags, Target, Targetname, LocalizedMessage) = trigger_counter : "Trigger: Counter"
+[
+	spawnflags(flags) =
+	[ 
+		1: "No Message" : 0
+		8388608: "Message All Players" : 0
+	]
+	count(integer) : "Count before trigger" : 2
+	delay (float) : "Delay before firing final trigger"
+]
+@PointClass base(Appearflags, Target, Targetname, LocalizedMessage) = trigger_sacrifice_counter : "Trigger: Sacrifice Counter"
+[
+	spawnflags(flags) = [ 1: "No Message" : 0 ]
+	count(integer) : "Count before trigger" : 2
+	delay (float) : "Delay before firing final trigger"
+]
+@PointClass base(Appearflags, Target, Targetname, LocalizedMessage) = trigger_counter_timed : "Trigger: Timed Counter"
+[
+	spawnflags(flags) = [ 1: "No Message" : 0 ]
+	count(integer) : "Count before trigger" : 2
+	delay (float) : "Delay before resetting" : "2"
+]
+@SolidClass base(Angle, Appearflags, Targetname) = trigger_push : "Trigger: Push"
+[
+	spawnflags(flags) = 
+	[
+		1: "Push once" : 0
+		2: "Additive Push" : 0
+		4: "Start off" : 0
+		8: "Water SFX" : 0
+		16: "Jump Pad" : 0
+	]
+	speed(integer) : "Speed" : 1000
+	movedir(vector ) : "Can use instead of angle for precision (gets normalized!)"
+]
+@SolidClass base(Angle, Appearflags, Target) = trigger_check_sacrifices : "Trigger: Check Sacrifices"
+[
+	target(string) : "sacrifice counter to check" : ""
+]
+@SolidClass  base(Appearflags, Targetname) = trigger_hurt : "Trigger: Hurt"
+[
+	dmg(integer) : "Damage per second" : 5
+	wait(float) : "Wait between hurts" : "1.0"
+	spawnflags(flags) =
+	[
+		1: "Start off" : 0
+		8: "Monster Only" : 0
+	]
+]
+
+// New MG classes
+
+@PointClass base(Targetname) color(255 192 192) = info_fog : "Fog Settings"
+[
+	fog_density(float) : "Fog density" : "0.5"
+	fog_color(color) : "Fog color" : "0.0 0.0 0.0"
+	spawnflags(flags) =
+	[
+		1: "Force set fog" : 0
+	]
+]
+
+@SolidClass base(Targetname, FogSettings) = trigger_fog : "Fog trigger"
+[
+	delay(float) : "Transition time" : "0.5"
+	spawnflags(flags) = [ 1: "Not touchable" : 0 ]
+]
+
+@SolidClass = trigger_fog_transition : "Fog transition"
+[
+	fog_info_entity(target_destination) : "Fog info start"
+	target(target_destination) : "Fog info end"
+	style(choices) : "Fade along axis" =
+	[
+		0 : "X-Axis"
+		1 : "Y-Axis"
+		2 : "Z-Axis"
+	]
+]
+
+@PointClass base(Targetname)  size(-8 -8 -8, 8 8 8) color(175 255 200) = info_rotate_axis : "Axis of rotation" []
+
+@SolidClass base(Targetname, LB_BModelLight) = rotate_object_continuously : "Continuously rotating object"
+[
+	target(target_destination) : "Center axis of rotation"
+	avelocity(vector) : "Rotation velocity (Pitch Yaw Roll)" : "0 30 0"
+	delay(float) : "Accel/decel time" : "0.0"
+	pos2(vector) : "Real position" 
+	spawnflags(flags) =
+	[
+		1 : "Start off" : 0
+		4 : "Stationary collision" : 0
+	]
+]
+
+@PointClass base(Targetname, Target) size(-8 -8 -8, 8 8 8) color(164 255 170) = target_lightramp : "Light fader utility"
+[
+	delay(float) : "Fade duration" : "1.0"
+	spawnflags(flags) =
+	[
+		1 : "Use full range" : 0
+	]
+]
+
+@PointClass base(Targetname, Target) size(-8 -8 -8, 8 8 8) color(255 85 0) = target_cancelpause : "Monster cancel pause" []
+
+@PointClass base(Targetname, Target) size(-8 -8 -8, 8 8 8) color(255 85 0) = target_switchpath : "Path switcher" 
+[
+	netname(target_destination) : "New target"
+]
+
+@PointClass base(Targetname, AppearflagsAlt, Runeflags) size(-8 -8 -24, 8 8 8) color(190 100 100)
+  model(
+        {{
+			style ==   0  -> { path: "progs/demon.mdl"	   , frame: 53	},
+			style ==   1  -> { path: "progs/dog.mdl"	   , frame: 16	},
+			style ==   2  -> { path: "progs/dog.mdl"	   , frame: 25	},
+			style ==   3  -> { path: "progs/enforcer.mdl"  , frame: 54	},
+			style ==   4  -> { path: "progs/enforcer.mdl"  , frame: 65	},
+			style ==   5  -> { path: "progs/fish.mdl"      , frame: 38	},
+			style ==   6  -> { path: "progs/hknight.mdl"   , frame: 53	},
+			style ==   7  -> { path: "progs/hknight.mdl"   , frame: 62	},
+			style ==   8  -> { path: "progs/knight.mdl"	, frame: 85	},
+			style ==   9  -> { path: "progs/knight.mdl"	, frame: 96	},
+			style ==   10 -> { path: "progs/ogre.mdl"	, frame: 125	},
+			style ==   11 -> { path: "progs/ogre.mdl"	, frame: 135	},
+			style ==   12 -> { path: "progs/shalrath.mdl"	, frame: 22	},
+			style ==   13 -> { path: "progs/shambler.mdl"	, frame: 93	},
+			style ==   14 -> { path: "progs/soldier.mdl"	, frame: 17	},
+			style ==   15 -> { path: "progs/soldier.mdl"	, frame: 28	},
+			style ==   16 -> { path: "progs/wizard.mdl"	, frame: 53	},
+			style ==   17 -> { path: "progs/player.mdl"	, frame: 49	},
+			style ==   18 -> { path: "progs/player.mdl"	, frame: 60	},
+			style ==   19 -> { path: "progs/player.mdl"	, frame: 69	},
+			style ==   20 -> { path: "progs/player.mdl"	, frame: 84	},
+			style ==   21 -> { path: "progs/player.mdl"	, frame: 93	},
+			style ==   22 -> { path: "progs/player.mdl"	, frame: 102},
+			
+			style ==   23 -> { path: "progs/h_demon.mdl", frame: 0},
+			style ==   24 -> { path: "progs/h_dog.mdl"	, frame: 0},
+			style ==   25 -> { path: "progs/h_guard.mdl"	, frame: 0},
+			style ==   26 -> { path: "progs/h_hellkn.mdl"	, frame: 0},
+			style ==   27 -> { path: "progs/h_knight.mdl"	, frame: 0},
+			style ==   28 -> { path: "progs/h_mega.mdl"	, frame: 0},
+			style ==   29 -> { path: "progs/h_ogre.mdl"	, frame: 0},
+			style ==   30 -> { path: "progs/h_player.mdl"	, frame: 0},
+			style ==   31 -> { path: "progs/h_shal.mdl"	, frame: 0},
+			style ==   32 -> { path: "progs/h_shams.mdl"	, frame: 0},
+			style ==   33 -> { path: "progs/h_wizard.mdl"	, frame: 0},
+			style ==   34 -> { path: "progs/h_zombie.mdl"	, frame: 0},
+			
+			style ==   35 -> { path: "progs/gib1.mdl"	, frame: 0},
+			style ==   36 -> { path: "progs/gib2.mdl"	, frame: 0},
+			style ==   37 -> { path: "progs/gib3.mdl"	, frame: 0},
+			{ path: "progs/demon.mdl"	   , frame: 53	}
+        }}
+    ) = misc_corpse : "Corpse model"
+[
+	style(choices) : "Corpse model" : "0" =
+	[
+		0 : "Fiend"
+		1 : "Dog"
+		2 : "Dog variation"
+		3 : "Enforcer face down"
+		4 : "Enforcer face up"
+		5 : "Rotfish tinyhead mode (plz fixme)"
+		6 : "Hellknight face down"
+		7 : "Hellknight face up"
+		8 : "Knight on side"
+		9 : "Knight face down"
+		10 : "Ogre face up"
+		11 : "Ogre face down"
+		12 : "Vore"
+		13 : "Shambler"
+		14 : "Grunt face up"
+		15 : "Grunt face down"
+		16 : "Scrag"
+		17 : "Player face up with axe"
+		18 : "Player face down"
+		19 : "Player sitting slouched"
+		20 : "Player face down variation"
+		21 : "Player face down arms under"
+		22 : "Player on side"
+		
+		23 : "Head: Fiend"
+		24 : "Head: Dog"
+		25 : "Head: Grunt"
+		26 : "Head: Hellknight"
+		27 : "Head: Knight"
+		28 : "Head: Enforcer"
+		29 : "Head: Ogre"
+		30 : "Head: Player"
+		31 : "Head: Vore"
+		32 : "Head: Shambler"
+		33 : "Head: Scrag"
+		34 : "Head: Zombie"
+		
+		35 : "Gib 1"
+		36 : "Gib 2"
+		37 : "Gib 3"
+	]
+	angles(vector) : "Model rotation" : "0 0 0"
+]
+
+@PointClass base(Target, Targetname) color(243 114 144) = trigger_activate_coop_spawns : "Activate coop spawns" []
+
+@PointClass base(Targetname) = trigger_cleanup_corpses : "Corpse remover" []
+
+@SolidClass = trigger_shelter_portal : "Shelter portal"
+[
+	spawnflags(flags) =
+	[
+		1 : "Shelter is towards negative" : 0
+	]
+]
+
+@PointClass base(Targetname, Appearflags) size(-8 -8 -8, 8 8 8) color(128 255 128) model({
+    "path" : model,
+    "skin" : skin,
+    "frame": frame
+})
+= misc_model : "Generic model"
+[
+	model(string) : "Model path (inlcuding .mdl)"
+	skin(integer) : "Model skin number" : 0
+	frame(integer): "Model start frame" : 0
+	cnt(integer): "Model end frame (when animating)" : 0
+	spawnflags(flags) =
+	[
+		1 : "Animated by game code" : 0
+		2 : "Animated once on trigger" : 0
+		4 : "Animated start off" : 0
+	]
+]
+@PointClass base(Target, Targetname) size(-16 -16 -56, 16 16 0) color (128 255 128) = misc_sacrifice : "Sacrifice"
+[
+	spawnflags(flags) =
+	[
+		1 : "Not damageable (require use)" : 0
+		2 : "Bouncing animation" : 0
+	]
+]
+
+@PointClass base(Target) size(-8 -8 -8, 8 8 8) color (128 128 255) = trigger_always : "Trigger Always" []
+
+@PointClass base(Target, Targetname) size(-8 -8 -8, 8 8 8) color (128 128 255) = trigger_rune_counter : "Trigger Rune Counter" [
+	count(float) : "Runes required" : 0
+]
+
+@PointClass base(Target, Targetname) size(-8 -8 -8, 8 8 8) color (128 128 255) = trigger_rune_relay : "Trigger Rune Relay" [
+	spawnflags(flags) =
+	[
+		1 : "Episode 1 Rune" : 0
+		2 : "Episode 2 Rune" : 0
+		4 : "Episode 3 Rune" : 0
+		8 : "Episode 4 Rune" : 0
+	]
+]
+@PointClass base(Target, Targetname) size(-8 -8 -8, 8 8 8) color (128 128 255) = trigger_bloodynightmare_relay : "Trigger Bloody Nightmare Relay" [
+	spawnflags(flags) =
+	[
+		1 : "Require 'Bloody Nightmare' Active" : 0
+		2 : "Require 'New Game Plus'" : 0
+		4 : "Require 'Bloody Nightmare' Discovered" : 0
+		8 : "Require 'Bloody Nightmare' NOT Active" : 0
+		16 : "Require NOT 'New Game Plus'" : 0
+		32 : "Require NOT 'Bloody Nightmare' discovered" : 0
+	]
+]
+@PointClass base(Targetname) size(-8 -8 -8, 8 8 8) color (128 128 255) = trigger_music : "Trigger Music" [
+	style(integer) : "Music track" : 3
+]
