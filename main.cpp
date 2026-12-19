@@ -27,6 +27,7 @@ extern "C" {
 #include "IO.h"
 #include "BuildDlg.h"
 #include "WndEntity.h"
+#include "ExtCmd.h"
 
 std::string g_qeAppName;
 std::string g_qePath;
@@ -329,7 +330,7 @@ void Main_Loop()
 						|| ImGuiHost::FocusedWantsTyping();	// typing in an ImGui panel
 					if (searching && msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
 						SetWindowText(msg.hwnd, "");
-					if (searching || !TranslateAccelerator(g_hwndMain, accelerators, &msg))
+					if (searching || !(TranslateAccelerator(g_hwndMain, accelerators, &msg) || Ext::Translate(g_hwndMain, &msg, accelerators)))
 					{
 						try {
 							TranslateMessage(&msg);

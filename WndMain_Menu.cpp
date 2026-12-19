@@ -49,6 +49,7 @@ extern bool g_bGrayLight;
 #include "BuildDlg.h"
 #include "WndLevel.h"
 #include "Groups.h"
+#include "ExtCmd.h"
 
 
 /*
@@ -80,6 +81,11 @@ LONG WINAPI WndMain_Command(
 
 	if (EntFilter::Command(LOWORD(wParam)))
 		return 0;
+	if (Ext::Command(LOWORD(wParam)))
+	{
+		WndMain_UpdateMenu();
+		return 0;	// a command registered through ExtCmd.h
+	}
 	if (WndMain_CustomToggleCmd(LOWORD(wParam)))
 		return 0;	// a view or panel of the custom layout
 	if (LOWORD(wParam) >= ID_WINDOW_PRESET0 && LOWORD(wParam) < ID_WINDOW_PRESET0 + 32)
@@ -1287,6 +1293,8 @@ void WndMain_UpdateMenu ()
 //===================================
 	EnableMenuItem(hMenu, ID_REGION_SETXZ, (g_wndGrid[2]->IsOpen() ? MF_ENABLED : MF_GRAYED));
 	EnableMenuItem(hMenu, ID_REGION_SETYZ, (g_wndGrid[1]->IsOpen() ? MF_ENABLED : MF_GRAYED));
+
+	Ext::UpdateMenus(hMenu);
 }
 
 /*

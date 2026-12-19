@@ -26,6 +26,7 @@
 #include "WndFiles.h"
 #include "ManipTool.h"
 #include "WndLevel.h"
+#include "ExtCmd.h"
 #include "WndTexList.h"
 
 HWND	g_hwndMain;
@@ -4597,6 +4598,7 @@ LONG WINAPI WMain_WndProc(
 	case WM_CREATE:
 		g_hwndMain = hWnd;
 		WndMain_CreateMRU();
+		Ext::InstallMenus(GetMenu(hWnd));	// items registered through ExtCmd.h
 		return 0;
 
 	case WM_SIZE:
