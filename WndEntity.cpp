@@ -806,7 +806,7 @@ static void EntPreview_FillAnims()
 		return;
 	SendMessage(g_ep.combo, CB_RESETCONTENT, 0, 0);
 	g_ep.animIndex = 0;
-	g_ep.animStart = AnimTick();
+	g_ep.animStart = PanelTick();
 	const Models::animModel_t *m = g_ep.anim;
 	bool many = m && m->anims.size() > 1;
 	if (m)
@@ -1119,7 +1119,7 @@ static void EntPreview_Render(int w, int h)
 	if (g_ep.anim && !g_ep.anim->anims.empty())
 	{	// play the picked animation at Quake's 10 frames a second, blended between frames
 		const Models::anim_t &a = g_ep.anim->anims[min(g_ep.animIndex, (int)g_ep.anim->anims.size() - 1)];
-		float t = (AnimTick() - g_ep.animStart) / 100.0f;	// panel previews always play; Animate Models is 3D view only
+		float t = (PanelTick() - g_ep.animStart) / 100.0f;	// panel previews always play; Animate Models is 3D view only
 		int step = (int)t % a.count;
 		Models::DrawAnim(*g_ep.anim, a.first + step, a.first + (step + 1) % a.count, t - floorf(t), ec->color, true);
 		drawn = true;
@@ -1864,7 +1864,7 @@ BOOL CALLBACK WndEntity::EntityDlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 		if (HIWORD(wParam) == CBN_SELCHANGE)
 		{
 			g_ep.animIndex = max(0, (int)SendMessage(g_ep.combo, CB_GETCURSEL, 0, 0));
-			g_ep.animStart = AnimTick();
+			g_ep.animStart = PanelTick();
 			if (g_ep.wnd)
 				InvalidateRect(g_ep.wnd, NULL, FALSE);
 		}
@@ -2333,7 +2333,7 @@ void WndEntity::SetMapState(const std::map<std::string, std::string> &kv)
 			if (g_ep.anim && anim >= 0 && anim < (int)g_ep.anim->anims.size())
 			{
 				g_ep.animIndex = anim;
-				g_ep.animStart = AnimTick();
+				g_ep.animStart = PanelTick();
 				if (g_ep.combo)
 					SendMessage(g_ep.combo, CB_SETCURSEL, anim, 0);
 			}
@@ -2976,7 +2976,7 @@ void EntPanel::DrawPauseButton(const entBox_t &b)
 		dl->AddRectFilled(ImVec2(cx + 1.5f, cy - 6), ImVec2(cx + 5, cy + 6), col);
 	}
 	if (hov)
-		ImGui::SetTooltip(g_animPaused ? "Play animations" : "Pause animations");
+		ImGui::SetTooltip(g_animPaused ? "Play previews" : "Pause previews");
 	if (hit)
 		Later([]() {
 			AnimSetPaused(!g_animPaused);
@@ -5309,7 +5309,7 @@ void EntAddPanel::Draw()
 				if (ImGui::Selectable(label.c_str(), i == g_ep.animIndex))
 				{
 					g_ep.animIndex = i;
-					g_ep.animStart = AnimTick();
+					g_ep.animStart = PanelTick();
 					if (g_ep.wnd)
 						InvalidateRect(g_ep.wnd, NULL, FALSE);
 				}

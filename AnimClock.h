@@ -2,13 +2,19 @@
 #define __ANIMCLOCK_H__
 //==============================
 //	AnimClock.h
-//	the clock the 3D view's animations run on, so the pause button can freeze it
+//	the 3D view's animation clock, and the Entity panel's own clock that the pause button freezes
 //==============================
 
 inline bool g_animPaused = false;
 inline DWORD g_animFrozenAt = 0, g_animOffset = 0;
 
+// the 3D view's clock: always runs. The pause button only stops the Entity panel's previews (PanelTick)
 inline DWORD AnimTick()
+{
+	return GetTickCount();
+}
+
+inline DWORD PanelTick()
 {
 	return (g_animPaused ? g_animFrozenAt : GetTickCount()) - g_animOffset;
 }
