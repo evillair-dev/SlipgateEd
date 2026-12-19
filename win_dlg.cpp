@@ -1332,6 +1332,7 @@ INT_PTR CALLBACK MouselistDlgProc(
 			"RMB drag\tPan\r\n"
 			"RMB click\tContext menu\r\n"
 			"RMB+Ctrl\tZoom\r\n"
+			"RMB+Shift drag\tRuler (length, deltas in console)\r\n"
 			"MMB\tAim camera\r\n"
 			"MMB+Ctrl / Alt\tPlace camera\r\n"
 			"MMB+Shift\tMove Z checker\r\n"
