@@ -102,7 +102,11 @@ LONG WINAPI WndMain_Command(
 	case ID_FILE_NEW:
 		if (!ConfirmModified())
 			return TRUE;
-		g_map.New();
+		{
+			extern bool QE_LoadStartupMap();
+			if (!QE_LoadStartupMap())
+				g_map.New();
+		}
 		break;
 	case ID_FILE_OPEN:
 		if (!ConfirmModified())

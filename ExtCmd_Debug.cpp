@@ -1,7 +1,7 @@
 //==============================
 //	ExtCmd_Debug.cpp
 //==============================
-// Tools > Dump Selection to Console (Ctrl+Shift+D): prints the editor state
+// Tools > Dump Selection to Console (Ctrl+Alt+Shift+D): prints the editor state
 // useful for a bug report (version, map, selection, keyvalues, camera) to the
 // console AND the clipboard. Also the example of using Ext::Reg.
 
@@ -96,4 +96,4 @@ static void DumpSelection()
 	Log::Print("(copied to clipboard)\n");
 }
 
-static Ext::Reg s_dump({ "Tools", "Dump Selection to Console", "Ctrl+Shift+D", DumpSelection, nullptr });
+static Ext::Reg s_dump({ "Tools", "Dump Selection to Console", "Ctrl+Alt+Shift+D", DumpSelection, nullptr });

@@ -25,6 +25,25 @@
 #include "WndGrid.h"
 #include "WndFiles.h"
 
+extern bool g_startupLoad;	// map.cpp: Map::Load of startup.map is not an autosave recovery
+
+// startup.map next to the exe: shown at startup when there is no last map, and by File > New.
+// Loaded unnamed, so saving asks for a name. false if there is no such file.
+bool QE_LoadStartupMap()
+{
+	char exe[_MAX_PATH];
+	GetModuleFileNameA(NULL, exe, _MAX_PATH);
+	std::string sm(exe);
+	sm = sm.substr(0, sm.find_last_of('\\') + 1) + "startup.map";
+	if (GetFileAttributesA(sm.c_str()) == INVALID_FILE_ATTRIBUTES)
+		return false;
+	g_startupLoad = true;
+	g_map.Load("", sm);
+	g_startupLoad = false;
+	return true;
+}
+
+
 #define	SPEED_MOVE	32.0f
 #define	SPEED_TURN	22.5f
 
@@ -239,9 +258,14 @@ void QE_Init ()
 			return;
 		}
 	}
+	bool loaded = false;
 	if (g_cfgEditor.LoadLastMap)// && GetMenuItem(g_qeglobals.d_lpMruMenu, 0, false, szMap, _MAX_PATH))
-		WndMain_UpdateMRU(1);
-		//g_map.LoadFromFile(szMap);
+		loaded = WndMain_UpdateMRU(1) != FALSE;
+	if (!loaded)
+	{
+		// nothing to reopen: show startup.map
+		QE_LoadStartupMap();
+	}
 }
 
 /*

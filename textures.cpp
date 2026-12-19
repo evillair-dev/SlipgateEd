@@ -848,7 +848,7 @@ static std::string Wad_FullPath(const std::string& wadfile)
 		return wadfile;
 	// the wad manager can write names relative to the map file or to the
 	// Quake folder; older maps have names relative to the project's wad folder
-	std::string candidates[4];
+	std::string candidates[5];
 	candidates[0] = g_project.wadPath + wadfile;
 	candidates[3] = g_project.wadPath + IO::FileName(wadfile);	// "gfx/start.wad" when the wad folder already is gfx
 	if (!g_map.name.empty())
@@ -864,6 +864,13 @@ static std::string Wad_FullPath(const std::string& wadfile)
 		if (q.back() != '/' && q.back() != '\\')
 			q.push_back('/');
 		candidates[2] = q + wadfile;
+	}
+	{
+		// last: the folder of the exe, so the bundled startup map's wad needs no setup
+		char exe[MAX_PATH];
+		GetModuleFileNameA(NULL, exe, MAX_PATH);
+		std::string d(exe);
+		candidates[4] = d.substr(0, d.find_last_of('\\') + 1) + IO::FileName(wadfile);
 	}
 	for (auto& c : candidates)
 		if (!c.empty() && IO::FileExists(c))

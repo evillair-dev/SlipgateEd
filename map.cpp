@@ -252,6 +252,8 @@ load wads
 build brush data
 ================
 */
+bool g_startupLoad = false;	// set while the startup map loads: no "restored from autosave" note, not dirty
+
 void Map::Load(const std::string& filename, const std::string& contentFrom)
 {
 	bool bSnapCheck = false;
@@ -261,7 +263,7 @@ void Map::Load(const std::string& filename, const std::string& contentFrom)
 
 	// an autosave newer than the map means the last session ended without saving
 	std::string src = contentFrom.empty() ? filename : contentFrom;
-	bool recovered = !contentFrom.empty();
+	bool recovered = !contentFrom.empty() && !g_startupLoad;
 	if (contentFrom.empty() && !filename.empty())
 	{
 		const std::string as = SafeSave::AutosavePath(true, filename, "");

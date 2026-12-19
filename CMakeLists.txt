@@ -33,6 +33,15 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/fgds")
 		COMMENT "Copying fgds/ next to the exe")
 endif()
 
+# the startup map and its wad (put startup.map and SGE_startup.wad in the source root) go next to the exe
+foreach(f startup.map SGE_startup.wad)
+	if(EXISTS "${CMAKE_SOURCE_DIR}/${f}")
+		add_custom_command(TARGET quaked3 POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/${f}" "$<TARGET_FILE_DIR:quaked3>/${f}"
+			COMMENT "Copying ${f} next to the exe")
+	endif()
+endforeach()
+
 # settings survive a "Delete Cache and Reconfigure": keep a copy of your cfg in the source root as
 # sge_default.cfg and it is put next to the exe (as sge_debug.cfg for Debug, sge.cfg otherwise) after
 # each build, but only if that file is not there yet, so a live cfg is never overwritten
