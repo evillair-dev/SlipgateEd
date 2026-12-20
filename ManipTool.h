@@ -15,6 +15,7 @@ class CmdPlaneShift;
 class CmdTranslate;
 class CmdRotate;
 class CmdCompound;
+class CmdClone;
 struct mouseContext_t;
 
 class ManipTool : public Tool
@@ -96,6 +97,12 @@ private:
 	bool imgUsing = false;	// ImGuizmo is dragging a handle
 	bool imgHover = false;	// the mouse was over a handle in the last frame
 	bool imgDown = false;	// ImGui has been sent a button down
+	bool imgShift = false;	// Shift was held at the press: the drag copies (W gizmo only)
+	bool gzCopy = false;	// this gizmo drag works on a copy and leaves the original
+	CmdClone *rcClone = nullptr;	// copy-rotate: the live copy (done) while the turn is not 0
+	std::vector<Brush*> rcOrig;	// ... and the originals it was made from
+	void RotCopyStart();
+	void RotCopyDrop();
 	glm::mat4 imgMat = glm::mat4(1), imgStart = glm::mat4(1);
 	bool gzTan = false;	// 3D, ring seen edge-on: turn by the mouse's travel along the ring instead of the plane hit
 	vec3 gzLastP;	// where the mouse ray was at the ring's depth, last move

@@ -1537,6 +1537,7 @@ INT_PTR CALLBACK KeylistDlgProc (
 			"R\tRotate (view under mouse)\r\n"
 			"Alt+R\tRotate 45 (view under mouse)\r\n"
 			"W\tMove / rotate gizmo (if enabled in Preferences)\r\n"
+			"Shift+drag gizmo\tDrag a copy (move or rotate); the original stays\r\n"
 			"Ctrl+Shift+R\tArbitrary rotation\r\n"
 			"\r\n"
 			"Brushes and Entities\r\n"

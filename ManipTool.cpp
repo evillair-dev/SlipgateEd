@@ -1678,19 +1678,67 @@ void ManipTool::RotateTo(float ang)
 	RotUndoLive();
 	rotApplied = snapped;
 	if (snapped == 0)
+	{
+		if (gzCopy)
+			RotCopyDrop();
 		return;
+	}
+	if (gzCopy)
+		RotCopyStart();
 	cmdRot = RotMake(snapped);
 	cmdRot->Do();
+}
+
+// copy-rotate: the copy is made (and selected) when the turn first leaves 0
+void ManipTool::RotCopyStart()
+{
+	if (rcClone)
+		return;
+	rcOrig.clear();
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		rcOrig.push_back(b);
+	rcClone = new CmdClone(&g_brSelectedBrushes);
+	Selection::DeselectAll();
+	rcClone->Do();
+}
+
+// takes the live copy away again and selects the originals
+void ManipTool::RotCopyDrop()
+{
+	if (!rcClone)
+		return;
+	if (rcClone->state == Command::DONE)
+		rcClone->Undo();
+	delete rcClone;
+	rcClone = nullptr;
+	Selection::DeselectAll();
+	for (size_t i = rcOrig.size(); i-- > 0;)
+		Selection::SelectBrushSorted(rcOrig[i]);
+	rcOrig.clear();
 }
 
 void ManipTool::RotFinish()
 {
 	RotUndoLive();
-	if (rotApplied != 0 && !Selection::IsEmpty() && gzDrag >= 0)
+	if (rcClone)
+	{	// one undo step: copy + turn
+		RotCopyDrop();
+		if (rotApplied != 0 && !Selection::IsEmpty() && gzDrag >= 0)
+		{
+			CmdCompound *c = new CmdCompound("Clone Rotate");
+			CmdClone *cl = new CmdClone(&g_brSelectedBrushes);
+			Selection::DeselectAll();
+			c->Complete(cl);
+			c->Complete(RotMake(rotApplied));
+			g_cmdQueue.Complete(c);
+		}
+	}
+	else if (rotApplied != 0 && !Selection::IsEmpty() && gzDrag >= 0)
 		g_cmdQueue.Complete(RotMake(rotApplied));
 	rotApplied = 0;
 	rotAccum = 0;
 	gzRot = false;
+	gzCopy = false;
 }
 
 void ManipTool::GizmoMove(const vec3 &delta)
@@ -1743,7 +1791,7 @@ bool ManipTool::GizmoInput3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView
 		}
 		return false;
 	}
-	if (uMsg == WM_LBUTTONDOWN && !ShiftDown() && !CtrlDown() && !AltDown())
+	if (uMsg == WM_LBUTTONDOWN && !CtrlDown() && !AltDown())
 	{
 		if (!imgHover)
 			return false;
@@ -1897,6 +1945,7 @@ bool ManipTool::GizmoInput2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &
 				RotFinish();
 			DragFinish();
 			gzDrag = -1;
+			gzCopy = false;
 			hot = false;
 			if (!(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
 				ReleaseCapture();
@@ -1922,7 +1971,7 @@ bool ManipTool::GizmoInput2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &
 		}
 		return false;
 	}
-	if (uMsg == WM_LBUTTONDOWN && !ShiftDown() && !CtrlDown() && !AltDown())
+	if (uMsg == WM_LBUTTONDOWN && !CtrlDown() && !AltDown())
 	{
 		vWnd.GetMsgXY(lParam, mx, my);
 		const mouseContext_t mc = v.GetMouseContext(mx, my);
@@ -1934,9 +1983,12 @@ bool ManipTool::GizmoInput2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &
 			return false;
 		RotFinish();
 		SetupTranslate();
+		gzCopy = ShiftDown();
 		gzOrigin = GizmoCenter();	// before gzDrag is set: the centre follows the drag once it is
 		gzRot = h >= 3;
 		gzDrag = h % 3;
+		if (gzCopy && !gzRot)
+			state = MT_CLONE;
 		gzStart2D = mc.org;
 		gzStartAng = gzLastAng = ang;
 		rotAccum = rotApplied = 0;
@@ -2558,8 +2610,9 @@ void ManipTool::ImgFeed(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	// a button only goes to ImGui when it is for the gizmo, so ImGui never captures the editor's clicks
 	if (uMsg == WM_LBUTTONDOWN || uMsg == WM_LBUTTONDBLCLK)
 	{
-		if (!m->imgHover || m->hot || m->ShiftDown() || m->CtrlDown() || m->AltDown())
+		if (!m->imgHover || m->hot || m->CtrlDown() || m->AltDown())
 			return;
+		m->imgShift = m->ShiftDown();
 		m->imgDown = true;
 	}
 	else if (uMsg == WM_LBUTTONUP)
@@ -2627,13 +2680,40 @@ void ManipTool::ImgFrame(CameraView &v)
 		const ImGuizmo::MOVETYPE t = ImGuizmo::GetActiveHandleType();
 		m->RotFinish();
 		m->SetupTranslate();
+		m->gzCopy = m->imgShift;
 		m->imgUsing = true;
 		m->imgStart = before;
 		m->gzOrigin = vec3(before[3]);
 		m->gzRot = t >= ImGuizmo::MT_ROTATE_X && t <= ImGuizmo::MT_ROTATE_Z;
 		m->gzDrag = m->gzRot ? (int)(t - ImGuizmo::MT_ROTATE_X) : 0;
+		if (m->gzCopy && !m->gzRot)
+			m->state = MT_CLONE;	// the move drags a copy: StartTranslate makes it
 		m->rotAccum = m->rotApplied = 0;
 		m->hot = true;
+	}
+	if (m->imgUsing && using_ && !m->gzCopy && m->ShiftDown())
+	{	// Shift pressed during the drag: from here on it drags a copy
+		m->gzCopy = true;
+		if (m->gzRot)
+		{
+			m->RotUndoLive();
+			if (m->rotApplied != 0)
+			{
+				m->RotCopyStart();
+				m->cmdRot = m->RotMake(m->rotApplied);
+				m->cmdRot->Do();
+			}
+		}
+		else
+		{
+			if (m->cmdTr)
+			{
+				m->cmdTr->Translate(vec3(0));	// the original goes back
+				delete m->cmdTr;
+				m->cmdTr = nullptr;
+			}
+			m->state = MT_CLONE;
+		}
 	}
 	if (m->imgUsing && using_)
 	{
@@ -2651,8 +2731,12 @@ void ManipTool::ImgFrame(CameraView &v)
 			{
 				m->RotUndoLive();
 				m->rotApplied = snapped;
+				if (snapped == 0 && m->gzCopy)
+					m->RotCopyDrop();
 				if (snapped != 0)
 				{
+					if (m->gzCopy)
+						m->RotCopyStart();
 					m->cmdRot = m->RotMake(snapped);
 					m->cmdRot->Do();
 				}
@@ -2668,6 +2752,7 @@ void ManipTool::ImgFrame(CameraView &v)
 		m->DragFinish();
 		m->gzDrag = -1;
 		m->gzRot = false;
+		m->gzCopy = false;
 		m->imgUsing = false;
 		m->hot = false;
 		WndMain_UpdateWindows(W_SCENE | W_ENTITY);
