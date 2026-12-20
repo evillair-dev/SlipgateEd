@@ -108,15 +108,15 @@ bool TextureTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v
 				CmdTextureApply *cmdTA = new CmdTextureApply();
 				if (wParam & MK_CONTROL && wParam & MK_SHIFT)
 				{
-					// ctrl shift mmb = apply texture and alignment to hit face
+					// ctrl shift mmb = apply texture name only to hit face
 					cmdTA->UseFace(t.face);
-					cmdTA->Apply(g_qeglobals.d_workTexDef);
+					cmdTA->Apply(g_qeglobals.d_workTexDef, SFI_ALL - SFI_NAME);
 				}
 				else if (wParam & MK_SHIFT)
 				{
-					// shift mmb = apply texture to hit face, not alignment
+					// shift mmb = apply texture and alignment (scale, shift, rotation) to hit face
 					cmdTA->UseFace(t.face);
-					cmdTA->Apply(g_qeglobals.d_workTexDef, SFI_ALL - SFI_NAME);
+					cmdTA->Apply(g_qeglobals.d_workTexDef);
 				}
 				else if (wParam & MK_CONTROL)
 				{
