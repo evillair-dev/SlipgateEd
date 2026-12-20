@@ -30,7 +30,7 @@
 TextureTool* g_texTool;
 
 TextureTool::TextureTool() : 
-	lastTexMod(nullptr), lastWrap(nullptr), lastWrap2(nullptr), cmdCmp(nullptr),
+	lastTexMod(nullptr), lastWrap(nullptr), lastWrap2(nullptr), cmdCmp(nullptr), dragTex(nullptr), dragActive(false),
 	hwndReplaceDlg(NULL), sampleState(TTSS_NONE), frTarget(IDC_COMBO_TEXFIND),
 	Tool("Texturing", false)	// always on (not modal)
 {
@@ -190,6 +190,157 @@ bool TextureTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v
 	return false;
 }
 
+// ----------------------------------------------------------------
+// dragging a browser texture onto the 3D view
+
+Face  *g_texDropFace = nullptr;		// what a drop would hit, outlined by the 3D renderer
+Brush *g_texDropBrush = nullptr;	// Shift: the whole brush
+static HWND g_texGhost = NULL;
+static std::string g_texGhostText;
+
+static LRESULT CALLBACK TexGhost_Proc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+	if (msg == WM_PAINT)
+	{
+		PAINTSTRUCT ps;
+		HDC dc = BeginPaint(wnd, &ps);
+		RECT r;
+		GetClientRect(wnd, &r);
+		Theme::Fill(dc, r, Theme::Field);
+		HBRUSH edge = CreateSolidBrush(Theme::Accent);
+		FrameRect(dc, &r, edge);
+		DeleteObject(edge);
+		SetBkMode(dc, TRANSPARENT);
+		SetTextColor(dc, Theme::Text);
+		HGDIOBJ old = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
+		DrawTextA(dc, g_texGhostText.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+		SelectObject(dc, old);
+		EndPaint(wnd, &ps);
+		return 0;
+	}
+	if (msg == WM_ERASEBKGND)
+		return 1;
+	return DefWindowProc(wnd, msg, wp, lp);
+}
+
+static void TexGhost_Show(const std::string &text, POINT p)
+{
+	if (!g_texGhost)
+	{
+		WNDCLASSA wc = {};
+		wc.lpfnWndProc = TexGhost_Proc;
+		wc.hInstance = GetModuleHandle(NULL);
+		wc.lpszClassName = "SGETexDragGhost";
+		RegisterClassA(&wc);
+		g_texGhost = CreateWindowExA(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED,
+			wc.lpszClassName, "", WS_POPUP, p.x + 16, p.y + 16, 100, 18, NULL, NULL, wc.hInstance, NULL);
+		if (g_texGhost)
+			SetLayeredWindowAttributes(g_texGhost, 0, 225, LWA_ALPHA);
+	}
+	if (!g_texGhost)
+		return;
+	if (g_texGhostText != text)
+	{
+		g_texGhostText = text;
+		InvalidateRect(g_texGhost, NULL, FALSE);
+	}
+	int w = 14 + 7 * (int)text.size();
+	SetWindowPos(g_texGhost, HWND_TOPMOST, p.x + 16, p.y + 16, w, 18, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+static void TexGhost_Hide()
+{
+	if (g_texGhost)
+		ShowWindow(g_texGhost, SW_HIDE);
+}
+
+// the face (or brush, with Shift) of the 3D view under the screen point, if the camera is there
+static trace_t TexDrop_Hit(POINT screen)
+{
+	trace_t t;
+	if (!g_hwndCamera || !g_wndCamera || WindowFromPoint(screen) != g_hwndCamera)
+		return t;
+	POINT c = screen;
+	ScreenToClient(g_hwndCamera, &c);
+	int x, y;
+	g_wndCamera->GetMsgXY(MAKELPARAM((short)c.x, (short)c.y), x, y);
+	vec3 ray;
+	g_wndCamera->cv->PointToRay(x, y, ray);
+	return Selection::TestRay(g_wndCamera->cv->GetOrigin(), ray, SF_NOFIXEDSIZE | SF_CAMERA);
+}
+
+void TextureTool::DragMove()
+{
+	POINT p;
+	GetCursorPos(&p);
+	if (!dragActive)
+	{
+		if (abs(p.x - dragStart.x) < GetSystemMetrics(SM_CXDRAG) * 2 &&
+			abs(p.y - dragStart.y) < GetSystemMetrics(SM_CYDRAG) * 2)
+			return;
+		dragActive = true;
+	}
+	trace_t t = TexDrop_Hit(p);
+	bool whole = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+	Face *f = t.brush && !whole ? t.face : nullptr;
+	Brush *b = t.brush && whole ? t.brush : nullptr;
+	SetCursor(LoadCursor(NULL, t.brush ? IDC_HAND : IDC_NO));
+	TexGhost_Show(dragTex ? dragTex->name : std::string(), p);
+	if (f != g_texDropFace || b != g_texDropBrush)
+	{
+		g_texDropFace = f;
+		g_texDropBrush = b;
+		WndMain_UpdateWindows(W_CAMERA);
+	}
+}
+
+// button up (drop) or lost: a plain click puts the texture on the selection, a drag applies it to what's under the cursor
+void TextureTool::DragEnd(bool drop)
+{
+	Texture *tw = dragTex;
+	bool dragged = dragActive;
+	POINT p;
+	GetCursorPos(&p);
+	dragTex = nullptr;
+	dragActive = false;
+	hot = false;
+	ReleaseCapture();
+	TexGhost_Hide();
+	bool hadOutline = g_texDropFace || g_texDropBrush;
+	g_texDropFace = nullptr;
+	g_texDropBrush = nullptr;
+	if (!tw || !drop)
+	{
+		if (hadOutline)
+			WndMain_UpdateWindows(W_CAMERA);
+		return;
+	}
+
+	TexDef texdef;
+	texdef.Set(tw);
+	if (!dragged)
+	{
+		Surface::SetTexdef(texdef, 0);
+		return;
+	}
+
+	trace_t t = TexDrop_Hit(p);
+	if (t.brush)
+	{
+		// drop = texture name only on the face (keeps its alignment); Shift = the whole brush; Ctrl = alignment too
+		bool whole = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+		bool align = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+		CmdTextureApply *cmdTA = new CmdTextureApply();
+		if (whole || !t.face)
+			cmdTA->UseBrush(t.brush);
+		else
+			cmdTA->UseFace(t.face);
+		cmdTA->Apply(texdef, align ? 0 : SFI_ALL - SFI_NAME);
+		g_cmdQueue.Complete(cmdTA);
+	}
+	WndMain_UpdateWindows(W_SCENE | W_CAMERA | W_SURF | W_TEXTURE);
+}
+
 bool TextureTool::InputTex(UINT uMsg, WPARAM wParam, LPARAM lParam, TextureView &v, WndTexture &vWnd)
 {
 	int xPos, yPos, fwKeys;
@@ -237,10 +388,34 @@ bool TextureTool::InputTex(UINT uMsg, WPARAM wParam, LPARAM lParam, TextureView 
 			if (uMsg == WM_MBUTTONDOWN)
 				Surface::SetTexdef(texdef, SFI_ALL - SFI_NAME);
 			else
-				Surface::SetTexdef(texdef, 0);
+			{
+				// left: applied on release, unless the texture is dragged out onto a 3D face
+				dragTex = tw;
+				GetCursorPos(&dragStart);
+				dragActive = false;
+				hot = true;
+				SetCapture(vWnd.wHwnd);
+			}
 			return true;
 		}
 		return false;
+
+	case WM_MOUSEMOVE:
+		if (!hot || !dragTex)
+			return false;
+		if (!(fwKeys & MK_LBUTTON))
+		{
+			DragEnd(false);
+			return true;
+		}
+		DragMove();
+		return true;
+
+	case WM_LBUTTONUP:
+		if (!hot || !dragTex)
+			return false;
+		DragEnd(true);
+		return true;
 	}
 
 	return false;

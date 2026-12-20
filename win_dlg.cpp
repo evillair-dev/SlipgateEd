@@ -1404,6 +1404,7 @@ INT_PTR CALLBACK MouselistDlgProc(
 			"============\r\n"
 			"LMB\tApply, reset alignment\r\n"
 			"MMB\tApply, keep alignment\r\n"
+			"LMB drag to 3D\tApply name to face (Shift brush, Ctrl +alignment)\r\n"
 			"RMB drag\tScroll\r\n"
 			"RMB+Ctrl drag\tScale thumbnails\r\n"
 			"RMB click\tContext menu\r\n"

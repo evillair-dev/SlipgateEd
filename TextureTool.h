@@ -39,6 +39,11 @@ private:
 	CmdCompound *cmdCmp;
 	clock_t lastTexModTime;
 	Face *lastWrap, *lastWrap2;
+	Texture *dragTex;		// browser texture pressed with the left button: a click applies it, a drag drops it on a 3D face
+	POINT dragStart;
+	bool dragActive;
+	void DragMove();
+	void DragEnd(bool drop);
 
 	std::vector<std::string> findHistory, replaceHistory;
 	enum sampleState_e {

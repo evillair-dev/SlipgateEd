@@ -1455,8 +1455,34 @@ every draw mode but Gray Box (it has its own): solid where it's in sight, faint 
 drawn as polygons in line mode so the polygon offset lifts it past the Quick Light pass
 ==============
 */
+extern Face *g_texDropFace;		// TextureTool.cpp: where a texture dragged from the browser would land
+extern Brush *g_texDropBrush;
+
 void CameraRenderer::DrawFaceSelectionOutline()
 {
+	if (g_texDropFace || g_texDropBrush)
+	{
+		glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_LINE_BIT | GL_POLYGON_BIT);
+		glDisable(GL_TEXTURE_2D);
+		glDisable(GL_LIGHTING);
+		glDisable(GL_CULL_FACE);
+		glDisable(GL_FOG);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glDepthMask(GL_FALSE);
+		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+		glEnable(GL_POLYGON_OFFSET_LINE);
+		glPolygonOffset(-3.0f, -3.0f);
+		glLineWidth(2.0f);
+		glDepthFunc(GL_LEQUAL);
+		glColor4f(1.0f, 0.55f, 0.04f, 1.0f);
+		if (g_texDropFace)
+			g_texDropFace->Draw();
+		else
+			for (Face *f = g_texDropBrush->faces; f; f = f->fnext)
+				f->Draw();
+		glPopAttrib();
+	}
 	if (Selection::faces.empty())
 		return;
 	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_LINE_BIT | GL_POLYGON_BIT);
