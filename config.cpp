@@ -700,7 +700,7 @@ void Config::Save()
 	if (!fs)
 		Log::Print(_S("Could not write settings to %s\n") << cfgpath);
 	else
-		Log::Print(_S("Writing settings to %s (3D background %.3f %.3f %.3f)\n") << cfgpath << g_colors.camBackground[0] << g_colors.camBackground[1] << g_colors.camBackground[2]);
+		Log::Print(_S("Settings saved.\n"));
 
 	fs << "[editor]\n";
 	for (int i = 0; i < cfgEditorVarCount; i++)
