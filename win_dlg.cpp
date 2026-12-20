@@ -1535,7 +1535,7 @@ INT_PTR CALLBACK KeylistDlgProc (
 			"Shift+F\tFlip (view under mouse)\r\n"
 			"R\tRotate (view under mouse)\r\n"
 			"Alt+R\tRotate 45 (view under mouse)\r\n"
-			"W\tMove gizmo (if enabled in Preferences)\r\n"
+			"W\tMove / rotate gizmo (if enabled in Preferences)\r\n"
 			"Ctrl+Shift+R\tArbitrary rotation\r\n"
 			"\r\n"
 			"Brushes and Entities\r\n"

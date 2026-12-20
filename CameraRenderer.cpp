@@ -1996,6 +1996,9 @@ void CameraRenderer::Draw()
 	if (timing)
 		start = Sys_DoubleTime();
 
+	if (!g_bGameViewNow)
+		ManipTool::ImgFrame(cv);	// the 3D gizmo's input and drag, before the scene is drawn
+
 	glViewport(0, 0, cv.GetWidth(), cv.GetHeight());
 	//glScissor(0, 0, cv.width, cv.height);
 	glClearColor(g_colors.camBackground[0],
@@ -2118,6 +2121,7 @@ void CameraRenderer::Draw()
 #if QE_SHOW_FPS
 	CameraRenderer_DrawFps(cv.GetWidth(), cv.GetHeight());
 #endif
+	ManipTool::ImgRender();	// the 3D gizmo, over everything
 
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glFinish();

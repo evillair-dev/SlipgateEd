@@ -13,6 +13,7 @@
 class CmdGeoMod;
 class CmdPlaneShift;
 class CmdTranslate;
+class CmdRotate;
 class CmdCompound;
 struct mouseContext_t;
 
@@ -74,6 +75,10 @@ public:
 	static void GizmoKey(int mode);	// the key again hides it
 	static void DrawGizmo3D(CameraView &v);
 	static void DrawGizmo2D(GridView &v);
+	// 3D view: the gizmo is ImGuizmo (imgui/ImGuizmo.*), in an ImGui context of the camera window's own
+	static void ImgFeed(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);	// mouse messages, before the tools see them
+	static void ImgFrame(CameraView &v);	// before the scene: input, drag, live preview
+	static void ImgRender();				// after the scene: draw it
 private:
 	static ManipTool *inst;
 	static int gzHover;	// handle under the mouse, -1 none
@@ -82,11 +87,32 @@ private:
 	vec3 gzOrigin;	// gizmo centre at the press
 	float gzStart = 0;	// 3D: where the mouse ray met the axis at the press
 	vec3 gzStart2D;	// 2D: the world point at the press
+	// rotate rings: the drag is previewed by a live CmdRotate, redone as one undo step on release
+	bool gzRot = false;	// this drag turns (set at the press)
+	float gzStartAng = 0, gzLastAng = 0, rotAccum = 0, rotApplied = 0;
+	CmdRotate *cmdRot = nullptr;
+	bool imgActive = false;	// a left press went to ImGuizmo; ours until the button is up
+	bool imgUsing = false;	// ImGuizmo is dragging a handle
+	bool imgHover = false;	// the mouse was over a handle in the last frame
+	bool imgDown = false;	// ImGui has been sent a button down
+	glm::mat4 imgMat = glm::mat4(1), imgStart = glm::mat4(1);
+	bool gzTan = false;	// 3D, ring seen edge-on: turn by the mouse's travel along the ring instead of the plane hit
+	vec3 gzLastP;	// where the mouse ray was at the ring's depth, last move
+	float gzDepth = 0, gzRingR = 0;
+	int GizmoHitRing3D(CameraView &v, const mouseContext_t &mc, float *ang) const;
+	int GizmoHitRing2D(GridView &v, const mouseContext_t &mc, float *ang) const;
+	CmdRotate *RotMake(float deg) const;
+	void RotUndoLive();
+	void RotateTo(float ang);
+	void RotFinish();
 	bool GizmoShown() const;
 	vec3 GizmoCenter() const;
 	int GizmoHit3D(CameraView &v, const mouseContext_t &mc, float *t) const;
-	int GizmoHit2D(GridView &v, const mouseContext_t &mc) const;
+	int GizmoHitArrow3D(CameraView &v, const mouseContext_t &mc, float *t) const;
+	int GizmoHitArrow2D(GridView &v, const mouseContext_t &mc) const;
+	int GizmoHit2D(GridView &v, const mouseContext_t &mc, float *ang = nullptr) const;
 	bool GizmoInput3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, WndCamera &vWnd);
+	bool GizmoInput3D_Old(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, WndCamera &vWnd);	// the hand-drawn gizmo's, unused
 	bool GizmoInput2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndGrid &vWnd);
 	void GizmoMove(const vec3 &delta);
 private:

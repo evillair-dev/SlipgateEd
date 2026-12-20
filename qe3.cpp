@@ -530,8 +530,11 @@ bool QE_KeyDown(int key, int parms)
 	case 'O':
 		PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_CONSOLE, 0);
 		break;
-	case 'Q':
-		PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_SHOWSIZEINFO, 0);
+	case 'Q':	// rotate gizmo (if enabled); Shift+Q = sizing info
+		if (g_cfgEditor.TransformGizmos && !shift && GetKeyState(VK_RBUTTON) >= 0)
+			ManipTool::GizmoKey(ManipTool::GZ_ROTATE);
+		else if (shift || !g_cfgEditor.TransformGizmos)
+			PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_SHOWSIZEINFO, 0);
 		break;
 	case 'W':
 		if (g_cfgEditor.TransformGizmos && !shift && GetKeyState(VK_RBUTTON) >= 0)	// W flies the camera while the right mouse is held

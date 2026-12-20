@@ -1220,7 +1220,7 @@ static void Pref_LayoutEditor(HWND p)
 		chk(IDC_CHECK_BRUSHPRECISION, 0);
 		chk(IDC_CHECK_LOADLASTMAP, 1);
 		L.y += L.checkH;
-		chk(IDC_PREF_GIZMOS, 0, "Translate gizmo (W)");
+		chk(IDC_PREF_GIZMOS, 0, "Transform gizmo (W)");
 		chk(IDC_CHECK_LOGCONSOLE, 1);
 		L.y += L.checkH;
 	}
@@ -2970,7 +2970,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 		SendMessageA(tt, TTM_SETDELAYTIME, TTDT_AUTOPOP, 20000);
 		struct { int id; const char *text; } tips[] = {
 			{ IDC_CHECK_VFEEXCLUSIVE, "Vertex, edge and face editing are mutually exclusive: switching to one turns the others off and deselects their handles. When off, the modes can be combined." },
-			{ IDC_PREF_GIZMOS, "W shows a move gizmo on the selection in the 3D and 2D views; press W again to hide it. Drag an arrow to move along that axis, snapped to the grid." },
+			{ IDC_PREF_GIZMOS, "W shows a gizmo on the selection in the 3D and 2D views; W again hides it. Drag an arrow to move along that axis, snapped to the grid. Drag a ring to turn around that axis in 15 degree steps (Ctrl: 1 degree)." },
 			{ IDC_PREF_CLONEMOUSE, "Space clones to the side the mouse is on (2D: X or Y axis; 3D: nearest horizontal axis). Off: always the same direction." },
 			{ IDC_PREF_NEWFORMAT, "Texture format of new maps. Valve220 allows skewed and free-angle textures; Standard works with every compiler." },
 			{ IDC_PREF_BACKUPS, "On every save the previous file is kept as map.bak1 (older ones shift to .bak2, ...). Saves go to a temp file first, so a failed save never damages the map. Autosaves go to map.map.autosave and are offered back after a crash." },
