@@ -4,6 +4,7 @@
 
 #include "pre.h"
 #include "qe3.h"
+#include "Prefabs.h"
 extern bool g_bShowModels;
 extern bool g_bBoxEntities, g_bAnimModels, g_bShowLights, g_bShowLightModels;
 extern bool g_bShowFaceGrid;
@@ -83,6 +84,11 @@ LONG WINAPI WndMain_Command(
 
 	if (EntFilter::Command(LOWORD(wParam)))
 		return 0;
+	if (Prefabs::IsCmd(LOWORD(wParam)))
+	{
+		Prefabs::MainMenuCommand(LOWORD(wParam));
+		return 0;
+	}
 	if (Ext::Command(LOWORD(wParam)))
 	{
 		WndMain_UpdateMenu();

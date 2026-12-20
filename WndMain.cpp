@@ -5,6 +5,7 @@
 #include "pre.h"
 #include <dwmapi.h>
 #include "qe3.h"
+#include "Prefabs.h"
 #include "Theme.h"
 #include "WndMain.h"
 #include "ImGuiHost.h"
@@ -4770,6 +4771,7 @@ LONG WINAPI WMain_WndProc(
 		return DefWindowProc(hWnd, uMsg, wParam, lParam);
 
 	case WM_INITMENUPOPUP:
+		Prefabs::OnInitMenuPopup(GetMenu(hWnd), (HMENU)wParam);
 		WndMain_UpdateMenu();	// sikk - Update Menu & Toolbar Items
 		return 0;
 

@@ -17,6 +17,7 @@
 #include "Terrain.h"
 #include "Curves.h"
 #include "modify.h"
+#include "Prefabs.h"
 
 HWND g_hwndGrid[4];
 
@@ -213,6 +214,9 @@ void WndGrid::DoPopupMenu(int x, int y)
 	EnableMenuItem(hMenu, ID_REGION_SETXZ, (g_wndGrid[2]->IsOpen() ? MF_ENABLED : MF_GRAYED));
 	EnableMenuItem(hMenu, ID_REGION_SETYZ, (g_wndGrid[1]->IsOpen() ? MF_ENABLED : MF_GRAYED));
 
+	AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
+	AppendMenuA(hMenu, MF_POPUP, (UINT_PTR)Prefabs::BuildMenu(), "Prefabs");
+
 	retval = TrackPopupMenu(hMenu, TPM_LEFTALIGN | TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON, point.x, point.y, 0, wHwnd, NULL);
 
 	switch (retval)
@@ -229,7 +233,14 @@ void WndGrid::DoPopupMenu(int x, int y)
 		DoCreateEntity(true, false, false, org);
 		break;
 	default:
-		PostMessage(g_hwndMain, WM_COMMAND, retval, 0);
+		if (Prefabs::IsCmd(retval))
+		{
+			std::string text;
+			if (!Prefabs::Run(retval, &text))
+				Prefabs::Insert2D(text, org, gv->GetAxis());
+		}
+		else
+			PostMessage(g_hwndMain, WM_COMMAND, retval, 0);
 	}
 
 	DestroyMenu(hMenu);

@@ -26,6 +26,7 @@ extern bool g_bShowFaceGrid;
 #include "Terrain.h"
 #include "Curves.h"
 #include "modify.h"
+#include "Prefabs.h"
 #include <algorithm>
 
 HWND g_hwndCamera;
@@ -334,11 +335,11 @@ static vec3 Ctx_RestingCenter(const vec3 hit, const vec3 normal, const vec3 size
 	return c;
 }
 
-static void Ctx_PasteHere(const vec3 hit, const vec3 normal)
+static void Ctx_PasteHere(const vec3 hit, const vec3 normal, const std::string *text = nullptr)
 {
 	// only move what the paste itself added: if it fails, the old selection stays
 	// selected and must not be touched
-	CmdPaste *cmdP = new CmdPaste();
+	CmdPaste *cmdP = text ? new CmdPaste(*text) : new CmdPaste();
 	if (!g_cmdQueue.Complete(cmdP) || !Selection::HasBrushes())
 	{
 		Theme::Message(g_hwndMain, "Nothing on the clipboard to paste.", "Paste Here", MB_OK | MB_ICONINFORMATION);
@@ -369,6 +370,12 @@ static void Ctx_PasteHere(const vec3 hit, const vec3 normal)
 	cmd->Translate(delta, true);
 	g_cmdQueue.Complete(cmd);
 	WndMain_UpdateWindows(W_SCENE);
+}
+
+// a prefab from the Tools menu, at the centre of the 3D view
+void WndCamera_PasteTextHere(const std::string &text, const vec3 hit, const vec3 normal)
+{
+	Ctx_PasteHere(hit, normal, &text);
 }
 
 // Paste at Pointer (Ctrl+Shift+V) over the 3D view
@@ -501,6 +508,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(menu, on(brushes), ID_EDIT_COPY, "Copy\tCtrl+C");
 	AppendMenuA(menu, on(clip), ID_EDIT_PASTE, "Paste\tCtrl+V");
 	AppendMenuA(menu, on(clip && haveHit), CTX_PASTEHERE, "Paste Here");
+	AppendMenuA(menu, MF_POPUP, (UINT_PTR)Prefabs::BuildMenu(), "Prefabs");
 	AppendMenuA(menu, on(brushes), ID_SELECTION_DELETE, "Delete\tDel");
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	{	// groups in one submenu, like Texture
@@ -641,7 +649,23 @@ void WndCamera::DoPopupMenu(int x, int y)
 	if (!cmd)
 		return;
 
-	if (WndLevel_MenuCommand(cmd))
+	if (Prefabs::IsCmd(cmd))
+	{
+		std::string text;
+		if (!Prefabs::Run(cmd, &text))
+		{
+			vec3 at = hit, up = normal;
+			if (!haveHit)
+			{	// nothing under the cursor: out in front of the camera, resting on nothing
+				vec3 R, U, F;
+				g_vCamera.GetBasis(R, U, F);
+				at = g_vCamera.GetOrigin() + F * 256.0f;
+				up = vec3(0, 0, 1);
+			}
+			Ctx_PasteHere(at, up, &text);
+		}
+	}
+	else if (WndLevel_MenuCommand(cmd))
 		WndMain_UpdateWindows(W_SCENE);
 	else if (cmd >= CTX_POINTENT && cmd < CTX_POINTENT + (int)pointClasses.size())
 		Ctx_CreatePointEntity(pointClasses[cmd - CTX_POINTENT], hit, normal, haveHit);

@@ -1540,6 +1540,7 @@ INT_PTR CALLBACK KeylistDlgProc (
 			"W\tMove / rotate gizmo (if enabled in Preferences)\r\n"
 			"Shift+drag gizmo\tDrag a copy (move or rotate); the original stays\r\n"
 			"Ctrl+Shift+R\tArbitrary rotation\r\n"
+			"Right-click > Prefabs\tInsert a saved prefab at the cursor\r\n"
 			"Textures > Select\tSimilar faces: texture, facing, size\r\n"
 			"\r\n"
 			"Brushes and Entities\r\n"
