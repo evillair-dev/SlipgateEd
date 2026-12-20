@@ -167,11 +167,15 @@ namespace
 		std::string url = lines.size() > 2 ? lines[2] : "";
 		if (url.compare(0, 7, "http://") != 0 && url.compare(0, 8, "https://") != 0)
 			url = UPD_PAGE;
-		Log::Print((std::string("Update available: ") + latest + " (this is " QE_VERSION_STRING ")\n" + url + "\n").c_str());
-		if (!r->manual && g_updateSeen == latest)
+		std::string what = latest;	// same version number: name it by its build date
+		if (Compare(Parse(latest), Parse(QE_VERSION_STRING)) == 0)
+			what += " (new build " + stamp + ")";
+		Log::Print((std::string("Update available: ") + what + ", this is " QE_VERSION_STRING "\n" + url + "\n").c_str());
+		std::string key = latest + "|" + stamp;
+		if (!r->manual && g_updateSeen == key)
 			return;		// told about this one already: console line only
-		g_updateSeen = latest;
-		std::string msg = "Update available: " + latest + "\nThis is " QE_VERSION_STRING ".";
+		g_updateSeen = key;
+		std::string msg = "Update available: " + what + "\nThis is " QE_VERSION_STRING ".";
 		std::string notes;
 		for (size_t i = 3; i < lines.size() && i < 13; i++)
 			if (!lines[i].empty())
