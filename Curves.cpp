@@ -1,13 +1,14 @@
 //==============================
 //	Curves.cpp
 //==============================
-// Generate > Pipe: one selected brush makes a straight pipe along its long side; two brushes laid
-// out as an L (or three: two legs and a corner block) make a bent pipe through their centre lines.
-// Legs that stop short of the corner leave a gap, which sets the bend radius. The
-// section fits the brushes: 4 sides is the box section itself, more is an n-sided ellipse; filled or
-// hollow. A bend step's faces are mirror images across its middle plane, so every face is flat and
-// every piece convex. Textures: the first selected leg leads, and its texture runs on around the bend and down
-// the other leg, turned to it. Build = one undo step,
+// Generate > Pipe: one selected brush makes a straight pipe along its long side. Two or more, picked
+// in order along the path, make a pipe that runs through each one's centre line and bends at every
+// corner where one leg meets the next (they must turn, not run on the same way). Near-cube brushes
+// among three or more are corner blocks: they only go. Legs that stop short of a corner leave a gap,
+// which sets that bend's radius. The section fits the brushes: 4 sides is the box section itself,
+// more is an n-sided ellipse; filled or hollow. A bend step's faces are mirror images across its
+// middle plane, so every face is flat and every piece convex. Textures: the first selected leg
+// leads, and its texture runs on around every bend and down the rest. Build = one undo step,
 // one group
 
 #include "pre.h"
@@ -42,26 +43,43 @@ namespace
 	// settings, kept between uses in a session
 	int sides = 8, bendR = 0, steps = 4, thick = 8, snap = 1;
 	bool hollow = false;
-	const bool texFromB = false;	// the first selected leg (A) leads the texture
+
+	const double kQuarter = 3.14159265358979 / 2;
+
+	// the section's two axes: a = first offset direction, b = second
+	struct Frame { vec3 a, b; };
+
+	// one corner of the path, where leg i turns into leg i + 1
+	struct Bend
+	{
+		vec3 c;					// the corner, on both centre lines
+		vec3 bx;				// turn axis: d(i) x d(i + 1)
+		float gapIn = 0, gapOut = 0;	// how far the legs stop short of the corner
+		bool gap = false;		// both short: the gap sets the radius
+		bool alongA = true;		// the bend's plane holds the section's a axis (else b)
+	};
 
 	// the path, from the selected brushes
 	bool havePath = false, bent = false;
-	bool keepLegs = false;		// the legs stop short of the corner: the gap sets the bend radius
-	vec3 farA, farB, corner;	// leg A runs farA -> corner, leg B corner -> farB (straight: farA -> farB)
-	vec3 nearA, nearB;			// keepLegs: where the legs end, on their centre lines
-	vec3 dA, dB, bAx;			// leg directions (unit), the section's second axis
-	float ra = 16, rb = 16;		// section half sizes: across the bend plane, along bAx
-	Brush *legA = nullptr, *legB = nullptr;
-	std::vector<Brush*> extras;	// selected brushes that are not legs (a corner block)
+	std::string why;				// why there is no path
+	std::vector<Brush*> legs;		// in selection order; legs[0] leads the texture
+	std::vector<Brush*> extras;		// selected brushes that are not legs (corner blocks)
+	std::vector<vec3> P;			// path points: start, corners..., end
+	std::vector<vec3> dirs;			// leg directions (unit)
+	std::vector<Bend> bends;
+	Frame F0;						// the section's axes on the first leg
+	float ra = 16, rb = 16;			// section half sizes along the frame's a and b
 
-	// one convex piece: its corners and its faces (corner indices, any winding). kind: 0 straight on
-	// leg A, 1 straight on leg B, 2 bend step (phi = its middle angle)
+	// one convex piece: its corners and its faces (corner indices, any winding). kind: 0 straight,
+	// 2 bend step (phi = its middle angle into bend 'seg')
 	struct Piece
 	{
 		std::vector<vec3> v;
 		std::vector<std::vector<int>> f;
-		int kind = 0;
+		int kind = 0, seg = 0;
 		double phi = 0;
+		mat4 T = mat4(1.0f);	// lays the first leg's texture onto this length (rigid)
+		vec3 o, d, bx;			// bend step: the bend's centre, incoming direction, axis
 		// the tube's own faces (around the outside or inside): where they start around the section,
 		// -1 for the rest. Their corners are listed start ring a0 a1, then end ring b1 b0
 		std::vector<float> around;
@@ -82,84 +100,206 @@ namespace
 
 	vec3 Axis(int i) { vec3 a(0); a[i] = 1; return a; }
 
+	// v turned by angle a about the unit axis ax (right hand)
+	vec3 RotAbout(const vec3 &v, const vec3 &ax, double a)
+	{
+		const float c = (float)std::cos(a), s = (float)std::sin(a);
+		return v * c + glm::cross(ax, v) * s + ax * (glm::dot(ax, v) * (1 - c));
+	}
+	mat4 Move(const vec3 &t) { mat4 m(1.0f); m[3] = glm::vec4(t, 1); return m; }
+	mat4 RotM(const vec3 &ax, double a)
+	{
+		mat4 m(1.0f);
+		for (int i = 0; i < 3; i++)
+			m[i] = glm::vec4(RotAbout(Axis(i), ax, a), 0);
+		return m;
+	}
+
 	bool TakePath()
 	{
+		havePath = bent = false;
+		why = "select 1 brush, or legs in path order";
 		if (!(Selection::g_selMode == sel_brush && Selection::HasBrushes() && Selection::OnlyWorldBrushes()))
 			return false;
 		std::vector<Brush*> br;
 		for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
 			br.push_back(b);
-		if (br.size() > 3)
-			return false;
 		std::reverse(br.begin(), br.end());	// selecting adds at the head: first selected first
 		extras.clear();
-		if (br.size() == 3)
-		{	// two legs and a corner block: the corner is the least stretched one, and goes
-			auto stretch = [](Brush *b) {
-				vec3 d = vec3(b->maxs) - vec3(b->mins);
-				float s[3] = { d.x, d.y, d.z };
-				std::sort(s, s + 3);
-				return s[2] / std::max(1.0f, s[1]);
-			};
-			auto it = std::min_element(br.begin(), br.end(), [&](Brush *a, Brush *b) { return stretch(a) < stretch(b); });
-			extras.push_back(*it);
-			br.erase(it);
+		legs.clear();
+		auto stretch = [](Brush *b) {
+			vec3 d = vec3(b->maxs) - vec3(b->mins);
+			float s[3] = { d.x, d.y, d.z };
+			std::sort(s, s + 3);
+			return s[2] / std::max(1.0f, s[1]);
+		};
+		if (br.size() >= 3)
+		{	// near cubes are corner blocks; the rest are legs, in the order picked
+			for (Brush *b : br)
+				(stretch(b) < 1.5f ? extras : legs).push_back(b);
+			if (legs.size() < 2 && br.size() == 3)
+			{	// as before: two legs and the least stretched one as the corner
+				legs = br;
+				extras.clear();
+				auto it = std::min_element(legs.begin(), legs.end(), [&](Brush *a, Brush *b) { return stretch(a) < stretch(b); });
+				extras.push_back(*it);
+				legs.erase(it);
+			}
 		}
-		vec3 mn[2], mx[2], c[2], sz[2];
-		int ax[2];
-		for (size_t i = 0; i < br.size(); i++)
+		else
+			legs = br;
+		if (legs.empty())
 		{
-			mn[i] = glm::round(vec3(br[i]->mins));
-			mx[i] = glm::round(vec3(br[i]->maxs));
+			why = "no legs (a leg is longer than it is wide)";
+			return false;
+		}
+		const int k = (int)legs.size();
+		std::vector<vec3> mn(k), mx(k), c(k), sz(k);
+		std::vector<int> ax(k);
+		for (int i = 0; i < k; i++)
+		{
+			mn[i] = glm::round(vec3(legs[i]->mins));
+			mx[i] = glm::round(vec3(legs[i]->maxs));
 			c[i] = (mn[i] + mx[i]) * 0.5f;
 			sz[i] = mx[i] - mn[i];
 			ax[i] = sz[i].x >= sz[i].y && sz[i].x >= sz[i].z ? 0 : (sz[i].y >= sz[i].z ? 1 : 2);
 		}
-		legA = br[0];
-		legB = br.size() > 1 ? br[1] : br[0];
-		if (br.size() == 1)
+		P.clear();
+		dirs.clear();
+		bends.clear();
+		if (k == 1)
 		{	// straight, along the long side; the section's second axis is the next one round
 			const int a = ax[0], n = a == 2 ? 0 : (a == 0 ? 1 : 0), b = 3 - a - n;
-			bent = keepLegs = false;
-			farA = glm::round(c[0]); farA[a] = mn[0][a];
-			farB = glm::round(c[0]); farB[a] = mx[0][a];
-			dA = dB = Axis(a);
-			bAx = Axis(b);
+			vec3 s = glm::round(c[0]), e = s;
+			s[a] = mn[0][a];
+			e[a] = mx[0][a];
+			P = { s, e };
+			dirs = { Axis(a) };
+			F0.b = Axis(b);
+			F0.a = glm::cross(F0.b, dirs[0]);
 			ra = sz[0][n] / 2;
 			rb = sz[0][b] / 2;
 			havePath = true;
 			return true;
 		}
-		if (ax[0] == ax[1])
-			return false;	// not an L
-		const int a1 = ax[0], a2 = ax[1], a3 = 3 - a1 - a2;
+		for (int i = 0; i + 1 < k; i++)
+			if (ax[i] == ax[i + 1])
+			{
+				why = "legs " + std::to_string(i + 1) + " and " + std::to_string(i + 2) + " run the same way";
+				return false;
+			}
+		// centre lines: each corner lies on the incoming leg's line, at the next leg's centre
+		vec3 line = glm::round(c[0]);
+		{
+			const int t = 3 - ax[0] - ax[1];
+			line[t] = std::round((c[0][t] + c[1][t]) * 0.5f);
+		}
+		std::vector<vec3> cor(k - 1);
+		for (int i = 0; i + 1 < k; i++)
+		{
+			cor[i] = line;
+			cor[i][ax[i]] = std::round(c[i + 1][ax[i]]);
+			line = cor[i];
+		}
+		auto farEnd = [&](int i, const vec3 &from) {
+			const int a = ax[i];
+			return std::fabs(mn[i][a] - from[a]) > std::fabs(mx[i][a] - from[a]) ? mn[i][a] : mx[i][a];
+		};
+		vec3 s = cor[0], e = cor[k - 2];
+		s[ax[0]] = farEnd(0, cor[0]);
+		e[ax[k - 1]] = farEnd(k - 1, cor[k - 2]);
+		P.push_back(s);
+		P.insert(P.end(), cor.begin(), cor.end());
+		P.push_back(e);
+		for (int i = 0; i < k; i++)
+		{
+			const vec3 d = P[i + 1] - P[i];
+			if (glm::length(d) < 1)
+			{
+				why = "leg " + std::to_string(i + 1) + " doesn't reach past its corner";
+				return false;
+			}
+			dirs.push_back(glm::normalize(d));
+		}
+		// the section's axes: a points out of the first bend, b along its turn axis; carried round
+		// every bend with the path, so each leg's own axes stay on the grid
+		F0.a = -dirs[1];
+		F0.b = Axis(3 - ax[0] - ax[1]);
+		Frame F = F0;
+		ra = rb = 1e9f;
+		for (int i = 0; i < k; i++)
+		{
+			ra = std::min(ra, std::fabs(glm::dot(sz[i], F.a)) / 2);
+			rb = std::min(rb, std::fabs(glm::dot(sz[i], F.b)) / 2);
+			if (i + 1 == k)
+				break;
+			Bend B;
+			B.c = cor[i];
+			const vec3 d = dirs[i], d2 = dirs[i + 1];
+			B.bx = glm::normalize(glm::cross(d, d2));
+			{	// the legs' ends nearest the corner; both short of it = the bend fills the gap
+				const int a = ax[i], b = ax[i + 1];
+				const float endIn = d[a] > 0 ? mx[i][a] : mn[i][a];
+				const float endOut = d2[b] > 0 ? mn[i + 1][b] : mx[i + 1][b];
+				B.gapIn = (B.c[a] - endIn) * (d[a] > 0 ? 1 : -1);
+				B.gapOut = (endOut - B.c[b]) * (d2[b] > 0 ? 1 : -1);
+				B.gap = B.gapIn >= 1 && B.gapOut >= 1;
+			}
+			B.alongA = std::fabs(glm::dot(F.a, d2)) > 0.5f;
+			bends.push_back(B);
+			F.a = glm::round(RotAbout(F.a, B.bx, kQuarter));
+			F.b = glm::round(RotAbout(F.b, B.bx, kQuarter));
+		}
 		bent = true;
-		corner[a1] = c[1][a1];
-		corner[a2] = c[0][a2];
-		corner[a3] = (c[0][a3] + c[1][a3]) * 0.5f;
-		corner = glm::round(corner);
-		farA = corner;
-		farA[a1] = std::fabs(mn[0][a1] - corner[a1]) > std::fabs(mx[0][a1] - corner[a1]) ? mn[0][a1] : mx[0][a1];
-		farB = corner;
-		farB[a2] = std::fabs(mn[1][a2] - corner[a2]) > std::fabs(mx[1][a2] - corner[a2]) ? mn[1][a2] : mx[1][a2];
-		if (glm::length(corner - farA) < 1 || glm::length(farB - corner) < 1)
-			return false;
-		dA = glm::normalize(corner - farA);
-		dB = glm::normalize(farB - corner);
-		bAx = Axis(a3);
-		ra = std::min(sz[0][a2], sz[1][a1]) / 2;	// across: leg A's size along B, and the other way
-		rb = std::min(sz[0][a3], sz[1][a3]) / 2;
-		// the legs' ends nearest the corner; both short of it = the bend fills the gap
-		nearA = farA; nearA[a1] = farA[a1] == mn[0][a1] ? mx[0][a1] : mn[0][a1];
-		nearB = farB; nearB[a2] = farB[a2] == mn[1][a2] ? mx[1][a2] : mn[1][a2];
-		keepLegs = glm::dot(corner - nearA, dA) >= 1 && glm::dot(nearB - corner, dB) >= 1;
 		havePath = true;
 		return true;
 	}
 
-	// the section ring at a point: n is the across direction, the ring starts half a side round so
-	// a flat side faces each axis; 4 sides = the box section exactly
-	void Ring(const vec3 &p, const vec3 &n, float sa, float sb, std::vector<vec3> &out)
+	// the half size of the section across bend i, in its plane
+	float BendHalf(int i) { return bends[i].alongA ? ra : rb; }
+	// the field's radius, raised to what the section needs
+	int FieldR() { return std::max((int)std::ceil(std::max(ra, rb)) + 1, bendR); }
+	bool AnyField() { for (auto &b : bends) if (!b.gap) return true; return false; }
+	// bend i's centre-line radius: with the legs kept it is the gap (the shorter side)
+	int BendR(int i)
+	{
+		const Bend &b = bends[i];
+		if (b.gap)
+			return (int)std::floor(std::min(b.gapIn, b.gapOut));
+		return std::max((int)std::ceil(BendHalf(i)) + 1, bendR);
+	}
+	// the value the panel shows
+	int ShownR() { return bent && !AnyField() ? BendR(0) : FieldR(); }
+
+	// can every bend fit? why not, if not
+	bool Check(std::string &msg)
+	{
+		if (!havePath) { msg = why; return false; }
+		if (ra < 2 || rb < 2) { msg = "too thin"; return false; }
+		if (hollow && (ra - thick < 1 || rb - thick < 1)) { msg = "wall too thick"; return false; }
+		const int k = (int)dirs.size();
+		for (int i = 0; i + 1 < k; i++)
+			if (BendR(i) < BendHalf(i) + 1)
+			{
+				msg = bends[i].gap ? "gap " + std::to_string(i + 1) + " too small" : "bend radius too small";
+				return false;
+			}
+		for (int i = 0; i < k; i++)
+		{
+			const float len = glm::length(P[i + 1] - P[i]);
+			const int need = (i > 0 ? BendR(i - 1) : 0) + (i + 1 < k ? BendR(i) : 0);
+			if (need > len)
+			{
+				msg = AnyField() ? "bend radius too big" : "leg " + std::to_string(i + 1) + " too short";
+				return false;
+			}
+		}
+		return true;
+	}
+
+	// the section ring at a point, on the frame's axes; the ring starts half a side round so a flat
+	// side faces each axis; 4 sides = the box section exactly
+	void Ring(const vec3 &p, const Frame &F, float sa, float sb, std::vector<vec3> &out)
 	{
 		out.clear();
 		const double pi = 3.14159265358979, k4 = sides == 4 ? std::sqrt(2.0) : 1.0;
@@ -169,19 +309,19 @@ namespace
 			// the section is snapped, not the points: every ring is the same shape, so the bend's faces
 			// stay exactly flat and neighbours meet. the leg rings land on the grid; the rings inside
 			// the bend can't, at angles that aren't square
-			out.push_back(p + n * Snap((float)(sa * k4 * std::cos(t))) + bAx * Snap((float)(sb * k4 * std::sin(t))));
+			out.push_back(p + F.a * Snap((float)(sa * k4 * std::cos(t))) + F.b * Snap((float)(sb * k4 * std::sin(t))));
 		}
 	}
 
 	// the pieces between two rings
-	void Between(const vec3 &p0, const vec3 &n0, const vec3 &p1, const vec3 &n1, int kind, double phi, float sA, float sB, std::vector<Piece> &out)
+	void Between(const vec3 &p0, const Frame &F0r, const vec3 &p1, const Frame &F1r, const Piece &proto, float sA, float sB, std::vector<Piece> &out)
 	{
 		std::vector<vec3> o0, o1, i0, i1;
-		Ring(p0, n0, ra, rb, o0);
-		Ring(p1, n1, ra, rb, o1);
+		Ring(p0, F0r, ra, rb, o0);
+		Ring(p1, F1r, ra, rb, o1);
 		const int m = sides;
 		const std::vector<float> perO = Perimeter(o0);
-		auto base = [&](Piece &pc) { pc.kind = kind; pc.phi = phi; pc.cA = p0; pc.cB = p1; pc.sA = sA; pc.sB = sB; };
+		auto base = [&](Piece &pc) { pc = proto; pc.cA = p0; pc.cB = p1; pc.sA = sA; pc.sB = sB; };
 		if (!hollow)
 		{
 			Piece pc;
@@ -201,8 +341,8 @@ namespace
 			out.push_back(pc);
 			return;
 		}
-		Ring(p0, n0, ra - thick, rb - thick, i0);
-		Ring(p1, n1, ra - thick, rb - thick, i1);
+		Ring(p0, F0r, ra - thick, rb - thick, i0);
+		Ring(p1, F1r, ra - thick, rb - thick, i1);
 		const std::vector<float> perI = Perimeter(i0);
 		for (int k = 0; k < m; k++)
 		{
@@ -216,55 +356,57 @@ namespace
 		}
 	}
 
-	// the bend's centre-line radius: with the legs kept it is the gap (the shorter side)
-	int BendR()
-	{
-		if (keepLegs)
-			return (int)std::floor(std::min(glm::dot(corner - nearA, dA), glm::dot(nearB - corner, dB)));
-		return std::max((int)std::ceil(ra) + 1, bendR);
-	}
-	vec3 BendCentre() { return corner - dA * (float)BendR() + dB * (float)BendR(); }
-
 	bool Shapes(std::vector<Piece> &out)
 	{
 		out.clear();
-		if (!havePath || ra < 2 || rb < 2)
+		std::string msg;
+		if (!Check(msg))
 			return false;
-		if (hollow && (ra - thick < 1 || rb - thick < 1))
-			return false;
-		if (!bent)
-		{
-			const vec3 n = glm::cross(bAx, dA);
-			Between(farA, n, farB, n, 0, 0, 0, glm::length(farB - farA), out);
-			return true;
-		}
-		const float R = (float)BendR();
-		if (R < ra + 1)
-			return false;
-		const vec3 startA = farA, endB = farB;
-		const float lenA = glm::dot(corner - startA, dA), lenB = glm::dot(endB - corner, dB);
-		if (R > lenA || R > lenB)
-			return false;
-		const vec3 s1 = corner - dA * R, s2 = corner + dB * R, o = s1 + dB * R;
-		// across direction points out of the bend: -dB on leg A, dA on leg B
+		const int k = (int)dirs.size();
+		Frame F = F0;
+		mat4 Tseg(1.0f);
 		float run = 0;	// along the centre line
-		if (lenA - R >= 1)
+		for (int i = 0; i < k; i++)
 		{
-			Between(startA, -dB, s1, -dB, 0, 0, run, run + (lenA - R), out);
-			run += lenA - R;
+			const vec3 a = i == 0 ? P[0] : P[i] + dirs[i] * (float)BendR(i - 1);
+			const vec3 b = i + 1 == k ? P[k] : P[i + 1] - dirs[i] * (float)BendR(i);
+			const float len = glm::length(b - a);
+			Piece proto;
+			proto.kind = 0;
+			proto.seg = i;
+			proto.T = Tseg;
+			if (len >= 1)
+			{
+				Between(a, F, b, F, proto, run, run + len, out);
+				run += len;
+			}
+			if (i + 1 == k)
+				break;
+			// the bend: rings turned about its centre o, from s1 = b round to s1's mirror on the next leg
+			const Bend &B = bends[i];
+			const float R = (float)BendR(i);
+			const vec3 d = dirs[i], s1 = b, o = s1 + dirs[i + 1] * R;
+			for (int st = 0; st < steps; st++)
+			{
+				const double f0 = kQuarter * st / steps, f1 = kQuarter * (st + 1) / steps;
+				const vec3 c0 = o + RotAbout(s1 - o, B.bx, f0), c1 = o + RotAbout(s1 - o, B.bx, f1);
+				const Frame G0 = { RotAbout(F.a, B.bx, f0), RotAbout(F.b, B.bx, f0) };
+				const Frame G1 = { RotAbout(F.a, B.bx, f1), RotAbout(F.b, B.bx, f1) };
+				Piece pb;
+				pb.kind = 2;
+				pb.seg = i;
+				pb.phi = (f0 + f1) / 2;
+				pb.T = Tseg;
+				pb.o = o; pb.d = d; pb.bx = B.bx;
+				const float step = glm::length(c1 - c0);
+				Between(c0, G0, c1, G1, pb, run, run + step, out);
+				run += step;
+			}
+			// the next leg: the texture turned round the bend and slid on by its arc
+			Tseg = Move(o) * RotM(B.bx, kQuarter) * Move(-o) * Move(-d * (float)(kQuarter * R)) * Tseg;
+			F.a = glm::round(RotAbout(F.a, B.bx, kQuarter));
+			F.b = glm::round(RotAbout(F.b, B.bx, kQuarter));
 		}
-		const double half = 3.14159265358979 / 2;
-		for (int k = 0; k < steps; k++)
-		{
-			const double f0 = half * k / steps, f1 = half * (k + 1) / steps;
-			const vec3 n0 = -dB * (float)std::cos(f0) + dA * (float)std::sin(f0);
-			const vec3 n1 = -dB * (float)std::cos(f1) + dA * (float)std::sin(f1);
-			const float step = glm::length((o + n1 * R) - (o + n0 * R));
-			Between(o + n0 * R, n0, o + n1 * R, n1, 2, (f0 + f1) / 2, run, run + step, out);
-			run += step;
-		}
-		if (lenB - R >= 1)
-			Between(s2, dA, endB, dA, 1, 0, run, run + (lenB - R), out);
 		return !out.empty();
 	}
 
@@ -274,108 +416,34 @@ namespace
 		sides = std::max(3, std::min(64, sides));
 		steps = std::max(1, std::min(32, steps));
 		std::vector<Piece> ps;
-		if (!havePath)
-			info = "select 1 brush, or an L of 2-3";
-		else if (hollow && (ra - thick < 1 || rb - thick < 1))
-			info = "wall too thick";
-		else if (bent && BendR() < ra + 1)
-			info = keepLegs ? "gap too small" : "bend radius too small";
+		if (!Check(info))
+			refused = true;
 		else if (!Shapes(ps))
-			info = keepLegs ? "too small" : "bend radius too big";
-		else
 		{
-			info = std::to_string(ps.size()) + " brushes";
-			return;
+			info = "too small";
+			refused = true;
 		}
-		refused = true;
+		else
+			info = std::to_string(ps.size()) + " brushes" + (bends.empty() ? "" : ", " + std::to_string(bends.size()) + (bends.size() == 1 ? " bend" : " bends"));
 	}
 
-	// ---- textures: every face takes the leg face that points the same way. a bend step takes it
-	// turned round the bend and slid along by the arc length, so the texture runs on around the curve;
-	// the first half of the bend continues leg A, the second half leg B (one seam, in the middle) ----
-	vec3 Rot(const vec3 &v, double a)
-	{	// turns dA toward dB, about bAx
-		const float c = (float)std::cos(a), s = (float)std::sin(a);
-		const float x = glm::dot(v, dA), y = glm::dot(v, dB), z = glm::dot(v, bAx);
-		return bAx * z + dA * (x * c - y * s) + dB * (x * s + y * c);
-	}
-	mat4 Move(const vec3 &t) { mat4 m(1.0f); m[3] = glm::vec4(t, 1); return m; }
-	mat4 RotM(double a)
-	{
-		mat4 m(1.0f);
-		for (int i = 0; i < 3; i++)
-			m[i] = glm::vec4(Rot(Axis(i), a), 0);
-		return m;
-	}
-
-	mat4 Shear(const vec3 &a, const vec3 &b, float k)
-	{	// v + k * a * (b . v)
-		mat4 m(1.0f);
-		for (int j = 0; j < 3; j++)
-			for (int i = 0; i < 3; i++)
-				m[j][i] += k * a[i] * b[j];
-		return m;
-	}
-
+	// ---- textures (caps, and every face on standard maps): every face takes the first leg's face
+	// that points the same way once the path is unrolled; a bend step takes it turned round the bend
+	// and slid along by the arc length at the face, so the texture runs on around the curve ----
 	Face *TexFor(const Piece &p, const vec3 &normal, const vec3 &centroid)
 	{
-		Brush *leg = legA;
-		vec3 look = normal;
-		mat4 m(1.0f);
-		bool turn = false;
-		if (bent)
-		{	// one leg leads: its texture runs on around the bend and down the other leg
-			const double quarter = 3.14159265358979 / 2;
-			const double phi = p.kind == 0 ? 0 : (p.kind == 1 ? quarter : p.phi);
-			const vec3 o = BendCentre();
-			// the standard (id) format can't hold a skew, so there every face turns rigidly (small slips
-			// at the seams). Valve 220 gets the exact map: turned, slid on by each point's own arc
-			// length (a shear), and with the step's chord stretched back to the arc (across by
-			// 1/cos, along by x/sin of the half step), so every seam matches exactly, legs included
-			const bool flat = !g_map.valve220;
-			const double xh = p.kind == 2 ? quarter / steps / 2 : 0;
-			auto chord = [&](const vec3 &radial, const vec3 &along) {
-				const float c = (float)std::cos(xh), sn = xh > 1e-6 ? (float)(std::sin(xh) / xh) : 1.0f;
-				mat4 k(1.0f);
-				for (int j = 0; j < 3; j++)
-					for (int i = 0; i < 3; i++)
-						k[j][i] += (c - 1) * radial[i] * radial[j] + (sn - 1) * along[i] * along[j];
-				return k;
-			};
-			const float rc = glm::length((centroid - o) - bAx * glm::dot(centroid - o, bAx));
-			if (!texFromB)
-			{
-				leg = legA;
-				if (p.kind != 0)
-				{	// turned on by phi and slid on by the arc length at each point's own radius (a shear),
-					// so neighbouring steps agree all along their shared edges
-					look = Rot(normal, -phi);
-					// the straight leg after the bend is turned and slid by the centre line's arc only, so
-					// it stays an ordinary unskewed texture (a small slip along the grain at that joint)
-					if (p.kind == 1)
-						m = Move(o) * RotM(phi) * Move(-o) * Move(-dA * (float)(phi * BendR()));
-					else
-					m = flat ? Move(o) * RotM(phi) * Move(-o) * Move(-dA * (float)(phi * rc))
-						: Move(o) * RotM(phi) * chord(dB, dA) * Shear(dA, dB, (float)phi) * Move(-o);
-					turn = true;
-				}
-			}
-			else
-			{
-				leg = legB;
-				if (p.kind != 1)
-				{	// turned back by what is left of the bend
-					const double left = quarter - phi;
-					look = Rot(normal, left);
-					m = flat ? Move(o) * RotM(-left) * Move(-o) * Move(dB * (float)(left * rc))
-						: Move(o) * RotM(-left) * chord(dA, dB) * Shear(dB, dA, (float)left) * Move(-o);
-					turn = true;
-				}
-			}
+		mat4 m = p.T;
+		if (p.kind == 2)
+		{
+			const vec3 r = centroid - p.o;
+			const float rc = glm::length(r - p.bx * glm::dot(r, p.bx));
+			m = Move(p.o) * RotM(p.bx, p.phi) * Move(-p.o) * Move(-p.d * (float)(p.phi * rc)) * p.T;
 		}
+		const bool turn = p.kind == 2 || p.seg > 0;
+		const vec3 look = glm::transpose(glm::mat3(m)) * normal;	// back on the first leg
 		Face *best = nullptr;
 		float bd = -2;
-		for (Face *f = leg->faces; f; f = f->fnext)
+		for (Face *f = legs[0]->faces; f; f = f->fnext)
 		{
 			// a slanted face can sit exactly between two box faces: rounding noise must not pick one
 			// for the leg and the other for the bend, so a near tie keeps the first face found
@@ -399,9 +467,9 @@ namespace
 	{
 		Face *side = nullptr;
 		float bd = -2;
-		for (Face *f = legA->faces; f; f = f->fnext)
+		for (Face *f = legs[0]->faces; f; f = f->fnext)
 		{	// the main leg's side that faces most like the start of this pipe's first face
-			const float d = -std::fabs(glm::dot(vec3(f->plane.normal), dA));
+			const float d = -std::fabs(glm::dot(vec3(f->plane.normal), dirs[0]));
 			if (d > bd + 0.001f) { bd = d; side = f; }
 		}
 		if (!side)
@@ -409,7 +477,7 @@ namespace
 		Face *src = new Face(side);
 		TexDef &td = src->texdef;
 		dvec3 ax0 = td.valve ? td.axis[0] : dvec3(1, 0, 0), ax1 = td.valve ? td.axis[1] : dvec3(0, 1, 0);
-		const bool uAlong = std::fabs(glm::dot(ax0, dvec3(dA))) >= std::fabs(glm::dot(ax1, dvec3(dA)));
+		const bool uAlong = std::fabs(glm::dot(ax0, dvec3(dirs[0]))) >= std::fabs(glm::dot(ax1, dvec3(dirs[0])));
 		const int iAl = uAlong ? 0 : 1, iAr = 1 - iAl;
 		const float scAl = td.scale[iAl] ? td.scale[iAl] : 1, scAr = td.scale[iAr] ? td.scale[iAr] : 1;
 
@@ -560,9 +628,9 @@ namespace
 		SetDlgItemTextA(dlg, ID_INFO, info.c_str());
 		EnableWindow(GetDlgItem(dlg, IDOK), !refused);
 		EnableWindow(GetDlgItem(dlg, ID_THICK), hollow);
-		EnableWindow(GetDlgItem(dlg, ID_BENDR), bent && !keepLegs);	// kept legs: the gap sets it
-		if (bent && keepLegs && GetFocus() != GetDlgItem(dlg, ID_BENDR))
-			SetNum(dlg, ID_BENDR, BendR());
+		EnableWindow(GetDlgItem(dlg, ID_BENDR), bent && AnyField());	// kept legs: the gaps set them
+		if (bent && !AnyField() && GetFocus() != GetDlgItem(dlg, ID_BENDR))
+			SetNum(dlg, ID_BENDR, ShownR());
 		EnableWindow(GetDlgItem(dlg, ID_STEPS), bent);
 		InvalidateRect(dlg, NULL, FALSE);
 		WndMain_UpdateWindows(W_SCENE);
@@ -574,7 +642,7 @@ namespace
 		switch (id)
 		{
 		case ID_SIDES: SetNum(dlg, id, std::max(3, std::min(64, sides + dir))); break;
-		case ID_BENDR: SetNum(dlg, id, std::max(1, BendR() + dir * g)); break;
+		case ID_BENDR: SetNum(dlg, id, std::max(1, FieldR() + dir * g)); break;
 		case ID_STEPS: SetNum(dlg, id, std::max(1, std::min(32, steps + dir))); break;
 		case ID_THICK: SetNum(dlg, id, std::max(1, thick + dir * g)); break;
 		case ID_SNAP: SetNum(dlg, id, dir > 0 ? std::min(64, snap * 2) : std::max(1, snap / 2)); break;
@@ -588,7 +656,7 @@ namespace
 		ReadFields(dlg);
 		if (!TakePath())
 		{
-			Log::Warning("Pipe: select 1 brush, or 2-3 laid out as an L (legs + corner block).");
+			Log::Warning(("Pipe: " + why + ".").c_str());
 			return;
 		}
 		Compute();
@@ -615,9 +683,7 @@ namespace
 		Selection::DeselectAllFaces();
 		Selection::g_selMode = sel_brush;
 		std::vector<Brush*> gone = extras;		// the legs become the pipe
-		gone.push_back(legA);
-		if (legB != legA)
-			gone.push_back(legB);
+		gone.insert(gone.end(), legs.begin(), legs.end());
 		g_cmdQueue.Complete(new CmdCurve(made, gone, "Pipe"));
 		Groups::GroupSelected(false);
 		if (Brush *f = g_brSelectedBrushes.Next(); f != &g_brSelectedBrushes && f->group)
@@ -652,7 +718,7 @@ namespace
 			std::vector<HWND> all;
 			int y = pad;
 			struct Row { const char *label; int id; int val; };
-			const Row rowsDef[] = { { "Sides", ID_SIDES, sides }, { "Bend radius", ID_BENDR, BendR() }, { "Bend steps", ID_STEPS, steps },
+			const Row rowsDef[] = { { "Sides", ID_SIDES, sides }, { "Bend radius", ID_BENDR, ShownR() }, { "Bend steps", ID_STEPS, steps },
 				{ "Wall", ID_THICK, thick }, { "Vertex snap", ID_SNAP, snap } };
 			for (const Row &r : rowsDef)
 			{
@@ -752,10 +818,7 @@ bool Curves::CanOpen()
 {
 	if (!(Selection::g_selMode == sel_brush && Selection::HasBrushes() && Selection::OnlyWorldBrushes()))
 		return false;
-	int n = 0;
-	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
-		n++;
-	return n <= 3;
+	return true;	// any number: one leg, or a chain picked in path order
 }
 
 void Curves::Open()
@@ -764,7 +827,7 @@ void Curves::Open()
 		return;
 	if (!CanOpen() || !TakePath())
 	{
-		Log::Warning("Pipe: select 1 brush, or 2-3 laid out as an L (legs + corner block).");
+		Log::Warning(("Pipe: " + why + ". Pick the legs in order along the path.").c_str());
 		return;
 	}
 	bendR = (int)std::lround(ra * 1.5f);	// a fresh bend for these brushes
