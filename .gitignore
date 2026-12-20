@@ -389,6 +389,7 @@ dist/
 /.gitignore
 /eqd_default.cfg
 /make_release.bat
+/make_source.bat
 /whats_new.txt
 /WhatsNew.txt
 /whats_new.txt
