@@ -404,6 +404,9 @@ void ClipTool::PointsUpdated()
 		p3[axis] += 128;
 		g_pcmdBC->SetPoints(points[0].point, points[1].point, p3);
 	}
+
+	if (points[1].set && segments == 1 && !inward)
+		WndMain_Status("Clip ready: Enter clips, mouse wheel rounds the cut, J bevels it inward", 0);
 }
 
 

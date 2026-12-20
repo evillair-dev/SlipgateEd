@@ -7,6 +7,7 @@
 #include "ManipTool.h"
 #include "map.h"
 #include "select.h"
+#include "CmdScale.h"
 #include "winding.h"
 #include "modify.h"
 
@@ -217,6 +218,8 @@ bool ManipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, 
 bool ManipTool::Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndGrid &vWnd)
 {
 	if (GizmoInput2D(uMsg, wParam, lParam, v, vWnd))
+		return true;
+	if (BoxInput2D(uMsg, wParam, lParam, v, vWnd))
 		return true;
 	if (Input(uMsg, wParam, lParam))
 		return true;
@@ -1355,6 +1358,21 @@ bool ManipTool::Draw2D(GridViewRenderer &v)
 		glTranslatef(-cmdTr->trans[0], -cmdTr->trans[1], -cmdTr->trans[2]);
 		return true;
 
+	case MT_SCALEBOX:
+	{
+		if (!boxDrag)
+			return false;
+		v.BeginDrawSelection(g_colors.selection);
+		glPushMatrix();
+		glMultMatrixf(&boxMat[0][0]);
+		for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+			b->DrawXY(boxAxis);
+		glPopMatrix();
+		v.EndDrawSelection();
+		v.DrawSizeInfo(boxCurMn, boxCurMx);
+		return true;
+	}
+
 	case MT_PLANESHIFT:
 	default:
 		return false;
@@ -1405,6 +1423,8 @@ bool ManipTool::Draw1D(ZViewRenderer &v)
 ManipTool *ManipTool::inst = nullptr;
 int ManipTool::gizmo = ManipTool::GZ_NONE;
 int ManipTool::gzHover = -1;
+int ManipTool::boxHover = -1;
+const void *ManipTool::boxHoverView = nullptr;
 const void *ManipTool::gzHoverView = nullptr;
 
 static const float gzCol[3][3] = { { 0.93f, 0.30f, 0.38f }, { 0.55f, 0.80f, 0.22f }, { 0.25f, 0.56f, 0.96f } };	// as the axis gizmo
@@ -2147,6 +2167,8 @@ void ManipTool::DrawGizmo3D(CameraView &v)
 
 void ManipTool::DrawGizmo2D(GridView &v)
 {
+	if (inst && inst->BoxShown())
+		inst->DrawBox2D(v);
 	if (!inst || !inst->GizmoShown())
 		return;
 	const vec3 c = inst->GizmoCenter();
@@ -2177,6 +2199,278 @@ void ManipTool::DrawGizmo2D(GridView &v)
 	glBegin(GL_POINTS);
 	glVertex3fv(&c.x);
 	glEnd();
+	glPopAttrib();
+}
+
+// ----------------------------------------------------------------
+// 2D transform box: eight handles (4 corners, 4 edge middles) on the bounds of the selection.
+// Drag a handle to scale about the opposite edge or corner, snapped to the grid; Shift on a
+// corner keeps the proportions. The drag is previewed with a matrix and applied on release as
+// one CmdScale. A press anywhere else behaves as before (move inside, plane shift outside).
+
+#define BOX_HANDLE_PX	3.0f	// half size of a handle, pixels
+#define BOX_GRAB_PX		6.0f	// grab distance, pixels
+#define BOX_MIN_PX		14.0f	// a selection smaller than this on screen gets no box
+#define BOX_MID_PX		30.0f	// an edge shorter than this on screen gets no middle handle
+
+bool ManipTool::BoxBounds(vec3 &mn, vec3 &mx) const
+{
+	mn = vec3(FLT_MAX);
+	mx = vec3(-FLT_MAX);
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+	{
+		mn = glm::min(mn, b->mins);
+		mx = glm::max(mx, b->maxs);
+	}
+	return mn.x <= mx.x;
+}
+
+bool ManipTool::BoxShown() const
+{
+	if (boxDrag)
+		return true;
+	if (!g_cfgEditor.TransformBox2D || state != MT_OFF || hot)
+		return false;
+	if (Tool::ModalTool() || Selection::IsEmpty() || !Selection::faces.empty() || GizmoShown())
+		return false;
+	return g_brSelectedBrushes.Next() != &g_brSelectedBrushes;
+}
+
+// handle h: bits are (hx + 1) * 3 + (hy + 1) skipping the centre; 0-3 corners, 4-7 edge middles
+static const int boxSx[8] = { -1,  1,  1, -1,  0,  1,  0, -1 };
+static const int boxSy[8] = { -1, -1,  1,  1, -1,  0,  1,  0 };
+
+void ManipTool::BoxHandlePos(int h, const vec3 &mn, const vec3 &mx, int du, int dv, vec3 &p) const
+{
+	const vec3 mid = (mn + mx) * 0.5f;
+	p = mid;
+	p[du] = boxSx[h] < 0 ? mn[du] : boxSx[h] > 0 ? mx[du] : mid[du];
+	p[dv] = boxSy[h] < 0 ? mn[dv] : boxSy[h] > 0 ? mx[dv] : mid[dv];
+}
+
+bool ManipTool::BoxHandleVisible(int h, const vec3 &mn, const vec3 &mx, int du, int dv, float scale) const
+{
+	if (h < 4)
+		return true;
+	// edge middles only when that edge is long enough on screen
+	const int d = boxSx[h] ? dv : du;
+	return (mx[d] - mn[d]) * scale >= BOX_MID_PX;
+}
+
+int ManipTool::BoxHit2D(GridView &v, const mouseContext_t &mc) const
+{
+	vec3 mn, mx;
+	if (!BoxBounds(mn, mx))
+		return -1;
+	const int du = v.DimU(), dv = v.DimV();
+	const float sc = v.GetScale();
+	if (std::max((mx[du] - mn[du]) * sc, (mx[dv] - mn[dv]) * sc) < BOX_MIN_PX)
+		return -1;
+	int best = -1;
+	float bestD = BOX_GRAB_PX;
+	for (int h = 0; h < 8; h++)
+	{
+		if (!BoxHandleVisible(h, mn, mx, du, dv, sc))
+			continue;
+		vec3 p;
+		BoxHandlePos(h, mn, mx, du, dv, p);
+		const float d = std::max(fabsf(mc.org[du] - p[du]), fabsf(mc.org[dv] - p[dv])) * sc;
+		if (d <= bestD)
+		{
+			bestD = d;
+			best = h;
+		}
+	}
+	return best;
+}
+
+void ManipTool::BoxUpdate(GridView &v, const vec3 &mouse, bool uniform)
+{
+	const int d[2] = { v.DimU(), v.DimV() };
+	const int s[2] = { boxSx[boxH], boxSy[boxH] };
+	const float grid = (float)g_qeglobals.d_nGridSize;
+	vec3 sc(1), pivot(0);
+	for (int k = 0; k < 2; k++)
+	{
+		const int a = d[k];
+		pivot[a] = (boxMn[a] + boxMx[a]) * 0.5f;
+		if (!s[k])
+			continue;
+		const float e0 = s[k] > 0 ? boxMx[a] : boxMn[a];
+		const float p = s[k] > 0 ? boxMn[a] : boxMx[a];
+		float e = (float)qround(mouse[a], g_qeglobals.d_nGridSize);
+		if (s[k] > 0)
+			e = std::max(e, p + grid);
+		else
+			e = std::min(e, p - grid);
+		pivot[a] = p;
+		if (fabsf(e0 - p) > 0.001f)
+			sc[a] = (e - p) / (e0 - p);
+	}
+	if (uniform && s[0] && s[1])
+	{
+		const float u = fabsf(sc[d[0]] - 1) > fabsf(sc[d[1]] - 1) ? sc[d[0]] : sc[d[1]];
+		sc[d[0]] = sc[d[1]] = u;
+	}
+	boxSc = sc;
+	boxPivot = pivot;
+	boxMat = glm::translate(mat4(1), pivot) * glm::scale(mat4(1), sc) * glm::translate(mat4(1), -pivot);
+	boxCurMn = pivot + (boxMn - pivot) * sc;
+	boxCurMx = pivot + (boxMx - pivot) * sc;
+}
+
+void ManipTool::BoxFinish(bool apply)
+{
+	if (apply && boxSc != vec3(1))
+	{
+		CmdScale *cmdS = new CmdScale();
+		cmdS->UseBrushes(&g_brSelectedBrushes);
+		cmdS->TextureLock(g_qeglobals.d_bTextureLock);
+		cmdS->Scale(boxPivot, boxSc);
+		g_cmdQueue.Complete(cmdS);
+	}
+	boxDrag = false;
+	boxH = -1;
+	boxSc = vec3(1);
+	state = MT_OFF;
+}
+
+bool ManipTool::BoxInput2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndGrid &vWnd)
+{
+	int mx, my;
+	if (boxDrag)
+	{
+		switch (uMsg)
+		{
+		case WM_MOUSEMOVE:
+			vWnd.GetMsgXY(lParam, mx, my);
+			BoxUpdate(v, v.GetMouseContext(mx, my).org, ShiftDown());
+			WndMain_UpdateWindows(W_SCENE);
+			return true;
+		case WM_KEYDOWN:
+			if (wParam != VK_ESCAPE)
+				return false;
+			BoxFinish(false);
+			hot = false;
+			ReleaseCapture();
+			WndMain_UpdateWindows(W_SCENE);
+			return true;
+		case WM_LBUTTONUP:
+			BoxFinish(true);
+			hot = false;
+			if (!(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
+				ReleaseCapture();
+			WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+			return true;
+		}
+		return uMsg != WM_COMMAND;
+	}
+	if (!BoxShown())
+	{
+		if (boxHover >= 0)
+		{
+			boxHover = -1;
+			WndMain_UpdateWindows(W_SCENE);
+		}
+		return false;
+	}
+	if (uMsg == WM_MOUSEMOVE && !(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
+	{
+		vWnd.GetMsgXY(lParam, mx, my);
+		const int h = BoxHit2D(v, v.GetMouseContext(mx, my));
+		if (h != boxHover || boxHoverView != &v)
+		{
+			boxHover = h;
+			boxHoverView = &v;
+			WndMain_UpdateWindows(W_SCENE);
+		}
+		return false;
+	}
+	if (uMsg == WM_LBUTTONDOWN && !ShiftDown() && !CtrlDown() && !AltDown())
+	{
+		vWnd.GetMsgXY(lParam, mx, my);
+		const int h = BoxHit2D(v, v.GetMouseContext(mx, my));
+		if (h < 0 || !BoxBounds(boxMn, boxMx))
+			return false;
+		boxH = h;
+		boxAxis = v.GetAxis();
+		boxDrag = true;
+		boxHover = h;
+		boxHoverView = &v;
+		boxSc = vec3(1);
+		boxMat = mat4(1);
+		boxPivot = (boxMn + boxMx) * 0.5f;
+		boxCurMn = boxMn;
+		boxCurMx = boxMx;
+		state = MT_SCALEBOX;
+		hot = true;
+		SetCapture(vWnd.wHwnd);
+		WndMain_UpdateWindows(W_SCENE);
+		return true;
+	}
+	return false;
+}
+
+void ManipTool::DrawBox2D(GridView &v)
+{
+	vec3 mn, mx;
+	if (boxDrag)
+	{
+		if (!boxHoverView || boxHoverView != &v)
+			return;	// the box shows in the view it is dragged in
+		mn = boxCurMn;
+		mx = boxCurMx;
+	}
+	else if (!BoxBounds(mn, mx))
+		return;
+	const int du = v.DimU(), dv = v.DimV();
+	const float sc = v.GetScale();
+	if (std::max((mx[du] - mn[du]) * sc, (mx[dv] - mn[dv]) * sc) < BOX_MIN_PX)
+		return;
+	const float hs = BOX_HANDLE_PX / sc;
+	const vec3 mid = (mn + mx) * 0.5f;
+	const int lit = boxDrag ? boxH : (boxHoverView == &v ? boxHover : -1);
+
+	Gizmo_GLBegin();
+	// thin outline
+	glLineWidth(1);
+	glColor4f(0.72f, 0.76f, 0.85f, 0.55f);
+	glBegin(GL_LINE_LOOP);
+	for (int k = 0; k < 4; k++)
+	{
+		vec3 p = mid;
+		p[du] = (k == 0 || k == 3) ? mn[du] : mx[du];
+		p[dv] = (k < 2) ? mn[dv] : mx[dv];
+		glVertex3fv(&p.x);
+	}
+	glEnd();
+	for (int h = 0; h < 8; h++)
+	{
+		if (!BoxHandleVisible(h, mn, mx, du, dv, sc))
+			continue;
+		vec3 p;
+		BoxHandlePos(h, mn, mx, du, dv, p);
+		vec3 q[4];
+		for (int k = 0; k < 4; k++)
+		{
+			q[k] = p;
+			q[k][du] += ((k == 0 || k == 3) ? -hs : hs);
+			q[k][dv] += ((k < 2) ? -hs : hs);
+		}
+		if (h == lit)
+			glColor4f(0.35f, 0.65f, 1.0f, 1.0f);
+		else
+			glColor4f(0.10f, 0.11f, 0.13f, 1.0f);
+		glBegin(GL_QUADS);
+		for (int k = 0; k < 4; k++)
+			glVertex3fv(&q[k].x);
+		glEnd();
+		glColor4f(0.88f, 0.91f, 0.97f, 1.0f);
+		glBegin(GL_LINE_LOOP);
+		for (int k = 0; k < 4; k++)
+			glVertex3fv(&q[k].x);
+		glEnd();
+	}
 	glPopAttrib();
 }
 

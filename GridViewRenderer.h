@@ -22,6 +22,7 @@ public:
 	void	DrawBrushSelected(Brush* br);
 	DisplayView* GetDisplayView() { return (DisplayView*)&gv; }
 
+	friend class ManipTool;
 private:
 	GridView &gv;
 	void	DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds);

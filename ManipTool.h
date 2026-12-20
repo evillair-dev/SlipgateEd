@@ -48,7 +48,8 @@ private:
 		MT_TRANSLATE,
 		MT_CLONE,
 		MT_PLANESHIFT,
-		MT_SHEAR
+		MT_SHEAR,
+		MT_SCALEBOX
 	} state;
 	// 3D view translate: along the ground, or vertically with Alt
 	bool drag3D = false, dragVertical = false, dragAnchored = false;
@@ -114,6 +115,22 @@ private:
 	bool GizmoInput3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, WndCamera &vWnd);
 	bool GizmoInput3D_Old(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, WndCamera &vWnd);	// the hand-drawn gizmo's, unused
 	bool GizmoInput2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndGrid &vWnd);
+	// 2D transform box (Prefs > Editor): 8 handles on the selection's bounds, drag to scale
+	static int boxHover;	// handle under the mouse, -1 none
+	static const void *boxHoverView;
+	bool boxDrag = false;
+	int boxH = -1, boxAxis = 2;	// handle (0-7) and the drag view's axis
+	vec3 boxMn, boxMx, boxCurMn, boxCurMx, boxPivot, boxSc = vec3(1);
+	mat4 boxMat = mat4(1);
+	bool BoxShown() const;
+	bool BoxBounds(vec3 &mn, vec3 &mx) const;
+	void BoxHandlePos(int h, const vec3 &mn, const vec3 &mx, int du, int dv, vec3 &p) const;
+	bool BoxHandleVisible(int h, const vec3 &mn, const vec3 &mx, int du, int dv, float scale) const;
+	int BoxHit2D(GridView &v, const mouseContext_t &mc) const;
+	void BoxUpdate(GridView &v, const vec3 &mouse, bool uniform);
+	void BoxFinish(bool apply);
+	bool BoxInput2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, WndGrid &vWnd);
+	void DrawBox2D(GridView &v);
 	void GizmoMove(const vec3 &delta);
 private:
 	bool altClick = false;
