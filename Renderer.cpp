@@ -1002,7 +1002,7 @@ void Renderer::DrawPushArcs()
 				thin.push_back(path.back());
 			GhostFx::Solid(true);
 			GhostFx::Begin();	// band and arrows count as one shape: a pixel is drawn once
-			GhostFx::Ribbon(thin.data(), (int)thin.size(), g_colors.jumpArc, alpha, alpha > 0.99f ? 2.4f : 1.6f);
+			GhostFx::Ribbon(thin.data(), (int)thin.size(), g_colors.jumpArc, alpha, 0.7f);
 		}
 		else
 		{

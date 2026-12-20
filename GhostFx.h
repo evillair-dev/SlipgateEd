@@ -43,11 +43,11 @@ namespace GhostFx
 	}
 
 	// a ring round 'at', facing along unit 'dir' (the 2D views)
-	inline void Ring(const vec3 &at, const vec3 &dir, float r, const vec3 &col, float al)
+	inline void Ring(const vec3 &at, const vec3 &dir, float r, const vec3 &col, float al, float bandHalf = 1.4f)
 	{
 		if (camera)
 		{
-			Annulus(at, r, 1.4f, col, al);
+			Annulus(at, r, bandHalf, col, al);
 			return;
 		}
 		vec3 u = glm::cross(dir, vec3(0, 0, 1));
@@ -104,11 +104,11 @@ namespace GhostFx
 		if (total < 12)
 			return;
 		const float S = std::max(100.0f, total / 4.0f);
-		const bool anim = Animated();
+		const bool anim = Animated() && hot;	// only links of the selection move; the rest sit still
 		const float off = anim ? fmodf(Now() * 90.0f, S) : S * 0.5f;
 		if (anim)
 			g_bAnimModelsDrawn = true;
-		const float h = hot ? 20.0f : 16.0f;
+		const float h = 8.0f;	// quiet links get small arrows
 		if (!camera)
 			glLineWidth(hot ? 2.5f : 2.0f);
 		glBegin(camera ? GL_QUADS : GL_LINES);
@@ -131,11 +131,12 @@ namespace GhostFx
 			if (camera)
 			{	// a flat chevron lying in the plane of the link and its horizontal side: wide, not deep
 				const vec3 side = FlatSide(dir);
-				const float w = h * 0.8f, th = h * 0.45f, half = hot ? 2.4f : 1.6f;
-				const float x0 = (half - 0.8f) * h / w;	// the arms start at the band's edge, so nothing is drawn twice
+				const float w = h * 0.8f, th = h * 0.45f, half = 0.7f;
+				const float tuck = std::max(half - 0.8f, 0.0f);
+				const float x0 = tuck * h / w;	// the arms start at the band's edge, so nothing is drawn twice
 				for (int sgn = -1; sgn <= 1; sgn += 2)
 				{
-					const vec3 e0 = tip - dir * x0 + side * ((half - 0.8f) * sgn);	// tucked 0.8 under the band: no hairline gap, the stencil stops a double blend
+					const vec3 e0 = tip - dir * x0 + side * (tuck * sgn);	// tucked 0.8 under the band: no hairline gap, the stencil stops a double blend
 					const vec3 q1 = tip - dir * h + side * (w * sgn);
 					const vec3 q2 = q1 - dir * th;
 					const vec3 e1 = e0 - dir * th;
@@ -163,8 +164,8 @@ namespace GhostFx
 	inline void Arrive(const vec3 &at, const vec3 &dir, const vec3 &col, float al, bool hot)
 	{
 		glLineWidth(1.5f);
-		Ring(at, dir, hot ? 9.0f : 7.0f, col, al);
-		if (Animated())
+		Ring(at, dir, 4.0f, col, al, 0.6f);
+		if (Animated() && hot)
 		{
 			g_bAnimModelsDrawn = true;
 			const float f = Frac(Now() * 0.8f);
@@ -242,7 +243,7 @@ namespace GhostFx
 		if (camera)
 		{
 			glDisable(GL_CULL_FACE);
-			Ribbon(pts, 2, col, al, hot ? 2.4f : 1.6f);
+			Ribbon(pts, 2, col, al, 0.7f);
 			return;
 		}
 		glLineWidth(hot ? 2.0f : 1.2f);
