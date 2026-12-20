@@ -123,6 +123,17 @@ bool Brush::IsFiltered() const
 			&& (VIEWFILTER_NOW & EFL_LIGHT))
 			return false;
 	}
+	{	// lights that are not drawn must not be selectable either
+		if (owner->IsPoint() && (owner->eclass->showFlags & EFL_LIGHT))
+		{
+			std::string mname;
+			int mframe, mskin;
+			const bool hasModel = g_bShowModels && Models::Resolve(owner->eclass->name, owner->GetKeyValueInt("spawnflags"),
+				g_map.world->GetKeyValueInt("worldtype"), mname, mframe, mskin);
+			if (hasModel ? (!g_bShowLightModels && g_bGameViewNow) : (!g_bShowLights || g_bGameViewNow))
+				return true;
+		}
+	}
 	return owner->IsFiltered();
 }
 

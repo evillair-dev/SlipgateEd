@@ -16,5 +16,6 @@ namespace Terrain
 	void Open();
 	void Close();
 	bool Message(MSG *msg);
+	bool WheelTarget(const POINT &screen, HWND &wnd);	// the wheel over the height map goes to it
 	void DrawGhost(bool fill);	// the height field in the 3D view (fill) and 2D views
 }

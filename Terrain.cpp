@@ -34,14 +34,14 @@ bool Terrain::active = false;
 
 namespace
 {
-	enum { ID_CELL = 4401, ID_HEIGHT, ID_BASE, ID_SNAP, ID_BRUSH, ID_STR, ID_FLAT, ID_HIDE, ID_GRID, ID_RELOAD, ID_RANDOM, ID_FLATTEN, ID_INFO, ID_HINT, ID_CANVAS,
+	enum { ID_CELL = 4401, ID_HEIGHT, ID_BASE, ID_SNAP, ID_BRUSH, ID_STR, ID_FLAT, ID_HIDE, ID_GRID, ID_RELOAD, ID_FIT, ID_RANDOM, ID_FLATTEN, ID_INFO, ID_HINT, ID_CANVAS,
 		ID_T_RAISE, ID_T_LOWER, ID_T_FLATTEN, ID_T_SMOOTH, ID_T_ROUGH, ID_SPIN = 100 };
 
 	HWND g_dlg = NULL, g_canvas = NULL;
 	bool ready = false, setting = false;
 
 	// settings, kept between uses in a session
-	int cell = 32, relief = 64, baseThick = 16, snap = 8, brushR = 2, strength = 10, tool = ID_T_RAISE, seed = 1;
+	int cell = 32, relief = 64, baseThick = 16, snap = 8, brushR = 8, strength = 10, tool = ID_T_RAISE, seed = 1;
 	bool flatEdge = false, showGrid = true, hideSrc = true;
 	std::vector<Brush*> hiddenSrc;	// the source brushes hidden while the panel is open
 	bool editing = false;			// an existing terrain group is being changed
@@ -55,7 +55,11 @@ namespace
 	bool refused = false;
 	Face *texSrc = nullptr;
 	float flattenTo = 0;
-	int cvW = 252, cvH = 252;		// the canvas
+	const int kCvW = 560, kCvH = 470;	// the height map's fixed size
+	int cvW = kCvW, cvH = kCvH;
+	float zoom = 1, panX = 0, panY = 0;	// the view of the height map
+	bool panning = false;
+	POINT panLast = { 0, 0 };
 	POINT hover = { -1, -1 };
 	bool painting = false;
 	bool imgDirty = true;
@@ -187,7 +191,7 @@ namespace
 	void Stroke(float px, float py, float dt)
 	{
 		const int w = nx + 1, h = ny + 1;
-		const float R = (brushR + 1) * 0.5f, S = strength * dt;
+		const float R = brushR * 0.25f, S = strength * dt;
 		const std::vector<float> src = hm;
 		for (int j = std::max(0, (int)std::floor(py - R)); j <= std::min(h - 1, (int)std::ceil(py + R)); j++)
 			for (int i = std::max(0, (int)std::floor(px - R)); i <= std::min(w - 1, (int)std::ceil(px + R)); i++)
@@ -220,11 +224,25 @@ namespace
 			}
 	}
 
-	// canvas pixel -> grid point (the map's y runs up the canvas)
-	void CanvasToGrid(int x, int y, float &px, float &py)
+	// the height map's view: pixels per cell and where the map's top-left corner sits, from zoom and pan
+	float ViewPPC()
 	{
-		px = x * nx / (float)cvW;
-		py = (cvH - y) * ny / (float)cvH;
+		const float fit = std::min((cvW - 24) / std::max(1.0f, (float)(nx * cell)), (cvH - 24) / std::max(1.0f, (float)(ny * cell)));
+		return fit * zoom * cell;
+	}
+	void ViewOrigin(float ppc, float &x0, float &y0)
+	{
+		x0 = (cvW - nx * ppc) * 0.5f + panX;
+		y0 = (cvH - ny * ppc) * 0.5f + panY;
+	}
+	// canvas pixel -> grid point (the map's y runs up the canvas)
+	void CanvasToGrid(float x, float y, float &px, float &py)
+	{
+		const float ppc = ViewPPC();
+		float x0, y0;
+		ViewOrigin(ppc, x0, y0);
+		px = (x - x0) / ppc;
+		py = ny - (y - y0) / ppc;
 	}
 
 	// ---- brushes ----
@@ -369,6 +387,21 @@ namespace
 	}
 
 	// ---- the height map canvas ----
+	void ResetView() { zoom = 1; panX = panY = 0; imgDirty = true; }
+
+	void ZoomAt(float x, float y, int notches)
+	{	// the point under the cursor stays under the cursor
+		float gx, gy;
+		CanvasToGrid(x, y, gx, gy);
+		zoom = std::max(0.5f, std::min(32.0f, zoom * std::pow(1.25f, (float)notches)));
+		const float ppc = ViewPPC();
+		float x0, y0;
+		ViewOrigin(ppc, x0, y0);
+		panX += x - (x0 + gx * ppc);
+		panY += y - (y0 + (ny - gy) * ppc);
+		imgDirty = true;
+	}
+
 	LRESULT CALLBACK CanvasProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	{
 		switch (msg)
@@ -389,46 +422,79 @@ namespace
 				bi.bmiHeader.biHeight = -cvH;
 				bi.bmiHeader.biPlanes = 1;
 				bi.bmiHeader.biBitCount = 32;
+				const float ppc = ViewPPC();
+				float x0, y0;
+				ViewOrigin(ppc, x0, y0);
 				if (imgDirty || img.size() != (size_t)cvW * cvH)
 				{
-					img.assign((size_t)cvW * cvH, 0);
+					img.assign((size_t)cvW * cvH, 0x262626);
 					const int w = nx + 1;
+					const bool grid = showGrid && ppc >= 6;
+					const float lineW = 1.0f / ppc;		// one pixel, in cells
 					for (int y = 0; y < cvH; y++)
+					{
+						const float gy = ny - (y - y0) / ppc;
+						if (gy < 0 || gy > ny)
+							continue;
+						const int yb = std::min(ny - 1, (int)gy);
+						const float fy = gy - yb;
 						for (int x = 0; x < cvW; x++)
 						{
-							float gx, gy;
-							CanvasToGrid(x, y, gx, gy);
-							gx = std::max(0.0f, std::min((float)nx, gx));
-							gy = std::max(0.0f, std::min((float)ny, gy));
-							int x0 = std::min(nx - 1, (int)gx), y0 = std::min(ny - 1, (int)gy);
-							float fx = gx - x0, fy = gy - y0;
+							const float gx = (x - x0) / ppc;
+							if (gx < 0 || gx > nx)
+								continue;
+							const int xb = std::min(nx - 1, (int)gx);
+							const float fx = gx - xb;
 							auto g = [&](int a, int b) { return hm[(size_t)b * w + a]; };
-							float v = g(x0, y0) * (1 - fx) * (1 - fy) + g(x0 + 1, y0) * fx * (1 - fy) + g(x0, y0 + 1) * (1 - fx) * fy + g(x0 + 1, y0 + 1) * fx * fy;
-							unsigned c = (unsigned)(std::max(0.0f, std::min(1.0f, v)) * 255.0f + 0.5f);
-							img[(size_t)y * cvW + x] = (c << 16) | (c << 8) | c;
+							float v = g(xb, yb) * (1 - fx) * (1 - fy) + g(xb + 1, yb) * fx * (1 - fy) + g(xb, yb + 1) * (1 - fx) * fy + g(xb + 1, yb + 1) * fx * fy;
+							float c = std::max(0.0f, std::min(1.0f, v)) * 255.0f;
+							if (grid && (fx < lineW || fy < lineW || (xb == nx - 1 && fx > 1 - lineW) || (yb == ny - 1 && fy > 1 - lineW)))
+								c = c * 0.72f + 120 * 0.28f;		// a quiet grey line, seen on light and dark ground
+							const unsigned u = (unsigned)(c + 0.5f);
+							img[(size_t)y * cvW + x] = (u << 16) | (u << 8) | u;
 						}
+					}
 					imgDirty = false;
 				}
 				SetDIBitsToDevice(dc, 0, 0, cvW, cvH, 0, 0, 0, cvH, img.data(), &bi, DIB_RGB_COLORS);
-				if (showGrid && cvW / (float)nx >= 5 && cvH / (float)ny >= 5)
-				{	// the brush grid on top of the height map
-					HPEN gp = CreatePen(PS_SOLID, 1, RGB(120, 70, 40));
-					HGDIOBJ og = SelectObject(dc, gp);
-					for (int i = 0; i <= nx; i++) { int x = std::min(cvW - 1, (int)std::lround(i * cvW / (float)nx)); MoveToEx(dc, x, 0, NULL); LineTo(dc, x, cvH); }
-					for (int j = 0; j <= ny; j++) { int y = std::min(cvH - 1, (int)std::lround(j * cvH / (float)ny)); MoveToEx(dc, 0, y, NULL); LineTo(dc, cvW, y); }
-					SelectObject(dc, og);
-					DeleteObject(gp);
-				}
-				if (hover.x >= 0)
+				if (hover.x >= 0 && !panning)
 				{	// the brush
-					const int rx = (int)std::lround((brushR + 1) * 0.5f * cvW / (float)nx), ry = (int)std::lround((brushR + 1) * 0.5f * cvH / (float)ny);
-					HPEN pen = CreatePen(PS_SOLID, 1, RGB(232, 160, 74));
+					const int r = std::max(2, (int)std::lround(brushR * 0.25f * ppc));
+					HPEN pen = CreatePen(PS_SOLID, 1, RGB(255, 150, 40));
 					HGDIOBJ op = SelectObject(dc, pen), ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
-					Ellipse(dc, hover.x - rx, hover.y - ry, hover.x + rx + 1, hover.y + ry + 1);
+					Ellipse(dc, hover.x - r, hover.y - r, hover.x + r + 1, hover.y + r + 1);
 					SelectObject(dc, op);
 					SelectObject(dc, ob);
 					DeleteObject(pen);
 				}
+				// the keys, small, at the bottom edge
+				SetBkMode(dc, TRANSPARENT);
+				SetTextColor(dc, RGB(150, 150, 150));
+				HGDIOBJ of = SelectObject(dc, Theme::UIFont());
+				const char *keys1 = "L: raise    R: lower    Shift: smooth    Alt: flatten    Ctrl: roughen";
+				const char *keys2 = "Wheel: zoom    Middle: pan    Dbl-middle: fit    [ ]: brush size";
+				{	// darker box behind the legend
+					HBRUSH bb = CreateSolidBrush(RGB(18, 18, 20));
+					HPEN bp = CreatePen(PS_SOLID, 1, RGB(48, 48, 52));
+					HGDIOBJ o1 = SelectObject(dc, bb), o2 = SelectObject(dc, bp);
+					Rectangle(dc, 6, cvH - 62, cvW - 6, cvH - 6);
+					SelectObject(dc, o1);
+					SelectObject(dc, o2);
+					DeleteObject(bb);
+					DeleteObject(bp);
+				}
+				RECT tr0 = { 10, cvH - 60, cvW - 10, cvH - 44 };
+				RECT tr1 = { 10, cvH - 44, cvW - 10, cvH - 26 }, tr2 = { 10, cvH - 26, cvW - 10, cvH - 8 };
+				SetTextColor(dc, RGB(205, 205, 205));
+				DrawTextA(dc, "Shortcuts", -1, &tr0, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+				SetTextColor(dc, RGB(150, 150, 150));
+				DrawTextA(dc, keys1, -1, &tr1, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+				DrawTextA(dc, keys2, -1, &tr2, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+				char zt[32];
+				snprintf(zt, sizeof zt, "%d%%", (int)std::lround(zoom * 100));
+				RECT zr = { 8, 4, cvW - 8, 22 };
+				DrawTextA(dc, zt, -1, &zr, DT_RIGHT | DT_SINGLELINE);
+				SelectObject(dc, of);
 				BitBlt(wdc, 0, 0, cvW, cvH, dc, 0, 0, SRCCOPY);
 				SelectObject(dc, obmp);
 				DeleteObject(bmp);
@@ -442,27 +508,74 @@ namespace
 		case WM_LBUTTONDOWN:
 		case WM_RBUTTONDOWN:
 		{
+			if (panning)
+				return 0;
 			hover.x = (short)LOWORD(lParam); hover.y = (short)HIWORD(lParam);
 			painting = true;
 			paintBtn = msg == WM_LBUTTONDOWN ? 1 : 2;
 			SetCapture(wnd);
 			lastTick = GetTickCount();
 			float gx, gy;
-			CanvasToGrid(hover.x, hover.y, gx, gy);
+			CanvasToGrid((float)hover.x, (float)hover.y, gx, gy);
 			const int i = std::max(0, std::min(nx, (int)std::lround(gx))), j = std::max(0, std::min(ny, (int)std::lround(gy)));
 			flattenTo = hm[(size_t)j * (nx + 1) + i];
 			SetTimer(wnd, 1, 30, NULL);
 			SendMessage(wnd, WM_TIMER, 1, 0);
 			return 0;
 		}
+		case WM_MBUTTONDOWN:
+			if (!painting)
+			{
+				panning = true;
+				panLast.x = (short)LOWORD(lParam); panLast.y = (short)HIWORD(lParam);
+				SetCapture(wnd);
+				SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+				InvalidateRect(wnd, NULL, FALSE);
+			}
+			return 0;
+		case WM_MBUTTONDBLCLK:
+			ResetView();
+			InvalidateRect(wnd, NULL, FALSE);
+			return 0;
+		case WM_MBUTTONUP:
+			if (panning)
+			{
+				panning = false;
+				ReleaseCapture();
+				InvalidateRect(wnd, NULL, FALSE);
+			}
+			return 0;
 		case WM_MOUSEMOVE:
 		{
-			hover.x = (short)LOWORD(lParam); hover.y = (short)HIWORD(lParam);
-			if (!painting)
+			const int x = (short)LOWORD(lParam), y = (short)HIWORD(lParam);
+			hover.x = x; hover.y = y;
+			if (panning)
+			{
+				panX += x - panLast.x;
+				panY += y - panLast.y;
+				panLast.x = x; panLast.y = y;
+				imgDirty = true;
+			}
+			else if (!painting)
 			{
 				TRACKMOUSEEVENT te = { sizeof te, TME_LEAVE, wnd, 0 };
 				TrackMouseEvent(&te);
 			}
+			InvalidateRect(wnd, NULL, FALSE);
+			return 0;
+		}
+		case WM_SETCURSOR:
+			if (panning)
+			{
+				SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+				return TRUE;
+			}
+			break;
+		case WM_MOUSEWHEEL:
+		{
+			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			ScreenToClient(wnd, &p);
+			ZoomAt((float)p.x, (float)p.y, (short)HIWORD(wParam) > 0 ? 1 : -1);
 			InvalidateRect(wnd, NULL, FALSE);
 			return 0;
 		}
@@ -478,7 +591,7 @@ namespace
 				else if (GetKeyState(VK_MENU) < 0) tool = ID_T_FLATTEN;
 				else tool = ID_T_RAISE;
 				float gx, gy;
-				CanvasToGrid(hover.x, hover.y, gx, gy);
+				CanvasToGrid((float)hover.x, (float)hover.y, gx, gy);
 				Stroke(gx, gy, dt);
 				imgDirty = true;
 				InvalidateRect(wnd, NULL, FALSE);
@@ -508,6 +621,7 @@ namespace
 		if (done)
 			return;
 		WNDCLASSA wc = {};
+		wc.style = CS_DBLCLKS;
 		wc.lpfnWndProc = CanvasProc;
 		wc.hInstance = GetModuleHandle(NULL);
 		wc.hCursor = LoadCursor(NULL, IDC_CROSS);
@@ -539,7 +653,7 @@ namespace
 		relief = GetNum(dlg, ID_HEIGHT, 8, 4096, relief);
 		baseThick = GetNum(dlg, ID_BASE, 1, 1024, baseThick);
 		snap = GetNum(dlg, ID_SNAP, 1, 64, snap);
-		brushR = GetNum(dlg, ID_BRUSH, 1, 12, brushR);
+		brushR = GetNum(dlg, ID_BRUSH, 1, 48, brushR);
 		strength = GetNum(dlg, ID_STR, 1, 20, strength);
 		if (ready)
 		{
@@ -561,6 +675,13 @@ namespace
 		WndMain_UpdateWindows(W_SCENE);
 	}
 
+	// [ ] and the spinner: steps of one quarter cell, growing with the size so the whole range is quick to cross
+	int NextBrush(int dir)
+	{
+		const int up = std::max(brushR + 1, (int)std::lround(brushR * 1.25f)), down = std::min(brushR - 1, (int)std::lround(brushR * 0.8f));
+		return std::max(1, std::min(48, dir > 0 ? up : down));
+	}
+
 	void Step(HWND dlg, int id, int dir)
 	{
 		ReadFields(dlg);
@@ -578,7 +699,7 @@ namespace
 		case ID_HEIGHT: SetNum(dlg, id, std::max(8, std::min(4096, relief + dir * 8))); break;
 		case ID_BASE: SetNum(dlg, id, std::max(1, std::min(1024, baseThick + dir * 8))); break;
 		case ID_SNAP: SetNum(dlg, id, dir > 0 ? std::min(64, snap * 2) : std::max(1, snap / 2)); break;
-		case ID_BRUSH: SetNum(dlg, id, std::max(1, std::min(12, brushR + dir))); break;
+		case ID_BRUSH: SetNum(dlg, id, NextBrush(dir)); break;
 		case ID_STR: SetNum(dlg, id, std::max(1, std::min(20, strength + dir))); break;
 		default: return;
 		}
@@ -635,7 +756,9 @@ namespace
 
 	INT_PTR CALLBACK TerrainProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
 	{
-		const int pad = 12, rowH = 22, rowGap = 5, labelW = 100, fieldW = 64, btnW = 76, btnH = 26, btnGap = 8, footerH = btnH + 20, infoH = 20;
+		// a fixed window: the settings in a column on the left, the height map on the right
+		const int pad = 12, rowH = 22, rowGap = 5, labelW = 100, fieldW = 64, btnH = 26, btnGap = 8, leftW = 250;
+		const int clientW = pad * 3 + leftW + kCvW, clientH = pad * 2 + kCvH;
 
 		switch (msg)
 		{
@@ -643,79 +766,72 @@ namespace
 		{
 			ready = false;
 			SetWindowTextA(dlg, editing ? "Edit Terrain" : "Terrain");
-			// the canvas takes the shape of the brush, as large as fits the screen
-			RECT work;
-			SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0);
-			const int rows = 6;			// the two columns of settings
-			const int fixedH = pad + rowGap + 44 + rows * (rowH + rowGap) + footerH + 40;
-			const int maxW = 520, maxH = std::max(160, std::min(460, (int)(work.bottom - work.top) - fixedH));
-			const float scale = std::min(maxW / std::max(1.0f, areaW), maxH / std::max(1.0f, areaL));
-			cvW = std::max(120, (int)(areaW * scale));
-			cvH = std::max(120, (int)(areaL * scale));
-			const int clientW = std::max(520, cvW + 2 * pad);
-			const int hintH = clientW >= 500 ? 22 : 40;
-			const int clientH = pad + cvH + rowGap + hintH + rows * (rowH + rowGap) + footerH;
+			cvW = kCvW;
+			cvH = kCvH;
 			RECT wr = { 0, 0, clientW, clientH };
 			AdjustWindowRectEx(&wr, GetWindowLong(dlg, GWL_STYLE), FALSE, GetWindowLong(dlg, GWL_EXSTYLE));
 			int w = wr.right - wr.left, h = wr.bottom - wr.top;
 			RECT around;
 			GetWindowRect(g_hwndMain, &around);
-			SetWindowPos(dlg, HWND_TOP, around.right - w - 40, around.top + 40, w, h, SWP_NOACTIVATE);
+			SetWindowPos(dlg, HWND_TOP, std::max(0, (int)around.right - w - 40), around.top + 40, w, h, SWP_NOACTIVATE);
 
 			HINSTANCE inst = GetModuleHandle(NULL);
 			std::vector<HWND> all;
-			int y = pad;
 			RegisterCanvas();
-			g_canvas = CreateWindowExA(0, "SGETerrainCanvas", "", WS_CHILD | WS_VISIBLE, (clientW - cvW) / 2, y, cvW, cvH, dlg, (HMENU)(INT_PTR)ID_CANVAS, inst, NULL);
-			y += cvH + rowGap;
-			all.push_back(CreateWindowExA(0, "STATIC", clientW >= 500 ? "Left: raise     Right: lower     Shift: smooth     Alt: flatten     Ctrl: roughen" : "Left: raise    Right: lower    Shift: smooth\nAlt: flatten    Ctrl: roughen",
-				WS_CHILD | WS_VISIBLE | SS_CENTER, pad, y + (hintH >= 40 ? 0 : 3), clientW - 2 * pad, hintH, dlg, (HMENU)(INT_PTR)ID_HINT, inst, NULL));
-			y += hintH;
+			g_canvas = CreateWindowExA(0, "SGETerrainCanvas", "", WS_CHILD | WS_VISIBLE, pad * 2 + leftW, pad, kCvW, kCvH, dlg, (HMENU)(INT_PTR)ID_CANVAS, inst, NULL);
 
-			const int colGap = 20, colW = (clientW - 2 * pad - colGap) / 2, xr = pad + colW + colGap;
-			const int labelW = 100, fieldW = std::min(64, colW - labelW - 24);
 			struct Row { const char *label; int id; int val; };
-			int ly = y;
+			int y = pad;
 			auto numRow = [&](const Row &r) {
 				char val[32];
 				snprintf(val, sizeof val, "%d", r.val);
-				all.push_back(CreateWindowExA(0, "STATIC", r.label, WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE, pad, ly, labelW, rowH, dlg, (HMENU)(INT_PTR)-1, inst, NULL));
+				all.push_back(CreateWindowExA(0, "STATIC", r.label, WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE, pad, y, labelW, rowH, dlg, (HMENU)(INT_PTR)-1, inst, NULL));
 				HWND f = CreateWindowExA(0, "EDIT", val, WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
-					pad + labelW, ly, fieldW, rowH, dlg, (HMENU)(INT_PTR)r.id, inst, NULL);
+					pad + labelW, y, fieldW, rowH, dlg, (HMENU)(INT_PTR)r.id, inst, NULL);
 				SendMessage(f, EM_SETLIMITTEXT, 4, 0);
 				all.push_back(f);
 				HWND sp = CreateWindowExA(0, UPDOWN_CLASSA, "", WS_CHILD | WS_VISIBLE | UDS_ARROWKEYS | UDS_NOTHOUSANDS,
-					pad + labelW + fieldW + 2, ly, 18, rowH, dlg, (HMENU)(INT_PTR)(ID_SPIN + r.id), inst, NULL);
+					pad + labelW + fieldW + 2, y, 18, rowH, dlg, (HMENU)(INT_PTR)(ID_SPIN + r.id), inst, NULL);
 				SendMessage(sp, UDM_SETBUDDY, (WPARAM)f, 0);
 				SendMessage(sp, UDM_SETRANGE32, -1000000, 1000000);
-				ly += rowH + rowGap;
+				y += rowH + rowGap;
 			};
+			auto button = [&](const char *t, int id, int x, int yy, int ww, int hh) {
+				all.push_back(CreateWindowExA(0, "BUTTON", t, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, x, yy, ww, hh, dlg, (HMENU)(INT_PTR)id, inst, NULL));
+			};
+			auto head = [&](const char *t) {
+				all.push_back(CreateWindowExA(0, "STATIC", t, WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE, pad, y, leftW, 18, dlg, (HMENU)(INT_PTR)-1, inst, NULL));
+				y += 18 + 2;
+			};
+			head("BRUSH");
 			numRow({ "Brush size", ID_BRUSH, brushR });
 			numRow({ "Strength", ID_STR, strength });
+			const int hw = (leftW - btnGap) / 2;
+			button("New random", ID_RANDOM, pad, y, hw, rowH);
+			button("Flatten all", ID_FLATTEN, pad + hw + btnGap, y, hw, rowH);
+			y += rowH + rowGap + 8;
+			head("TERRAIN");
 			numRow({ "Cell size", ID_CELL, cell });
 			numRow({ "Highest point", ID_HEIGHT, relief });
 			numRow({ "Base thickness", ID_BASE, baseThick });
 			numRow({ "Vertex snap", ID_SNAP, snap });
-
-			const int hw = (colW - btnGap) / 2;
-			int ry = y;
-			all.push_back(CreateWindowExA(0, "BUTTON", "New random", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, xr, ry, hw, rowH, dlg, (HMENU)(INT_PTR)ID_RANDOM, inst, NULL));
-			all.push_back(CreateWindowExA(0, "BUTTON", "Flatten all", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, xr + hw + btnGap, ry, hw, rowH, dlg, (HMENU)(INT_PTR)ID_FLATTEN, inst, NULL));
-			ry += rowH + rowGap;
+			y += 8;
+			head("VIEW");
 			const struct { const char *label; int id; bool on; } checks[] = {
-				{ "Flat edges (held at the base)", ID_FLAT, flatEdge }, { "Hide the brush", ID_HIDE, hideSrc }, { "Show grid on the height map", ID_GRID, showGrid } };
+				{ "Flat edges (held at the base)", ID_FLAT, flatEdge }, { "Hide the brush", ID_HIDE, hideSrc }, { "Show grid", ID_GRID, showGrid } };
 			for (auto &c : checks)
 			{
-				all.push_back(CreateWindowExA(0, "BUTTON", c.label, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, xr, ry, colW, rowH, dlg, (HMENU)(INT_PTR)c.id, inst, NULL));
-				ry += rowH + rowGap;
+				all.push_back(CreateWindowExA(0, "BUTTON", c.label, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, pad, y, leftW, rowH, dlg, (HMENU)(INT_PTR)c.id, inst, NULL));
+				y += rowH + rowGap;
 			}
-			all.push_back(CreateWindowExA(0, "BUTTON", "Reload size from the brush", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, xr, ry, colW, rowH, dlg, (HMENU)(INT_PTR)ID_RELOAD, inst, NULL));
-			// the count sits in the footer, left of the buttons
-			all.push_back(CreateWindowExA(0, "STATIC", "", WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE, pad, clientH - footerH + (footerH - btnH) / 2, clientW - 2 * pad - 2 * btnW - btnGap - 10, btnH, dlg, (HMENU)(INT_PTR)ID_INFO, inst, NULL));
+			button("Reload size", ID_RELOAD, pad, y, hw, rowH);
+			button("Fit view", ID_FIT, pad + hw + btnGap, y, hw, rowH);
 
-			int bx = clientW - pad - 2 * btnW - btnGap, by = clientH - footerH + (footerH - btnH) / 2;
-			all.push_back(CreateWindowExA(0, "BUTTON", editing ? "Update" : "Build", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, bx, by, btnW, btnH, dlg, (HMENU)(INT_PTR)IDOK, inst, NULL));
-			all.push_back(CreateWindowExA(0, "BUTTON", "Cancel", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, bx + btnW + btnGap, by, btnW, btnH, dlg, (HMENU)(INT_PTR)IDCANCEL, inst, NULL));
+			// bottom of the column: the count, then Build and Cancel
+			const int by = clientH - pad - btnH;
+			all.push_back(CreateWindowExA(0, "STATIC", "", WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE, pad, by - rowH - 6, leftW, rowH, dlg, (HMENU)(INT_PTR)ID_INFO, inst, NULL));
+			button(editing ? "Update" : "Build", IDOK, pad, by, hw, btnH);
+			button("Cancel", IDCANCEL, pad + hw + btnGap, by, hw, btnH);
 			for (HWND c : all)
 				SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
 			Theme::DarkDialog(dlg);
@@ -725,18 +841,6 @@ namespace
 			imgDirty = true;
 			ready = true;
 			SetDlgItemTextA(dlg, ID_INFO, info.c_str());
-			return TRUE;
-		}
-		case WM_PAINT:
-		{
-			PAINTSTRUCT ps;
-			HDC dc = BeginPaint(dlg, &ps);
-			RECT r, footer;
-			GetClientRect(dlg, &r);
-			footer = r;
-			footer.top = r.bottom - footerH;
-			Theme::Fill(dc, footer, Theme::Panel);
-			EndPaint(dlg, &ps);
 			return TRUE;
 		}
 		case WM_COMMAND:
@@ -758,14 +862,19 @@ namespace
 				break;
 			case ID_HIDE: hideSrc = Checked(dlg, ID_HIDE); ApplyHide(hideSrc); break;
 			case IDCANCEL: Terrain::Close(); break;
-			case ID_RANDOM: seed = 1 + rand() % 99998; MakeNoise(nx + 1, ny + 1, seed, hm); Refresh(dlg); break;
 			case ID_RELOAD: Terrain::Open(); break;
+			case ID_FIT: ResetView(); if (g_canvas) InvalidateRect(g_canvas, NULL, FALSE); break;
+			case ID_RANDOM: seed = 1 + rand() % 99998; MakeNoise(nx + 1, ny + 1, seed, hm); Refresh(dlg); break;
 			case ID_FLATTEN: std::fill(hm.begin(), hm.end(), 0.0f); Refresh(dlg); break;
 			default: Refresh(dlg); break;
 			}
 			return TRUE;
 		case WM_MOUSEWHEEL:
-		{
+		{	// over the height map it zooms (the map handles it); elsewhere it steps the field with focus
+			POINT p = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+			RECT cr;
+			if (g_canvas && GetWindowRect(g_canvas, &cr) && PtInRect(&cr, p))
+				return SendMessage(g_canvas, WM_MOUSEWHEEL, wParam, lParam), TRUE;
 			HWND f = GetFocus();
 			int id = f ? GetDlgCtrlID(f) : 0;
 			if (id >= ID_CELL && id <= ID_STR)
@@ -962,6 +1071,7 @@ void Terrain::Open()
 
 	hm.clear();
 	nx = ny = 0;
+	ResetView();
 	editing = ReadBack();
 	if (!editing)
 	{
@@ -1002,7 +1112,34 @@ bool Terrain::Message(MSG *msg)
 			return true;
 		}
 	}
+	if (msg->message == WM_KEYDOWN && (msg->wParam == VK_OEM_4 || msg->wParam == VK_OEM_6))
+	{	// [ and ] size the brush, with the cursor over the height map or the keys in the panel
+		POINT p;
+		GetCursorPos(&p);
+		RECT cr;
+		const bool over = g_canvas && GetWindowRect(g_canvas, &cr) && PtInRect(&cr, p);
+		char cls[16] = "";
+		if (msg->hwnd)
+			GetClassNameA(msg->hwnd, cls, sizeof cls);
+		const bool inPanel = msg->hwnd && IsChild(g_dlg, msg->hwnd) && _stricmp(cls, "Edit");
+		if (over || inPanel)
+		{
+			brushR = NextBrush(msg->wParam == VK_OEM_6 ? 1 : -1);
+			SetNum(g_dlg, ID_BRUSH, brushR);
+			if (g_canvas)
+				InvalidateRect(g_canvas, NULL, FALSE);
+			return true;
+		}
+	}
 	return IsDialogMessage(g_dlg, msg) != 0;
+}
+
+bool Terrain::WheelTarget(const POINT &screen, HWND &wnd)
+{
+	if (!g_dlg || !g_canvas || WindowFromPoint(screen) != g_canvas)
+		return false;
+	wnd = g_canvas;		// the wheel zooms the height map, not the view under the panel
+	return true;
 }
 
 void Terrain::Close()

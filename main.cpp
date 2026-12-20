@@ -180,6 +180,10 @@ void Main_HandleMWheel(MSG &msg)
 	p.x = (short)LOWORD(msg.lParam);
 	p.y = (short)HIWORD(msg.lParam);
 
+	// the Terrain panel's height map zooms itself
+	if (Terrain::WheelTarget(p, msg.hwnd))
+		return;
+
 	// an ImGui panel under the mouse (Entity, Surface, texture search...) takes the wheel itself, so its
 	// number fields step and its lists scroll. docked, its frame is the main window's child and would get it
 	if (HWND real = WindowFromPoint(p))
