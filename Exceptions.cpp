@@ -1,5 +1,6 @@
 #include "pre.h"
 #include "qe3.h"
+#include "Theme.h"
 #include "StringFormatter.h"
 #include "map.h"
 #include <fstream>
@@ -88,7 +89,7 @@ int CrashSave(const char* reason)
 
 void Terminate(const char* badnews)
 {
-	MessageBox(g_hwndMain, badnews, "SlipgateEd: Unhandled Exception", MB_OK | MB_ICONERROR);
+	Theme::Message(g_hwndMain, badnews, "SlipgateEd: Unhandled Exception", MB_OK | MB_ICONERROR);
 
 	// we except out of the main loop anyway so this shouldn't be necessary
 	//exit(1);

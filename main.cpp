@@ -15,6 +15,8 @@
 #include "WndMain.h"
 #include "ImGuiHost.h"
 #include "PerfProfile.h"
+#include "UpdateCheck.h"
+#include "Theme.h"
 
 // laptops with two GPUs: ask the NVIDIA / AMD drivers to run the editor on the fast GPU, not the integrated one
 extern "C" {
@@ -267,12 +269,13 @@ void Main_Init()
 				+ "\n\nInstall or update the graphics card driver from NVIDIA, AMD or Intel. On a laptop with two GPUs, "
 				"set SlipgateEd.exe to use the high-performance GPU. Remote Desktop and some virtual machines cannot run it.";
 			Log::Error(msg.c_str());
-			MessageBoxA(g_hwndMain, msg.c_str(), "SlipgateEd: OpenGL too old", MB_OK | MB_ICONWARNING);
+			Theme::Message(g_hwndMain, msg.c_str(), "SlipgateEd: OpenGL too old", MB_OK | MB_ICONWARNING);
 		}
 
 		Perf::FirstRun((const char*)glGetString(GL_RENDERER), (const char*)glGetString(GL_VENDOR));	// first run: Low/Medium/High from the GPU
 		CameraRenderer_CheckRenderer((const char*)glGetString(GL_RENDERER));	// software OpenGL: Enhanced 3D Lighting off
 		QE_Init();
+		UpdateCheck::Startup();	// background version check (Help > Check at Startup)
 		Sys_DeltaTime();
 		WndMain_UpdateWindows(W_SCENE | W_TEXTURE);	// everything draws once with the loaded colours, as after Apply
 		WndMain_ForceUpdateWindows(W_SCENE | W_TEXTURE);

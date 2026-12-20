@@ -10,6 +10,7 @@
 #include "Config.h"
 #include "ConfigReader.h"
 #include "WndConfig.h"
+#include "UpdateCheck.h"
 #include "IO.h"
 
 #include <algorithm>
@@ -77,6 +78,8 @@ ConfigVarBool	cfgv_ShowAngles(g_cfgUI.ShowAngles, "ShowAngles", 1);
 ConfigVarBool	cfgv_ShowGroupNames(g_cfgUI.ShowGroupNames, "ShowGroupNames", 1);
 ConfigVarBool	cfgv_ShowGroupWire(g_cfgUI.ShowGroupWire, "ShowGroupWire", 1);
 ConfigVarBool	cfgv_ShowNotes(g_cfgUI.ShowNotes, "ShowNotes", 1);
+ConfigVarBool	cfgv_UpdateCheck(g_cfgUI.UpdateCheck, "UpdateCheck", 1);
+ConfigVarString	cfgv_UpdateSeen(g_updateSeen, "UpdateSeen", "");
 ConfigVarBool	cfgv_HideOccluded(g_cfgUI.HideOccluded, "HideOccluded", 1);
 ConfigVarBool	cfgv_ShowMonsterHulls(g_cfgUI.ShowMonsterHulls, "ShowMonsterHulls", 0);
 ConfigVarBool	cfgv_TextureLock(g_cfgUI.TextureLock, "TextureLock", 1);
@@ -133,6 +136,8 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_ShowGroupNames,
 	&cfgv_ShowGroupWire,
 	&cfgv_ShowNotes,
+	&cfgv_UpdateCheck,
+	&cfgv_UpdateSeen,
 	&cfgv_HideOccluded,
 	&cfgv_ShowMonsterHulls,
 

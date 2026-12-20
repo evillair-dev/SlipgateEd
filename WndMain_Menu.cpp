@@ -5,6 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 #include "Prefabs.h"
+#include "UpdateCheck.h"
 extern bool g_bShowModels;
 extern bool g_bBoxEntities, g_bAnimModels, g_bShowLights, g_bShowLightModels;
 extern bool g_bShowFaceGrid;
@@ -1114,6 +1115,12 @@ LONG WINAPI WndMain_Command(
 	case ID_HELP_ABOUT:
 		DoAbout();
 		break;
+	case ID_HELP_UPDATE:
+		UpdateCheck::Run(true);
+		break;
+	case ID_HELP_UPDATE_STARTUP:
+		g_cfgUI.UpdateCheck ^= true;
+		break;
 
 	default:
 		return FALSE;
@@ -1147,6 +1154,7 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPNAMES, g_cfgUI.ShowGroupNames);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPWIRE, g_cfgUI.ShowGroupWire);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWNOTES, g_cfgUI.ShowNotes);
+	WndMain_CheckMenuItem(hMenu, ID_HELP_UPDATE_STARTUP, g_cfgUI.UpdateCheck);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMONSTERHULLS, g_cfgUI.ShowMonsterHulls);
 	EnableMenuItem(hMenu, ID_ARRAY_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);

@@ -23,7 +23,7 @@ target_include_directories(quaked3 PRIVATE "${CMAKE_SOURCE_DIR}/imgui")
 source_group("imgui" FILES ${IMGUI_SOURCES})
 
 target_compile_definitions(quaked3 PRIVATE GLM_ENABLE_EXPERIMENTAL GLM_FORCE_CTOR_INIT _CRT_SECURE_NO_WARNINGS)
-target_link_libraries(quaked3 PRIVATE GLEW::GLEW glm::glm opengl32 glu32 comctl32 dwmapi uxtheme)
+target_link_libraries(quaked3 PRIVATE GLEW::GLEW glm::glm opengl32 glu32 comctl32 dwmapi uxtheme winhttp)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT quaked3)
 
 # the fgds/ folder of the source tree goes next to the exe on every build
