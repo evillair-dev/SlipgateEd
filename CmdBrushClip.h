@@ -21,6 +21,7 @@ public:
 	void UnsetPoints();
 	void SetSide(clipside s);
 	void SetSegments(int n);	// more than 1 rounds off the cut edge
+	void SetInward(bool in);	// the rounding curves into the brush instead (splits it into pieces)
 	int SegmentsMade() const { return segmentsMade; }	// 0 if nothing could be rounded
 
 	std::vector<Brush*> brIn, brFront, brBack;
@@ -33,6 +34,11 @@ private:
 	vec3 cp1, cp2, cp3;
 	bool pointsSet;
 	int segments, segmentsMade;
+	bool inward;
+
+	struct EdgeCut;
+	bool FindCutEdge(Brush *original, Brush *flatKept, EdgeCut &e);
+	void InwardCut(Brush *original, Brush *flatKept, std::vector<Brush*> &out);
 
 	void CreateSplitLists();
 	void ClearSplitLists();

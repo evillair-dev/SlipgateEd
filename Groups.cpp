@@ -206,6 +206,17 @@ void Groups::GroupSelected(bool prompt)
 	Groups_Changed();
 }
 
+Command *Groups::MakeGroupCmd(const std::vector<Brush*> &brushes, const std::string &name)
+{
+	const int id = NewId();
+	names[id] = name;
+	CmdSetGroup *cmd = new CmdSetGroup("Group Objects", id, brushes.empty() ? -1 : brushes[0]->layer);
+	for (Brush *b : brushes)
+		cmd->AddBrush(b);
+	dirty = true;
+	return cmd;
+}
+
 void Groups::UngroupSelected()
 {
 	std::set<int> ids = SelectedGroups();

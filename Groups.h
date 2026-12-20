@@ -12,6 +12,7 @@
 class Map;
 class Entity;
 class Brush;
+class Command;
 
 /*
 groups tie brushes and entities together so they select, move, rotate, flip,
@@ -41,6 +42,7 @@ namespace Groups
 	bool	CanRename();
 
 	void	GroupSelected(bool prompt = true);	// prompt = false: a default name
+	Command *MakeGroupCmd(const std::vector<Brush*> &brushes, const std::string &name);	// a new group around these, for a compound command
 	void	UngroupSelected();
 	void	MergeSelected();
 	void	RenameSelected();

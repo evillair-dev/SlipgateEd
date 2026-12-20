@@ -44,6 +44,7 @@ private:
 	int axis;
 	bool backside;
 	int segments;	// of a rounded cut, 1 = flat
+	bool inward;	// the rounding curves into the brush (J)
 	double toggleTime;
 
 	bool InputCommand(WPARAM w);
@@ -55,6 +56,10 @@ private:
 	void Split();
 	void Flip();
 	bool WheelSegments(bool up);
+	bool KeyUp(WPARAM key);
+	void ToggleInward();
+	void ClipGrouped();
+	void ReportSegments();
 
 	void StartCommand();
 	clippoint_t* StartNextPoint();

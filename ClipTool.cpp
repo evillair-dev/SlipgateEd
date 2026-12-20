@@ -5,6 +5,8 @@
 #include "pre.h"
 #include "qe3.h"
 #include "ClipTool.h"
+#include "CmdCompound.h"
+#include "Groups.h"
 
 #include "CameraView.h"
 #include "CameraRenderer.h"
@@ -23,6 +25,7 @@ ClipTool::ClipTool() :
 	g_pcmdBC(nullptr),
 	backside(true),
 	segments(1),
+	inward(false),
 	Tool("Clipper", true)	// clip tool is modal
 {
 	Selection::DeselectAllFaces();
@@ -62,11 +65,7 @@ bool ClipTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, W
 		return WheelSegments((short)HIWORD(wParam) > 0);
 	}
 	case WM_KEYUP:
-		if (wParam != 'X')
-			return false;
-		if (clock() > toggleTime)
-			PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_CLIPPER, 0);
-		return true;
+		return KeyUp(wParam);
 	case WM_LBUTTONDOWN:
 		if (wParam & MK_SHIFT)
 			return !!(wParam & MK_CONTROL);	// prevent face selection
@@ -143,11 +142,7 @@ bool ClipTool::Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, Wnd
 		return false;
 	}
 	case WM_KEYUP:
-		if (wParam != 'X')
-			return false;
-		if (clock() > toggleTime)
-			PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_CLIPPER, 0);
-		return true;
+		return KeyUp(wParam);
 	case WM_LBUTTONDOWN:
 		if (wParam & MK_SHIFT || wParam & MK_CONTROL)
 			return false;
@@ -197,13 +192,8 @@ ClipTool::Input
 */
 bool ClipTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-	if (uMsg == WM_KEYUP) {
-		if (wParam != 'X')
-			return false;
-		if (clock() > toggleTime)
-			PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_CLIPPER, 0);
-		return true;
-	}
+	if (uMsg == WM_KEYUP)
+		return KeyUp(wParam);
 	if (uMsg != WM_COMMAND)
 		return false;
 
@@ -230,6 +220,27 @@ bool ClipTool::InputCommand(WPARAM w)
 		return true;
 	}
 	return hot;
+}
+
+/*
+==================
+ClipTool::KeyUp
+
+X leaves the clipper, J turns the rounding inside out
+==================
+*/
+bool ClipTool::KeyUp(WPARAM key)
+{
+	if (key == 'J' && !(GetKeyState(VK_CONTROL) < 0 || AltDown()))
+	{
+		ToggleInward();
+		return true;
+	}
+	if (key != 'X')
+		return false;
+	if (clock() > toggleTime)
+		PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_CLIPPER, 0);
+	return true;
 }
 
 /*
@@ -270,6 +281,7 @@ void ClipTool::StartCommand()
 	g_pcmdBC = new CmdBrushClip();
 	g_pcmdBC->SetSide(backside ? CmdBrushClip::clipside::CLIP_BACK : CmdBrushClip::clipside::CLIP_FRONT);
 	g_pcmdBC->StartBrushes(&g_brSelectedBrushes);
+	g_pcmdBC->SetInward(inward);
 	g_pcmdBC->SetSegments(segments);
 }
 
@@ -284,6 +296,7 @@ void ClipTool::Reset ()
 		points[i].Reset();
 	ptHover.Reset();
 	segments = 1;
+	inward = false;
 
 	if (ptMoving)
 	{
@@ -404,6 +417,13 @@ void ClipTool::Clip ()
 	if (!g_pcmdBC || !points[1].set)
 		return;
 
+	// an inward bevel comes out in pieces: they're made one group
+	if (inward && segments > 1)
+	{
+		ClipGrouped();
+		return;
+	}
+
 	g_cmdQueue.Complete(g_pcmdBC);
 	g_pcmdBC = nullptr;
 	Reset();
@@ -458,16 +478,68 @@ bool ClipTool::WheelSegments(bool up)
 
 	segments = up ? segments - 1 : std::min(segments + 1, 16);
 	g_pcmdBC->SetSegments(segments);
-
-	if (segments == 1)
-		WndMain_Status("Flat clip", 0);
-	else if (!g_pcmdBC->SegmentsMade())
-		WndMain_Status("Can't round this cut: cut off one edge (a very small cut has no room)", 0);
-	else
-		WndMain_Status((_S("Rounded clip: %i segments") << g_pcmdBC->SegmentsMade()).Emit().data(), 0);
+	ReportSegments();
 
 	WndMain_UpdateWindows(W_XY | W_CAMERA);
 	return true;
+}
+
+/*
+==================
+ClipTool::ClipGrouped
+
+clip, and make the resulting pieces one group; one undo step (Enter, in inward mode)
+==================
+*/
+void ClipTool::ClipGrouped()
+{
+	std::vector<Brush*> pieces = backside ? g_pcmdBC->brBack : g_pcmdBC->brFront;
+
+	CmdCompound *cmp = new CmdCompound("Inward Bevel");
+	cmp->Complete(g_pcmdBC);
+	g_pcmdBC = nullptr;
+	if (pieces.size() > 1)
+		cmp->Complete(Groups::MakeGroupCmd(pieces, "Bevel"));
+	g_cmdQueue.Complete(cmp);
+	Reset();
+
+	WndMain_UpdateWindows(W_SCENE | W_ENTITY | W_TITLE);
+}
+
+/*
+==================
+ClipTool::ToggleInward
+
+J: the rounded cut curves into the brush instead of rounding the corner off. the
+brush is split into one piece per segment, as the result isn't convex
+==================
+*/
+void ClipTool::ToggleInward()
+{
+	inward = !inward;
+	if (inward && segments < 4)
+		segments = 4;
+	if (g_pcmdBC)
+	{
+		g_pcmdBC->SetInward(inward);
+		g_pcmdBC->SetSegments(segments);
+	}
+	if (!g_pcmdBC || !points[1].set)
+		WndMain_Status(inward ? "Inward bevel (J to switch back)" : "Rounded clip", 0);
+	else
+		ReportSegments();
+	WndMain_UpdateWindows(W_XY | W_CAMERA);
+}
+
+void ClipTool::ReportSegments()
+{
+	if (segments == 1)
+		WndMain_Status("Flat clip", 0);
+	else if (!g_pcmdBC->SegmentsMade())
+		WndMain_Status(inward ? "Can't bevel inward here: cut off one edge (J = back to rounded)"
+							  : "Can't round this cut: cut off one edge (a very small cut has no room)", 0);
+	else
+		WndMain_Status((_S(inward ? "Inward bevel: %i segments (Enter clips and groups the pieces)" : "Rounded clip: %i segments") << g_pcmdBC->SegmentsMade()).Emit().data(), 0);
 }
 
 /*
