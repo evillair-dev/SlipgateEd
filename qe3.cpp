@@ -57,7 +57,7 @@ bool QE_LoadStartupMap()
 	if (valve)
 		txt += "\"mapversion\" \"220\"\n";
 	txt += "\"wad\" \"SGE_startup.wad\"\n";
-	txt += "\"_camera_pos\" \"0 -620 360\"\n\"_camera_angles\" \"-30 90 0\"\n";
+	txt += "\"_camera_pos\" \"-640 -640 760\"\n\"_camera_angles\" \"-40 45 0\"\n";
 	txt += box(-256, -256, -32, 256, 256, 0, valve);
 	txt += "}\n";
 
@@ -530,11 +530,8 @@ bool QE_KeyDown(int key, int parms)
 	case 'O':
 		PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_CONSOLE, 0);
 		break;
-	case 'Q':	// rotate gizmo (if enabled); Shift+Q = sizing info
-		if (g_cfgEditor.TransformGizmos && !shift && GetKeyState(VK_RBUTTON) >= 0)
-			ManipTool::GizmoKey(ManipTool::GZ_ROTATE);
-		else if (shift || !g_cfgEditor.TransformGizmos)
-			PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_SHOWSIZEINFO, 0);
+	case 'Q':
+		PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_SHOWSIZEINFO, 0);
 		break;
 	case 'W':
 		if (g_cfgEditor.TransformGizmos && !shift && GetKeyState(VK_RBUTTON) >= 0)	// W flies the camera while the right mouse is held
