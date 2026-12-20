@@ -103,6 +103,8 @@ namespace Selection
 	void	ConnectedFaces(bool sameTexture, Face* seed = nullptr);	// the flat surface the selected faces are part of
 	void	GrowFaces(bool anyTexture);		// + : add touching faces (same texture unless anyTexture)
 	void	ShrinkFaces(bool anyTexture);	// - : undo the last grow, else peel the surface's edge
+	void	TouchingSameTexture(Face* seed, bool add);	// Ctrl+Shift+Alt+click: touching faces wearing the seed's texture
+	void	SelectSimilar(int mode);	// 0 texture, 1 facing, 2 size, 3 texture + facing: faces like the selected ones
 
 	void	CompleteTall();
 	void	PartialTall();

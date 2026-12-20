@@ -319,6 +319,11 @@ BEGIN
             MENUITEM SEPARATOR
             MENUITEM "&Grow Face Selection\t=",     ID_SELECTION_GROWFACES
             MENUITEM "S&hrink Face Selection\t-",   ID_SELECTION_SHRINKFACES
+            MENUITEM SEPARATOR
+            MENUITEM "Similar: Same T&exture",      ID_SELECTION_SIMILAR_TEX
+            MENUITEM "Similar: Same &Facing",       ID_SELECTION_SIMILAR_FACING
+            MENUITEM "Similar: Same Si&ze",         ID_SELECTION_SIMILAR_SIZE
+            MENUITEM "Similar: Texture + Facin&g",  ID_SELECTION_SIMILAR_TEXFACING
         END
         MENUITEM SEPARATOR
         MENUITEM "&Default Texture Scale...",   ID_TEXTURES_DEFAULTSCALE

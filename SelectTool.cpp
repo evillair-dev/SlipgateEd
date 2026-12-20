@@ -5,6 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 #include "SelectTool.h"
+#include "ManipTool.h"
 #include "select.h"
 #include "CameraView.h"
 #include "GridView.h"
@@ -53,7 +54,7 @@ SelectTool::~SelectTool()
 Shift - brush select/deselect
 Shift + Ctrl - face select/deselect
 Shift + Alt - brush drill select (exclusive by nature)
-Shift + Ctrl + Alt - exclusive select/deselect
+Shift + Ctrl + Alt - face + all touching faces with the same texture (3D click)
 */
 
 bool SelectTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v, WndCamera &vWnd)
@@ -75,6 +76,18 @@ bool SelectTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v,
 	case WM_LBUTTONDBLCLK:
 		if (faceDrag != FD_NONE) return true;
 		ClearHover();
+		if ((wParam & MK_CONTROL) && (wParam & MK_SHIFT) && AltDown() && !Tool::ModalTool())
+		{	// Ctrl+Shift+Alt+click: the face and every touching face with the same texture
+			v.PointToRay(x, y, ray);
+			trace_t lt = Selection::TestRay(v.GetOrigin(), ray, SF_CAMERA);
+			if (lt.brush && lt.face && !lt.brush->owner->IsPoint())
+			{
+				Selection::TouchingSameTexture(lt.face, false);
+				WndMain_UpdateWindows(W_SCENE | W_SURF);
+			}
+			ManipTool::swallowAltMenu = true;
+			return true;
+		}
 		if (!(wParam & MK_SHIFT)) return false;
 		hot = true;
 		SetCapture(vWnd.wHwnd);
@@ -660,6 +673,13 @@ bool SelectTool::InputCommand(WPARAM w)
 		return true;
 	case ID_SELECTION_SHRINKFACES:
 		Selection::ShrinkFaces(GetKeyState(VK_SHIFT) < 0);
+		WndMain_UpdateWindows(W_SCENE | W_SURF);
+		return true;
+	case ID_SELECTION_SIMILAR_TEX:
+	case ID_SELECTION_SIMILAR_FACING:
+	case ID_SELECTION_SIMILAR_SIZE:
+	case ID_SELECTION_SIMILAR_TEXFACING:
+		Selection::SelectSimilar(LOWORD(w) - ID_SELECTION_SIMILAR_TEX);
 		WndMain_UpdateWindows(W_SCENE | W_SURF);
 		return true;
 	}

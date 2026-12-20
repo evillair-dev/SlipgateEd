@@ -551,6 +551,10 @@ void WndCamera::DoPopupMenu(int x, int y)
 		}
 		AppendMenuA(texMenu, on(faceSel), ID_SELECTION_GROWFACES, "Grow Face Selection\t= (Shift: any texture)");
 		AppendMenuA(texMenu, on(faceSel), ID_SELECTION_SHRINKFACES, "Shrink Face Selection\t- (Shift: any texture)");
+		AppendMenuA(texMenu, on(faceSel), ID_SELECTION_SIMILAR_TEX, "Select Similar: Same Texture");
+		AppendMenuA(texMenu, on(faceSel), ID_SELECTION_SIMILAR_FACING, "Select Similar: Same Facing");
+		AppendMenuA(texMenu, on(faceSel), ID_SELECTION_SIMILAR_SIZE, "Select Similar: Same Size");
+		AppendMenuA(texMenu, on(faceSel), ID_SELECTION_SIMILAR_TEXFACING, "Select Similar: Texture + Facing");
 		AppendMenuA(texMenu, MF_SEPARATOR, 0, NULL);
 		if (haveHit && !(texName.size() && texName[0] == '#'))
 		{

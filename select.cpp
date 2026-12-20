@@ -1691,6 +1691,111 @@ void Selection::ShrinkFaces(bool anyTexture)
 
 /*
 ===============
+Selection::TouchingSameTexture
+
+Ctrl+Shift+Alt+click: the clicked face and every face wearing the same texture
+that touches it, edge to edge, across any plane and any brush
+===============
+*/
+void Selection::TouchingSameTexture(Face* seed, bool add)
+{
+	if (!seed || !seed->HasWinding())
+		return;
+	Texture* tex = seed->texdef.Tex();
+	std::set<Face*> found;
+	found.insert(seed);
+	std::vector<Face*> queue(1, seed), adj, order(1, seed);
+	while (!queue.empty())
+	{
+		Face* f = queue.back();
+		queue.pop_back();
+		adj.clear();
+		Face_Neighbours(f, adj);
+		for (Face* n : adj)
+		{
+			if (found.count(n) || n->texdef.Tex() != tex)
+				continue;
+			found.insert(n);
+			order.push_back(n);
+			queue.push_back(n);
+		}
+	}
+	if (!add)
+		DeselectAll();
+	g_selMode = sel_face;
+	for (Face* f : order)
+		if (!IsFaceSelected(f))
+			SelectFace(f);
+	Log::Print(_S("Touching faces with the same texture: %i\n") << (int)order.size());
+}
+
+/*
+===============
+Selection::SelectSimilar
+
+adds every face in the map that is like one of the selected faces:
+mode 0 same texture, 1 same facing, 2 same size, 3 texture + facing
+===============
+*/
+static float Face_Area(Face* f)
+{
+	Winding& w = f->GetWinding();
+	const int n = w.Count();
+	vec3 sum(0);
+	for (int i = 1; i + 1 < n; i++)
+		sum += glm::cross(w[i]->point - w[0]->point, w[i + 1]->point - w[0]->point);
+	return glm::length(sum) * 0.5f;
+}
+
+void Selection::SelectSimilar(int mode)
+{
+	if (faces.empty())
+	{
+		Log::Warning("Select a face first.");
+		return;
+	}
+	struct Key { Texture* tex; vec3 n; float area; };
+	std::vector<Key> keys;
+	for (Face* f : faces)
+		if (f->HasWinding())
+			keys.push_back({ f->texdef.Tex(), vec3(f->plane.normal), Face_Area(f) });
+
+	std::vector<Face*> added;
+	Brush* lists[2] = { &g_map.brActive, &g_brSelectedBrushes };
+	for (Brush* list : lists)
+	{
+		for (Brush* b = list->Next(); b != list; b = b->Next())
+		{
+			if (b->IsFiltered() || b->owner->IsPoint())
+				continue;
+			for (Face* f = b->faces; f; f = f->fnext)
+			{
+				if (!f->HasWinding() || IsFaceSelected(f))
+					continue;
+				const float area = Face_Area(f);
+				const vec3 nrm(f->plane.normal);
+				for (const Key& k : keys)
+				{
+					bool tex = f->texdef.Tex() == k.tex;
+					bool facing = glm::dot(nrm, k.n) > 0.999f;
+					bool size = fabs(area - k.area) <= 0.02f * std::max(area, k.area);
+					bool ok = mode == 0 ? tex : mode == 1 ? facing : mode == 2 ? size : (tex && facing);
+					if (ok)
+					{
+						added.push_back(f);
+						break;
+					}
+				}
+			}
+		}
+	}
+	for (Face* f : added)
+		SelectFace(f);
+	Log::Print(_S("Select Similar: %i faces added (%i selected)\n") << (int)added.size() << (int)faces.size());
+}
+
+/*
+===============
 Selection::CompleteTall
 ===============
 */
