@@ -40,7 +40,7 @@ BEGIN
         MENUITEM "Build Setti&ngs...\tShift+F9",  40996
         MENUITEM "&Pointfile (load / clear)",      ID_FILE_POINTFILE
         MENUITEM "&Check Map",                  ID_FILE_CHECKMAP
-        MENUITEM "&Quick Light\tF6",             ID_FILE_QUICKLIGHT
+        MENUITEM ".LIT Pre&view\tF6",             ID_FILE_QUICKLIGHT
         MENUITEM "&Compile Only\tF10",           ID_MISC_COMPILEONLY
         MENUITEM SEPARATOR
         MENUITEM "E&xit",                       ID_FILE_EXIT
@@ -118,7 +118,7 @@ BEGIN
             MENUITEM "Hide Hidden Handles in &Vertex Mode\tCtrl+Alt+H", ID_VIEW_HIDEOCCLUDED, CHECKED
             MENUITEM "Show Alpha Trans&parency",    ID_VIEW_FENCEALPHA, CHECKED
             MENUITEM "Gray Box: Te&xture on Selection", ID_VIEW_GRAYSELTEX, CHECKED
-            MENUITEM "Gray Box: Enhanced &Lighting", ID_VIEW_GRAYLIGHT
+            MENUITEM "Gray Box: Live &Lighting", ID_VIEW_GRAYLIGHT
             MENUITEM "Show C&oordinates",           ID_VIEW_SHOWCOORDINATES, CHECKED
             MENUITEM "Show L&ight Radius",          ID_VIEW_SHOWLIGHTRADIUS
             MENUITEM "Show &Map Boundary",          ID_VIEW_SHOWMAPBOUNDARY, CHECKED
@@ -356,8 +356,8 @@ BEGIN
         MENUITEM "S&urface Inspector\tS",       ID_TEXTURES_INSPECTOR
         MENUITEM "&Level (Layers)\tL",           ID_VIEW_LEVEL
         MENUITEM "Show &Models",                ID_VIEW_SHOWMODELS
-        MENUITEM "Enhanced 3D &Lighting\tF5",    ID_VIEW_LIGHTPREVIEW
-        MENUITEM "Quick Light &Shading",        ID_VIEW_QUICKLIGHT
+        MENUITEM "&Live Lighting\tF5",    ID_VIEW_LIGHTPREVIEW
+        MENUITEM ".LIT Pre&view",        ID_VIEW_QUICKLIGHT
         MENUITEM "XY View (Top)\tAlt+1",        ID_VIEW_TOGGLE_XY
         MENUITEM "XZ View (Front)\tAlt+2",      ID_VIEW_TOGGLE_XZ
         MENUITEM "&YZ View (Side)\tAlt+3",      ID_VIEW_TOGGLE_YZ
@@ -1676,10 +1676,10 @@ BEGIN
     ID_TOGGLE_HIDEHINT      "Show Hint Brushes (on/off)"
     ID_TOGGLE_HIDEDETAIL    "Hide func_detail Brushes (on/off)"
     ID_TOGGLE_SHOWSKIP      "Show Skip Faces, selectable in 3D (on/off)"
-    ID_VIEW_LIGHTPREVIEW    "Enhanced 3D Lighting (sphere): the light preview and contrast from Prefs (on/off) (F5)"
+    ID_VIEW_LIGHTPREVIEW    "Live Lighting: the light preview and contrast from Prefs (on/off) (F5)"
     ID_MISC_COMPILEONLY     "Compile Only: build the lightmaps (qbsp + light), no game launch"
-    ID_FILE_QUICKLIGHT      "Quick Light: compile with qbsp + light (no vis) and show the lightmaps in the 3D view (F6)"
-    ID_VIEW_QUICKLIGHT      "Quick Light (cube): the compiled lighting in the 3D view. First press compiles (F6), then on/off"
+    ID_FILE_QUICKLIGHT      ".LIT Preview: compile with qbsp + light (no vis) and show the lightmaps in the 3D view (F6)"
+    ID_VIEW_QUICKLIGHT      ".LIT Preview: the compiled lighting in the 3D view. First press compiles (F6), then on/off"
     ID_VIEW_TOOLBAR_LIGHTBAND "Show or hide the Lighting toolbar"
     ID_VIEW_GAMEVIEW        "Game View: hide everything the game does not show (on/off)"
 END

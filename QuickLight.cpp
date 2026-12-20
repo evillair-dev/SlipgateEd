@@ -218,7 +218,7 @@ namespace QuickLight
 				rgb = &lit[8];
 			const bool haveLit = rgb != nullptr;
 			if (!haveLit)
-				Log::Print("Quick Light: no .lit found, using the bsp's grey lighting (add -lit to the light options)\n");
+				Log::Print(".LIT Preview: no .lit found, using the bsp's grey lighting (add -lit to the light options)\n");
 
 			// the editor's faces
 			std::vector<Face*> editor;
@@ -356,7 +356,7 @@ namespace QuickLight
 				i = j;
 			}
 			loaded = !lfaces.empty();
-			Log::Print((std::string("Quick Light: ") + std::to_string(lfaces.size()) + " lit surfaces on " + std::to_string(hits.size()) + " matched, " +
+			Log::Print((std::string(".LIT Preview: ") + std::to_string(lfaces.size()) + " lit surfaces on " + std::to_string(hits.size()) + " matched, " +
 				std::to_string(unmatched) + " compiler faces not matched to an editor face (shown with the normal lighting)\n").c_str());
 			if (!loaded)
 			{
@@ -456,14 +456,14 @@ namespace QuickLight
 	{
 		if (state == 1)
 		{
-			Log::Print("Quick Light is still running\n");
+			Log::Print(".LIT Preview is still running\n");
 			return;
 		}
 		Build::Load();
 		const std::string tools = Build::settings.tools;
 		if (tools.empty())
 		{
-			Log::Print("Quick Light needs the Tools folder (qbsp.exe, light.exe): set it in File > Build Settings\n");
+			Log::Print(".LIT Preview needs the Tools folder (qbsp.exe, light.exe): set it in File > Build Settings\n");
 			return;
 		}
 		char tmp[MAX_PATH];
@@ -482,7 +482,7 @@ namespace QuickLight
 			std::ofstream out(job.mapPath, std::ios::out | std::ios::trunc);
 			if (out.fail())
 			{
-				Log::Print("Quick Light: couldn't write the temp map\n");
+				Log::Print(".LIT Preview: couldn't write the temp map\n");
 				return;
 			}
 			MapWriter writer;
@@ -497,8 +497,8 @@ namespace QuickLight
 		job.workDir = g_map.hasFilename && !Build::FolderOf(g_map.name).empty() ? Build::FolderOf(Build::FullPath(g_map.name)) : tools;
 		state = 1;
 		runStart = Sys_DoubleTime();
-		Log::Print("Quick Light: compiling (qbsp + light, no vis)...\n");
-		WndMain_Status("Quick Light: compiling...", 0);
+		Log::Print(".LIT Preview: compiling (qbsp + light, no vis)...\n");
+		WndMain_Status(".LIT Preview: compiling...", 0);
 		std::thread(Worker, job).detach();
 	}
 
@@ -512,8 +512,8 @@ namespace QuickLight
 		if (s == 3)
 		{
 			PrintLogTail();
-			Log::PrintColor(_S("Quick Light failed after %2 s\n") << compileTime, Log::ErrorColor);
-			WndMain_Status("Quick Light failed", 0);
+			Log::PrintColor(_S(".LIT Preview failed after %2 s\n") << compileTime, Log::ErrorColor);
+			WndMain_Status(".LIT Preview failed", 0);
 			return;
 		}
 		std::string why;
@@ -521,17 +521,17 @@ namespace QuickLight
 		if (Load(tempDir + "quick.bsp", tempDir + "quick.lit", why))
 		{
 			const double now = Sys_DoubleTime();
-			Log::PrintColor(_S("Quick Light built in %2 s (compile %2 s, load %2 s)\n") << (now - runStart) << compileTime << (now - loadStart), Log::GoodColor);
+			Log::PrintColor(_S(".LIT Preview built in %2 s (compile %2 s, load %2 s)\n") << (now - runStart) << compileTime << (now - loadStart), Log::GoodColor);
 			enabled = true;
 			WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 			WndMain_UpdateToggleBand();
-			WndMain_Status("Quick Light: done", 0);
+			WndMain_Status(".LIT Preview: done", 0);
 		}
 		else
 		{
 			PrintLogTail();
-			Log::Print(("Quick Light: " + why + "\n").c_str());
-			WndMain_Status("Quick Light failed", 0);
+			Log::Print((".LIT Preview: " + why + "\n").c_str());
+			WndMain_Status(".LIT Preview failed", 0);
 		}
 		WndMain_UpdateWindows(W_CAMERA);
 	}
@@ -659,7 +659,7 @@ namespace QuickLight
 			lastStale = stale;
 			if (stale > 0 || shown > 0)
 			{
-				WndMain_Status(stale > 0 ? (std::string("Quick Light: stale, ") + std::to_string(stale) + " edited faces use the normal lighting (F10 to recompile)").c_str() : "Quick Light: up to date", 0);
+				WndMain_Status(stale > 0 ? (std::string(".LIT Preview: stale, ") + std::to_string(stale) + " edited faces use the normal lighting (F10 to recompile)").c_str() : ".LIT Preview: up to date", 0);
 				shown = stale;
 			}
 		}

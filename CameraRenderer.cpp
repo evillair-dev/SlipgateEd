@@ -2028,7 +2028,7 @@ namespace LightProbe
 		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 		WndMain_UpdateToggleBand();
 		WndMain_UpdateWindows(W_CAMERA);
-		Log::PrintColor((std::string("Enhanced 3D Lighting turned off: ") + why
+		Log::PrintColor((std::string("Live Lighting turned off: ") + why
 			+ ". F5 turns it back on; Prefs > UI > \"Turn off if too slow\" stops this check.\n").c_str(), Log::WarningColor);
 	}
 
@@ -2081,7 +2081,7 @@ namespace LightProbe
 			SwitchOff(why);
 		}
 		else
-			Log::PrintColor((std::string("Enhanced 3D Lighting: ") + std::to_string((int)(avg + 0.5)) + " ms a frame, OK\n").c_str(), Log::DimColor);
+			Log::PrintColor((std::string("Live Lighting: ") + std::to_string((int)(avg + 0.5)) + " ms a frame, OK\n").c_str(), Log::DimColor);
 	}
 }
 

@@ -6,12 +6,12 @@ It keeps the speed and small footprint of classic QuakeEd and adds TrenchBroom-s
 
 Windows (x64) only. Quake 1 only.
 
-![SlipgateEd with Light Preview, Layers and the Entity panel](docs/screenshots/SGE_01.jpg)
+![SlipgateEd with Live Lighting, Layers and the Entity panel](docs/screenshots/SGE_01.jpg)
 
 ## Key features
 
 ### 3D viewport and rendering
-- **Real-time lighting:** Quick Light (F6) and full Light Preview with optional shadows, light radius spheres, surface lights, sky lights and colored lights. Drag lights directly in the 3D view.
+- **Real-time lighting:** Live Lighting (F5) with optional shadows, light radius spheres, surface lights, sky lights and colored lights, plus .LIT Preview (F6) to show the compiler's lightmaps. Drag lights directly in the 3D view.
 - **Animated entity models** in the camera view, with an animation picker.
 - **Visual modes and overlays:** TrenchBroom-style face grid, GrayBox blockout mode, Game View (hides editor overlays), monster hulls with facing arrows and sight cones, entity path helper ghosts.
 - **Rendering options:** texture filtering presets (Pixelated, Retro, Smooth, Smooth + Mipmaps), anisotropic filtering, MSAA, FOV, distance fog, animated liquids and skies, alpha for fence textures.
@@ -48,7 +48,7 @@ Windows (x64) only. Quake 1 only.
 |---|---|
 | Build and Run / Compile Only | F9 / F10 |
 | Build Settings | Shift+F9 |
-| 3D Shading / Quick Light | F5 / F6 |
+| Live Lighting / .LIT Preview | F5 / F6 |
 | Clone selection (toward cursor) | Space |
 | Group / Ungroup / Rename Group | Ctrl+G / Ctrl+Shift+G / Ctrl+Alt+G |
 | Layers panel | L |

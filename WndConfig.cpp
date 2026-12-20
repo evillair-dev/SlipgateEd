@@ -1538,8 +1538,8 @@ static void Pref_LayoutUI(HWND p)
 		L.Next(rowPitch);
 
 		// everything the toolbar's Enhanced 3D Lighting button switches, in one place
-		L.Heading("Enhanced 3D Lighting");
-		L.Check(IDC_PREF_ENHANCED, "Enabled (toolbar sphere button)");
+		L.Heading("Live Lighting");
+		L.Check(IDC_PREF_ENHANCED, "Enabled (toolbar button)");
 		{	// same row, right column
 			HWND c = GetDlgItem(p, IDC_PREF_LIGHTAUTO);
 			if (!c)
@@ -1560,7 +1560,7 @@ static void Pref_LayoutUI(HWND p)
 		slider(1, "Contrast", IDC_PREF_CONTRAST, IDC_PREF_CONTRASTVAL, 0, 10, 2, true);
 		L.Next(rowPitch);
 		slider(0, "Sky Ambient", IDC_PREF_SKYAMB, IDC_PREF_SKYAMBVAL, 0, 10, 2, true);
-		slider(1, "Quick Light Blend", IDC_PREF_QBLEND, IDC_PREF_QBLENDVAL, 0, 10, 2, true);
+		slider(1, ".LIT Preview Blend", IDC_PREF_QBLEND, IDC_PREF_QBLENDVAL, 0, 10, 2, true);
 		L.Next(rowPitch);
 	}
 
@@ -1635,7 +1635,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_LAYOUT0, "Click a layout, then Apply or OK. View > Presets switches right away." },
 		{ IDC_PREF_LAYOUT0 + 1, "Click a layout, then Apply or OK. View > Presets switches right away." },
 		{ IDC_PREF_LAYOUT0 + 2, "Click a layout, then Apply or OK. View > Presets switches right away." },
-		{ IDC_PREF_PERF, "Sets Enhanced 3D Lighting, shadows, antialiasing, anisotropic filtering, models and animations together. Low: no lighting, entities as boxes. Medium: no animations. High: everything on. Changing any of them afterwards shows Custom." },
+		{ IDC_PREF_PERF, "Sets Live Lighting, shadows, antialiasing, anisotropic filtering, models and animations together. Low: no lighting, entities as boxes. Medium: no animations. High: everything on. Changing any of them afterwards shows Custom." },
 		{ IDC_PREF_ANIMTEX, "Water, lava, slime, sky and +0 textures animate in the 3D view. Same as View > Toggle > Animate Textures." },
 		{ IDC_PREF_BOXES, "Entities show as boxes instead of their 3D models (lightest). Same as View > Toggle > Show Entities as Boxes." },
 		{ IDC_PREF_SELOUTLINE, "A selected entity model gets an orange outline (also seen through walls) and keeps its own colours. Off: the model is tinted the selection colour instead." },
@@ -1645,9 +1645,9 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_ANISO, "Sharper textures at a slant. Off is fastest." },
 		{ IDC_PREF_SHADOWS, "Shadows from light entities in the 3D view." },
 		{ IDC_PREF_FOG, "How far the 3D view fogs out. Fog is switched on in View > Toggle > Fog." },
-		{ IDC_PREF_LIGHTAUTO, "At startup, a software renderer or a slow first few lit frames (under ~16 fps) switch Enhanced 3D Lighting off, with a note in the console. F5 turns it back on." },
-		{ IDC_PREF_ENHANCED, "Shows the light preview, shadows and contrast below in the 3D view. Off gives the plain viewport lighting. Same as the sphere button in the Toggle Band and View > Toggle > Enhanced 3D Lighting." },
-		{ IDC_PREF_QBLEND, "Quick Light (the compiled lightmaps) against the Enhanced lighting. 0% shows the lightmaps only, 100% the Enhanced lighting only, in between mixes them. Faces edited since the compile always use the Enhanced lighting when it is on." },
+		{ IDC_PREF_LIGHTAUTO, "At startup, a software renderer or a slow first few lit frames (under ~16 fps) switch Live Lighting off, with a note in the console. F5 turns it back on." },
+		{ IDC_PREF_ENHANCED, "Shows the light preview, shadows and contrast below in the 3D view. Off gives the plain viewport lighting. Same as the toolbar button in the Toggle Band and View > Toggle > Live Lighting." },
+		{ IDC_PREF_QBLEND, ".LIT Preview (the compiled lightmaps) against Live Lighting. 0% shows the lightmaps only, 100% Live Lighting only, in between mixes them. Faces edited since the compile always use Live Lighting when it is on." },
 		{ IDC_PREF_SKYAMB, "Extra flat light from the map's _sunlight, _sunlight2 and _minlight keys. 30% is the normal amount." },
 		{ IDC_PREF_CONTRAST, "Darkens the areas no light reaches. Only available while Light Preview is on." },
 		{ IDC_PREF_LIGHT, "Preview lighting from light entities in the 3D view. Off turns it off." },
@@ -1729,10 +1729,10 @@ static void Pref_LayoutProject(HWND p)
 		mk("BUTTON", BS_PUSHBUTTON, 0, IDC_PB_SETTINGS, "Build Settings...");
 		L.PathRow("Tools Folder", IDC_PB_TOOLS, IDC_PB_TOOLS_BTN);
 		L.PathRow("Game Executable", IDC_PB_GAME, IDC_PB_GAME_BTN);
-		L.Label("Quick Light qbsp");
+		L.Label(".LIT Preview qbsp");
 		L.Place(IDC_PB_QBSP, x, 440);
 		L.Next();
-		L.Label("Quick Light light");
+		L.Label(".LIT Preview light");
 		L.Place(IDC_PB_LIGHT, x, 440);
 		L.Next();
 		L.Place(IDC_PB_SETTINGS, x, 170, 26);
@@ -1746,8 +1746,8 @@ static void Pref_LayoutProject(HWND p)
 	Pref_Tips(p, {
 		{ IDC_PB_TOOLS, "The folder with qbsp.exe, vis.exe and light.exe (ericw-tools). Same as Tools in File > Build Settings." },
 		{ IDC_PB_GAME, "The game that File > Build and Run starts." },
-		{ IDC_PB_QBSP, "Extra options for qbsp when File > Quick Light compiles (no vis is run)." },
-		{ IDC_PB_LIGHT, "Options for light when File > Quick Light compiles. Keep -lit to get coloured lightmaps." },
+		{ IDC_PB_QBSP, "Extra options for qbsp when File > .LIT Preview compiles (no vis is run)." },
+		{ IDC_PB_LIGHT, "Options for light when File > .LIT Preview compiles. Keep -lit to get coloured lightmaps." },
 		{ IDC_PB_SETTINGS, "Profiles and the full qbsp / vis / light command lines." },
 		{ IDC_EDIT_GAMEBASEPATH, "$QUAKE is the Quake Path from the Editor tab. $SGE is the folder SlipgateEd runs from." },
 		{ IDC_EDIT_MAPSDIRECTORY, "$QUAKE is the Quake Path from the Editor tab. $SGE is the folder SlipgateEd runs from." },
