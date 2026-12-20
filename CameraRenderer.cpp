@@ -1205,6 +1205,83 @@ void CameraRenderer::DrawFaceGrid(Brush *pList)
 
 /*
 ==============
+CameraRenderer::DrawModelOutline
+
+a selected entity model keeps its own colours and gets a thin selection-colour outline round its
+silhouette, seen through walls. two cheap passes over the model: its shape into the stencil buffer
+(no colour, no depth), then its triangle edges as wide lines wherever the stencil is clear, so only
+the outer half of the edges that lie on the silhouette shows
+==============
+*/
+void CameraRenderer::DrawModelOutline(const std::vector<Brush*> &modeled)
+{
+	extern void Brush_ModelFlat(bool on);
+	glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT | GL_POLYGON_BIT | GL_LINE_BIT | GL_CURRENT_BIT);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_BLEND);
+	glDisable(GL_POLYGON_OFFSET_FILL);
+	glDepthMask(GL_FALSE);
+	glEnable(GL_STENCIL_TEST);
+	glStencilMask(0xFF);
+	glClear(GL_STENCIL_BUFFER_BIT);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	Brush_ModelFlat(true);
+
+	glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+	glStencilFunc(GL_ALWAYS, 1, 0xFF);
+	glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+	for (Brush *b : modeled)
+		b->Draw();
+
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glStencilFunc(GL_NOTEQUAL, 1, 0xFF);
+	glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_LINE_SMOOTH);
+	glLineWidth(4.0f);
+	GLSelectionColorAlpha(1.0f);
+	for (Brush *b : modeled)
+		b->Draw();
+
+	Brush_ModelFlat(false);
+
+	// a model above the floor: a small filled disk where its box bottom is, so you can tell where it stands
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_LINE_SMOOTH);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LEQUAL);
+	glEnable(GL_POLYGON_OFFSET_FILL);
+	glPolygonOffset(-1.0f, -2.0f);
+	for (Brush *b : modeled)
+	{
+		const float cx = (b->mins.x + b->maxs.x) * 0.5f, cy = (b->mins.y + b->maxs.y) * 0.5f, bz = b->mins.z;
+		bool onFloor = false;
+		for (Brush *w = g_map.brActive.Next(); w != &g_map.brActive && !onFloor; w = w->Next())
+			if (!w->owner->IsPoint() && cx >= w->mins.x && cx <= w->maxs.x && cy >= w->mins.y && cy <= w->maxs.y
+				&& w->maxs.z >= bz - 2.0f && w->mins.z <= bz + 2.0f)
+				onFloor = true;	// something solid under (or round) the base
+		if (onFloor)
+			continue;
+		const float r = std::min(12.0f, 0.5f * std::min(b->maxs.x - b->mins.x, b->maxs.y - b->mins.y));
+		GLSelectionColorAlpha(1.0f);
+		glBegin(GL_TRIANGLE_FAN);
+		glVertex3f(cx, cy, bz + 0.25f);
+		for (int k = 0; k <= 24; k++)
+			glVertex3f(cx + r * cosf(k * 6.2831853f / 24), cy + r * sinf(k * 6.2831853f / 24), bz + 0.25f);
+		glEnd();
+	}
+	glClear(GL_STENCIL_BUFFER_BIT);	// GhostFx counts its own references up in this buffer: leave it clean
+	glPopAttrib();
+	glDisable(GL_TEXTURE_2D);
+}
+
+/*
+==============
 CameraRenderer::DrawSelected
 
 draw selected brushes textured, then in red, then in wireframe
@@ -1230,6 +1307,8 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 	}
 	auto isModeled = [&](Brush *b) { return std::find(modeled.begin(), modeled.end(), b) != modeled.end(); };
 
+	const bool outlined = !modeled.empty() && g_cfgUI.SelOutline && GhostFx::HasStencil();
+
 	// redraw tint on top
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	glEnable(GL_BLEND);
@@ -1249,7 +1328,9 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 				for (face = brush->faces; face; face = face->fnext)
 					face->Draw();
 
-		if (!modeled.empty())
+		if (outlined)
+			DrawModelOutline(modeled);
+		else if (!modeled.empty())
 		{	// the same model again in the selection colour, added over the first draw (same triangles, pulled a hair forward)
 			glEnable(GL_POLYGON_OFFSET_FILL);
 			glPolygonOffset(-1.0f, -1.0f);
@@ -1306,8 +1387,9 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 	glDisable(GL_CULL_FACE);	// an edge between two faces turned away from the camera was missing
 
 	for (brush = pList->Next(); brush != pList; brush = brush->Next())
-		for (face = brush->faces; face; face = face->fnext)
-			face->Draw();
+		if (!(outlined && isModeled(brush)))	// an outlined model has no white box
+			for (face = brush->faces; face; face = face->fnext)
+				face->Draw();
 
 	if (culled)
 		glEnable(GL_CULL_FACE);

@@ -20,6 +20,7 @@ public:
 	void Draw();
 	void DrawSelected(Brush	*pList, vec3 selColor);
 	void DrawGrayBoxSelection(Brush *pList);
+	void DrawModelOutline(const std::vector<Brush*> &modeled);
 	void DrawFaceSelectionOutline();
 
 	DisplayView* GetDisplayView() { return (DisplayView*)&cv; }
