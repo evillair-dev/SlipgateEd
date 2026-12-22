@@ -272,6 +272,8 @@ static bool PushLock_Blocks(const char *key, bool warn = true)
 	return true;
 }
 
+bool EntKey_Locked(const char *key) { return PushLock_Blocks(key); }
+
 // lock or unlock every aimed pad in the selection, as one undo step
 static void PushLock_Toggle()
 {

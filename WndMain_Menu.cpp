@@ -52,6 +52,7 @@ extern bool g_bGrayLight;
 #include "PolyTool.h"
 #include "BuildDlg.h"
 #include "WndLevel.h"
+#include "Outliner.h"
 #include "Groups.h"
 #include "ExtCmd.h"
 
@@ -203,8 +204,8 @@ LONG WINAPI WndMain_Command(
 	case ID_EDIT_MAPINFO:	// sikk - Map Info Dialog
 		DoMapInfo();
 		break;
-	case ID_EDIT_ENTITYINFO:	// sikk - Entity Info Dialog
-		DoEntityInfo();
+	case ID_EDIT_ENTITYINFO:	// was the Entity Info dialog (docked: WndMain_CustomToggleCmd)
+		g_wndOutliner->Toggle();
 		break;
 
 	case ID_EDIT_PREFERENCES:	// sikk - Preferences Dialog

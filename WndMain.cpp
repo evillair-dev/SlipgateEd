@@ -27,6 +27,7 @@
 #include "WndFiles.h"
 #include "ManipTool.h"
 #include "WndLevel.h"
+#include "Outliner.h"
 #include "ExtCmd.h"
 #include "WndTexList.h"
 
@@ -269,7 +270,7 @@ static int	g_nDragDivider = DIV_NONE;
 static bool WndMain_ViewsFloating() { return g_bFloatViews && g_nLayout != LAYOUT_C; }
 
 // the windows and panels the custom layout tiles; the first four are the VIEW_ numbers
-enum { M_CAM, M_TOP, M_FRONT, M_SIDE, M_Z, M_CONSOLE, M_TEX, M_ENT, M_LAYERS, M_SURF, NUM_MEMBERS };
+enum { M_CAM, M_TOP, M_FRONT, M_SIDE, M_Z, M_CONSOLE, M_TEX, M_ENT, M_LAYERS, M_SURF, M_OUTLINER, NUM_MEMBERS };
 struct paneFrac_t { float l, t, r, b; };	// fractions of the dock area
 struct customDock_t {
 	paneFrac_t	rc[NUM_MEMBERS];
@@ -282,7 +283,7 @@ static bool	g_bMembersDocked;	// it's applied right now (Textures and Entity are
 static bool	g_bTexFrameDocked;	// the Textures frame is a child of the main window
 static float g_fHitEdge, g_fDragEdge;
 static char	g_szCurPreset[32];	// name of the saved layout in use, checked under Presets
-static BOOL	g_savedShown[NUM_MEMBERS] = { TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE };	// open last session
+static BOOL	g_savedShown[NUM_MEMBERS] = { TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE };	// open last session
 static bool	g_bStartupShown = true;	// g_savedShown still to be applied
 #define SNAP_PX 16
 #define PANE_MIN 60
@@ -1011,6 +1012,7 @@ static Window *WndMain_MemberWindow(int m)
 	case M_Z:		return g_wndZ;
 	case M_CONSOLE:	return g_wndConsole;
 	case M_ENT:		return g_wndEntity;
+	case M_OUTLINER:	return g_wndOutliner;
 	case M_TEX:
 	case M_LAYERS:
 	case M_SURF:	return nullptr;	// plain frames, see WndMain_IsFrame
@@ -1019,7 +1021,7 @@ static Window *WndMain_MemberWindow(int m)
 }
 
 static bool WndMain_IsFrame(int m) { return m == M_TEX || m == M_LAYERS || m == M_SURF; }
-static bool WndMain_IsPanel(int m) { return m == M_TEX || m == M_ENT || m == M_LAYERS || m == M_SURF; }
+static bool WndMain_IsPanel(int m) { return m == M_TEX || m == M_ENT || m == M_LAYERS || m == M_SURF || m == M_OUTLINER; }
 
 // the orange active outline only means something with more than one 2D/3D view open
 bool WndMain_SeveralViews()
@@ -1107,6 +1109,14 @@ static HWND WndMain_MemberHwnd(int m)
 	return w ? w->wHwnd : NULL;	// not made yet during startup
 }
 
+static bool WndMain_MouseInMember(int m)
+{
+	POINT p;
+	GetCursorPos(&p);
+	HWND h = WndMain_MemberHwnd(m), under = WindowFromPoint(p);
+	return h && under && (under == h || IsChild(h, under));
+}
+
 static bool WndMain_MemberOpen(int m)
 {
 	HWND h = WndMain_MemberHwnd(m);
@@ -1167,8 +1177,8 @@ static void WndMain_MemberDock(int m, HWND parent = NULL)
 			WndMain_FrameToChild(h);
 		}
 	}
-	else if (m == M_ENT)
-		g_wndEntity->Park(parent);	// moves between hosts itself
+	else if (m == M_ENT || m == M_OUTLINER)
+		WndMain_MemberWindow(m)->Park(parent);	// no border line; moves between hosts itself
 	else
 		WndMain_MemberWindow(m)->SetFloating(false);
 	HWND h = WndMain_MemberHwnd(m);
@@ -1213,8 +1223,8 @@ static void WndMain_MemberFloat(int m, const RECT *spot, bool show)
 	}
 
 	Window *w = WndMain_MemberWindow(m);
-	if (m == M_ENT)
-		g_wndEntity->Unpark();
+	if (m == M_ENT || m == M_OUTLINER)
+		w->Unpark();
 	if (!w->floating)
 		w->SetFloating(true, NULL, show);
 	else if (show)
@@ -1306,7 +1316,7 @@ static void WndMain_LeaveCustom(bool toFloat)
 		RECT r = WndMain_PanePixels(m);
 		MapWindowPoints(g_hwndMain, NULL, (POINT*)&r, 2);
 		bool here = g_custom.placed[m] && (toFloat || m == M_LAYERS || m == M_SURF);	// those two have no spot of their own
-		if (toFloat || m == M_TEX || m == M_ENT || m == M_LAYERS || m == M_SURF)
+		if (toFloat || WndMain_IsPanel(m))
 			WndMain_MemberFloat(m, here && !IsRectEmpty(&r) ? &r : NULL, show);
 	}
 	if (!toFloat)
@@ -1430,6 +1440,7 @@ static void WndMain_MemberMin(int m, int &w, int &h)
 	case M_TEX:		w = PANEL_MINW; h = 160; break;	// the panels share one minimum width
 	case M_ENT:		w = PANEL_MINW; h = 460; break;	// keys, angles and spawnflags all visible
 	case M_LAYERS:	w = PANEL_MINW; h = 100; break;
+	case M_OUTLINER:	w = PANEL_MINW; h = 200; break;
 	case M_SURF:	w = PANEL_MINW; h = WndSurf_MinHeight(); break;
 	default:		w = 120; h = 100; break;	// views
 	}
@@ -1620,7 +1631,7 @@ static void Tree_DoLayout()
 // where each closed window was, to put it back there
 struct closedSpot_t { int neighbor; int side; float frac; };	// side 0 tab, 1 left, 2 right, 3 top, 4 bottom
 static closedSpot_t g_closed[NUM_MEMBERS] = {
-	{ -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }
+	{ -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }, { -1 }
 };
 
 static int Tree_AnyMember(int node)
@@ -1795,7 +1806,7 @@ static void Tree_Tidy()
 }
 
 static const char *g_szMemberKeys[NUM_MEMBERS] = {
-	"camera", "top", "front", "side", "z", "console", "textures", "entity", "layers", "surface"
+	"camera", "top", "front", "side", "z", "console", "textures", "entity", "layers", "surface", "outliner"
 };
 
 // "S v 0.5000 ... ..." or "L camera", prefix order
@@ -1987,7 +1998,7 @@ static void WndMain_CustomDrag(POINT p)
 static const char *WndMain_MemberTitle(int m)
 {
 	static const char *names[NUM_MEMBERS] = {
-		"Camera", "Top (XY)", "Front (XZ)", "Side (YZ)", "Z", "Console", "Textures", "Entity", "Layers", "Surface"
+		"Camera", "Top (XY)", "Front (XZ)", "Side (YZ)", "Z", "Console", "Textures", "Entity", "Layers", "Surface", "Outliner"
 	};
 	int grid = m == M_TOP ? 0 : m == M_FRONT ? 2 : m == M_SIDE ? 1 : -1;
 	if (grid >= 0)	// Tab may have changed what it shows
@@ -2807,7 +2818,11 @@ void WndMain_SelectionChanged()
 
 	if (ent && !last)
 	{
-		WndMain_ShowSideTab(SIDE_ENTITIES, false);
+		// picked in the Outliner: an Entity tab sharing its pane doesn't cover it
+		const bool shared = WndMain_CustomActive() && Tree_Has(M_ENT) && Tree_Has(M_OUTLINER)
+			&& Tree_Find(g_root, M_ENT, NULL) == Tree_Find(g_root, M_OUTLINER, NULL);
+		if (!shared || !WndMain_MouseInMember(M_OUTLINER))
+			WndMain_ShowSideTab(SIDE_ENTITIES, false);
 		Group_SelectTab(M_ENT);	// the floating panel group follows the same rule
 	}
 	last = ent;
@@ -3083,7 +3098,7 @@ bool WndMain_FloatViewsOn() { return WndMain_ViewsFloating(); }
 
 	FLOATING PANEL GROUP
 
-	Preferences > Docked panels off: Entity, Surface, Textures and Layers leave
+	Preferences > Docked panels off: Entity, Surface, Textures, Layers and Outliner leave
 	the tiled layout and sit as tabs of one floating window, like Radiant's
 	group dialog. opening any of them opens the whole window on that tab, and
 	closing the tab that shows closes the window
@@ -3097,8 +3112,8 @@ static bool	g_groupWas;		// the panels went into the group: they go back when Do
 static bool	g_groupLoaded;
 static std::vector<int> g_groupTaken;	// the order they left the tiled layout, put back in reverse
 static int	g_groupHot = -1;	// tab under the mouse, or GROUP_HOT_X
-static const int g_groupTabs[] = { M_ENT, M_SURF, M_TEX, M_LAYERS };
-#define GROUP_NTABS 4
+static const int g_groupTabs[] = { M_ENT, M_SURF, M_TEX, M_LAYERS, M_OUTLINER };
+#define GROUP_NTABS 5
 #define GROUP_HOT_X 100
 #define GROUP_EDGE 6	// grab width for sizing, inside the window
 #define GROUP_HEAD GROUP_BORDER	// the Windows caption is the header (dark, like the other popups): a gap above the tabs
@@ -3444,20 +3459,14 @@ static void Group_Place()
 
 static bool Group_Showing() { return g_groupShown && g_hwndGroup && IsWindowVisible(g_hwndGroup); }
 
-// the selection changed to another sort of thing: show its tab, if the window is open. Layers stays
-// only when the selection was made in it (the mouse is over the Layers panel)
+// the selection changed to another sort of thing: show its tab, if the window is open. Layers and
+// the Outliner stay only when the selection was made in them (the mouse is over the panel)
 static void Group_SelectTab(int m)
 {
 	if (!Group_Showing() || g_groupActive == m)
 		return;
-	if (g_groupActive == M_LAYERS)
-	{
-		POINT p;
-		GetCursorPos(&p);
-		HWND layers = WndMain_MemberHwnd(M_LAYERS), under = WindowFromPoint(p);
-		if (layers && under && (under == layers || IsChild(layers, under)))
-			return;
-	}
+	if ((g_groupActive == M_LAYERS || g_groupActive == M_OUTLINER) && WndMain_MouseInMember(g_groupActive))
+		return;
 	g_groupActive = m;
 	Group_Place();
 	WndMain_UpdatePanelButtons();
@@ -3535,6 +3544,7 @@ bool WndMain_CustomToggleCmd(int cmd)
 	case ID_VIEW_ENTITY:	m = M_ENT; break;
 	case ID_VIEW_LEVEL:		m = M_LAYERS; break;
 	case ID_TEXTURES_INSPECTOR:	m = M_SURF; break;
+	case ID_EDIT_ENTITYINFO:	m = M_OUTLINER; break;
 	default: return false;
 	}
 	if (Group_Takes(m))
@@ -4268,7 +4278,7 @@ HWND WndMain_WindowForPoint(POINT point)
 
 	// floating inspectors aren't children of the main window
 	hwnd = GetAncestor(WindowFromPoint(point), GA_ROOT);
-	if (hwnd == g_wndTexture->wHwnd || hwnd == g_wndEntity->wHwnd || (hwnd && (hwnd == g_hwndSurfaceDlg || hwnd == g_hwndTexPick)))
+	if (hwnd == g_wndTexture->wHwnd || hwnd == g_wndEntity->wHwnd || (g_wndOutliner && hwnd == g_wndOutliner->wHwnd) || (hwnd && (hwnd == g_hwndSurfaceDlg || hwnd == g_hwndTexPick)))
 		return hwnd;
 	for (int v = 0; v < NUM_VIEWS; v++)	// Float Windows
 		if (hwnd && WndMain_ViewWindow(v)->floating && hwnd == WndMain_ViewWindow(v)->wHwnd)
@@ -4352,6 +4362,7 @@ void WndMain_CreateViews()
 	g_wndTexture->Initialize();
 	g_wndEntity = new WndEntity();
 	g_wndEntity->Initialize();
+	Outliner_Create();
 
 	g_shell = new ImGuiShell();	// pane headers and tabs, under the panels
 	g_shell->Initialize();
@@ -4454,8 +4465,8 @@ void WndMain_CreateViews()
 		g_szCurPreset[0] = 0;	// it named a floating layout; no custom tree falls back to the first-run layout
 	BOOL panelsShown[NUM_MEMBERS];
 	lSize = sizeof(panelsShown);
-	if (Sys_RegistryLoadInfo("PanelsShown", panelsShown, &lSize) && lSize == sizeof(panelsShown))
-		memcpy(g_savedShown, panelsShown, sizeof(panelsShown));
+	if (Sys_RegistryLoadInfo("PanelsShown", panelsShown, &lSize) && lSize > 0 && lSize <= (LONG)sizeof(panelsShown))
+		memcpy(g_savedShown, panelsShown, lSize);	// shorter: saved before the newest panels
 	int zw;
 	lSize = sizeof(zw);
 	if (Sys_RegistryLoadInfo("DockZWidth", &zw, &lSize))
@@ -4470,6 +4481,8 @@ void WndMain_CreateViews()
 			if (!_stricmp(g_presets[i].name, "3D + Side Panel"))
 				WndMain_LoadLayout(i);
 	}
+	if (!WndMain_CustomActive() && g_savedShown[M_OUTLINER])
+		g_wndOutliner->Show();	// floats in the side panel layout too
 	if (!WndMain_CustomActive() && g_nLayout != LAYOUT_C)
 	{
 		// the floating inspectors come back as they were

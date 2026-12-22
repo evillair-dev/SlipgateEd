@@ -62,7 +62,7 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Find...\tCtrl+Shift+F",      ID_EDIT_FINDBRUSH
         MENUITEM "&Map Info...\tF2",            ID_EDIT_MAPINFO
-        MENUITEM "&Entity Info...\tF3",         ID_EDIT_ENTITYINFO
+        MENUITEM "&Outliner\tF3",               ID_EDIT_ENTITYINFO
         MENUITEM SEPARATOR
         MENUITEM "Prefere&nces...\tF4",         ID_EDIT_PREFERENCES
     END
@@ -355,6 +355,7 @@ BEGIN
         MENUITEM "&Texture View\tT",            ID_VIEW_TEXTURE
         MENUITEM "S&urface Inspector\tS",       ID_TEXTURES_INSPECTOR
         MENUITEM "&Level (Layers)\tL",           ID_VIEW_LEVEL
+        MENUITEM "Outl&iner\tF3",               ID_EDIT_ENTITYINFO
         MENUITEM "Show &Models",                ID_VIEW_SHOWMODELS
         MENUITEM "&Live Lighting\tF5",    ID_VIEW_LIGHTPREVIEW
         MENUITEM ".LIT Pre&view",        ID_VIEW_QUICKLIGHT
@@ -770,19 +771,6 @@ BEGIN
     RTEXT           "Water Brushes:",IDC_STATIC,10,125,55,12,SS_CENTERIMAGE
     RTEXT           "Clip Brushes:",IDC_STATIC,10,140,55,12,SS_CENTERIMAGE
     GROUPBOX        "Entity Breakdown",IDC_STATIC,120,5,170,155
-END
-
-IDD_ENTITYINFO DIALOGEX 0, 0, 347, 185
-STYLE DS_SETFONT | DS_SETFOREGROUND | DS_CENTER | WS_POPUP | WS_CLIPSIBLINGS | WS_CAPTION | WS_SYSMENU
-EXSTYLE WS_EX_TOPMOST
-CAPTION "Entity Info"
-FONT 8, "MS Sans Serif", 0, 0, 0x1
-BEGIN
-    DEFPUSHBUTTON   "OK",IDOK,295,5,45,14
-    PUSHBUTTON      "Select",IDC_BUTTON_SELECT,295,25,45,15
-    PUSHBUTTON      "Delete",IDC_BUTTON_DELETE,295,45,45,14
-    CONTROL         "Tree1",IDC_TREE_ENTITY,"SysTreeView32",TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT | TVS_DISABLEDRAGDROP | TVS_INFOTIP | WS_BORDER | WS_HSCROLL | WS_TABSTOP,5,5,140,175,WS_EX_CLIENTEDGE
-    CONTROL         "List1",IDC_LIST_ENTITY,"SysListView32",LVS_REPORT | LVS_SINGLESEL | LVS_EDITLABELS | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP,150,5,135,175,WS_EX_CLIENTEDGE
 END
 
 IDD_SCALE DIALOGEX 0, 0, 147, 97
@@ -1283,14 +1271,6 @@ BEGIN
         BOTTOMMARGIN, 160
     END
 
-    IDD_ENTITYINFO, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 340
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 178
-    END
-
     IDD_SCALE, DIALOG
     BEGIN
         LEFTMARGIN, 7
@@ -1515,11 +1495,6 @@ BEGIN
     0
 END
 
-IDD_ENTITYINFO AFX_DIALOG_LAYOUT
-BEGIN
-    0
-END
-
 
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -1650,7 +1625,7 @@ END
 
 STRINGTABLE
 BEGIN
-    ID_EDIT_ENTITYINFO      "Open Entity Info Dialog (F3)"
+    ID_EDIT_ENTITYINFO      "Outliner: every entity in the map (F3)"
 END
 
 STRINGTABLE

@@ -25,7 +25,6 @@ void FillEntityListbox(HWND hwnd, bool bPointbased, bool bBrushbased);	// sikk -
 bool ConfirmClassnameHack(EntClass *desired);
 void DoCreateEntity(bool bPointbased, bool bBrushbased, bool bSel, const vec3 origin);	// sikk - Create Entity Dialog
 void DoMapInfo();	// sikk - Map Info Dialog
-void DoEntityInfo();	// sikk - Entity Info Dialog
 void DoScale();	// sikk - Brush Scaling Dialog
 void DoCamSpeed();	// sikk - Camera Speed Dialog
 void DoDefaultTexScale();	// sikk - Default Texture Scale Dialog
