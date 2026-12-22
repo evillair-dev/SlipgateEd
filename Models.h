@@ -330,6 +330,7 @@ namespace Models
 	}
 
 	// returns false if there's no model, so the caller draws the box instead
+	inline float alpha = 1.0f;	// below 1 the next Draw is see-through (the caller turns blending on)
 	inline float dim = 1.0f;	// below 1 darkens the next draws (frozen layers)
 	inline float rim = 0;		// above 0: ghost look, a soft glow on the edges turned away from the eye (untextured, unflat draws)
 	inline vec3 rimCol(1.0f);
@@ -427,6 +428,73 @@ namespace Models
 		return it->second.get();
 	}
 
+	// lowest point of an entity's model relative to its origin; false if it has none
+	inline bool BottomZ(const std::string &base, const std::string &classname, int spawnflags, int worldtype, float &bot)
+	{
+		std::string name;
+		int frame, skin;
+		if (!Resolve(classname, spawnflags, worldtype, name, frame, skin) || name.size() < 4)
+			return false;
+		const model_t *m = Get(base, name, frame, name.compare(name.size() - 4, 4, ".bsp") == 0);
+		if (!m)
+			return false;
+		bool any = false;
+		for (const part_t &part : m->parts)
+			for (const vert_t &v : part.verts)
+				if (!any || v.xyz[2] < bot)
+				{
+					bot = v.xyz[2];
+					any = true;
+				}
+		return any;
+	}
+
+	// lowest point of an entity's model relative to its origin; false if it has none
+	inline bool BotZ(const std::string &base, const std::string &classname, int spawnflags, int worldtype, float &bot)
+	{
+		std::string name;
+		int frame, skin;
+		if (!Resolve(classname, spawnflags, worldtype, name, frame, skin) || name.size() < 4)
+			return false;
+		const model_t *m = Get(base, name, frame, name.compare(name.size() - 4, 4, ".bsp") == 0);
+		if (!m)
+			return false;
+		bool any = false;
+		for (const part_t &part : m->parts)
+			for (const vert_t &v : part.verts)
+				if (!any || v.xyz[2] < bot)
+				{
+					bot = v.xyz[2];
+					any = true;
+				}
+		return any;
+	}
+
+	// does the entity's model turn in game? the .mdl header's EF_ROTATE flag (weapons, keys, powerups and so on)
+	inline bool Spins(const std::string &base, const std::string &classname, int spawnflags, int worldtype)
+	{
+		std::string name;
+		int frame, skin;
+		if (!Resolve(classname, spawnflags, worldtype, name, frame, skin) || name.size() < 5 || name.compare(name.size() - 4, 4, ".mdl"))
+			return false;
+		static std::map<std::string, bool> cache;
+		const std::string key = base + "|" + name;
+		auto it = cache.find(key);
+		if (it == cache.end())
+		{
+			bool spin = false;
+			std::vector<char> data;
+			if (ReadGameFile(base, name, data) && data.size() > 80 && !memcmp(data.data(), "IDPO", 4))
+			{
+				int flags;
+				memcpy(&flags, &data[76], 4);	// after synctype
+				spin = (flags & 8) != 0;	// EF_ROTATE
+			}
+			it = cache.emplace(key, spin).first;
+		}
+		return it->second;
+	}
+
 	// highest point of an entity's model above its origin; false if it has none
 	inline bool TopZ(const std::string &base, const std::string &classname, int spawnflags, int worldtype, float &top)
 	{
@@ -502,11 +570,11 @@ namespace Models
 				if (flat)
 					;	// the caller's colour
 				else if (skinned)
-					glColor3f(light, light, light);
+					glColor4f(light, light, light, alpha);
 				else if (rim > 0)
-					glColor3f(triCol.x, triCol.y, triCol.z);
+					glColor4f(triCol.x, triCol.y, triCol.z, alpha);
 				else
-					glColor3f(flatColor.x * light, flatColor.y * light, flatColor.z * light);
+					glColor4f(flatColor.x * light, flatColor.y * light, flatColor.z * light, alpha);
 				glTexCoord2fv(v.st);
 				glVertex3f(origin.x + v.xyz[0] * c - v.xyz[1] * s,
 					origin.y + v.xyz[0] * s + v.xyz[1] * c,
@@ -530,7 +598,7 @@ namespace Models
 		unsigned skin = 0;
 	};
 
-	inline std::unique_ptr<animModel_t> ParseAnim(const std::vector<char> &data, int skinIndex)
+	inline std::unique_ptr<animModel_t> ParseAnim(const std::vector<char> &data, int skinIndex, bool namesOnly = false)
 	{
 		reader_t r{ data };
 		const unsigned char *ident = r.Take(4);
@@ -561,7 +629,7 @@ namespace Models
 				r.Take(count * 4);
 			}
 			const unsigned char *pixels = r.Take((size_t)w * h * count);
-			if (pixels && (s == skinIndex || (s == 0 && !m->skin)))
+			if (!namesOnly && pixels && (s == skinIndex || (s == 0 && !m->skin)))
 			{
 				if (m->skin) glDeleteTextures(1, &m->skin);
 				m->skin = MakeSkin(pixels, w, h);
@@ -658,6 +726,21 @@ namespace Models
 			it = cache.emplace(key, std::move(m)).first;
 		}
 		return it->second.get();
+	}
+
+	// the animation names of a class's model (no GL), for the Prefs list
+	inline std::vector<std::string> AnimNames(const std::string &base, const std::string &classname, int worldtype)
+	{
+		std::vector<std::string> out;
+		std::string name;
+		int frame, skin;
+		std::vector<char> data;
+		if (Resolve(classname, 0, worldtype, name, frame, skin) && name.size() > 4 && !name.compare(name.size() - 4, 4, ".mdl") &&
+			ReadGameFile(base, name, data))
+			if (std::unique_ptr<animModel_t> m = ParseAnim(data, 0, true))
+				for (const anim_t &a : m->anims)
+					out.push_back(a.name);
+		return out;
 	}
 
 	// frame a blended toward frame b by t, at the origin, unturned

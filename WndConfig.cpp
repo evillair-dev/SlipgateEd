@@ -784,6 +784,7 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_ANIMMODELS	4980	// View > Toggle > Animate Models
 #define IDC_PREF_BOXES	4981	// View > Toggle > Show Entities as Boxes
 #define IDC_PREF_XFORMBOX	4987	// 2D transform box
+#define IDC_PREF_PLAYERANIM	4993	// the player's animation in the 3D view
 #define IDC_PREF_SELOUTLINE	4986	// selected models: outline instead of tint
 #define IDC_PREF_NEWFORMAT	4942	// format of new maps
 #define IDC_PREF_LIGHT		4931	// light preview slider: 0-10 = off, 10-100%
@@ -1629,7 +1630,16 @@ static void Pref_LayoutUI(HWND p)
 		L.y += L.checkH + 4;
 		newCheck(IDC_PREF_SELOUTLINE, "Outline selected models");
 		check(IDC_PREF_SELOUTLINE, 0);
-		L.y += L.checkH;
+		L.Static(IDC_PREF_LABEL, "Player animation", colX[1], L.y, 104, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+		if (!GetDlgItem(p, IDC_PREF_PLAYERANIM))
+		{
+			HWND cb = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
+				0, 0, 10, 200, p, (HMENU)(INT_PTR)IDC_PREF_PLAYERANIM, g_qeglobals.d_hInstance, NULL);
+			SendMessage(cb, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+			Theme::DarkChild(cb, 0);
+		}
+		L.Place(IDC_PREF_PLAYERANIM, colX[1] + 108, 150);
+		L.y += L.rowH;
 	}
 	Pref_Tips(p, {
 		{ IDC_PREF_LAYOUT0, "Click a layout, then Apply or OK. View > Presets switches right away." },
@@ -1640,6 +1650,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_BOXES, "Entities show as boxes instead of their 3D models (lightest). Same as View > Toggle > Show Entities as Boxes." },
 		{ IDC_PREF_SELOUTLINE, "A selected entity model gets an orange outline (also seen through walls) and keeps its own colours. Off: the model is tinted the selection colour instead." },
 		{ IDC_PREF_ANIMMODELS, "Entity models play their animation in the 3D view. Same as View > Toggle > Animate Models." },
+		{ IDC_PREF_PLAYERANIM, "What player starts (and teleport exits) do in the 3D view while Animate models is on. None shows the still pose." },
 		{ IDC_PREF_MSAA, "Antialiasing smooths edges in the 3D view. It applies after a restart." },
 		{ IDC_COMBO_RENDERMODE, "How textures are filtered in the 3D view." },
 		{ IDC_PREF_ANISO, "Sharper textures at a slant. Off is fastest." },
@@ -2112,6 +2123,18 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_SETCHECK, (ui.RadiantLights ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_SETCHECK, (ui.KeepLightModels ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_SETCURSEL, min(max(0, ui.ToolbarAlign), 2), 0);
+	{	// the list comes from the player model itself, so a mod's own model works too
+		extern std::vector<std::string> Brush_PlayerAnimNames();
+		SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_RESETCONTENT, 0, 0);
+		SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_ADDSTRING, 0, (LPARAM)"None");
+		std::vector<std::string> names = Brush_PlayerAnimNames();
+		if (names.empty())
+			names = { "axrun", "rockrun", "stand" };
+		for (const std::string &n : names)
+			SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_ADDSTRING, 0, (LPARAM)n.c_str());
+		int sel = (ui.PlayerAnim.empty() || ui.PlayerAnim == "none") ? 0 : (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)ui.PlayerAnim.c_str());
+		SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_SETCURSEL, sel < 0 ? 0 : sel, 0);
+	}
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ACTIVEFRAME, BM_SETCHECK, ui.ActiveViewFrame ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_PANELSDOCKED, BM_SETCHECK, ui.PanelsDocked ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgColor, IDC_CHECK_GRAYEDGES, BM_SETCHECK, (ui.GrayEdges ? BST_CHECKED : BST_UNCHECKED), 0);
@@ -2255,6 +2278,16 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.RadiantLights = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_GETCHECK, 0, 0);
 	cfgUI.KeepLightModels = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_GETCHECK, 0, 0);
 	cfgUI.ToolbarAlign = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_GETCURSEL, 0, 0)), 2);
+	{
+		const int sel = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_GETCURSEL, 0, 0);
+		char nm[64] = "none";	// an empty value would not survive the config file
+		if (sel >= 0)
+		{
+			if (sel > 0)
+				SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_GETLBTEXT, sel, (LPARAM)nm);
+			cfgUI.PlayerAnim = nm;
+		}
+	}
 	cfgUI.ActiveViewFrame = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ACTIVEFRAME, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.PanelsDocked = SendDlgItemMessage(hwndCfgUI, IDC_PREF_PANELSDOCKED, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.GrayEdges = SendDlgItemMessage(hwndCfgColor, IDC_CHECK_GRAYEDGES, BM_GETCHECK, 0, 0) == BST_CHECKED;
@@ -2774,6 +2807,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 				g_needApply = true;
 				return TRUE;
 			case IDC_PREF_TBALIGN:
+			case IDC_PREF_PLAYERANIM:
 			case IDC_PREF_NEWFORMAT:
 			case IDC_PREF_CLONEDIST:
 			case IDC_PREF_BACKUPS:

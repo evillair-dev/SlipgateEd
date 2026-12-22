@@ -4575,11 +4575,19 @@ LONG WINAPI WMain_WndProc(
 	case WM_TIMER:	// autosave check once a second, animated textures five times
 		if (wParam == QE_TIMERANIM)
 		{
-			extern bool g_bAnimModelsDrawn;
+			extern bool g_bAnimModelsDrawn, g_bSpinDrawn;
 			if (Textures::animate && Textures::animDrawn)
 				WndMain_UpdateWindows(W_CAMERA | W_TEXTURE);
 			else if (g_bAnimModelsDrawn)
 				WndMain_UpdateWindows(W_CAMERA);
+			// spinning pickups need a smoother rate than the 10 Hz of the other animations
+			static bool fast = false;
+			if (g_bSpinDrawn != fast)
+			{
+				fast = g_bSpinDrawn;
+				SetTimer(hWnd, QE_TIMERANIM, fast ? 33 : 100, NULL);
+			}
+			g_bSpinDrawn = false;
 			g_bAnimModelsDrawn = false;
 			Textures::animDrawn = false;
 			return 0;

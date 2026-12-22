@@ -1203,6 +1203,8 @@ void CameraRenderer::DrawFaceGrid(Brush *pList)
 	glPopAttrib();
 }
 
+float Brush_ModelFeetZ(const Brush *b);
+
 /*
 ==============
 CameraRenderer::DrawModelOutline
@@ -1259,7 +1261,7 @@ void CameraRenderer::DrawModelOutline(const std::vector<Brush*> &modeled)
 	glPolygonOffset(-1.0f, -2.0f);
 	for (Brush *b : modeled)
 	{
-		const float cx = (b->mins.x + b->maxs.x) * 0.5f, cy = (b->mins.y + b->maxs.y) * 0.5f, bz = b->mins.z;
+		const float cx = (b->mins.x + b->maxs.x) * 0.5f, cy = (b->mins.y + b->maxs.y) * 0.5f, bz = Brush_ModelFeetZ(b);	// the model's feet, which can be below its box
 		bool onFloor = false;
 		for (Brush *w = g_map.brActive.Next(); w != &g_map.brActive && !onFloor; w = w->Next())
 			if (!w->owner->IsPoint() && cx >= w->mins.x && cx <= w->maxs.x && cy >= w->mins.y && cy <= w->maxs.y

@@ -80,6 +80,7 @@ ConfigVarBool	cfgv_ShowGroupWire(g_cfgUI.ShowGroupWire, "ShowGroupWire", 1);
 ConfigVarBool	cfgv_ShowNotes(g_cfgUI.ShowNotes, "ShowNotes", 1);
 ConfigVarBool	cfgv_UpdateCheck(g_cfgUI.UpdateCheck, "UpdateCheck", 1);
 ConfigVarString	cfgv_UpdateSeen(g_updateSeen, "UpdateSeen", "");
+ConfigVarString	cfgv_PlayerAnim(g_cfgUI.PlayerAnim, "PlayerAnim", "none");
 ConfigVarBool	cfgv_HideOccluded(g_cfgUI.HideOccluded, "HideOccluded", 1);
 ConfigVarBool	cfgv_ShowMonsterHulls(g_cfgUI.ShowMonsterHulls, "ShowMonsterHulls", 0);
 ConfigVarBool	cfgv_TextureLock(g_cfgUI.TextureLock, "TextureLock", 1);
@@ -99,6 +100,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_LightAutoOff,
 	&cfgv_GhostAnim,
 	&cfgv_SelOutline,
+	&cfgv_PlayerAnim,
 	&cfgv_UIFontSize,
 	&cfgv_Contrast,
 	&cfgv_SkyAmbient,

@@ -17,6 +17,7 @@
 
 bool g_bBoxEntities = false;	// View > Toggle > Show Entities as Boxes (GrayBox always does)
 bool g_bAnimModels = false;	// View > Toggle > Animate Models
+bool g_bSpinDrawn = false;	// a spinning pickup was drawn last frame: redraw faster
 bool g_bAnimModelsDrawn = false;	// an animated model was drawn last frame: keep redrawing
 bool g_bModelDrawn = false;		// the last Brush::Draw drew a model, not a box (CameraRenderer::DrawSelected tints the model then)
 bool g_bGameView = false;
@@ -780,6 +781,16 @@ static bool Brush_IsTeleDest(const Entity *e)
 {
 	return e && e->eclass && (e->eclass->name == "info_teleport_destination" || e->eclass->name == "misc_teleporter_dest");
 }
+// where the model's feet are: its lowest point, which can be below the entity box (a player's origin is above its feet)
+float Brush_ModelFeetZ(const Brush *b)
+{
+	float bot = 0;
+	if (b->owner && b->owner->IsPoint() && b->owner->eclass &&
+		Models::BotZ(g_project.basePath, b->owner->eclass->name, b->owner->GetKeyValueInt("spawnflags"), g_map.world->GetKeyValueInt("worldtype"), bot))
+		return std::min(b->mins.z, b->mins.z - b->owner->eclass->mins.z + bot);
+	return b->mins.z;
+}
+
 static void Brush_DrawTeleRing(const vec3 &mins, const vec3 &maxs)
 {
 	const GLboolean tex = glIsEnabled(GL_TEXTURE_2D);
@@ -831,7 +842,11 @@ void Brush::Draw ()
 			if (g_bGameViewNow)
 				return;	// nothing there in game
 			if (!Models::flat)
-				Brush_DrawTeleRing(mins, maxs);
+			{
+				vec3 feet = mins;
+				feet.z = Brush_ModelFeetZ(this);
+				Brush_DrawTeleRing(feet, maxs);
+			}
 		}
 
 		// boxes instead of models: the switch, or GrayBox. Game View shows what the game shows,
@@ -874,16 +889,72 @@ void Brush::Draw ()
 				rimScope(bool on) { if (on) { Models::rim = GhostFx::Animated() ? 1.0f + 0.35f * sinf(GhostFx::Now() * 3.0f) : 1.1f; Models::rimCol = vec3(0.9f, 0.78f, 1.0f); } }
 				~rimScope() { Models::rim = 0; }
 			} rimmed(teleDest);	// the teleport exit: a ghost with a lavender rim
+			// a selected teleport exit: a translucent purple pane the player stands in, like a doorway
+			struct paneScope {
+				Brush *b = nullptr; float zLo = 0, zHi = 0, ang = 0;
+				~paneScope()
+				{
+					if (!b)
+						return;
+					const float r = ang * 3.14159265f / 180.0f, hw = 22.0f;
+					const vec3 c((b->mins.x + b->maxs.x) * 0.5f, (b->mins.y + b->maxs.y) * 0.5f, 0);
+					const vec3 side(-sinf(r) * hw, cosf(r) * hw, 0);	// the pane faces the way the player does
+					const vec3 p[4] = { c + side + vec3(0, 0, zLo), c - side + vec3(0, 0, zLo), c - side + vec3(0, 0, zHi), c + side + vec3(0, 0, zHi) };
+					glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_POLYGON_BIT | GL_LINE_BIT);
+					glDisable(GL_TEXTURE_2D);
+					glDisable(GL_CULL_FACE);
+					glEnable(GL_BLEND);
+					glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+					glDepthMask(GL_FALSE);
+					glColor4f(c_teleDestColor.x, c_teleDestColor.y, c_teleDestColor.z, 0.38f);
+					glBegin(GL_QUADS);
+					for (const vec3 &v : p)
+						glVertex3f(v.x, v.y, v.z);
+					glEnd();
+					glDepthMask(GL_TRUE);
+					glLineWidth(2.0f);
+					glColor3f(1.0f, 0.6f, 0.1f);
+					glBegin(GL_LINE_LOOP);
+					for (const vec3 &v : p)
+						glVertex3f(v.x, v.y, v.z);
+					glEnd();
+					glPopAttrib();
+				}
+			} pane;
+			{
+				float topZ = 0, botZ = 0;
+				if (teleDest && !Models::flat && Selection::IsBrushSelected(this) &&
+					Models::TopZ(g_project.basePath, owner->eclass->name, 0, g_map.world->GetKeyValueInt("worldtype"), topZ) &&
+					Models::BotZ(g_project.basePath, owner->eclass->name, 0, g_map.world->GetKeyValueInt("worldtype"), botZ))
+				{
+					const float zOrg = mins.z - owner->eclass->mins.z;
+					pane.b = this;
+					pane.zLo = zOrg + botZ - 4.0f;
+					pane.zHi = zOrg + topZ + 4.0f;
+					pane.ang = angle < 0 ? 0 : angle;
+				}
+			}
 			// position from the box rather than the key, so it follows a drag
 			// boxes and the like don't turn with an angle key in game
 			if (owner->eclass->name.compare(0, 5, "item_") == 0 && owner->eclass->name != "item_sigil")
 				angle = 0;
+			// pickups that turn in game (the model's rotate flag): a full turn in 3.6 s, with Animate Models
+			if (g_bAnimModels && !g_bBoxEntities && Models::Spins(g_project.basePath, owner->eclass->name,
+				owner->GetKeyValueInt("spawnflags"), g_map.world->GetKeyValueInt("worldtype")))
+			{
+				angle = fmodf(AnimTick() * 0.1f, 360.0f);	// 100 degrees a second, like the game
+				g_bAnimModelsDrawn = true;
+				g_bSpinDrawn = true;
+			}
 			// the definitions' model() may read this entity's keys (misc_model's "model", a corpse's "style")
 			struct KeyScope {
 				KeyScope(Entity *e) { ModelSpecs::keyLookup = [e](const std::string &k) { return e->GetKeyValue(k); }; }
 				~KeyScope() { ModelSpecs::keyLookup = nullptr; }
 			} keyScope(owner);
-			if (g_bAnimModels)
+			const std::string &cls = owner->eclass->name;
+			const bool isPlayer = cls == "info_player_start" || cls == "info_player_start2" || cls == "info_player_deathmatch" ||
+				cls == "info_player_coop" || cls == "info_teleport_destination";
+			if (g_bAnimModels && !teleDest && !(isPlayer && (g_cfgUI.PlayerAnim.empty() || g_cfgUI.PlayerAnim == "none")))	// teleport exits stay in the still pose
 			{
 				const Models::animModel_t *am = Models::LoadAnim(g_project.basePath, owner->eclass->name,
 					g_map.world->GetKeyValueInt("worldtype"));
@@ -902,7 +973,12 @@ void Brush::Draw ()
 									p = k;
 						pit = pick.emplace(am, p < 0 ? 0 : p).first;
 					}
-					const Models::anim_t &a = am->anims[pit->second];
+					int pi = pit->second;
+					if (isPlayer)
+						for (int k = 0; k < (int)am->anims.size(); k++)
+							if (am->anims[k].name == g_cfgUI.PlayerAnim)
+								pi = k;
+					const Models::anim_t &a = am->anims[pi];
 					if (a.count > 0)
 					{
 						// the tint pass redraws the same frame, or it would fight the first draw
@@ -1421,4 +1497,10 @@ void Brush::DrawLight()
 		glVertex3fv(&vCorners[i].x);
 	}
 	glEnd();
+}
+
+// the player model's animation names, for Prefs > Display
+std::vector<std::string> Brush_PlayerAnimNames()
+{
+	return Models::AnimNames(g_project.basePath, "info_player_start", 0);
 }
