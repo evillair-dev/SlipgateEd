@@ -627,13 +627,13 @@ static bool PlayerBlocked(const std::vector<Brush*> &solids, const vec3 &org)
 ==================
 Renderer::DrawArrayGhosts
 
-each selected brush again, moved by i * offset for every copy. translucent in the 3D view,
+each selected brush again, moved and turned for every copy. translucent in the 3D view,
 outlines in the 2D views
 ==================
 */
 void Renderer::DrawArrayGhosts(bool fill)
 {
-	if (!ArrayTool::active || ArrayTool::count < 1 || ArrayTool::offset == vec3(0))
+	if (!ArrayTool::active || ArrayTool::count < 1 || !ArrayTool::Moves())
 		return;
 	if (!Selection::HasBrushes())
 		return;
@@ -661,9 +661,12 @@ void Renderer::DrawArrayGhosts(bool fill)
 	{
 		for (int i = 1; i <= ArrayTool::count; i++)
 		{
-			const vec3 d = ArrayTool::offset * (float)i;
+			const mat4 m = ArrayTool::Step(i);
 			for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
 			{
+				// a point entity's box stays upright: only its middle goes round
+				const bool box = b->owner->IsPoint();
+				const vec3 d = box ? vec3(m * glm::vec4(b->Center(), 1.0f)) - b->Center() : vec3(0);
 				for (Face *f = b->faces; f; f = f->fnext)
 				{
 					if (!f->HasWinding())
@@ -682,7 +685,7 @@ void Renderer::DrawArrayGhosts(bool fill)
 					}
 					for (int v = 0; v < w.Count(); v++)
 					{
-						vec3 p = w.Vertex(v)->point + d;
+						const vec3 p = box ? w.Vertex(v)->point + d : vec3(m * glm::vec4(w.Vertex(v)->point, 1.0f));
 						glVertex3f(p.x, p.y, p.z);
 					}
 					glEnd();

@@ -18,18 +18,18 @@ CmdClone::CmdClone(Brush *brList, const vec3 offset) : Command("Clone")
 	selectOnDo = true;
 	modifiesSelection = true;
 	chain = true;
-	Clone(brList, offset);
+	Clone(brList, glm::translate(mat4(1), offset));
 	state = LIVE;
 }
 
-CmdClone::CmdClone(Brush *brList, const vec3 offset, int count) : Command("Array")
+CmdClone::CmdClone(Brush *brList, const std::vector<mat4>& steps, const std::vector<float>& yaws) : Command("Clone Array")
 {
 	selectOnDo = true;
 	modifiesSelection = true;
 	for (Brush *b = brList->Next(); b != brList; b = b->Next())
 		sources.push_back(b);
-	for (int i = 1; i <= count; i++)
-		Clone(brList, offset * (float)i);
+	for (size_t i = 0; i < steps.size(); i++)
+		Clone(brList, steps[i], yaws[i]);
 	state = LIVE;
 }
 
@@ -37,7 +37,20 @@ CmdClone::~CmdClone()
 {
 }
 
-void CmdClone::Clone(Brush *brList, const vec3 offset)
+// an angle key (point entities, doors, buttons) turns with its copy
+static void TurnAngle(Entity *e, float yaw)
+{
+	if (fabsf(yaw) < 0.001f || !(e->eclass->form & EntClass::ECF_ANGLE))
+		return;
+	const float ang = e->GetKeyValueFloat("angle");
+	if (ang < 0)	// -1 up, -2 down: not a yaw
+		return;
+	int a = qround(ang + yaw, 1) % 360;
+	if (a < 0) a += 360;
+	e->SetKeyValue("angle", a);
+}
+
+void CmdClone::Clone(Brush *brList, const mat4 mat, float yaw)
 {
 	Brush	*n;
 	Entity	*e, *laste;
@@ -48,8 +61,6 @@ void CmdClone::Clone(Brush *brList, const vec3 offset)
 
 	for (Brush *b = brList->Next(); b != brList; b = b->Next())
 	{
-		mat4 mat = glm::translate(mat4(1), offset);
-
 		// lunaran TODO: "copy within entity" parameter
 		if (b->owner != laste)		// selections are sorted by entity
 		{
@@ -60,6 +71,7 @@ void CmdClone::Clone(Brush *brList, const vec3 offset)
 				e = b->owner->Clone();
 				cmdAR.AddedEntity(e);
 				pairs.push_back({ b->owner, e });
+				TurnAngle(e, yaw);
 			}
 			laste = b->owner;
 		}
@@ -76,7 +88,7 @@ void CmdClone::Clone(Brush *brList, const vec3 offset)
 				e->SetKeyValueIVector("origin", org);
 				e->MakeBrush();
 			}
-			else if (offset != vec3(0))
+			else if (mat != mat4(1))
 				e->Transform(mat);
 			if (b->group && e->brushes.ENext() != &e->brushes)
 				e->brushes.ENext()->group = Groups::Remap(made, b->group);
@@ -87,7 +99,7 @@ void CmdClone::Clone(Brush *brList, const vec3 offset)
 			n->Build();		// must have geo before the move for texture lock
 			n->owner = e;
 			n->group = Groups::Remap(made, b->group);
-			if (offset != vec3(0))
+			if (mat != mat4(1))
 				n->Transform(mat, g_qeglobals.d_bTextureLock);
 			cmdAR.AddedBrush(n);
 		}

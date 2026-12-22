@@ -1529,6 +1529,8 @@ INT_PTR CALLBACK KeylistDlgProc (
 			"Ctrl+Z / Ctrl+Y\tUndo / redo\r\n"
 			"Ctrl+X / C / V\tCut / copy / paste\r\n"
 			"Space + drag\tClone (see Preferences)\r\n"
+			"Shift+Space\tClone Array: copies with a move and turn\r\n"
+			"P\tWorking pivot under the mouse (Esc clears)\r\n"
 			"Backspace\tDelete\r\n"
 			"Alt+arrows\tNudge by grid\r\n"
 			"Shift+D\tDrop to floor\r\n"

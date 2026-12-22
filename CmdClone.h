@@ -14,6 +14,7 @@ class CmdClone : public Command
 public:
 	CmdClone(Brush* brList, const vec3 offset = { 0,0,0 });
 	CmdClone(Brush* brList, const vec3 offset, int count);	// Array: copy i is moved by i * offset
+	CmdClone(Brush* brList, const std::vector<mat4>& steps, const std::vector<float>& yaws);	// Clone Array: one transform per copy
 	~CmdClone();
 
 	int BrushDelta() { return cmdAR.BrushDelta(); };
@@ -22,7 +23,7 @@ private:
 	CmdAddRemove cmdAR;
 	std::vector<Brush*> sources;	// Array: the originals stay selected with the copies
 
-	void Clone(Brush* brList, const vec3 offset);
+	void Clone(Brush* brList, const mat4 mat, float yaw = 0);
 	bool ChainLink(Entity* orig, Entity* copy);	// t1 -> t2: the copy takes over the original's target
 	void RenameInternal(std::vector<std::pair<Entity*, Entity*>>& pairs);	// copies get their own names
 	std::string NextFreeName(const std::string& name);

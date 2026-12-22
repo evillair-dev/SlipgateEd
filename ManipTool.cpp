@@ -29,6 +29,7 @@
 #include "CmdPlaneShift.h"
 #include "CmdTranslate.h"
 #include "CmdRotate.h"
+#include "Pivot.h"
 #include "imgui/imgui.h"
 #include "imgui/imgui_impl_win32.h"
 #include "imgui/imgui_impl_opengl3.h"
@@ -425,8 +426,8 @@ bool ManipTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 	if (uMsg == WM_KEYDOWN)
 	{
 		if (wParam == VK_SPACE)
-		{
-			PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_CLONE, 0);
+		{	// Shift+Space: Clone Array, copies by the numbers
+			PostMessage(g_hwndMain, WM_COMMAND, ShiftDown() ? ID_SELECTION_ARRAY : ID_SELECTION_CLONE, 0);
 			return true;
 		}
 		return false;
@@ -991,6 +992,8 @@ void ManipTool::DragMove(const mouseContext_t &mc, vec3 point)
 
 void ManipTool::DragFinish()
 {
+	if (gzDrag >= 0 && !gzRot && !gzCopy && cmdTr)
+		Pivot::Move(cmdTr->trans);	// moved by the gizmo sitting on it
 	switch (state)
 	{
 	case MT_NEW:
@@ -1457,6 +1460,8 @@ vec3 ManipTool::GizmoCenter() const
 			t = cmdTr->trans;
 		return gzOrigin + t;
 	}
+	if (Pivot::Active())
+		return Pivot::pos;
 	// from the brushes themselves: the selection's cached bounds are stale after a move
 	vec3 mn(FLT_MAX), mx(-FLT_MAX);
 	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
@@ -1648,7 +1653,7 @@ CmdRotate *ManipTool::RotMake(float deg) const
 	CmdRotate *r = new CmdRotate();
 	r->UseBrushes(&g_brSelectedBrushes);
 	r->TextureLock(g_qeglobals.d_bTextureLock);
-	r->EntitiesInPlace(Selection::OnlyPointEntities() && Selection::NumBrushes() == 1);
+	r->EntitiesInPlace(Selection::OnlyPointEntities() && Selection::NumBrushes() == 1 && !Pivot::Active());
 	r->Rotate(deg, gzOrigin, axis);
 	return r;
 }

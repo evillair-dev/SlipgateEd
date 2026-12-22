@@ -16,6 +16,7 @@
 #include "SelectTool.h"
 #include "TextureTool.h"
 #include "ManipTool.h"
+#include "Pivot.h"
 #include "EntClassInitializer.h"
 
 #include "CameraView.h"
@@ -554,6 +555,11 @@ bool QE_KeyDown(int key, int parms)
 		PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_DELETE, 0);
 		break;
 	case VK_ESCAPE:
+		if (Pivot::Active())	// first Esc drops the working pivot, the next one deselects
+		{
+			Pivot::Clear();
+			break;
+		}
 		PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_DESELECT, 0);
 		break;
 	case VK_RETURN:
@@ -653,11 +659,10 @@ bool QE_KeyDown(int key, int parms)
 		PostMessage(g_hwndMain, WM_COMMAND, ID_EDIT_PREFERENCES, 0);
 		break;
 
-#ifdef _DEBUG
-	case 'P':
-		QE_TestSomething();
+	case 'P':	// working pivot on the point under the mouse
+		if (!shift && !ctrl)
+			Pivot::DropAtCursor();
 		break;
-#endif
 		/*
 	case ' ':
 		if (false)

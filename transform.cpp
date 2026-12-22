@@ -6,6 +6,7 @@
 #include "qe3.h"
 #include "select.h"
 #include "transform.h"
+#include "Pivot.h"
 #include "CmdClone.h"
 #include "CmdCompound.h"
 #include "CmdRotate.h"
@@ -76,21 +77,19 @@ void Transform_RotateAxis(int axis, float deg, bool bMouse)
 		return;
 
 	// point entities only have a yaw: always turn them around Z. One entity turns in place;
-	// several orbit their true center (the grid-snapped mid can sit far off a small box)
-	vec3 pivot = Selection::GetMid();
+	// several orbit their true center (the grid-snapped mid can sit far off a small box).
+	// a working pivot takes the place of both
+	const vec3 pivot = Pivot::Center();
 	bool entsOnly = Selection::OnlyPointEntities();
 	if (entsOnly)
-	{
 		axis = 2;
-		pivot = Selection::GetTrueMid();
-	}
 
 	rx[axis] = -1;
 
 	CmdRotate *cmdR = new CmdRotate();
 	cmdR->UseBrushes(&g_brSelectedBrushes);
 	cmdR->TextureLock(g_qeglobals.d_bTextureLock);
-	cmdR->EntitiesInPlace(entsOnly && Selection::NumBrushes() == 1);
+	cmdR->EntitiesInPlace(entsOnly && Selection::NumBrushes() == 1 && !Pivot::Active());
 	cmdR->Rotate(deg, pivot, rx);
 
 	g_cmdQueue.Complete(cmdR);
@@ -109,6 +108,6 @@ void Transform_Scale(float x, float y, float z)
 	CmdScale *cmdS = new CmdScale();
 	cmdS->UseBrushes(&g_brSelectedBrushes);
 	cmdS->TextureLock(g_qeglobals.d_bTextureLock);
-	cmdS->Scale(Selection::GetMid(), vec3(x, y, z));
+	cmdS->Scale(Pivot::Active() ? Pivot::pos : Selection::GetMid(), vec3(x, y, z));
 	g_cmdQueue.Complete(cmdS);
 }

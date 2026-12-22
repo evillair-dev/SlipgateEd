@@ -8,6 +8,7 @@
 #include "GridViewRenderer.h"
 #include "SelectTool.h"
 #include "ManipTool.h"
+#include "Pivot.h"
 #include "GridView.h"
 #include "CameraView.h"
 #include "ZView.h"
@@ -843,6 +844,7 @@ void GridViewRenderer::Draw()
 	if (!DrawTools())
 		DrawSelection(g_colors.selection);
 	ManipTool::DrawGizmo2D(gv);
+	Pivot::Draw2D(gv);
 	SelectTool::DrawFaceDrag2D();
 	BspView::Draw2D();
 	EntGhost_Draw2D(gv.GetAxis());

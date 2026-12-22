@@ -14,6 +14,7 @@
 #include "Tool.h"
 #include "SelectTool.h"
 #include "ManipTool.h"
+#include "Pivot.h"
 #include "winding.h"
 #include "Texture.h"
 #include "Layers.h"
@@ -2199,6 +2200,8 @@ void CameraRenderer::Draw()
 		DrawSelected(&g_brSelectedBrushes, g_colors.selection);
 	if (!g_bGameViewNow)
 		ManipTool::DrawGizmo3D(cv);
+	if (!g_bGameViewNow)
+		Pivot::Draw3D(cv);
 	SelectTool::DrawFaceDrag();
 
 	glDisable(GL_FOG);	// lines, spheres and helpers stay clear
