@@ -120,6 +120,38 @@ namespace Ext
 				HMENU sub = GetSubMenu(bar, i);
 				if (!sub)
 					continue;
+				if (it.def.sub && *it.def.sub)
+				{	// a named submenu: found by its text, else made (File: just above the last item, Exit)
+					HMENU pop = nullptr;
+					const int cnt = GetMenuItemCount(sub);
+					for (int k = 0; k < cnt && !pop; k++)
+					{
+						char nb[128] = "";
+						GetMenuStringA(sub, k, nb, sizeof(nb), MF_BYPOSITION);
+						if (!_stricmp(Plain(nb).c_str(), it.def.sub))
+							pop = GetSubMenu(sub, k);
+					}
+					if (!pop)
+					{
+						pop = CreatePopupMenu();
+						if (!_stricmp(it.menuName.c_str(), "File") && cnt > 0)
+						{
+							InsertMenuA(sub, cnt - 1, MF_BYPOSITION | MF_POPUP | MF_STRING, (UINT_PTR)pop, it.def.sub);
+							InsertMenuA(sub, cnt, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);	// its own block
+						}
+						else
+						{
+							AppendMenuA(sub, MF_SEPARATOR, 0, nullptr);
+							AppendMenuA(sub, MF_POPUP | MF_STRING, (UINT_PTR)pop, it.def.sub);
+						}
+					}
+					std::string lab = it.def.label;
+					if (it.def.key && *it.def.key)
+						lab += std::string("\t") + it.def.key;
+					AppendMenuA(pop, MF_STRING, it.id, lab.c_str());
+					it.installed = true;
+					break;
+				}
 				// one separator before the first Ext item of this menu
 				bool first = true;
 				for (auto &o : Items())
@@ -145,8 +177,12 @@ namespace Ext
 		if (!bar)
 			return;
 		for (auto &it : Items())
+		{
 			if (it.installed && it.def.enabled)
 				EnableMenuItem(bar, it.id, it.def.enabled() ? MF_ENABLED : MF_GRAYED);
+			if (it.installed && it.def.checked)
+				CheckMenuItem(bar, it.id, MF_BYCOMMAND | (it.def.checked() ? MF_CHECKED : MF_UNCHECKED));
+		}
 	}
 
 	static void BuildAccel(HACCEL builtin)

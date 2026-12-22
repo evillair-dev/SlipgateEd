@@ -4,6 +4,7 @@
 
 #include <functional>
 #include "pre.h"
+#include "BspView.h"
 #include "qe3.h"
 #include "CameraRenderer.h"
 #include "CameraView.h"
@@ -2218,6 +2219,7 @@ void CameraRenderer::Draw()
 	DrawQuickToast();
 	if (!g_bGameViewNow)
 		DrawGroups();
+	BspView::Draw3D();
 	EntGhost_Draw3D();
 	Notes::Draw3D();
 	if (g_qeglobals.d_nPointfileDisplayList)

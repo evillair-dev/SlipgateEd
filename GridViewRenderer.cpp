@@ -3,6 +3,7 @@
 //==============================
 
 #include "pre.h"
+#include "BspView.h"
 #include "qe3.h"
 #include "GridViewRenderer.h"
 #include "SelectTool.h"
@@ -843,6 +844,7 @@ void GridViewRenderer::Draw()
 		DrawSelection(g_colors.selection);
 	ManipTool::DrawGizmo2D(gv);
 	SelectTool::DrawFaceDrag2D();
+	BspView::Draw2D();
 	EntGhost_Draw2D(gv.GetAxis());
 
 	if (gv.GetAxis() != GRID_XY)

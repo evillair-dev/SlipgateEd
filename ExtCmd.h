@@ -28,6 +28,8 @@ namespace Ext
 		const char *key;		// "Ctrl+Alt+K", "F9", "Shift+Ctrl+7", or nullptr
 		std::function<void()> run;
 		std::function<bool()> enabled;	// optional, null = always enabled
+		const char *sub = nullptr;		// optional: put the item in a submenu of that name (made on demand; in File it sits above Exit)
+		std::function<bool()> checked;	// optional: shows a checkmark when it returns true
 	};
 
 	int		Add(const Def &d);		// returns the command id
