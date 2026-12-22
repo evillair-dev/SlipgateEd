@@ -706,7 +706,7 @@ namespace
 		{
 			ready = false;
 			SetWindowTextA(dlg, "Pipe");
-			const int rows = 6, clientW = 270;
+			const int rows = 7, clientW = 270;
 			const int clientH = pad + rows * (rowH + rowGap) + footerH;
 			RECT wr = { 0, 0, clientW, clientH };
 			AdjustWindowRectEx(&wr, GetWindowLong(dlg, GWL_STYLE), FALSE, GetWindowLong(dlg, GWL_EXSTYLE));
@@ -735,7 +735,7 @@ namespace
 			}
 			all.push_back(CreateWindowExA(0, "BUTTON", "Hollow", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, pad, y, clientW - 2 * pad, rowH, dlg, (HMENU)(INT_PTR)ID_HOLLOW, inst, NULL));
 			const int by = clientH - footerH + (footerH - btnH) / 2, bx = clientW - pad - 2 * btnW - btnGap;
-			all.push_back(CreateWindowExA(0, "STATIC", "", WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE, pad, by, bx - pad - 4, btnH, dlg, (HMENU)(INT_PTR)ID_INFO, inst, NULL));
+			all.push_back(CreateWindowExA(0, "STATIC", "", WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE, pad, y + rowH + rowGap, clientW - 2 * pad, rowH, dlg, (HMENU)(INT_PTR)ID_INFO, inst, NULL));
 			all.push_back(CreateWindowExA(0, "BUTTON", "Build", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, bx, by, btnW, btnH, dlg, (HMENU)(INT_PTR)IDOK, inst, NULL));
 			all.push_back(CreateWindowExA(0, "BUTTON", "Cancel", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, bx + btnW + btnGap, by, btnW, btnH, dlg, (HMENU)(INT_PTR)IDCANCEL, inst, NULL));
 			for (HWND c : all)

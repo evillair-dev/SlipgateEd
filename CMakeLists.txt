@@ -1,4 +1,4 @@
-# (touched so Visual Studio re-scans the source list: Pivot.cpp, Pivot.h are new)
+# (touched so Visual Studio re-scans the source list: Scatter.cpp, Scatter.h are new)
 cmake_minimum_required(VERSION 3.25)
 project(quaked3 LANGUAGES CXX RC)
 

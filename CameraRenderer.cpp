@@ -4,6 +4,7 @@
 
 #include <functional>
 #include "pre.h"
+#include "Scatter.h"
 #include "BspView.h"
 #include "qe3.h"
 #include "CameraRenderer.h"
@@ -2214,6 +2215,7 @@ void CameraRenderer::Draw()
 		DrawMonsterHulls();
 		DrawPushArcs();
 		DrawArrayGhosts(true);
+		Scatter::DrawGhost(true);
 		DrawBridgeGhosts(true);
 		Terrain::DrawGhost(true);
 		Curves::DrawGhost(true);

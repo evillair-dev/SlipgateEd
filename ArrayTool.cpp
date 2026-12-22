@@ -172,7 +172,7 @@ namespace
 				int y = pad + i * (rowH + rowGap);
 				HWND l = CreateWindowExA(0, "STATIC", labels[i], WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE, pad, y, labelW, rowH, dlg, (HMENU)(INT_PTR)-1, inst, NULL);
 				snprintf(val, sizeof(val), "%g", floorf(vals[i] * 1000 + 0.5f) / 1000);
-				HWND f = CreateWindowExA(0, "EDIT", val, WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | WS_BORDER,
+				HWND f = CreateWindowExA(0, "EDIT", val, WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
 					pad + labelW, y, fieldW, rowH, dlg, (HMENU)(INT_PTR)(ID_COUNT + i), inst, NULL);
 				SendMessage(f, EM_SETLIMITTEXT, 12, 0);
 				HWND sp = CreateWindowExA(0, UPDOWN_CLASSA, "", WS_CHILD | WS_VISIBLE | UDS_ARROWKEYS | UDS_NOTHOUSANDS,

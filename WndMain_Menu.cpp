@@ -34,6 +34,7 @@ extern bool g_bGrayLight;
 #include "QuickLight.h"
 #include "EntFilter.h"
 #include "ArrayTool.h"
+#include "Scatter.h"
 #include "Bridge.h"
 #include "Terrain.h"
 #include "Curves.h"
@@ -315,6 +316,9 @@ LONG WINAPI WndMain_Command(
 		break;
 	case ID_ARRAY_BRIDGE:
 		Bridge::Open();
+		break;
+	case ID_ARRAY_SCATTER:
+		Scatter::Open();
 		break;
 	case ID_SELECTION_ARRAY:
 		if (Selection::g_selMode == sel_brush && Selection::HasBrushes())
@@ -1162,6 +1166,7 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMONSTERHULLS, g_cfgUI.ShowMonsterHulls);
 	EnableMenuItem(hMenu, ID_ARRAY_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
+	EnableMenuItem(hMenu, ID_ARRAY_SCATTER, Scatter::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_ARRAY, (Selection::g_selMode == sel_brush && Selection::HasBrushes()) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_WEAPONPAD, Modify::CanInsertWeaponSpawnpad() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_TERRAIN, (Terrain::CanOpen() || Terrain::active) ? MF_ENABLED : MF_GRAYED);

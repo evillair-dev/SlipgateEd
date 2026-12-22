@@ -518,7 +518,14 @@ namespace
 		{
 			ready = false;
 			SetWindowTextA(dlg, Name());
-			const int rows = straight ? 3 : 5, warnH = 30;
+			const int rows = straight ? 3 : 5;
+			TEXTMETRICA tm;	// the warning gets two whole lines, whatever size the UI font is
+			HDC fdc = GetDC(dlg);
+			HGDIOBJ was = SelectObject(fdc, Theme::UIFont());
+			GetTextMetricsA(fdc, &tm);
+			SelectObject(fdc, was);
+			ReleaseDC(dlg, fdc);
+			const int warnH = 2 * tm.tmHeight + 6;
 			int clientH = pad + rows * (rowH + rowGap) + warnH + footerH;	// the message row ends exactly where the footer begins
 			RECT wr = { 0, 0, clientW, clientH };
 			AdjustWindowRectEx(&wr, GetWindowLong(dlg, GWL_STYLE), FALSE, GetWindowLong(dlg, GWL_EXSTYLE));
@@ -531,7 +538,7 @@ namespace
 			char val[32];
 			snprintf(val, sizeof(val), "%d", cuts);
 			HWND l = CreateWindowExA(0, "STATIC", "Cuts", WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE, pad, pad, labelW, rowH, dlg, (HMENU)(INT_PTR)-1, inst, NULL);
-			HWND f = CreateWindowExA(0, "EDIT", val, WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | WS_BORDER,
+			HWND f = CreateWindowExA(0, "EDIT", val, WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
 				pad + labelW, pad, fieldW, rowH, dlg, (HMENU)(INT_PTR)ID_CUTS, inst, NULL);
 			SendMessage(f, EM_SETLIMITTEXT, 3, 0);
 			HWND sp = CreateWindowExA(0, UPDOWN_CLASSA, "", WS_CHILD | WS_VISIBLE | UDS_ARROWKEYS | UDS_NOTHOUSANDS,

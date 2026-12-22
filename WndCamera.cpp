@@ -22,6 +22,7 @@
 #include "WndLevel.h"
 #include "Groups.h"
 extern bool g_bShowFaceGrid;
+#include "Scatter.h"
 #include "Bridge.h"
 #include "Terrain.h"
 #include "Curves.h"
@@ -608,6 +609,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 		HMENU arrMenu = CreatePopupMenu();
 		AppendMenuA(arrMenu, on(Selection::g_selMode == sel_brush && brushes), ID_SELECTION_ARRAY, "Clone Array...\tShift+Space");
+		AppendMenuA(arrMenu, on(Scatter::CanOpen()), ID_ARRAY_SCATTER, "Random Scatter...");
 		AppendMenuA(arrMenu, on(Bridge::CanOpen()), ID_GENERATE_BRIDGE, "Bridge...");
 		AppendMenuA(arrMenu, on(Bridge::CanOpen()), ID_ARRAY_BRIDGE, "Arch Bridge...");
 		AppendMenuA(menu, MF_POPUP, (UINT_PTR)arrMenu, "Array");

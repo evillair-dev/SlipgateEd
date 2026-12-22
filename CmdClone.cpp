@@ -33,6 +33,15 @@ CmdClone::CmdClone(Brush *brList, const std::vector<mat4>& steps, const std::vec
 	state = LIVE;
 }
 
+CmdClone::CmdClone(const std::vector<Piece>& pieces) : Command("Random Scatter")
+{
+	selectOnDo = true;
+	modifiesSelection = true;
+	for (const Piece& p : pieces)
+		Clone(p.brushes, p.mat, p.yaw);
+	state = LIVE;
+}
+
 CmdClone::~CmdClone()
 {
 }
@@ -52,6 +61,14 @@ static void TurnAngle(Entity *e, float yaw)
 
 void CmdClone::Clone(Brush *brList, const mat4 mat, float yaw)
 {
+	std::vector<Brush*> set;
+	for (Brush *b = brList->Next(); b != brList; b = b->Next())
+		set.push_back(b);
+	Clone(set, mat, yaw);
+}
+
+void CmdClone::Clone(const std::vector<Brush*>& set, const mat4 mat, float yaw)
+{
 	Brush	*n;
 	Entity	*e, *laste;
 	std::map<int, int> made;	// a copy of a group is a group of its own
@@ -59,7 +76,7 @@ void CmdClone::Clone(Brush *brList, const mat4 mat, float yaw)
 
 	laste = nullptr;
 
-	for (Brush *b = brList->Next(); b != brList; b = b->Next())
+	for (Brush *b : set)
 	{
 		// lunaran TODO: "copy within entity" parameter
 		if (b->owner != laste)		// selections are sorted by entity

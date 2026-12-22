@@ -3,6 +3,7 @@
 //==============================
 
 #include "pre.h"
+#include "Scatter.h"
 #include "BspView.h"
 #include "qe3.h"
 #include "GridViewRenderer.h"
@@ -833,6 +834,7 @@ void GridViewRenderer::Draw()
 	DrawMonsterHulls();
 	DrawPushArcs();
 	DrawArrayGhosts(false);
+	Scatter::DrawGhost(false);
 	DrawBridgeGhosts(false);
 	Terrain::DrawGhost(false);
 	Curves::DrawGhost(false);

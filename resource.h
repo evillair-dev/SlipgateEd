@@ -391,6 +391,7 @@
 #define ID_FILE_CHECKMAP                40529
 #define ID_SELECTION_ARRAY              40530
 #define ID_ARRAY_BRIDGE                 40531
+#define ID_ARRAY_SCATTER                41170
 #define ID_GENERATE_BRIDGE              40532
 #define ID_GENERATE_JUMPPAD             40533
 #define ID_VIEW_SHOWGROUPNAMES          40524

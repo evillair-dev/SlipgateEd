@@ -6,6 +6,7 @@
 #include "QuickLight.h"
 #include "qe3.h"
 #include "ArrayTool.h"
+#include "Scatter.h"
 #include "Bridge.h"
 #include "Terrain.h"
 #include "Curves.h"
@@ -327,6 +328,7 @@ void Main_Loop()
 				// the surface dialog and such
 				if (!Build::Message(&msg) &&
 					!ArrayTool::Message(&msg) &&
+					!Scatter::Message(&msg) &&
 					!Bridge::Message(&msg) &&
 					!Terrain::Message(&msg) &&
 					!Curves::Message(&msg) &&

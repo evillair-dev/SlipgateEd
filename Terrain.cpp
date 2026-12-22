@@ -179,11 +179,11 @@ namespace
 		info = b;
 		if (brushCount > 4000)
 		{
-			info += ": too many, use a bigger cell";
+			info += "\nToo many: use a bigger cell.";
 			refused = true;
 		}
 		else if (brushCount > 1500)
-			info += ": a lot, a bigger cell makes fewer";
+			info += "\nA lot: a bigger cell makes fewer.";
 	}
 
 	// one brush tick at a point (grid units), after Quarry's paint tools. dt is in seconds, so the
@@ -829,7 +829,7 @@ namespace
 
 			// bottom of the column: the count, then Build and Cancel
 			const int by = clientH - pad - btnH;
-			all.push_back(CreateWindowExA(0, "STATIC", "", WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE, pad, by - rowH - 6, leftW, rowH, dlg, (HMENU)(INT_PTR)ID_INFO, inst, NULL));
+			all.push_back(CreateWindowExA(0, "STATIC", "", WS_CHILD | WS_VISIBLE, pad, by - 2 * rowH - 6, leftW, 2 * rowH, dlg, (HMENU)(INT_PTR)ID_INFO, inst, NULL));
 			button(editing ? "Update" : "Build", IDOK, pad, by, hw, btnH);
 			button("Cancel", IDCANCEL, pad + hw + btnGap, by, hw, btnH);
 			for (HWND c : all)

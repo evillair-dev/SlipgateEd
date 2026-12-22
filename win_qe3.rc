@@ -268,6 +268,7 @@ BEGIN
         POPUP "Arra&y"
         BEGIN
             MENUITEM "&Clone Array...\tShift+Space",  ID_SELECTION_ARRAY
+            MENUITEM "&Random Scatter...",             ID_ARRAY_SCATTER
             MENUITEM "&Bridge...",                  ID_GENERATE_BRIDGE
             MENUITEM "&Arch Bridge...",             ID_ARRAY_BRIDGE
         END
@@ -477,6 +478,7 @@ BEGIN
         POPUP "Arra&y"
         BEGIN
             MENUITEM "&Clone Array...\tShift+Space",  ID_SELECTION_ARRAY
+            MENUITEM "&Random Scatter...",             ID_ARRAY_SCATTER
             MENUITEM "&Bridge...",                  ID_GENERATE_BRIDGE
             MENUITEM "&Arch Bridge...",             ID_ARRAY_BRIDGE
         END
