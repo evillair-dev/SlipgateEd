@@ -750,7 +750,7 @@ void WndCfg_ColorComboChanged()
 static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define PREF_TABS_H		34
 #define PREF_FOOTER_H	56
-#define PREF_PAGES		4
+#define PREF_PAGES		5
 
 #define IDC_PREF_LABEL		4901
 #define IDC_PREF_HEADING	4902
@@ -831,7 +831,10 @@ static const struct { int layout; const char *name; } prefLayouts[NUM_LAYOUTS] =
 	{ LAYOUT_B, "3D + three views" } };
 static int g_prefLayout = LAYOUT_C;	// picked on the page, applied with the rest
 
-static const char *prefTabNames[PREF_PAGES] = { "Editor", "UI", "Project", "Colors" };
+// page 4 (Display) is the lower half of the UI page: the UI page got too tall, so it shows as two tabs
+static const char *prefTabNames[PREF_PAGES] = { "Editor", "Rendering", "Project", "Colors", "Display" };
+static const int prefTabOrder[PREF_PAGES] = { 0, 1, 4, 2, 3 };	// left to right
+static int g_uiSplitY = -1;	// the UI page's y where the Display part begins
 static RECT prefTabRects[PREF_PAGES];
 static int prefPage = 0, prefTabHot = -1;
 
@@ -941,7 +944,7 @@ static void Pref_PaintFrame(HWND dlg, HDC dc)
 		COLORREF bg = sel ? Theme::Panel : hot ? tabHot : Theme::Edge;
 		RECT shape = { r.left, r.top, r.right, r.bottom + 6 };	// past the strip's bottom: only the top corners show round
 		Theme::RoundFill(mem, shape, 5, bg, stripBg);
-		Pref_DrawTabIcon(mem, r.left + 10, (r.top + r.bottom - 16) / 2, i, sel ? Theme::Accent : RGB(170, 172, 175), bg);
+		Pref_DrawTabIcon(mem, r.left + 10, (r.top + r.bottom - 16) / 2, i == 4 ? 1 : i, sel ? Theme::Accent : RGB(170, 172, 175), bg);
 		RECT t = r;
 		t.left += 10 + 16 + 6;
 		SetTextColor(mem, sel ? RGB(245, 245, 245) : hot ? RGB(215, 217, 220) : RGB(150, 152, 155));
@@ -1565,6 +1568,7 @@ static void Pref_LayoutUI(HWND p)
 		L.Next(rowPitch);
 	}
 
+	g_uiSplitY = L.y;	// everything from here down is the Display tab
 	L.Heading("Display");
 	{	// two columns, two items each, so the page keeps its height
 		const int colX[2] = { 40, 400 }, colW = 340;
@@ -1877,8 +1881,9 @@ static void Pref_LayoutFrame(HWND dlg)
 	HDC dc = GetDC(dlg);
 	HGDIOBJ old = SelectObject(dc, Theme::UIFont());
 	int tx = 8;
-	for (int i = 0; i < PREF_PAGES; i++)
+	for (int o = 0; o < PREF_PAGES; o++)
 	{
+		const int i = prefTabOrder[o];
 		SIZE sz;
 		GetTextExtentPoint32A(dc, prefTabNames[i], (int)strlen(prefTabNames[i]), &sz);
 		int tw = 10 + 16 + 6 + sz.cx + 14;
@@ -1888,6 +1893,46 @@ static void Pref_LayoutFrame(HWND dlg)
 	SelectObject(dc, old);
 	ReleaseDC(dlg, dc);
 	prefTabHot = -1;
+}
+
+// the UI page as two tabs: Rendering = the part above g_uiSplitY, Display = the part below, moved up to the top
+static void Pref_UISplit(bool display)
+{
+	struct item { HWND h; RECT r; };
+	static std::vector<item> items;
+	static HWND owner = NULL;
+	if (!hwndCfgUI || g_uiSplitY < 0)
+		return;
+	if (owner != hwndCfgUI)
+	{	// the layout as built, once per dialog
+		owner = hwndCfgUI;
+		items.clear();
+		for (HWND c = GetWindow(hwndCfgUI, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
+		{
+			if (!(GetWindowLong(c, GWL_STYLE) & WS_VISIBLE))
+				continue;
+			RECT r;
+			GetWindowRect(c, &r);
+			MapWindowPoints(NULL, hwndCfgUI, (POINT*)&r, 2);
+			items.push_back({ c, r });
+		}
+	}
+	int top = INT_MAX;
+	for (const item &it : items)
+		top = min(top, (int)it.r.top);
+	const int shift = g_uiSplitY + 12 - top;	// the Display heading lands where Rendering's is
+	for (const item &it : items)
+	{
+		const bool lower = it.r.top >= g_uiSplitY;
+		if (lower == display)
+		{
+			SetWindowPos(it.h, NULL, it.r.left, it.r.top - (display ? shift : 0), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+			ShowWindow(it.h, SW_SHOW);
+		}
+		else
+			ShowWindow(it.h, SW_HIDE);
+	}
+	InvalidateRect(hwndCfgUI, NULL, TRUE);
 }
 
 static void Pref_PlacePage(HWND page)
@@ -2053,6 +2098,8 @@ void WndCfg_ListSel(int idx)
 		UpdateWindow(hwndCfgEditor);
 		break;
 	case 1:
+	case 4:
+		Pref_UISplit(idx == 4);
 		ShowWindow(hwndCfgUI, SW_SHOWNORMAL);
 		UpdateWindow(hwndCfgUI);
 		break;
@@ -2182,6 +2229,7 @@ void WndCfg_RestoreDefaults()
 		break;
 	}
 	case 1:
+	case 4:
 	{
 		qecfgUI_t ui;
 		Config::DefaultUI(ui);
@@ -3069,6 +3117,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	for (auto &f : prefFilters)
 		SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)f.name);
 	Pref_LayoutUI(hwndCfgUI);
+	Pref_UISplit(false);	// before the dialog fits its height to the tallest page
 
 
 	ShowWindow(hwndCfgUI, SW_HIDE);
