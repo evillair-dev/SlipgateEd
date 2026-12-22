@@ -49,7 +49,7 @@ private:
 	Face *PickDragFace2D(int x, int y, GridView &v, vec3 &grabPoint);
 	bool drag2D = false;
 	void FinishFaceDrag();
-	Brush *Extrude(float height);
+	Brush *Extrude(const vec3 &move);
 };
 
 #endif

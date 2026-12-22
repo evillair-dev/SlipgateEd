@@ -330,7 +330,7 @@ void SelectTool::DragFaceDist(float dist)
 		}
 		if (height > 0.5f)
 		{
-			newBrush = Extrude(height);
+			newBrush = Extrude(delta);
 			if (newBrush)
 			{
 				sprintf(s_label, "+%g", height);
@@ -359,7 +359,7 @@ void SelectTool::DragFaceDist(float dist)
 }
 
 // a straight prism: the dragged face, a copy of it moved out, and a side for each edge
-Brush *SelectTool::Extrude(float height)
+Brush *SelectTool::Extrude(const vec3 &move)
 {
 	std::vector<vec3> pts = FacePoints(dragFace);
 	if (pts.size() < 3)
@@ -378,14 +378,35 @@ Brush *SelectTool::Extrude(float height)
 	Brush *b = new Brush();
 	b->owner = dragFace->owner->owner;
 
+	// move is a grid step, not necessarily along the normal, so every new point stays on the grid.
+	// planes are built from the (snapped) face corners rather than the face's own plane points
+	vec3 n = grabNormal;
+	bool planeOk = false;
+	auto planeFrom = [&](Plane &pl, const vec3 &off, const vec3 &want)
+	{
+		for (size_t i = 0; i < pts.size() && !planeOk; i++)
+		{
+			vec3 a = pts[i] + off, c = pts[(i + 1) % pts.size()] + off, d = pts[(i + 2) % pts.size()] + off;
+			if (!pl.FromPoints(a, c, d))
+				continue;
+			if (glm::dot(vec3(pl.normal), want) < 0)
+				pl.FromPoints(d, c, a);
+			planeOk = true;
+		}
+		bool ok = planeOk;
+		planeOk = false;
+		return ok;
+	};
+
 	Face *top = new Face(b);
 	top->texdef = dragFace->texdef;
-	top->plane = dragFace->plane;
-	top->plane.Translate(grabNormal * height);
-
 	Face *bottom = new Face(b);
 	bottom->texdef = dragFace->texdef;
-	bottom->plane.FromPoints(vec3(dragFace->plane.pts[2]), vec3(dragFace->plane.pts[1]), vec3(dragFace->plane.pts[0]));
+	if (!planeFrom(top->plane, move, n) || !planeFrom(bottom->plane, vec3(0), -n))
+	{
+		delete b;
+		return nullptr;
+	}
 
 	for (size_t i = 0; i < pts.size(); i++)
 	{
@@ -397,9 +418,9 @@ Brush *SelectTool::Extrude(float height)
 			out = -out;
 		Face *side = new Face(b);
 		side->texdef = dragFace->texdef;
-		side->plane.FromPoints(p0, p1, p0 + grabNormal * 64.0f);
+		side->plane.FromPoints(p0, p1, p0 + move);
 		if (glm::dot(vec3(side->plane.normal), out) < 0)
-			side->plane.FromPoints(p1, p0, p0 + grabNormal * 64.0f);
+			side->plane.FromPoints(p1, p0, p0 + move);
 
 		// keep the source brush's own texture on the side that faces the same way
 		float bestDot = 0.9f;
