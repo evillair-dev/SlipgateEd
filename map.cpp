@@ -19,6 +19,7 @@
 #include "Groups.h"
 #include "IO.h"
 #include "SafeSave.h"
+#include "SelSets.h"
 
 #include "CameraView.h"
 #include "GridView.h"
@@ -191,6 +192,7 @@ void Map::Save(const std::string& filename, bool autosave)
 	}
 
 	SafeSave::Remove(SafeSave::AutosavePath(true, filename, ""));	// saved: nothing left to recover
+	SelSets::Snapshot();
 	MapState::Store(filename);	// also files a Save As under its new name
 	Log::Print(_S("Saved %s\n") << std::filesystem::path(filename).filename().string());
 	WndMain_Status("Saved.", 0);
@@ -454,6 +456,7 @@ void Map::Load(const std::string& filename, const std::string& contentFrom)
 
 	SanityCheck();
 
+	SelSets::Snapshot();
 	if (hasFilename)
 		MapState::Restore(name);
 	WndMain_UpdateWindows(W_ALL);
@@ -623,6 +626,11 @@ void MapState::Store(const std::string &mapName)
 		if (!cm.empty())
 			kv["cammarks"] = cm;
 	}
+	{	// named selection sets
+		std::string sets = SelSets::ToString();
+		if (!sets.empty())
+			kv["selsets"] = sets;
+	}
 	std::string pairs;
 	for (auto &p : kv)
 	{
@@ -671,6 +679,9 @@ void MapState::Restore(const std::string &mapName)
 	auto cmIt = kv.find("cammarks");
 	if (cmIt != kv.end())
 		CamBookmarks_FromString(cmIt->second);
+	auto ssIt = kv.find("selsets");
+	if (ssIt != kv.end())
+		SelSets::FromString(ssIt->second);
 }
 
 /*
@@ -688,6 +699,7 @@ void Map::Free()
 	if (hasFilename)
 		MapState::Store(name);	// the browsers as this map leaves them
 	CamBookmarks::Clear();		// the next map brings its own
+	SelSets::Clear();
 	valve220 = false;
 	g_cfgUI.ViewFilter &= ~BFL_ISOLATED;
 	Pointfile_Clear();

@@ -17,6 +17,8 @@ public:
 
 	Entity	*owner;
 	Face	*faces;
+	static inline unsigned nextUid = 0;
+	unsigned uid = ++nextUid;	// never reused, unlike the address (selection sets)
 	vec3	mins, maxs;
 
 	unsigned int showFlags;	// lunaran: hiddenBrush now rolled into a whole set of bitflags

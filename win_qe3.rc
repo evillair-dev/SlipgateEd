@@ -368,6 +368,7 @@ BEGIN
             MENUITEM "&Panels",                ID_VIEW_TOOLBAR_WINDOWBAND, CHECKED
             MENUITEM "T&ransform",                  ID_VIEW_TOOLBAR_EDIT2BAND, CHECKED
             MENUITEM "&Select",                ID_VIEW_TOOLBAR_SELECTBAND, CHECKED
+            MENUITEM "Selectio&n Sets",         ID_VIEW_TOOLBAR_SELSETSBAND, CHECKED
             MENUITEM "Edit &Modes",             ID_VIEW_TOOLBAR_MODEBAND, CHECKED
             MENUITEM "Find/Replace Te&xture",    ID_VIEW_TOOLBAR_TEXTUREBAND, CHECKED
             MENUITEM "&View",                  ID_VIEW_TOOLBAR_VIEWBAND, CHECKED
@@ -1686,6 +1687,7 @@ BEGIN
     ID_FILE_QUICKLIGHT      ".LIT Preview: compile with qbsp + light (no vis) and show the lightmaps in the 3D view (F6)"
     ID_VIEW_QUICKLIGHT      ".LIT Preview: the compiled lighting in the 3D view. First press compiles (F6), then on/off"
     ID_VIEW_TOOLBAR_LIGHTBAND "Show or hide the Lighting toolbar"
+    ID_VIEW_TOOLBAR_SELSETSBAND "Show or hide the Selection Sets box"
     ID_VIEW_GAMEVIEW        "Game View: hide everything the game does not show (on/off)"
 END
 

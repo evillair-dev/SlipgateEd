@@ -35,6 +35,8 @@ public:
 	Face(Plane &p, TexDef &td);
 	~Face();
 
+	static inline unsigned nextUid = 0;
+	unsigned	uid = ++nextUid;	// never reused, unlike the address (selection sets)
 	Face		*fnext;
 	Brush		*owner;
 	Plane		plane;

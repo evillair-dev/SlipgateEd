@@ -387,6 +387,7 @@
 #define ID_VIEW_FOG                     40521
 #define ID_VIEW_TOOLBAR_UNLOCK          40522
 #define ID_VIEW_TOOLBAR_RESET           40523
+#define ID_VIEW_TOOLBAR_SELSETSBAND     40541
 #define ID_FILE_CHECKMAP                40529
 #define ID_SELECTION_ARRAY              40530
 #define ID_ARRAY_BRIDGE                 40531

@@ -7,6 +7,7 @@
 #include "Theme.h"
 #include "Log.h"
 #include "WndMain.h"
+#include "SelSets.h"
 
 /*
 ===============================================================
@@ -33,7 +34,7 @@ struct hostBand_t {
 };
 static std::vector<hostBand_t> s_bands;	// in on-screen order
 static const int BAND_GRIP = 12;
-static const char *s_bandNames[REBARBANDCOUNT] = { "File", "Edit", "Panels", "Transform", "Select", "CSG", "Edit Modes", "Entity", "Primitives", "Find/Replace Texture", "View", "Build", "Show / Hide", "Lighting" };
+static const char *s_bandNames[REBARBANDCOUNT] = { "File", "Edit", "Panels", "Transform", "Select", "CSG", "Edit Modes", "Entity", "Primitives", "Find/Replace Texture", "View", "Build", "Show / Hide", "Lighting", "Selection Sets: type a name + Enter to save the selection, arrow to pick a set (Shift adds it)" };
 static HWND s_bandTips = NULL;	// a tooltip with the band's name over the grip and the gaps (the buttons keep their own)		// the grip strip at the left of each band while unlocked
 
 struct qeBandSave_t {
@@ -166,8 +167,19 @@ static void WndMain_RestoreBandLayout()
 			}
 	}
 	for (const hostBand_t &b : s_bands)	// bands added since it was saved go at the end
-		if (!used[b.id])
-			ordered.push_back(b);
+	{
+		if (used[b.id])
+			continue;
+		auto at = ordered.end();
+		if (b.id == 14)	// Selection Sets: right after Select
+			for (auto it = ordered.begin(); it != ordered.end(); ++it)
+				if (it->id == 4)
+				{
+					at = it + 1;
+					break;
+				}
+		ordered.insert(at, b);
+	}
 	s_bands = ordered;
 }
 
@@ -197,7 +209,7 @@ void WndMain_ToggleToolbarBand(int id)
 // (Find/Replace Texture, Panels, Show/Hide, Build, Lighting, View), then Edit Modes. File, Edit, CSG, Entity and Primitives are no longer built
 static int WndMain_DefaultRank(int id)
 {
-	static const int order[REBARBANDCOUNT] = { 3, 4, 9, 2, 12, 11, 13, 10, 6, 0, 1, 5, 7, 8 };
+	static const int order[REBARBANDCOUNT] = { 3, 4, 14, 9, 2, 12, 11, 13, 10, 6, 0, 1, 5, 7, 8 };
 	for (int i = 0; i < REBARBANDCOUNT; i++)
 		if (order[i] == id)
 			return i;
@@ -647,6 +659,15 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 		{ 76, ID_VIEW_QUICKLIGHT, TBSTATE_ENABLED, TBSTYLE_CHECK, 0, 0 },	// Quake cube = Quick Light (compiled)
 	};
 	QEMAKETOOLBARBAND(tb_light);
+
+	{	// 14: the selection sets' name box, as tall as the buttons beside it
+		hostBand_t band = {};
+		band.id = tb++;
+		band.height = s_bands.empty() ? 30 : s_bands[0].height;
+		band.tb = SelSets::CreateBox(hwndRB, hInst, band.height, band.width);
+		g_hwndToolbar[band.id] = band.tb;
+		s_bands.push_back(band);
+	}
 
 	assert(tb == REBARBANDCOUNT);
 

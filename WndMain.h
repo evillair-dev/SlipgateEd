@@ -5,7 +5,7 @@
 #ifndef __WND_MAIN_H__
 #define __WND_MAIN_H__
 
-#define REBARBANDCOUNT 14
+#define REBARBANDCOUNT 15
 
 extern HWND g_hwndMain;
 extern HWND g_hwndStatus;

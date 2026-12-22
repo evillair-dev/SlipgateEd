@@ -16,6 +16,7 @@
 #include "modify.h"
 #include "CmdTranslate.h"
 #include "CmdSetKeyvalue.h"
+#include "SelSets.h"
 
 Brush	g_brSelectedBrushes;	// highlighted
 bool	g_bSelectionChanged;
@@ -38,6 +39,7 @@ void Selection::HandleChange()
 	if (!g_bSelectionChanged) return;
 
 	Layers::DeselectFrozen();	// box selects, select all and the like can pick them up
+	SelSets::SelectionChanged();
 
 	vec3 vSize;
 

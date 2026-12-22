@@ -221,6 +221,9 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_TOOLBAR_RESET:
 		WndMain_ResetToolbarOrder();
 		break;
+	case ID_VIEW_TOOLBAR_SELSETSBAND:
+		WndMain_ToggleToolbarBand(14);
+		break;
 	case ID_VIEW_TOOLBAR_FILEBAND:
 	case ID_VIEW_TOOLBAR_EDITBAND:
 	case ID_VIEW_TOOLBAR_WINDOWBAND:
@@ -1246,6 +1249,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_MISCBAND,		IsWindowVisible(g_hwndToolbar[11]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_TOGGLEBAND,	IsWindowVisible(g_hwndToolbar[12]));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_LIGHTBAND,	IsWindowVisible(g_hwndToolbar[13]));
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOOLBAR_SELSETSBAND,	IsWindowVisible(g_hwndToolbar[14]));
 
 	// Status Bar
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_STATUSBAR,	IsWindowVisible(g_hwndStatus));

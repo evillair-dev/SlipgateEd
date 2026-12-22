@@ -9,6 +9,7 @@
 #include "Bridge.h"
 #include "Terrain.h"
 #include "Curves.h"
+#include "SelSets.h"
 #include "WndTexture.h"
 #include "select.h"
 #include "TextureTool.h"
@@ -338,6 +339,7 @@ void Main_Loop()
 					bool searching = (g_wndTexture && msg.hwnd == g_wndTexture->w_hwndSearch)
 						|| (g_wndEntity && msg.hwnd == g_wndEntity->w_hwndFilter)
 						|| (g_hwndTexPick && (msg.hwnd == g_hwndTexPick || IsChild(g_hwndTexPick, msg.hwnd)))
+						|| SelSets::Typing(msg.hwnd)	// naming a selection set
 						|| ImGuiHost::FocusedWantsTyping();	// typing in an ImGui panel
 					if (searching && msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
 						SetWindowText(msg.hwnd, "");
