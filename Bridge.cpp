@@ -242,25 +242,6 @@ namespace
 		else
 			BridgeMath::Rings(fa, fb, na, nb, cuts, Bridge::rings);
 		ComputeFill();
-		// debug: what the math was given and what it made
-		Log::Print(_S("Bridge debug: cuts %i, nA (%g %g %g), nB (%g %g %g)") << cuts << na.x << na.y << na.z << nb.x << nb.y << nb.z);
-		for (int w = 0; w < 2; w++)
-		{
-			const std::vector<vec3> &f = w ? fb : fa;
-			for (size_t i = 0; i < f.size(); i++)
-				Log::Print(_S("  face %s corner %i: (%g %g %g)") << (w ? "B" : "A") << (int)i << f[i].x << f[i].y << f[i].z);
-		}
-		for (size_t j = 0; j < Bridge::rings.size(); j++)
-		{
-			std::string line;
-			for (auto &p : Bridge::rings[j])
-			{
-				char b[96];
-				snprintf(b, sizeof b, " (%g %g %g)", p.x, p.y, p.z);
-				line += b;
-			}
-			Log::Print(_S("  ring %i:%s") << (int)j << line.c_str());
-		}
 	}
 
 	// one convex brush around two neighboring rings: the hull of their corners, found with whole
