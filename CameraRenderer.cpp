@@ -1324,7 +1324,7 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 	glDisable(GL_TEXTURE_2D);
 
 	// fully selected brushes, then loose faces
-	// (the graybox shows a selection as its plain texture: no tint)
+	// (the graybox shows a selected brush as its plain texture: no tint)
 	if (g_cfgUI.DrawMode != CD_GRAYBOX)
 	{
 		for (brush = pList->Next(); brush != pList; brush = brush->Next())
@@ -1352,16 +1352,16 @@ void CameraRenderer::DrawSelected(Brush	*pList, vec3 selColor)
 			glDisable(GL_TEXTURE_2D);
 			glBlendFunc(GL_SRC_ALPHA, GL_ONE);
 		}
-
-		// loose faces: a softer tint, pulled forward past the Quick Light pass (it draws its
-		// lightmaps with a polygon offset, which hid the tint), the outline below carries them
-		glEnable(GL_POLYGON_OFFSET_FILL);
-		glPolygonOffset(-2.0f, -2.0f);
-		GLSelectionColorAlpha(0.18f);
-		for (auto fIt = Selection::faces.begin(); fIt != Selection::faces.end(); ++fIt)
-			(*fIt)->Draw();
-		glDisable(GL_POLYGON_OFFSET_FILL);
 	}
+
+	// loose faces: a softer tint, pulled forward past the Quick Light pass (it draws its
+	// lightmaps with a polygon offset, which hid the tint), the outline below carries them
+	glEnable(GL_POLYGON_OFFSET_FILL);
+	glPolygonOffset(-2.0f, -2.0f);
+	GLSelectionColorAlpha(0.18f);
+	for (auto fIt = Selection::faces.begin(); fIt != Selection::faces.end(); ++fIt)
+		(*fIt)->Draw();
+	glDisable(GL_POLYGON_OFFSET_FILL);
 
 	glDisable(GL_BLEND);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
