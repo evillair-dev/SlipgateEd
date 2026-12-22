@@ -21,6 +21,7 @@ public:
 	bool Input(UINT uMsg, WPARAM wParam, LPARAM lParam);
 
 	static void DrawFaceDrag();		// camera view highlight and new brush preview
+	static void DrawFaceDrag2D();	// 2D views: the same preview plus the distance
 
 private:
 	int xDown, yDown;
@@ -44,6 +45,9 @@ private:
 	void Hover(int x, int y, CameraView &v);
 	Face *PickDragFace(int x, int y, CameraView &v, vec3 &grabPoint);
 	void DragFace(const vec3 org, const vec3 ray);
+	void DragFaceDist(float dist);
+	Face *PickDragFace2D(int x, int y, GridView &v, vec3 &grabPoint);
+	bool drag2D = false;
 	void FinishFaceDrag();
 	Brush *Extrude(float height);
 };

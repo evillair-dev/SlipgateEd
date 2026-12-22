@@ -21,6 +21,9 @@
 // copies rather than pointers, so nothing dangles if the map changes
 static std::vector<vec3> s_hover;
 static std::vector<std::vector<vec3>> s_preview;
+static void DrawPoly(int mode, const std::vector<vec3> &pts);
+static char s_label[32];	// distance shown beside a 2D face drag
+static vec3 s_labelPos;
 
 static std::vector<vec3> FacePoints(Face *f)
 {
@@ -294,6 +297,12 @@ void SelectTool::DragFace(const vec3 org, const vec3 ray)
 	if (1 - b * b < 0.01f)
 		return;		// looking straight down the normal
 	float dist = (b * glm::dot(dir, w) - glm::dot(grabNormal, w)) / (1 - b * b);
+	DragFaceDist(dist);
+}
+
+// dist = how far along the face normal the mouse is from the grab point
+void SelectTool::DragFaceDist(float dist)
+{
 	if (fabs(dist) > 8192)
 		return;
 	vec3 delta = pointOnGrid(grabNormal * dist);
@@ -310,14 +319,32 @@ void SelectTool::DragFace(const vec3 org, const vec3 ray)
 		s_preview.clear();
 		float height = glm::dot(delta, grabNormal);
 		sliceDepth = 0;
+		s_label[0] = 0;
+		vec3 mid(0);
+		{
+			std::vector<vec3> fp = FacePoints(dragFace);
+			for (vec3 &p : fp)
+				mid += p;
+			if (!fp.empty())
+				mid /= (float)fp.size();
+		}
 		if (height > 0.5f)
+		{
 			newBrush = Extrude(height);
+			if (newBrush)
+			{
+				sprintf(s_label, "+%g", height);
+				s_labelPos = mid + grabNormal * height;
+			}
+		}
 		else if (height < -0.5f && dragFace->owner)
 		{	// dragging inward: the brush is cut in two at that depth (shown as the face moved in)
 			float room = BrushDepthAlong(dragFace->owner, grabNormal, vec3(dragFace->plane.pts[0]));
 			if (-height < room - 0.5f)
 			{
 				sliceDepth = -height;
+				sprintf(s_label, "-%g", sliceDepth);
+				s_labelPos = mid - grabNormal * sliceDepth;
 				std::vector<vec3> cut = FacePoints(dragFace);
 				for (vec3 &p : cut)
 					p -= grabNormal * sliceDepth;
@@ -373,6 +400,18 @@ Brush *SelectTool::Extrude(float height)
 		side->plane.FromPoints(p0, p1, p0 + grabNormal * 64.0f);
 		if (glm::dot(vec3(side->plane.normal), out) < 0)
 			side->plane.FromPoints(p1, p0, p0 + grabNormal * 64.0f);
+
+		// keep the source brush's own texture on the side that faces the same way
+		float bestDot = 0.9f;
+		for (Face *src = dragFace->owner->faces; src; src = src->fnext)
+		{
+			float d = glm::dot(vec3(src->plane.normal), vec3(side->plane.normal));
+			if (src != dragFace && d > bestDot)
+			{
+				bestDot = d;
+				side->texdef = src->texdef;
+			}
+		}
 	}
 
 	if (!b->Build())
@@ -419,6 +458,7 @@ void SelectTool::SliceBrush()
 
 void SelectTool::FinishFaceDrag()
 {
+	s_label[0] = 0;
 	if (faceDrag == FD_PENDING)
 		TrySelect(0, clickOrg, clickRay, selFlags);	// never moved: just a click
 	else if (faceDrag == FD_MOVE)
@@ -442,9 +482,88 @@ void SelectTool::FinishFaceDrag()
 		newBrush = nullptr;
 	}
 	faceDrag = FD_NONE;
+	drag2D = false;
 	s_preview.clear();
 	s_hover.clear();
 	WndMain_UpdateWindows(W_SCENE);
+}
+
+// the selected brush face seen edge-on under the mouse in a 2D view
+Face *SelectTool::PickDragFace2D(int x, int y, GridView &v, vec3 &grabPoint)
+{
+	vec3 m;
+	v.ScreenToWorld(x, y, m);
+	const int ax = v.GetAxis(), du = v.DimU(), dv = v.DimV();
+	float best = 48.0f / v.GetScale();	// grab range in pixels
+	Face *found = nullptr;
+
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+	{
+		if (b->owner->IsPoint())
+			continue;
+		for (Face *f = b->faces; f; f = f->fnext)
+		{
+			if (!f->HasWinding() || fabs(vec3(f->plane.normal)[ax]) > 0.01f)
+				continue;
+			std::vector<vec3> pts = FacePoints(f);
+			if (pts.size() < 3)
+				continue;
+			// the face is a line here: its two furthest apart points
+			size_t ia = 0, ib = 0;
+			float farthest = -1;
+			for (size_t i = 0; i < pts.size(); i++)
+				for (size_t j = i + 1; j < pts.size(); j++)
+				{
+					float dd = glm::distance(glm::vec2(pts[i][du], pts[i][dv]), glm::vec2(pts[j][du], pts[j][dv]));
+					if (dd > farthest)
+						farthest = dd, ia = i, ib = j;
+				}
+			glm::vec2 a(pts[ia][du], pts[ia][dv]), e = glm::vec2(pts[ib][du], pts[ib][dv]) - a;
+			float len2 = glm::dot(e, e);
+			if (len2 < 0.01f)
+				continue;
+			float u = glm::dot(glm::vec2(m[du], m[dv]) - a, e) / len2;
+			u = u < 0 ? 0 : (u > 1 ? 1 : u);
+			glm::vec2 q = a + e * u;
+			float dist = glm::distance(q, glm::vec2(m[du], m[dv]));
+			if (dist < best)
+			{
+				best = dist;
+				found = f;
+				grabPoint = vec3(0);
+				grabPoint[du] = q.x;
+				grabPoint[dv] = q.y;
+			}
+		}
+	}
+	return found;
+}
+
+void SelectTool::DrawFaceDrag2D()
+{
+	if (s_preview.empty())
+		return;
+	glPushAttrib(GL_ALL_ATTRIB_BITS);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_CULL_FACE);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glColor4f(1.0f, 0.55f, 0.04f, 0.22f);
+	for (auto &face : s_preview)
+		DrawPoly(GL_POLYGON, face);
+	glLineWidth(2);
+	glColor4f(1.0f, 0.55f, 0.04f, 1.0f);
+	for (auto &face : s_preview)
+		DrawPoly(GL_LINE_LOOP, face);
+	if (s_label[0])
+	{
+		glColor3f(1.0f, 0.75f, 0.3f);
+		glRasterPos3f(s_labelPos.x, s_labelPos.y, s_labelPos.z);
+		glCallLists((GLsizei)strlen(s_label), GL_UNSIGNED_BYTE, s_label);
+	}
+	glPopAttrib();
 }
 
 static void DrawPoly(int mode, const std::vector<vec3> &pts)
@@ -491,6 +610,32 @@ bool SelectTool::Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, W
 	vec3 rayOrg, rayEnd;
 	vWnd.GetMsgXY(lParam, x, y);
 
+	if (faceDrag != FD_NONE && drag2D)
+	{	// Ctrl+Shift+drag on a selected face: pull it out (or cut it in) with a live distance
+		if (uMsg == WM_MOUSEMOVE)
+		{
+			if (!(wParam & MK_LBUTTON)) return true;
+			if (faceDrag == FD_PENDING)
+			{
+				if (abs(x - xDown) + abs(y - yDown) < 5) return true;
+				faceDrag = FD_NEW;
+			}
+			vec3 m;
+			v.ScreenToWorld(x, y, m);
+			DragFaceDist(glm::dot(m - grab, grabNormal));
+			return true;
+		}
+		if (uMsg == WM_LBUTTONUP)
+		{
+			FinishFaceDrag();
+			hot = false;
+			if (!(wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
+				ReleaseCapture();
+			return true;
+		}
+		return true;
+	}
+
 	switch (uMsg)
 	{
 	//case WM_COMMAND:
@@ -501,6 +646,31 @@ bool SelectTool::Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, W
 		SetCapture(vWnd.wHwnd);
 		hot = true;
 		v.ScreenToWorld(x, y, rayOrg);
+
+		if (uMsg == WM_LBUTTONDOWN && (wParam & MK_CONTROL) && !AltDown() && !Tool::ModalTool())
+		{
+			vec3 point;
+			Face *picked = PickDragFace2D(x, y, v, point);
+			if (picked)
+			{
+				faceDrag = FD_PENDING;
+				drag2D = true;
+				dragMakesBrush = true;
+				dragFace = picked;
+				xDown = x;
+				yDown = y;
+				grab = point;
+				grabNormal = glm::normalize(vec3(picked->plane.normal));
+				s_label[0] = 0;
+				selFlags = SF_ENTITIES_FIRST;
+				vec3 rayEnd2;
+				clickOrg = rayOrg;
+				clickOrg[v.GetAxis()] = g_cfgEditor.MapSize / 2;
+				rayEnd2[v.GetAxis()] = -1;
+				clickRay = rayEnd2;
+				return true;
+			}
+		}
 
 		// can't select faces in 2d view, but we do select entities first for ease of use reasons
 		selFlags = SF_ENTITIES_FIRST;
