@@ -17,6 +17,10 @@
 #include "CmdPlaneShift.h"
 #include "CmdAddRemove.h"
 #include "CmdBrushClip.h"
+#include "CmdCompound.h"
+#include "Groups.h"
+#include <array>
+#include <map>
 
 // copies rather than pointers, so nothing dangles if the map changes
 static std::vector<vec3> s_hover;
@@ -115,6 +119,24 @@ bool SelectTool::Input3D(UINT uMsg, WPARAM wParam, LPARAM lParam, CameraView &v,
 			hot = false;
 			ReleaseCapture();
 			selFlags |= SF_EXPAND;
+		}
+
+		if (uMsg == WM_LBUTTONDOWN && !AltDown() && !Tool::ModalTool() && (wParam & MK_CONTROL) &&
+			Selection::g_selMode == sel_face && !Selection::faces.empty())
+		{	// faces selected: dragging one of them pulls all of them out together
+			trace_t ft = Selection::TestRay(v.GetOrigin(), ray, SF_CAMERA);
+			if (ft.face && std::find(Selection::faces.begin(), Selection::faces.end(), ft.face) != Selection::faces.end())
+			{
+				faceDrag = FD_PENDING;
+				multi = true;
+				dragMakesBrush = true;
+				dragFace = ft.face;
+				clickOrg = v.GetOrigin();
+				clickRay = ray;
+				grab = v.GetOrigin() + glm::normalize(ray) * ft.dist;
+				grabNormal = glm::normalize(vec3(ft.face->plane.normal));
+				return true;
+			}
 		}
 
 		if (uMsg == WM_LBUTTONDOWN && !AltDown() && !Tool::ModalTool())
@@ -305,6 +327,28 @@ void SelectTool::DragFaceDist(float dist)
 {
 	if (fabs(dist) > 8192)
 		return;
+	if (multi && faceDrag == FD_NEW)
+	{	// every selected face, together: the distance steps in whole grid units along the normal
+		for (Brush *b : newBrushes)
+			delete b;
+		newBrushes.clear();
+		s_preview.clear();
+		s_label[0] = 0;
+		const float g = (float)g_qeglobals.d_nGridSize;
+		float dd = roundf(dist / g) * g;
+		if (dd > 0.5f)
+			newBrushes = ExtrudeFaces(dd);
+		if (!newBrushes.empty())
+		{
+			sprintf(s_label, "+%g", dd);
+			s_labelPos = grab + grabNormal * dd;
+		}
+		for (Brush *b : newBrushes)
+			for (Face *f = b->faces; f; f = f->fnext)
+				s_preview.push_back(FacePoints(f));
+		WndMain_UpdateWindows(W_SCENE);
+		return;
+	}
 	vec3 delta = pointOnGrid(grabNormal * dist);
 
 	if (faceDrag == FD_MOVE)
@@ -443,6 +487,187 @@ Brush *SelectTool::Extrude(const vec3 &move)
 	return b;
 }
 
+// a plane through three corners of a polygon, facing the way 'want' says
+static bool CornerPlane(Plane &pl, const std::vector<vec3> &pts, const vec3 &want)
+{
+	for (size_t i = 0; i < pts.size(); i++)
+	{
+		vec3 a = pts[i], c = pts[(i + 1) % pts.size()], d = pts[(i + 2) % pts.size()];
+		if (!pl.FromPoints(a, c, d))
+			continue;
+		if (glm::dot(vec3(pl.normal), want) < 0)
+			pl.FromPoints(d, c, a);
+		return true;
+	}
+	return false;
+}
+
+/*
+every selected face is pulled out along its normal by d, and the pieces stay joined: a corner two faces
+share moves along the miter of their normals, so both new brushes reach the same point, and the new
+corners snap to the grid together. each edge two pieces share gets one plane both use, textured skip.
+one brush per face: a curved band isn't convex
+*/
+std::vector<Brush*> SelectTool::ExtrudeFaces(float d)
+{
+	typedef std::array<long long, 3> Key;
+	auto keyOf = [](const vec3 &p) { return Key{ llroundf(p.x * 100), llroundf(p.y * 100), llroundf(p.z * 100) }; };
+	const float grid = (float)g_qeglobals.d_nGridSize;
+
+	struct Piece { Face *f; std::vector<vec3> pts; std::vector<Key> keys; vec3 n; };
+	std::vector<Piece> pieces;
+	std::map<Key, vec3> pos;
+	std::map<Key, std::vector<vec3>> normals;
+	std::map<std::pair<Key, Key>, int> edgeUse;
+
+	for (Face *f : Selection::faces)
+	{
+		if (!f->owner || f->owner->owner->IsPoint() || !f->HasWinding())
+			continue;
+		Piece pc;
+		pc.f = f;
+		pc.pts = FacePoints(f);
+		if (pc.pts.size() < 3)
+			continue;
+		pc.n = glm::normalize(vec3(f->plane.normal));
+		for (vec3 &p : pc.pts)
+		{
+			for (int i = 0; i < 3; i++)
+				if (fabs(p[i] - roundf(p[i])) < 0.01f)
+					p[i] = roundf(p[i]);
+			Key k = keyOf(p);
+			pc.keys.push_back(k);
+			pos[k] = p;
+			std::vector<vec3> &ns = normals[k];
+			bool have = false;
+			for (vec3 &o : ns)
+				have = have || glm::dot(o, pc.n) > 0.9999f;
+			if (!have && ns.size() < 6)
+				ns.push_back(pc.n);
+		}
+		for (size_t i = 0; i < pc.keys.size(); i++)
+		{
+			Key a = pc.keys[i], b = pc.keys[(i + 1) % pc.keys.size()];
+			edgeUse[a < b ? std::make_pair(a, b) : std::make_pair(b, a)]++;
+		}
+		pieces.push_back(pc);
+	}
+	std::vector<Brush*> out;
+	if (pieces.empty())
+		return out;
+
+	// where each shared corner goes
+	std::map<Key, vec3> moved;
+	for (auto &kv : normals)
+	{
+		const std::vector<vec3> &ns = kv.second;
+		const int k = (int)ns.size();
+		double G[6][7];
+		for (int a = 0; a < k; a++)
+		{
+			for (int b = 0; b < k; b++)
+				G[a][b] = glm::dot(ns[a], ns[b]) + (a == b ? 1e-5 : 0.0);
+			G[a][k] = d;
+		}
+		for (int c = 0; c < k; c++)		// gauss, partial pivot
+		{
+			int piv = c;
+			for (int r = c + 1; r < k; r++)
+				if (fabs(G[r][c]) > fabs(G[piv][c]))
+					piv = r;
+			for (int j = 0; j <= k; j++)
+				std::swap(G[c][j], G[piv][j]);
+			for (int r = 0; r < k; r++)
+			{
+				if (r == c)
+					continue;
+				double fct = G[r][c] / G[c][c];
+				for (int j = c; j <= k; j++)
+					G[r][j] -= fct * G[c][j];
+			}
+		}
+		vec3 m(0);
+		for (int a = 0; a < k; a++)
+			m += ns[a] * (float)(G[a][k] / G[a][a]);
+		float len = glm::length(m);
+		if (len > 3 * d)
+			m *= 3 * d / len;	// a very sharp corner: don't spike
+		vec3 w = pos[kv.first] + m;
+		for (int i = 0; i < 3; i++)
+			w[i] = roundf(w[i] / grid) * grid;
+		moved[kv.first] = w;
+	}
+
+	Texture *dummy = nullptr;
+	(void)dummy;
+	for (Piece &pc : pieces)
+	{
+		std::vector<vec3> top;
+		vec3 mid(0);
+		for (size_t i = 0; i < pc.pts.size(); i++)
+		{
+			top.push_back(moved[pc.keys[i]]);
+			mid += pc.pts[i] + top.back();
+		}
+		mid /= (float)(pc.pts.size() * 2);
+
+		Brush *b = new Brush();
+		b->owner = pc.f->owner->owner;
+		bool ok = true;
+
+		Face *ft = new Face(b);
+		ft->texdef = pc.f->texdef;
+		Face *fb = new Face(b);
+		fb->texdef = pc.f->texdef;
+		ok = CornerPlane(ft->plane, top, pc.n) && CornerPlane(fb->plane, pc.pts, -pc.n);
+
+		for (size_t i = 0; ok && i < pc.pts.size(); i++)
+		{
+			size_t j = (i + 1) % pc.pts.size();
+			Key ka = pc.keys[i], kb = pc.keys[j];
+			bool aLow = ka < kb;
+			Key lo = aLow ? ka : kb;
+			vec3 pLo = pos[lo], pHi = pos[aLow ? kb : ka], qLo = moved[lo];
+			Face *side = new Face(b);
+			if (!side->plane.FromPoints(pLo, pHi, qLo))
+			{
+				ok = false;
+				break;
+			}
+			if (glm::dot(vec3(side->plane.normal), mid) > side->plane.dist)
+				side->plane.FromPoints(qLo, pHi, pLo);
+
+			bool shared = edgeUse[ka < kb ? std::make_pair(ka, kb) : std::make_pair(kb, ka)] > 1;
+			side->texdef = pc.f->texdef;
+			if (shared)
+				side->texdef.Set("skip");
+			else
+			{
+				float best = 0.5f;
+				for (Face *src = pc.f->owner->faces; src; src = src->fnext)
+				{
+					float dt = glm::dot(vec3(src->plane.normal), vec3(side->plane.normal));
+					if (src != pc.f && dt > best)
+					{
+						best = dt;
+						side->texdef = src->texdef;
+					}
+				}
+			}
+		}
+		if (!ok || !b->Build())
+		{
+			delete b;
+			for (Brush *o : out)
+				delete o;
+			out.clear();
+			return out;
+		}
+		out.push_back(b);
+	}
+	return out;
+}
+
 float SelectTool::BrushDepthAlong(Brush *b, const vec3 &n, const vec3 &p0)
 {
 	float lowest = 0;
@@ -487,6 +712,25 @@ void SelectTool::FinishFaceDrag()
 		g_cmdQueue.Complete(cmdShift);
 		cmdShift = nullptr;
 	}
+	else if (multi)
+	{
+		if (!newBrushes.empty())
+		{
+			std::vector<Brush*> made = newBrushes;
+			newBrushes.clear();
+			Selection::DeselectAllFaces();
+			Selection::DeselectAll();
+			Selection::g_selMode = sel_brush;
+			CmdAddRemove *ar = new CmdAddRemove();
+			ar->AddedBrushes(made);
+			CmdCompound *cmp = new CmdCompound("Extrude Faces");
+			cmp->Complete(ar);
+			if (made.size() > 1)
+				cmp->Complete(Groups::MakeGroupCmd(made, "Extrude"));
+			g_cmdQueue.Complete(cmp);
+			ar->Select();
+		}
+	}
 	else if (!newBrush && sliceDepth > 0)
 	{
 		SliceBrush();
@@ -504,6 +748,10 @@ void SelectTool::FinishFaceDrag()
 	}
 	faceDrag = FD_NONE;
 	drag2D = false;
+	multi = false;
+	for (Brush *b : newBrushes)
+		delete b;
+	newBrushes.clear();
 	s_preview.clear();
 	s_hover.clear();
 	WndMain_UpdateWindows(W_SCENE);
@@ -518,45 +766,54 @@ Face *SelectTool::PickDragFace2D(int x, int y, GridView &v, vec3 &grabPoint)
 	float best = 48.0f / v.GetScale();	// grab range in pixels
 	Face *found = nullptr;
 
-	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+	auto test = [&](Face *f)
 	{
-		if (b->owner->IsPoint())
-			continue;
-		for (Face *f = b->faces; f; f = f->fnext)
-		{
-			if (!f->HasWinding() || fabs(vec3(f->plane.normal)[ax]) > 0.01f)
-				continue;
-			std::vector<vec3> pts = FacePoints(f);
-			if (pts.size() < 3)
-				continue;
-			// the face is a line here: its two furthest apart points
-			size_t ia = 0, ib = 0;
-			float farthest = -1;
-			for (size_t i = 0; i < pts.size(); i++)
-				for (size_t j = i + 1; j < pts.size(); j++)
-				{
-					float dd = glm::distance(glm::vec2(pts[i][du], pts[i][dv]), glm::vec2(pts[j][du], pts[j][dv]));
-					if (dd > farthest)
-						farthest = dd, ia = i, ib = j;
-				}
-			glm::vec2 a(pts[ia][du], pts[ia][dv]), e = glm::vec2(pts[ib][du], pts[ib][dv]) - a;
-			float len2 = glm::dot(e, e);
-			if (len2 < 0.01f)
-				continue;
-			float u = glm::dot(glm::vec2(m[du], m[dv]) - a, e) / len2;
-			u = u < 0 ? 0 : (u > 1 ? 1 : u);
-			glm::vec2 q = a + e * u;
-			float dist = glm::distance(q, glm::vec2(m[du], m[dv]));
-			if (dist < best)
+		if (!f->HasWinding() || fabs(vec3(f->plane.normal)[ax]) > 0.01f)
+			return;
+		std::vector<vec3> pts = FacePoints(f);
+		if (pts.size() < 3)
+			return;
+		// the face is a line here: its two furthest apart points
+		size_t ia = 0, ib = 0;
+		float farthest = -1;
+		for (size_t i = 0; i < pts.size(); i++)
+			for (size_t j = i + 1; j < pts.size(); j++)
 			{
-				best = dist;
-				found = f;
-				grabPoint = vec3(0);
-				grabPoint[du] = q.x;
-				grabPoint[dv] = q.y;
+				float dd = glm::distance(glm::vec2(pts[i][du], pts[i][dv]), glm::vec2(pts[j][du], pts[j][dv]));
+				if (dd > farthest)
+					farthest = dd, ia = i, ib = j;
 			}
+		glm::vec2 a(pts[ia][du], pts[ia][dv]), e = glm::vec2(pts[ib][du], pts[ib][dv]) - a;
+		float len2 = glm::dot(e, e);
+		if (len2 < 0.01f)
+			return;
+		float u = glm::dot(glm::vec2(m[du], m[dv]) - a, e) / len2;
+		u = u < 0 ? 0 : (u > 1 ? 1 : u);
+		glm::vec2 q = a + e * u;
+		float dist = glm::distance(q, glm::vec2(m[du], m[dv]));
+		if (dist < best)
+		{
+			best = dist;
+			found = f;
+			grabPoint = vec3(0);
+			grabPoint[du] = q.x;
+			grabPoint[dv] = q.y;
 		}
+	};
+	if (Selection::g_selMode == sel_face)
+	{	// faces selected in 3D: any of them seen edge-on
+		for (Face *f : Selection::faces)
+			if (f->owner && !f->owner->owner->IsPoint())
+				test(f);
 	}
+	else
+		for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		{
+			if (b->owner->IsPoint())
+				continue;
+			for (Face *f = b->faces; f; f = f->fnext)
+				test(f);
+		}
 	return found;
 }
 
@@ -677,6 +934,7 @@ bool SelectTool::Input2D(UINT uMsg, WPARAM wParam, LPARAM lParam, GridView &v, W
 				faceDrag = FD_PENDING;
 				drag2D = true;
 				dragMakesBrush = true;
+				multi = Selection::g_selMode == sel_face;
 				dragFace = picked;
 				xDown = x;
 				yDown = y;

@@ -48,6 +48,9 @@ private:
 	void DragFaceDist(float dist);
 	Face *PickDragFace2D(int x, int y, GridView &v, vec3 &grabPoint);
 	bool drag2D = false;
+	bool multi = false;	// Ctrl+Shift+drag with faces selected: all of them at once
+	std::vector<Brush*> newBrushes;
+	std::vector<Brush*> ExtrudeFaces(float d);
 	void FinishFaceDrag();
 	Brush *Extrude(const vec3 &move);
 };
