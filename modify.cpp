@@ -28,6 +28,7 @@
 #include "CmdTranslate.h"
 #include "CmdPlaneBrush.h"
 #include "CmdTextureApply.h"
+#include "CmdCreateBrushEntity.h"
 #include <random>
 #include <map>
 #include <ctime>
@@ -2015,3 +2016,174 @@ void Modify::AutoSkip()
 	WndMain_UpdateWindows(W_SCENE);
 }
 
+/*
+===============
+Convert To
+
+tool textures and func_detail / func_group on the selection, and back again: the
+Convert To submenus and a right click on the toolbar's filter icons. Each one is
+a toggle: when all of the selection has it already, it goes back to normal
+===============
+*/
+Texture *EntDrag_ToolTex(const char *name);	// WndEntity.cpp: finds it in the loaded wads or the wad folder
+
+static void Convert_Say(const std::string &msg)
+{
+	Log::Print((msg + "\n").c_str());
+	WndMain_Status(msg.c_str(), 0);
+}
+
+static bool Convert_IsToolTex(const std::string &name)
+{
+	return !_stricmp(name.c_str(), "trigger") || !_stricmp(name.c_str(), "clip") || !_stricmp(name.c_str(), "hint") || !_stricmp(name.c_str(), "skip");
+}
+
+// the selected faces, else all faces of the selected brushes (no point entities)
+static std::vector<Face*> Convert_Faces()
+{
+	if (Selection::NumFaces())
+		return Selection::faces;
+	std::vector<Face*> faces;
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		if (!b->owner->IsPoint())
+			for (Face *f = b->faces; f; f = f->fnext)
+				faces.push_back(f);
+	return faces;
+}
+
+static std::vector<Brush*> Convert_Brushes()
+{
+	std::vector<Brush*> brushes;
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+		if (!b->owner->IsPoint())	// point entities in the selection stay what they are
+			brushes.push_back(b);
+	return brushes;
+}
+
+static bool Convert_AllTexture(const std::vector<Face*> &faces, const char *name)
+{
+	for (Face *f : faces)
+		if (_stricmp(f->texdef.Name().c_str(), name))
+			return false;
+	return !faces.empty();
+}
+
+static bool Convert_AllEntity(const std::vector<Brush*> &brushes, const char *classname)
+{
+	for (Brush *b : brushes)
+		if (b->owner->GetKeyValue("classname") != classname)
+			return false;
+	return !brushes.empty();
+}
+
+// for the menus: greyed without a fitting selection, checked when all of it has it already
+void Modify::UpdateConvertMenu(HMENU menu)
+{
+	static const struct { int id; const char *name; } items[] = {
+		{ ID_CONVERT_TRIGGER, "trigger" }, { ID_CONVERT_CLIP, "clip" }, { ID_CONVERT_HINT, "hint" }, { ID_CONVERT_SKIP, "skip" },
+		{ ID_CONVERT_DETAIL, "func_detail" }, { ID_CONVERT_GROUP, "func_group" } };
+	const std::vector<Face*> faces = Convert_Faces();
+	const std::vector<Brush*> brushes = Convert_Brushes();
+	for (const auto &it : items)
+	{
+		const bool ent = it.id == ID_CONVERT_DETAIL || it.id == ID_CONVERT_GROUP;
+		const bool has = ent ? Convert_AllEntity(brushes, it.name) : Convert_AllTexture(faces, it.name);
+		EnableMenuItem(menu, it.id, (ent ? brushes.empty() : faces.empty()) ? MF_GRAYED : MF_ENABLED);
+		CheckMenuItem(menu, it.id, has ? MF_CHECKED : MF_UNCHECKED);
+	}
+}
+
+// back to the textures the faces had, or the current texture where that isn't known (after loading a map)
+static void Convert_TextureBack(std::vector<Face*> &faces, const std::string &tex)
+{
+	const std::string current = g_qeglobals.d_workTexDef.Name();
+	const bool currentOk = !AutoSkip_Special(current) && current != "none" && current[0] != '#';
+	bool usedCurrent = false;
+	for (Face *f : faces)
+		usedCurrent = usedCurrent || f->texdef.Before().empty();
+	if (usedCurrent && !currentOk)
+	{
+		Convert_Say("The texture from before " + tex + " isn't known: pick a normal texture in the browser, then try again");
+		return;
+	}
+	CmdTextureApply *cmd = new CmdTextureApply();
+	cmd->UseFaces(faces);	// keeps the old state for undo
+	for (Face *f : faces)
+	{
+		const std::string back = f->texdef.Before().empty() ? current : f->texdef.Before();
+		f->texdef.Set(back);	// only the name: alignment stays
+	}
+	g_cmdQueue.Complete(cmd);
+	Convert_Say(usedCurrent ? "Changed from " + tex + " to the current texture, " + current : "Changed from " + tex + " back to the texture before");
+	WndMain_UpdateWindows(W_SCENE | W_TEXTURE | W_SURF);
+}
+
+void Modify::ConvertTexture(const char *name)
+{
+	const std::string tex = name;
+	std::vector<Face*> faces = Convert_Faces();
+	if (faces.empty())
+	{
+		Convert_Say("Select faces or brushes first to give them the " + tex + " texture");
+		return;
+	}
+	if (Convert_AllTexture(faces, name))
+	{
+		Convert_TextureBack(faces, tex);
+		return;
+	}
+	Texture *t = EntDrag_ToolTex(name);
+	if (!t)
+	{
+		Convert_Say("No \"" + tex + "\" texture in the loaded wads or the wad folder");
+		return;
+	}
+	CmdTextureApply *cmd = new CmdTextureApply();
+	cmd->UseFaces(faces);	// keeps the old state for undo
+	for (Face *f : faces)
+	{	// from one tool texture to another keeps the normal texture under it
+		const std::string before = Convert_IsToolTex(f->texdef.Name()) ? f->texdef.Before() : f->texdef.Name();
+		f->texdef.Set(t);	// only the name: alignment stays
+		f->texdef.SetBefore(before);
+	}
+	g_cmdQueue.Complete(cmd);
+
+	std::string msg = "Selected " + std::string(Selection::NumFaces() ? "faces" : "brushes") + " set to " + tex;
+	if (g_cfgUI.ViewFilter & t->showflags & (BFL_CLIP | BFL_HINT | BFL_SKIP))
+		msg += " (hidden now, click the toolbar's " + tex + " icon to show it)";
+	Convert_Say(msg);
+	WndMain_UpdateWindows(W_SCENE | W_TEXTURE | W_SURF);
+}
+
+void Modify::ConvertEntity(const char *classname)
+{
+	const std::string cls = classname;
+	const std::vector<Brush*> brushes = Convert_Brushes();
+	if (brushes.empty())
+	{
+		Convert_Say("Select brushes first to make them a " + cls);
+		return;
+	}
+	std::string msg = std::to_string(brushes.size()) + (brushes.size() == 1 ? " brush" : " brushes");
+	if (Convert_AllEntity(brushes, classname))
+	{	// back to normal world brushes
+		CmdReparentBrush *cmd = new CmdReparentBrush();
+		cmd->Destination(g_map.world);
+		for (Brush *b : brushes)
+			cmd->AddBrush(b);
+		g_cmdQueue.Complete(cmd);
+		msg += " changed from " + cls + " back to normal";
+	}
+	else
+	{
+		CmdCreateBrushEntity *cmd = new CmdCreateBrushEntity(cls);
+		for (Brush *b : brushes)
+			cmd->AddBrush(b);
+		g_cmdQueue.Complete(cmd);
+		msg += " made " + cls;
+		if (cls == "func_detail" && (g_cfgUI.ViewFilter & EFL_DETAIL))
+			msg += " (hidden now, click the toolbar's func_detail icon to show it)";
+	}
+	Convert_Say(msg);
+	WndMain_UpdateWindows(W_SCENE | W_ENTITY);
+}

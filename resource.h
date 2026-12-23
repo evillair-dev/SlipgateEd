@@ -394,6 +394,12 @@
 #define ID_ARRAY_BRIDGE                 40531
 #define ID_ARRAY_SCATTER                41170
 #define ID_FILE_IMPORTBSP               41180
+#define ID_CONVERT_TRIGGER              41190	// Convert To: tool textures, then entities
+#define ID_CONVERT_CLIP                 41191
+#define ID_CONVERT_HINT                 41192
+#define ID_CONVERT_SKIP                 41193
+#define ID_CONVERT_DETAIL               41194
+#define ID_CONVERT_GROUP                41195
 #define ID_GENERATE_BRIDGE              40532
 #define ID_GENERATE_JUMPPAD             40533
 #define ID_VIEW_SHOWGROUPNAMES          40524

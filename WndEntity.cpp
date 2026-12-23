@@ -638,12 +638,12 @@ static bool EntDrag_Move()
 	return true;
 }
 
-// the "trigger" texture: from the loaded wads, else the first wad in the
+// a tool texture ("trigger", "clip"...): from the loaded wads, else the first wad in the
 // project's wad folder that has it gets loaded (the map's wad key follows)
-Texture *EntDrag_TriggerTex()
+Texture *EntDrag_ToolTex(const char *name)
 {
-	auto loadedTex = []() -> Texture* {
-		auto it = Textures::texMap.find("trigger");
+	auto loadedTex = [name]() -> Texture* {
+		auto it = Textures::texMap.find(name);
 		return it == Textures::texMap.end() ? nullptr : it->second;
 	};
 	if (Texture *t = loadedTex())
@@ -675,7 +675,7 @@ Texture *EntDrag_TriggerTex()
 				if (fread(&lump, sizeof(lump), 1, f) != 1)
 					break;
 				lump.name[15] = 0;
-				if (!_stricmp(lump.name, "trigger"))
+				if (!_stricmp(lump.name, name))
 					found = dir + fd.cFileName;
 			}
 		}
@@ -686,9 +686,11 @@ Texture *EntDrag_TriggerTex()
 		return nullptr;
 	Textures::LoadWad(found);
 	Textures::wadsDirty = true;
-	Log::Print(_S("Loaded %s for the trigger texture\n") << found);
+	Log::Print(("Loaded " + found + " for the " + name + " texture\n").c_str());
 	return loadedTex();
 }
+
+Texture *EntDrag_TriggerTex() { return EntDrag_ToolTex("trigger"); }
 
 // triggers get the trigger texture; says so when there is none
 static Texture *EntDrag_TriggerTexOrWarn()

@@ -593,6 +593,16 @@ void WndCamera::DoPopupMenu(int x, int y)
 			AppendMenuA(csgMenu, on(Selection::NumBrushes() > 1), ID_SELECTION_CSGMERGE, "Merge\tM");
 			AppendMenuA(menu, MF_POPUP, (UINT_PTR)csgMenu, "CSG");
 		}
+		HMENU convMenu = CreatePopupMenu();
+		AppendMenuA(convMenu, MF_STRING, ID_CONVERT_TRIGGER, "Trigger Texture\tRMB icon");
+		AppendMenuA(convMenu, MF_STRING, ID_CONVERT_CLIP, "Clip Texture\tRMB icon");
+		AppendMenuA(convMenu, MF_STRING, ID_CONVERT_HINT, "Hint Texture\tRMB icon");
+		AppendMenuA(convMenu, MF_STRING, ID_CONVERT_SKIP, "Skip Texture\tRMB icon");
+		AppendMenuA(convMenu, MF_SEPARATOR, 0, NULL);
+		AppendMenuA(convMenu, MF_STRING, ID_CONVERT_DETAIL, "func_detail\tRMB icon");
+		AppendMenuA(convMenu, MF_STRING, ID_CONVERT_GROUP, "func_group\tCtrl+Shift+RMB detail icon");
+		Modify::UpdateConvertMenu(convMenu);
+		AppendMenuA(menu, MF_POPUP, (UINT_PTR)convMenu, "Convert To");
 		HMENU toolMenu = CreatePopupMenu();
 		AppendMenuA(toolMenu, MF_STRING | (g_bShowFaceGrid ? MF_CHECKED : 0), ID_VIEW_SHOWFACEGRID, "Grid on Faces\tShift+G");
 		AppendMenuA(toolMenu, MF_STRING | (g_cfgUI.HideOccluded ? MF_CHECKED : 0), ID_VIEW_HIDEOCCLUDED, "Hide Hidden Handles in Vertex Mode\tCtrl+Alt+H");

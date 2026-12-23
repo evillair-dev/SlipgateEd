@@ -254,6 +254,16 @@ BEGIN
             MENUITEM "CSG &Subtract\tAlt+S",        ID_SELECTION_CSGSUBTRACT
             MENUITEM "CSG &Merge\tM",               ID_SELECTION_CSGMERGE
         END
+        POPUP "Con&vert To"
+        BEGIN
+            MENUITEM "&Trigger Texture\tRMB icon",    ID_CONVERT_TRIGGER
+            MENUITEM "&Clip Texture\tRMB icon",       ID_CONVERT_CLIP
+            MENUITEM "&Hint Texture\tRMB icon",       ID_CONVERT_HINT
+            MENUITEM "&Skip Texture\tRMB icon",       ID_CONVERT_SKIP
+            MENUITEM SEPARATOR
+            MENUITEM "func_&detail\tRMB icon",   ID_CONVERT_DETAIL
+            MENUITEM "func_&group\tCtrl+Shift+RMB detail icon", ID_CONVERT_GROUP
+        END
         MENUITEM SEPARATOR
         POPUP "&Primitives"
         BEGIN
@@ -430,6 +440,16 @@ BEGIN
             MENUITEM "CSG Hollow (No Overlap)",     ID_SELECTION_CSGHOLLOWNOOVERLAP
             MENUITEM "CSG Subtract",                ID_SELECTION_CSGSUBTRACT
             MENUITEM "CSG Merge",                   ID_SELECTION_CSGMERGE
+        END
+        POPUP "Con&vert To"
+        BEGIN
+            MENUITEM "&Trigger Texture\tRMB icon",    ID_CONVERT_TRIGGER
+            MENUITEM "&Clip Texture\tRMB icon",       ID_CONVERT_CLIP
+            MENUITEM "&Hint Texture\tRMB icon",       ID_CONVERT_HINT
+            MENUITEM "&Skip Texture\tRMB icon",       ID_CONVERT_SKIP
+            MENUITEM SEPARATOR
+            MENUITEM "func_&detail\tRMB icon",   ID_CONVERT_DETAIL
+            MENUITEM "func_&group\tCtrl+Shift+RMB detail icon", ID_CONVERT_GROUP
         END
         MENUITEM SEPARATOR
         POPUP "&Selection"
@@ -1656,11 +1676,11 @@ END
 
 STRINGTABLE
 BEGIN
-    ID_TOGGLE_HIDETRIGGERS  "Show Trigger Brushes (on/off)"
-    ID_TOGGLE_HIDECLIP      "Show Clip Brushes (on/off)"
-    ID_TOGGLE_HIDEHINT      "Show Hint Brushes (on/off)"
-    ID_TOGGLE_HIDEDETAIL    "Hide func_detail Brushes (on/off)"
-    ID_TOGGLE_SHOWSKIP      "Show Skip Faces, selectable in 3D (on/off)"
+    ID_TOGGLE_HIDETRIGGERS  "Show Trigger Brushes (on/off). Right-click: trigger texture on selection, or back"
+    ID_TOGGLE_HIDECLIP      "Show Clip Brushes (on/off). Right-click: clip texture on selection, or back"
+    ID_TOGGLE_HIDEHINT      "Show Hint Brushes (on/off). Right-click: hint texture on selection, or back"
+    ID_TOGGLE_HIDEDETAIL    "Hide func_detail Brushes (on/off). Right-click: func_detail or back (Ctrl+Shift: func_group)"
+    ID_TOGGLE_SHOWSKIP      "Show Skip Faces, selectable in 3D (on/off). Right-click: skip texture on selection, or back"
     ID_VIEW_LIGHTPREVIEW    "Live Lighting: the light preview and contrast from Prefs (on/off) (F5)"
     ID_MISC_COMPILEONLY     "Compile Only: build the lightmaps (qbsp + light), no game launch"
     ID_FILE_QUICKLIGHT      ".LIT Preview: compile with qbsp + light (no vis) and show the lightmaps in the 3D view (F6)"

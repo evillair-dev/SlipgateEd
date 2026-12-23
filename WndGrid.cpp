@@ -208,6 +208,7 @@ void WndGrid::DoPopupMenu(int x, int y)
 	EnableMenuItem(hMenu, ID_GENERATE_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_ARRAY, (Selection::g_selMode == sel_brush && Selection::HasBrushes()) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_WEAPONPAD, Modify::CanInsertWeaponSpawnpad() ? MF_ENABLED : MF_GRAYED);
+	Modify::UpdateConvertMenu(hMenu);
 	EnableMenuItem(hMenu, ID_GENERATE_TERRAIN, (Terrain::CanOpen() || Terrain::active) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_PIPE, (Curves::CanOpen() && !Curves::active) ? MF_ENABLED : MF_GRAYED);
 

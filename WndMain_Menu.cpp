@@ -815,6 +815,24 @@ LONG WINAPI WndMain_Command(
 		DoScale();
 		break;
 
+	case ID_CONVERT_TRIGGER:
+		Modify::ConvertTexture("trigger");
+		break;
+	case ID_CONVERT_CLIP:
+		Modify::ConvertTexture("clip");
+		break;
+	case ID_CONVERT_HINT:
+		Modify::ConvertTexture("hint");
+		break;
+	case ID_CONVERT_SKIP:
+		Modify::ConvertTexture("skip");
+		break;
+	case ID_CONVERT_DETAIL:
+		Modify::ConvertEntity("func_detail");
+		break;
+	case ID_CONVERT_GROUP:
+		Modify::ConvertEntity("func_group");
+		break;
 	case ID_SELECTION_CSGHOLLOW:
 		CSG::Hollow();
 		break;
@@ -1174,6 +1192,7 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	EnableMenuItem(hMenu, ID_ARRAY_SCATTER, Scatter::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_ARRAY, (Selection::g_selMode == sel_brush && Selection::HasBrushes()) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_WEAPONPAD, Modify::CanInsertWeaponSpawnpad() ? MF_ENABLED : MF_GRAYED);
+	Modify::UpdateConvertMenu(hMenu);
 	EnableMenuItem(hMenu, ID_GENERATE_TERRAIN, (Terrain::CanOpen() || Terrain::active) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_PIPE, (Curves::CanOpen() && !Curves::active) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_GROUP, Groups::CanGroup() ? MF_ENABLED : MF_GRAYED);

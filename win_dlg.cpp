@@ -1544,6 +1544,8 @@ INT_PTR CALLBACK KeylistDlgProc (
 			"Ctrl+Shift+R\tArbitrary rotation\r\n"
 			"Right-click > Prefabs\tInsert a saved prefab at the cursor\r\n"
 			"Textures > Select\tSimilar faces: texture, facing, size\r\n"
+			"RMB filter icon\tIts texture / func_detail on the selection, or back\r\n"
+			"Ctrl+Shift+RMB detail icon\tfunc_group, or back\r\n"
 			"\r\n"
 			"Brushes and Entities\r\n"
 			"============\r\n"

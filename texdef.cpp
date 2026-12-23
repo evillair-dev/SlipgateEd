@@ -12,6 +12,7 @@ void TexDef::Reset()
 {
 	tex = nullptr;
 	name = "";
+	before = "";
 	rotate = { 0 };
 	valve = false;
 	axis[0] = axis[1] = dvec3(0);
@@ -39,17 +40,23 @@ void TexDef::Set(Texture* stx)
 {
 	tex = stx; 
 	gen = Texture::generation;
+	if (name != tex->name)
+		before.clear();
 	name = tex->name;
 	tex->Use();
 }
 void TexDef::Set(const char* txn)
 {
+	if (name != txn)
+		before.clear();
 	name = std::string(txn); 
 	tex = Textures::ForName(name);
 	tex->Use();
 }
 void TexDef::Set(const std::string& txn)
 {
+	if (name != txn)
+		before.clear();
 	name = txn; 
 	tex = Textures::ForName(name);
 	tex->Use();

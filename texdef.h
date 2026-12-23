@@ -19,6 +19,8 @@ public:
 	void	SetTemp(const std::string_view txn);
 	Texture* const Tex();
 	const std::string& Name();
+	const std::string& Before() const { return before; }
+	void	SetBefore(const std::string& txn) { before = txn; }
 	void	Clamp();
 
 	float	shift[2];
@@ -34,6 +36,7 @@ public:
 
 private:
 	std::string	name;		// must be limited to match the WAD2 spec (16)
+	std::string	before;		// the texture a Convert To tool texture replaced; "" = none. Setting another texture clears it
 	Texture	*tex;
 	unsigned gen = 0;	// Texture::generation when tex was cached
 		

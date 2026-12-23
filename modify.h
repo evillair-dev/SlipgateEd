@@ -43,6 +43,9 @@ void	MakeSidedCone(int sides);	// sikk - Brush Primitves
 void	MakeSidedSphere(int sides);	// sikk - Brush Primitves
 void	MakeRock(int faces);		// random planes around the bounds' ellipsoid
 void	MakeIcosahedron(int detail);	// geodesic sphere, each triangle split in 4 'detail' times
+void	UpdateConvertMenu(HMENU menu);	// greys and checks the Convert To items
+void	ConvertTexture(const char *name);	// toggles a tool texture ("clip"...) on the selected faces, else the selected brushes
+void	ConvertEntity(const char *classname);	// toggles the selected brushes between one func_detail / func_group and normal
 void	AutoSkip();				// skip texture on the selection's faces other world brushes hide
 
 }

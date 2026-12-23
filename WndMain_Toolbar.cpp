@@ -399,6 +399,28 @@ static LRESULT CALLBACK WndMain_HostProc(HWND wnd, UINT msg, WPARAM wParam, LPAR
 }
 
 
+// a right click on a filter icon runs its Convert To command: the icon's texture on the selection, or
+// func_detail for the detail icon (Ctrl+Shift = func_group, that icon only). 0 for every other button
+static int WndMain_FilterIconCommand(HWND wnd, int index)
+{
+	TBBUTTON b = {};
+	if (index < 0 || !SendMessage(wnd, TB_GETBUTTON, (WPARAM)index, (LPARAM)&b))
+		return 0;
+	const bool ctrl = GetKeyState(VK_CONTROL) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+	if (b.idCommand == ID_TOGGLE_HIDEDETAIL)
+		return ctrl && shift ? ID_CONVERT_GROUP : ID_CONVERT_DETAIL;
+	if (ctrl)
+		return 0;
+	switch (b.idCommand)
+	{
+	case ID_TOGGLE_HIDETRIGGERS:	return ID_CONVERT_TRIGGER;
+	case ID_TOGGLE_HIDECLIP:		return ID_CONVERT_CLIP;
+	case ID_TOGGLE_HIDEHINT:		return ID_CONVERT_HINT;
+	case ID_TOGGLE_SHOWSKIP:		return ID_CONVERT_SKIP;
+	}
+	return 0;
+}
+
 /*
 ==============
 WndMain_ToolbarProc
@@ -409,6 +431,24 @@ over each instead
 */
 static LRESULT CALLBACK WndMain_ToolbarProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
 {
+	static int s_rightDown = -1;	// the button the right mouse button went down on
+	if (msg == WM_RBUTTONDOWN || msg == WM_RBUTTONDBLCLK)
+	{
+		POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		s_rightDown = (int)SendMessage(wnd, TB_HITTEST, 0, (LPARAM)&pt);
+	}
+	if (msg == WM_RBUTTONUP)
+	{
+		POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		const int hit = (int)SendMessage(wnd, TB_HITTEST, 0, (LPARAM)&pt), down = s_rightDown;
+		s_rightDown = -1;
+		if (hit >= 0 && hit == down)
+			if (int cmd = WndMain_FilterIconCommand(wnd, hit))
+			{
+				SendMessage(g_hwndMain, WM_COMMAND, cmd, 0);
+				return 0;
+			}
+	}
 	if (msg == WM_RBUTTONUP || msg == WM_CONTEXTMENU)
 	{	// a right click beside the buttons is a right click on the toolbars
 		POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
