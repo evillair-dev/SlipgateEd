@@ -276,6 +276,7 @@ void QE_Init ()
 	// an unnamed map left an autosave behind: the last session ended without saving
 	if (!g_project.autosaveFile.empty() && SafeSave::MTime(g_project.autosaveFile))
 	{
+		WndSplash_Destroy();	// the splash is topmost: it would hide this question and the editor would look frozen
 		if (Theme::Message(g_hwndMain, _S("An autosave of an unsaved map from %s was found. Restore it?") << SafeSave::TimeText(SafeSave::MTime(g_project.autosaveFile)),
 			"Recover map", MB_YESNO | MB_ICONQUESTION) == IDYES)
 		{
@@ -852,6 +853,7 @@ bool QE_InitProject()
 	{
 		// a bad or unreadable definitions file: keep whatever classes were loaded before
 		Log::Warning(_S("Entity definitions not loaded: %s\n") << ex.what());
+		WndSplash_Destroy();
 		Theme::Message(g_hwndMain, (std::string("Entity definitions not loaded:\n") + ex.what()).c_str(), "SlipgateEd", MB_OK | MB_ICONWARNING);
 	}
 	EntFilter::Apply();	// the category filter list comes from the loaded defs

@@ -1,8 +1,8 @@
 #include "pre.h"
 #include "qe3.h"
-#include "Theme.h"
 #include "StringFormatter.h"
 #include "map.h"
+#include "WndMain.h"
 #include <fstream>
 #include <filesystem>
 #include "cfgvars.h"
@@ -89,7 +89,8 @@ int CrashSave(const char* reason)
 
 void Terminate(const char* badnews)
 {
-	Theme::Message(g_hwndMain, badnews, "SlipgateEd: Unhandled Exception", MB_OK | MB_ICONERROR);
+	WndSplash_Destroy();	// a crash during startup: the topmost splash would cover this message
+	MessageBox(g_hwndMain, badnews, "SlipgateEd: Unhandled Exception", MB_OK | MB_ICONERROR);
 
 	// we except out of the main loop anyway so this shouldn't be necessary
 	//exit(1);

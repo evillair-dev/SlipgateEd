@@ -272,6 +272,7 @@ void Main_Init()
 				+ "\n\nInstall or update the graphics card driver from NVIDIA, AMD or Intel. On a laptop with two GPUs, "
 				"set SlipgateEd.exe to use the high-performance GPU. Remote Desktop and some virtual machines cannot run it.";
 			Log::Error(msg.c_str());
+			WndSplash_Destroy();
 			Theme::Message(g_hwndMain, msg.c_str(), "SlipgateEd: OpenGL too old", MB_OK | MB_ICONWARNING);
 		}
 
