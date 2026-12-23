@@ -52,6 +52,7 @@ extern bool g_bGrayLight;
 #include "GeoTool.h"
 #include "PolyTool.h"
 #include "BuildDlg.h"
+#include "ImportBsp.h"
 #include "WndLevel.h"
 #include "Outliner.h"
 #include "Groups.h"
@@ -139,6 +140,9 @@ LONG WINAPI WndMain_Command(
 		break;
 	case ID_FILE_IMPORTMAP:	// sikk - Import Map Dialog
 		Dlg_MapImport();
+		break;
+	case ID_FILE_IMPORTBSP:
+		ImportBsp_Run();
 		break;
 
 	case ID_FILE_POINTFILE:

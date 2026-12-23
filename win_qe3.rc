@@ -34,6 +34,7 @@ BEGIN
         MENUITEM "Save &As...\tCtrl+Shift+S",   ID_FILE_SAVEAS
         MENUITEM SEPARATOR
         MENUITEM "&Import...",                  ID_FILE_IMPORTMAP
+        MENUITEM "Import &BSP...",              ID_FILE_IMPORTBSP
         MENUITEM "E&xport Selection...",        ID_SELECTION_EXPORTMAP
         MENUITEM SEPARATOR
         MENUITEM "&Build and Run...\tF9",       40997

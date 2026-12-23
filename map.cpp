@@ -264,7 +264,7 @@ build brush data
 */
 bool g_startupLoad = false;	// set while the startup map loads: no "restored from autosave" note, not dirty
 
-void Map::Load(const std::string& filename, const std::string& contentFrom)
+bool Map::Load(const std::string& filename, const std::string& contentFrom)
 {
 	bool bSnapCheck = false;
 	double loadStart = Sys_DoubleTime();
@@ -313,7 +313,7 @@ void Map::Load(const std::string& filename, const std::string& contentFrom)
 		if (bSnapCheck)
 			g_qeglobals.bGridSnap = true;
 		Sys_EndWait();
-		return;
+		return false;
 	}
 
 	Free();
@@ -482,6 +482,7 @@ void Map::Load(const std::string& filename, const std::string& contentFrom)
 	}
 
 	Sys_EndWait();
+	return true;
 }
 
 

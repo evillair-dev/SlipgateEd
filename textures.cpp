@@ -1078,7 +1078,10 @@ std::string Textures::BspSource() { return g_lastBspSource; }
 static std::string Bsp_Find()
 {
 	if (g_map.name.empty())
-		return std::string();
+	{	// unsaved: only a .bsp the map itself names (File > Import BSP)
+		const std::string kept = g_map.world ? g_map.world->GetKeyValue("_sge_texbsp") : "";
+		return !kept.empty() && IO::FileExists(kept) ? kept : std::string();
+	}
 	std::string path = g_map.name;
 	size_t dot = path.find_last_of('.');
 	size_t slash = path.find_last_of("\\/");
