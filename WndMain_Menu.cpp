@@ -559,6 +559,7 @@ LONG WINAPI WndMain_Command(
 		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
+	case ID_GRID_FACES:
 	case ID_VIEW_SHOWFACEGRID:
 		g_bShowFaceGrid = !g_bShowFaceGrid;
 		Sys_RegistrySaveInfo("ShowFaceGrid", &g_bShowFaceGrid, sizeof(g_bShowFaceGrid));
@@ -1280,6 +1281,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_LIGHTPREVIEW,	g_cfgUI.EnhancedLighting != 0);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_QUICKLIGHT,	QuickLight::enabled && QuickLight::Loaded());
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWFACEGRID,	g_bShowFaceGrid);
+	WndMain_CheckMenuItem(hMenu, ID_GRID_FACES,			g_bShowFaceGrid);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_HIDEOCCLUDED, g_cfgUI.HideOccluded);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_FENCEALPHA,	g_bFenceAlpha);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_GRAYSELTEX,	g_bGraySelTex);

@@ -307,6 +307,7 @@
 #define ID_VIEW_SHOWANGLES              40175
 #define ID_HELP_KEYLIST                 40192
 #define ID_GRID_TOGGLE                  40195
+#define ID_GRID_FACES                   41181	// Grid menu copy of View > Show Grid on Faces
 #define ID_MENU_CREATEANYENTITY         40212
 #define ID_MENU_CREATEBRUSHENTITY       40213
 #define ID_MENU_CREATEPOINTENTITY       40214

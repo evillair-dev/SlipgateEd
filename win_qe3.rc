@@ -301,7 +301,8 @@ BEGIN
         MENUITEM "Grid 128\t&8",                ID_GRID_128
         MENUITEM "Grid 256\t&9",                ID_GRID_256
         MENUITEM SEPARATOR
-        MENUITEM "Show Grid\t&0",               ID_GRID_TOGGLE, CHECKED
+        MENUITEM "Show 2D Grid\t&0",            ID_GRID_TOGGLE, CHECKED
+        MENUITEM "Show Grid on &Faces\tShift+G", ID_GRID_FACES, CHECKED
         MENUITEM SEPARATOR
         MENUITEM "&Snap To Grid",               ID_GRID_SNAPTOGRID, CHECKED
         MENUITEM "Snap Selection to &Grid\tAlt+G", ID_SELECTION_SNAPTOGRID

@@ -77,11 +77,9 @@ bool QE_LoadStartupMap()
 	g_startupLoad = false;
 	DeleteFileA(tmp);
 
-	// grid 64 and the grid on faces
+	// grid 64
 	g_qeglobals.d_nGridSize = 64;
 	g_cfgUI.GridSize = 64;
-	g_bShowFaceGrid = true;
-	Sys_RegistrySaveInfo("ShowFaceGrid", &g_bShowFaceGrid, sizeof(g_bShowFaceGrid));
 	if (g_hwndMain)
 		SendMessage(g_hwndMain, WM_COMMAND, ID_GRID_64, 0);
 	return true;
