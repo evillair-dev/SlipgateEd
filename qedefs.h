@@ -8,7 +8,7 @@
 // the one place to change the version (also VERSIONINFO in win_qe3.rc).
 // Betas: "0.9.b4", "0.9.b5", "0.9.b6"... the release is "1.0.0"
 #define QE_APP_NAME			"SlipgateEd"
-#define QE_VERSION_STRING	"0.9.b5"
+#define QE_VERSION_STRING	"0.9.b6"
 
 // fps readout in the 3D view, with the camera kept redrawing to feed it: on in Debug
 // builds, off in Release (define QE_SHOW_FPS 1 in the project to see it there too)

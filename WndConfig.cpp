@@ -750,7 +750,7 @@ void WndCfg_ColorComboChanged()
 static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define PREF_TABS_H		34
 #define PREF_FOOTER_H	56
-#define PREF_PAGES		4
+#define PREF_PAGES		5
 
 #define IDC_PREF_LABEL		4901
 #define IDC_PREF_HEADING	4902
@@ -784,6 +784,7 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_ANIMMODELS	4980	// View > Toggle > Animate Models
 #define IDC_PREF_BOXES	4981	// View > Toggle > Show Entities as Boxes
 #define IDC_PREF_XFORMBOX	4987	// 2D transform box
+#define IDC_PREF_PLAYERANIM	4993	// the player's animation in the 3D view
 #define IDC_PREF_SELOUTLINE	4986	// selected models: outline instead of tint
 #define IDC_PREF_NEWFORMAT	4942	// format of new maps
 #define IDC_PREF_LIGHT		4931	// light preview slider: 0-10 = off, 10-100%
@@ -830,7 +831,10 @@ static const struct { int layout; const char *name; } prefLayouts[NUM_LAYOUTS] =
 	{ LAYOUT_B, "3D + three views" } };
 static int g_prefLayout = LAYOUT_C;	// picked on the page, applied with the rest
 
-static const char *prefTabNames[PREF_PAGES] = { "Editor", "UI", "Project", "Colors" };
+// page 4 (Display) is the lower half of the UI page: the UI page got too tall, so it shows as two tabs
+static const char *prefTabNames[PREF_PAGES] = { "Editor", "Rendering", "Project", "Colors", "Display" };
+static const int prefTabOrder[PREF_PAGES] = { 0, 1, 4, 2, 3 };	// left to right
+static int g_uiSplitY = -1;	// the UI page's y where the Display part begins
 static RECT prefTabRects[PREF_PAGES];
 static int prefPage = 0, prefTabHot = -1;
 
@@ -940,7 +944,7 @@ static void Pref_PaintFrame(HWND dlg, HDC dc)
 		COLORREF bg = sel ? Theme::Panel : hot ? tabHot : Theme::Edge;
 		RECT shape = { r.left, r.top, r.right, r.bottom + 6 };	// past the strip's bottom: only the top corners show round
 		Theme::RoundFill(mem, shape, 5, bg, stripBg);
-		Pref_DrawTabIcon(mem, r.left + 10, (r.top + r.bottom - 16) / 2, i, sel ? Theme::Accent : RGB(170, 172, 175), bg);
+		Pref_DrawTabIcon(mem, r.left + 10, (r.top + r.bottom - 16) / 2, i == 4 ? 1 : i, sel ? Theme::Accent : RGB(170, 172, 175), bg);
 		RECT t = r;
 		t.left += 10 + 16 + 6;
 		SetTextColor(mem, sel ? RGB(245, 245, 245) : hot ? RGB(215, 217, 220) : RGB(150, 152, 155));
@@ -1564,6 +1568,7 @@ static void Pref_LayoutUI(HWND p)
 		L.Next(rowPitch);
 	}
 
+	g_uiSplitY = L.y;	// everything from here down is the Display tab
 	L.Heading("Display");
 	{	// two columns, two items each, so the page keeps its height
 		const int colX[2] = { 40, 400 }, colW = 340;
@@ -1629,7 +1634,16 @@ static void Pref_LayoutUI(HWND p)
 		L.y += L.checkH + 4;
 		newCheck(IDC_PREF_SELOUTLINE, "Outline selected models");
 		check(IDC_PREF_SELOUTLINE, 0);
-		L.y += L.checkH;
+		L.Static(IDC_PREF_LABEL, "Player animation", colX[1], L.y, 104, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+		if (!GetDlgItem(p, IDC_PREF_PLAYERANIM))
+		{
+			HWND cb = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
+				0, 0, 10, 200, p, (HMENU)(INT_PTR)IDC_PREF_PLAYERANIM, g_qeglobals.d_hInstance, NULL);
+			SendMessage(cb, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+			Theme::DarkChild(cb, 0);
+		}
+		L.Place(IDC_PREF_PLAYERANIM, colX[1] + 108, 150);
+		L.y += L.rowH;
 	}
 	Pref_Tips(p, {
 		{ IDC_PREF_LAYOUT0, "Click a layout, then Apply or OK. View > Presets switches right away." },
@@ -1640,6 +1654,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_BOXES, "Entities show as boxes instead of their 3D models (lightest). Same as View > Toggle > Show Entities as Boxes." },
 		{ IDC_PREF_SELOUTLINE, "A selected entity model gets an orange outline (also seen through walls) and keeps its own colours. Off: the model is tinted the selection colour instead." },
 		{ IDC_PREF_ANIMMODELS, "Entity models play their animation in the 3D view. Same as View > Toggle > Animate Models." },
+		{ IDC_PREF_PLAYERANIM, "What player starts (and teleport exits) do in the 3D view while Animate models is on. None shows the still pose." },
 		{ IDC_PREF_MSAA, "Antialiasing smooths edges in the 3D view. It applies after a restart." },
 		{ IDC_COMBO_RENDERMODE, "How textures are filtered in the 3D view." },
 		{ IDC_PREF_ANISO, "Sharper textures at a slant. Off is fastest." },
@@ -1866,8 +1881,9 @@ static void Pref_LayoutFrame(HWND dlg)
 	HDC dc = GetDC(dlg);
 	HGDIOBJ old = SelectObject(dc, Theme::UIFont());
 	int tx = 8;
-	for (int i = 0; i < PREF_PAGES; i++)
+	for (int o = 0; o < PREF_PAGES; o++)
 	{
+		const int i = prefTabOrder[o];
 		SIZE sz;
 		GetTextExtentPoint32A(dc, prefTabNames[i], (int)strlen(prefTabNames[i]), &sz);
 		int tw = 10 + 16 + 6 + sz.cx + 14;
@@ -1877,6 +1893,46 @@ static void Pref_LayoutFrame(HWND dlg)
 	SelectObject(dc, old);
 	ReleaseDC(dlg, dc);
 	prefTabHot = -1;
+}
+
+// the UI page as two tabs: Rendering = the part above g_uiSplitY, Display = the part below, moved up to the top
+static void Pref_UISplit(bool display)
+{
+	struct item { HWND h; RECT r; };
+	static std::vector<item> items;
+	static HWND owner = NULL;
+	if (!hwndCfgUI || g_uiSplitY < 0)
+		return;
+	if (owner != hwndCfgUI)
+	{	// the layout as built, once per dialog
+		owner = hwndCfgUI;
+		items.clear();
+		for (HWND c = GetWindow(hwndCfgUI, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
+		{
+			if (!(GetWindowLong(c, GWL_STYLE) & WS_VISIBLE))
+				continue;
+			RECT r;
+			GetWindowRect(c, &r);
+			MapWindowPoints(NULL, hwndCfgUI, (POINT*)&r, 2);
+			items.push_back({ c, r });
+		}
+	}
+	int top = INT_MAX;
+	for (const item &it : items)
+		top = min(top, (int)it.r.top);
+	const int shift = g_uiSplitY + 12 - top;	// the Display heading lands where Rendering's is
+	for (const item &it : items)
+	{
+		const bool lower = it.r.top >= g_uiSplitY;
+		if (lower == display)
+		{
+			SetWindowPos(it.h, NULL, it.r.left, it.r.top - (display ? shift : 0), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+			ShowWindow(it.h, SW_SHOW);
+		}
+		else
+			ShowWindow(it.h, SW_HIDE);
+	}
+	InvalidateRect(hwndCfgUI, NULL, TRUE);
 }
 
 static void Pref_PlacePage(HWND page)
@@ -2042,6 +2098,8 @@ void WndCfg_ListSel(int idx)
 		UpdateWindow(hwndCfgEditor);
 		break;
 	case 1:
+	case 4:
+		Pref_UISplit(idx == 4);
 		ShowWindow(hwndCfgUI, SW_SHOWNORMAL);
 		UpdateWindow(hwndCfgUI);
 		break;
@@ -2112,6 +2170,18 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_SETCHECK, (ui.RadiantLights ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_SETCHECK, (ui.KeepLightModels ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_SETCURSEL, min(max(0, ui.ToolbarAlign), 2), 0);
+	{	// the list comes from the player model itself, so a mod's own model works too
+		extern std::vector<std::string> Brush_PlayerAnimNames();
+		SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_RESETCONTENT, 0, 0);
+		SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_ADDSTRING, 0, (LPARAM)"None");
+		std::vector<std::string> names = Brush_PlayerAnimNames();
+		if (names.empty())
+			names = { "axrun", "rockrun", "stand" };
+		for (const std::string &n : names)
+			SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_ADDSTRING, 0, (LPARAM)n.c_str());
+		int sel = (ui.PlayerAnim.empty() || ui.PlayerAnim == "none") ? 0 : (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)ui.PlayerAnim.c_str());
+		SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_SETCURSEL, sel < 0 ? 0 : sel, 0);
+	}
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ACTIVEFRAME, BM_SETCHECK, ui.ActiveViewFrame ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_PANELSDOCKED, BM_SETCHECK, ui.PanelsDocked ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgColor, IDC_CHECK_GRAYEDGES, BM_SETCHECK, (ui.GrayEdges ? BST_CHECKED : BST_UNCHECKED), 0);
@@ -2159,6 +2229,7 @@ void WndCfg_RestoreDefaults()
 		break;
 	}
 	case 1:
+	case 4:
 	{
 		qecfgUI_t ui;
 		Config::DefaultUI(ui);
@@ -2255,6 +2326,16 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.RadiantLights = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_GETCHECK, 0, 0);
 	cfgUI.KeepLightModels = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_GETCHECK, 0, 0);
 	cfgUI.ToolbarAlign = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_GETCURSEL, 0, 0)), 2);
+	{
+		const int sel = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_GETCURSEL, 0, 0);
+		char nm[64] = "none";	// an empty value would not survive the config file
+		if (sel >= 0)
+		{
+			if (sel > 0)
+				SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_GETLBTEXT, sel, (LPARAM)nm);
+			cfgUI.PlayerAnim = nm;
+		}
+	}
 	cfgUI.ActiveViewFrame = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ACTIVEFRAME, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.PanelsDocked = SendDlgItemMessage(hwndCfgUI, IDC_PREF_PANELSDOCKED, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.GrayEdges = SendDlgItemMessage(hwndCfgColor, IDC_CHECK_GRAYEDGES, BM_GETCHECK, 0, 0) == BST_CHECKED;
@@ -2774,6 +2855,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 				g_needApply = true;
 				return TRUE;
 			case IDC_PREF_TBALIGN:
+			case IDC_PREF_PLAYERANIM:
 			case IDC_PREF_NEWFORMAT:
 			case IDC_PREF_CLONEDIST:
 			case IDC_PREF_BACKUPS:
@@ -3035,6 +3117,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	for (auto &f : prefFilters)
 		SendDlgItemMessage(hwndCfgUI, IDC_COMBO_RENDERMODE, CB_ADDSTRING, 0, (LPARAM)f.name);
 	Pref_LayoutUI(hwndCfgUI);
+	Pref_UISplit(false);	// before the dialog fits its height to the tallest page
 
 
 	ShowWindow(hwndCfgUI, SW_HIDE);
