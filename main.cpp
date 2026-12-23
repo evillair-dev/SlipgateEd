@@ -248,6 +248,7 @@ void Main_Init()
 #endif
 		Main_MigrateOldFiles();
 		g_qeconfig.Load();	// first: Log::Init reads the LogConsole setting
+		g_cfgUI.EnhancedLighting = 0;	// Live Lighting always starts off (a weak GPU can freeze on it): F5 or Prefs turns it on for the session
 		Log::Init();
 		time(&lTime);
 		Log::Print(_S("%s\nSession Started: %s\n")<< g_qeAppName<< ctime(&lTime));
