@@ -4,7 +4,11 @@ All notable changes to SlipgateEd (formerly eQuakEd) are listed here, newest fir
 Betas are numbered `0.9.bN`; the first full release will be `1.0.0`.
 Betas 2 and 3 were built as `3.3.b2` and `3.3.b3` before the version scheme changed.
 
-## [0.9.b4] - In progress
+## [0.9.b6.5]
+
+See WhatsNew.txt for everything since 0.9.b4.
+
+## [0.9.b4]
 
 ### Added
 - **Blender-style pane UI:** rounded panes on a dark background, with the thin gaps between them acting as splitters. Panels have rounded tabs, and an optional orange outline marks the last view you clicked (Preferences > UI).

@@ -1088,8 +1088,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,9,0,6
- PRODUCTVERSION 0,9,0,6
+ FILEVERSION 0,9,6,5
+ PRODUCTVERSION 0,9,6,5
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -1107,13 +1107,13 @@ BEGIN
             VALUE "Comments", "Level Editing Software for id Software's Quake™"
             VALUE "CompanyName", "id Software"
             VALUE "FileDescription", "SlipgateEd"
-            VALUE "FileVersion", "0.9.b6"
+            VALUE "FileVersion", "0.9.b6.5"
             VALUE "InternalName", "SlipgateEd"
             VALUE "LegalCopyright", "Copyright © 1997-2020"
             VALUE "LegalTrademarks", "Quake™ 1996-2020"
             VALUE "OriginalFilename", "SlipgateEd.exe"
             VALUE "ProductName", "SlipgateEd"
-            VALUE "ProductVersion", "0.9.b6"
+            VALUE "ProductVersion", "0.9.b6.5"
         END
     END
     BLOCK "VarFileInfo"

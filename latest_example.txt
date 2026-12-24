@@ -1,4 +1,4 @@
-0.9.b6
+0.9.b6.5
 2026-12-20
 http://evillair.net/SlipgateEd/versions/
 Optional notes line

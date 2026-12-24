@@ -33,6 +33,12 @@ Windows (x64) only. Quake 1 only.
 - **Dark dockable UI:** split panes with layout presets, linkable 2D views, optional floating panel window, customizable toolbar.
 - **Compiler and map checker:** Build and Run (F9), Compile Only (F10), Check Map (leaks with pointfile viewer, off-grid points, solid entity checks with fixes).
 
+### Also in 0.9.b6.5
+- **Blocking out:** Repeat Transform (Ctrl+D), Clone Array, Random Scatter, working pivot (P), multi-face extrude, CSG Make Room and Intersect, grid down to 0.125.
+- **Texturing:** Unwrap lays arches and pipes out as one strip; Convert To for tool textures and func_detail.
+- **Finding your way:** Outliner (F3), named selection sets, 3D size readout.
+- **Compiled maps:** BSP Reference, BSP Debugger (vis), Show Portals, Compile Region Only, Import .bsp, Export OBJ.
+
 ## Screenshots
 
 | | |
@@ -48,6 +54,12 @@ Windows (x64) only. Quake 1 only.
 |---|---|
 | Build and Run / Compile Only | F9 / F10 |
 | Build Settings | Shift+F9 |
+| Outliner | F3 |
+| Grid smaller / larger (down to 0.125) | - / + |
+| Grid on faces | Shift+G |
+| Rotate / Rotate 45 | R / Alt+R |
+| Move / rotate gizmo (if enabled) | W |
+| Extrude faces (3D) or an edge (2D) | Ctrl+Shift+drag |
 | Live Lighting / .LIT Preview | F5 / F6 |
 | Clone selection (toward cursor) | Space |
 | Repeat the last move, rotate or clone | Ctrl+D |

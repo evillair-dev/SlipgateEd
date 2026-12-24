@@ -33,8 +33,8 @@ namespace
 	std::atomic<bool> g_busy(false);
 	HWND g_wnd = NULL;
 
-	// "0.9.b5" -> numbers {0,9}, beta 5 ; "1.0" -> numbers {1,0}, release
-	struct Ver { std::vector<int> n; bool beta = false; int b = 0; };
+	// "0.9.b6.5" -> numbers {0,9}, beta {6,5} ; "1.0" -> numbers {1,0}, release
+	struct Ver { std::vector<int> n, b; bool beta = false; };
 
 	Ver Parse(const std::string &s)
 	{
@@ -48,7 +48,7 @@ namespace
 				while (i < s.size() && isdigit((unsigned char)s[i]))
 					x = x * 10 + (s[i++] - '0');
 				if (v.beta)
-					v.b = x;
+					v.b.push_back(x);
 				else
 					v.n.push_back(x);
 			}
@@ -74,7 +74,7 @@ namespace
 		}
 		if (a.beta != b.beta)
 			return a.beta ? -1 : 1;		// a release beats a beta of the same number
-		return a.b == b.b ? 0 : (a.b > b.b ? 1 : -1);
+		return a.b == b.b ? 0 : (a.b > b.b ? 1 : -1);	// {6} < {6,5} < {7}
 	}
 
 	std::string Trim(std::string s)
