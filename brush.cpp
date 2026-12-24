@@ -421,7 +421,32 @@ void Brush::SnapPlanePoints()
 		return;
 
 	for (Face *f = faces; f; f = f->fnext)
-		f->plane.Snap();
+		f->plane.Snap(g_fineGeometry ? 0.125f : 1.0f);
+}
+
+/*
+==================
+DetectFineGeometry
+
+a map keeps its corners on whole units until something in it sits on an eighth: the grid is
+set below 1, or a loaded or pasted brush has such corners. then eighths are kept and saved
+==================
+*/
+void DetectFineGeometry(Brush &list)
+{
+	for (Brush *b = list.Next(); b != &list && !g_fineGeometry; b = b->Next())
+	{
+		if (b->owner && b->owner->IsPoint())
+			continue;
+		for (Face *f = b->faces; f; f = f->fnext)
+			for (int i = 0; i < 3; i++)
+				for (int k = 0; k < 3; k++)
+				{
+					const double v = f->plane.pts[i][k], e = v * 8;
+					if (fabs(v - floor(v + 0.5)) > 0.1 && fabs(e - floor(e + 0.5)) < 0.002)
+						g_fineGeometry = true;
+				}
+	}
 }
 
 /*
@@ -1033,7 +1058,7 @@ void Brush::Draw ()
 	// graybox: one grid texture for every brush face, bound once per brush
 	const bool gray = g_cfgUI.DrawMode == CD_GRAYBOX && !owner->IsPoint();
 	// a line per grid step (steps under 8 units would only shimmer, so they stop there)
-	const float gridInv = 1.0f / (float)max(g_qeglobals.d_nGridSize, 8);
+	const float gridInv = 1.0f / max(g_qeglobals.d_nGridSize, 8.0f);
 	if (gray)
 	{
 		extern unsigned g_grayGridTex;

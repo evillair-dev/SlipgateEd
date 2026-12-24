@@ -38,14 +38,14 @@ GridViewRenderer::DrawGrid
 void GridViewRenderer::DrawGrid()
 {
 	float	x, y, xb, xe, yb, ye;
-	int		majorSize;
+	float	majorSize;
 
 	glDisable(GL_TEXTURE_2D);
 	glDisable(GL_TEXTURE_1D);
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_BLEND);
 
-	majorSize = max(64, g_qeglobals.d_nGridSize);
+	majorSize = max(64.0f, g_qeglobals.d_nGridSize);
 
 	xb = max(vMins[gv.DimU()], g_map.regionMins[gv.DimU()]);
 	xb = majorSize * floor(xb / majorSize);
@@ -86,14 +86,14 @@ void GridViewRenderer::DrawGrid()
 			glBegin(GL_LINES);
 			for (x = xb; x < xe; x += g_qeglobals.d_nGridSize)
 			{
-				if (!((int)x & 63))
+				if (fmodf(x, 64) == 0)
 					continue;
 				glVertex2f(x, yb);
 				glVertex2f(x, ye);
 			}
 			for (y = yb; y < ye; y += g_qeglobals.d_nGridSize)
 			{
-				if (!((int)y & 63))
+				if (fmodf(y, 64) == 0)
 					continue;
 				glVertex2f(xb, y);
 				glVertex2f(xe, y);
@@ -458,8 +458,9 @@ void GridViewRenderer::DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds
 
 	vec3	vSize;
 	char	dimstr[128];
-	const char *g_pszDimStrings[] = { "x:%.f", "y:%.f", "z:%.f" };
-	const char *g_pszOrgStrings[] = { "(x:%.f  y:%.f)", "(x:%.f  z:%.f)", "(y:%.f  z:%.f)" };
+	// a map with corners on eighths shows them
+	const char *g_pszDimStrings[] = { g_fineGeometry ? "x:%.7g" : "x:%.f", g_fineGeometry ? "y:%.7g" : "y:%.f", g_fineGeometry ? "z:%.7g" : "z:%.f" };
+	const char *g_pszOrgStrings[] = { g_fineGeometry ? "(x:%.7g  y:%.7g)" : "(x:%.f  y:%.f)", g_fineGeometry ? "(x:%.7g  z:%.7g)" : "(x:%.f  z:%.f)", g_fineGeometry ? "(y:%.7g  z:%.7g)" : "(y:%.f  z:%.f)" };
 	float six, ten;
 
 	vSize = vMaxBounds - vMinBounds;

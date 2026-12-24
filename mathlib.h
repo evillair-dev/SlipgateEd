@@ -29,7 +29,12 @@ typedef glm::mat4	mat4;
 //========================================================================
 
 inline int qround(const float i, const int r) { return std::lroundf(i / r) * r; }
+inline float qround(const float i, const float r) { return std::roundf(i / r) * r; }
 inline int qround(const float i) { return std::lroundf(i); }
+
+// brush corners live on whole units, or on eighths once a map uses a grid below 1 (see DetectFineGeometry)
+inline bool g_fineGeometry = false;
+inline vec3 roundGeo(const vec3 &p) { return g_fineGeometry ? glm::round(p * 8.0f) / 8.0f : glm::round(p); }
 
 // lunaran: glm blows these defines away somehow
 inline int min(int a, int b) { if (a < b) return a; return b; }

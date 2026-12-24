@@ -762,7 +762,7 @@ bool ManipTool::NewStart3D(const mouseContext_t &mc)
 	}
 
 	float depth = g_qeglobals.d_v3WorkMax[newAxis] - g_qeglobals.d_v3WorkMin[newAxis];
-	newHeight = depth >= 1 ? depth : (float)g_qeglobals.d_nGridSize;
+	newHeight = depth >= min(1.0f, g_qeglobals.d_nGridSize) ? depth : (float)g_qeglobals.d_nGridSize;
 
 	ptDown = pointOnGrid(hit);
 	ptDown[newAxis] = newBase;
@@ -2687,7 +2687,7 @@ void ManipTool::ImgFrame(CameraView &v)
 		op = op | ImGuizmo::ROTATE_X | ImGuizmo::ROTATE_Y;
 	const ImGuizmo::MOVETYPE act = ImGuizmo::GetActiveHandleType(), hov = ImGuizmo::GetHoveredHandleType();
 	const bool rotType = (act >= ImGuizmo::MT_ROTATE_X && act <= ImGuizmo::MT_ROTATE_Z) || (act == ImGuizmo::MT_NONE && hov >= ImGuizmo::MT_ROTATE_X && hov <= ImGuizmo::MT_ROTATE_Z);
-	const float rstep = m->CtrlDown() ? 1.0f : 15.0f, g = (float)max(1, g_qeglobals.d_nGridSize);
+	const float rstep = m->CtrlDown() ? 1.0f : 15.0f, g = g_qeglobals.d_nGridSize;
 	float snap[3] = { g, g, g };
 	if (rotType)
 		snap[0] = snap[1] = snap[2] = rstep;

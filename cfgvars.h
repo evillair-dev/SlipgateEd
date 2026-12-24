@@ -12,7 +12,7 @@ struct qecfgUI_t
 	int		TextureMode;	// filtering: index into g_textureModes (GLTexture.cpp)
 	int		Anisotropy;		// 1 (off), 2, 4, 8 or 16
 	int		FieldOfView;	// 3D view, horizontal, degrees
-	int		GridSize;		// grid step, remembered between sessions
+	float	GridSize;		// grid step, remembered between sessions
 	int		FogOn;			// 3D fog, View > Toggle > Fog
 	int		FogDist;		// where the fog is solid, in units (when the map has no fog key)
 	int		EnhancedLighting;	// the toolbar toggle: the light preview, shadows and contrast only apply while on

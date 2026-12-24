@@ -172,7 +172,7 @@ namespace
 
 	float Grid()
 	{
-		return g_qeglobals.bGridSnap ? std::max(1.0f, (float)g_qeglobals.d_nGridSize) : 1.0f;
+		return g_qeglobals.bGridSnap ? g_qeglobals.d_nGridSize : 1.0f;
 	}
 
 	// the same seed gives the same spots, so the ghosts stand still and a bigger count only adds

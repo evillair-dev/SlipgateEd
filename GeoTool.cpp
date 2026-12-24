@@ -613,7 +613,7 @@ void GeoTool::GenerateHandles()
 			}
 			
 			// snap to integers, or else micro float differences keep dupes from collapsing
-			hIt->origin = glm::round(center / (float)hIt->numPoints);
+			hIt->origin = roundGeo(center / (float)hIt->numPoints);
 		}
 	}
 

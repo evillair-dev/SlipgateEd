@@ -87,6 +87,7 @@ void CmdPaste::Do_Impl()
 		CmdError("Couldn't paste from clipboard");
 	}
 
+	DetectFineGeometry(blist);
 	// (the next one is taken first, as worldspawn is deleted along the way)
 	for (Entity *ent = elist.Next(); ent != &elist; ent = enext)
 	{

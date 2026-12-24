@@ -474,12 +474,14 @@ void MapWriter::WriteBrush(Brush& b, std::ostream& out)
 void MapWriter::WriteFace(Face& f, std::ostream& out)
 {
 	int i;
+	const std::streamsize wholePrecision = out.precision(g_fineGeometry ? 9 : out.precision());	// 6 digits would cut 1024.125 short
 	for (i = 0; i < 3; i++)
-		if (g_cfgEditor.BrushPrecision)
+		if (g_cfgEditor.BrushPrecision || g_fineGeometry)
 			out << "( " << f.plane.pts[i][0] << " " << f.plane.pts[i][1] << " " << f.plane.pts[i][2] << " ) ";
 		else
 			out << "( " << lroundf(f.plane.pts[i][0]) << " " << lroundf(f.plane.pts[i][1]) << " " << lroundf(f.plane.pts[i][2]) << " ) ";
 
+	out.precision(wholePrecision);
 	out << (f.texdef.Name().empty() ? "unnamed" : f.texdef.Name());
 
 	if (g_map.valve220)

@@ -314,6 +314,12 @@ BEGIN
     END
     POPUP "&Grid"
     BEGIN
+        MENUITEM "Increase Grid Size\t+",       ID_GRID_INCREASE
+        MENUITEM "Decrease Grid Size\t-",       ID_GRID_DECREASE
+        MENUITEM SEPARATOR
+        MENUITEM "Grid 0.125",                  ID_GRID_0125
+        MENUITEM "Grid 0.25",                   ID_GRID_025
+        MENUITEM "Grid 0.5",                    ID_GRID_05
         MENUITEM "Grid 1\t&1",                  ID_GRID_1
         MENUITEM "Grid 2\t&2",                  ID_GRID_2
         MENUITEM "Grid 4\t&3",                  ID_GRID_4

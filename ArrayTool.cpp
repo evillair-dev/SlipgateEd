@@ -96,7 +96,7 @@ namespace
 		char buf[64];
 		GetDlgItemTextA(dlg, ID_COUNT + n, buf, sizeof(buf));
 		// 1 for the count, the grid size for the moves, 15 degrees for the turns
-		double v = atof(buf) + dir * (n == 0 ? 1.0 : n >= 4 ? 15.0 : (double)std::max(1, g_qeglobals.d_nGridSize));
+		double v = atof(buf) + dir * (n == 0 ? 1.0 : n >= 4 ? 15.0 : (double)g_qeglobals.d_nGridSize);
 		if (n == 0)
 			v = std::max(1.0, std::min((double)MAX_COPIES, v));
 		snprintf(buf, sizeof(buf), "%g", v);

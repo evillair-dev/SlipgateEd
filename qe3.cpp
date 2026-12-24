@@ -80,6 +80,7 @@ bool QE_LoadStartupMap()
 	// grid 64
 	g_qeglobals.d_nGridSize = 64;
 	g_cfgUI.GridSize = 64;
+	g_fineGeometry = false;
 	if (g_hwndMain)
 		SendMessage(g_hwndMain, WM_COMMAND, ID_GRID_64, 0);
 	return true;
@@ -225,9 +226,9 @@ void QE_Init ()
 	// initialize variables
 	g_qeglobals.d_nGridSize = 32;
 	{	// the grid from last time, if it's one of the steps on the Grid menu
-		static const int steps[] = { 1, 2, 4, 8, 16, 32, 64, 128, 256 };
-		static const int ids[] = { ID_GRID_1, ID_GRID_2, ID_GRID_4, ID_GRID_8, ID_GRID_16, ID_GRID_32, ID_GRID_64, ID_GRID_128, ID_GRID_256 };
-		for (int i = 0; i < 9; i++)
+		static const float steps[] = { 0.125f, 0.25f, 0.5f, 1, 2, 4, 8, 16, 32, 64, 128, 256 };
+		static const int ids[] = { ID_GRID_0125, ID_GRID_025, ID_GRID_05, ID_GRID_1, ID_GRID_2, ID_GRID_4, ID_GRID_8, ID_GRID_16, ID_GRID_32, ID_GRID_64, ID_GRID_128, ID_GRID_256 };
+		for (int i = 0; i < 12; i++)
 			if (steps[i] == g_cfgUI.GridSize)
 			{
 				g_qeglobals.d_nGridSize = steps[i];
@@ -349,7 +350,7 @@ bool QE_KeyDown(int key, int parms)
 			if (shift && ctrl)
 				g_texTool->RotateTexture(1);
 			else if (shift)
-				g_texTool->ShiftTexture(0, g_qeglobals.d_nGridSize);
+				g_texTool->ShiftTexture(0, (int)max(1.0f, g_qeglobals.d_nGridSize));
 			else if (ctrl)
 				g_texTool->ScaleTexture(0, 0.05f);
 			WndMain_UpdateWindows(W_SURF);
@@ -365,7 +366,7 @@ bool QE_KeyDown(int key, int parms)
 			if (shift && ctrl)
 				g_texTool->RotateTexture(-1);
 			else if (shift)
-				g_texTool->ShiftTexture(0, -g_qeglobals.d_nGridSize);
+				g_texTool->ShiftTexture(0, -(int)max(1.0f, g_qeglobals.d_nGridSize));
 			else if (ctrl)
 				g_texTool->ScaleTexture(0, -0.05f);
 			WndMain_UpdateWindows(W_SURF);
@@ -381,7 +382,7 @@ bool QE_KeyDown(int key, int parms)
 			if (shift && ctrl)
 				g_texTool->RotateTexture(15);
 			else if (shift)
-				g_texTool->ShiftTexture(g_qeglobals.d_nGridSize, 0);
+				g_texTool->ShiftTexture((int)max(1.0f, g_qeglobals.d_nGridSize), 0);
 			else if (ctrl)
 				g_texTool->ScaleTexture(0.05f, 0);
 			WndMain_UpdateWindows(W_SURF);
@@ -397,7 +398,7 @@ bool QE_KeyDown(int key, int parms)
 			if (shift && ctrl)
 				g_texTool->RotateTexture(-15);
 			else if (shift)
-				g_texTool->ShiftTexture(-g_qeglobals.d_nGridSize, 0);
+				g_texTool->ShiftTexture(-(int)max(1.0f, g_qeglobals.d_nGridSize), 0);
 			else if (ctrl)
 				g_texTool->ScaleTexture(-0.05f, 0);
 			WndMain_UpdateWindows(W_SURF);
@@ -578,73 +579,11 @@ bool QE_KeyDown(int key, int parms)
 		PostMessage(g_hwndMain, WM_COMMAND, ID_VIEW_CENTERONSELECTION, 0);
 		break;
 	case VK_MINUS:	// this may not function on non English keyboards
-	{
-		int i = g_qeglobals.d_nGridSize / 2;
-		switch (i)
-		{
-		case 1:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_1, 0);
-			break;
-		case 2:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_2, 0);
-			break;
-		case 4:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_4, 0);
-			break;
-		case 8:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_8, 0);
-			break;
-		case 16:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_16, 0);
-			break;
-		case 32:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_32, 0);
-			break;
-		case 64:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_64, 0);
-			break;
-		case 128:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_128, 0);
-			break;
-		default:
-			break;
-		}
-	}
-	break;
+		PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_DECREASE, 0);
+		break;
 	case VK_PLUS:	// sikk - GridSize Increase: This may not function on foreign keyboards (non English)
-	{
-		int i = g_qeglobals.d_nGridSize * 2;
-		switch (i)
-		{
-		case 2:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_2, 0);
-			break;
-		case 4:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_4, 0);
-			break;
-		case 8:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_8, 0);
-			break;
-		case 16:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_16, 0);
-			break;
-		case 32:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_32, 0);
-			break;
-		case 64:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_64, 0);
-			break;
-		case 128:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_128, 0);
-			break;
-		case 256:
-			PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_256, 0);
-			break;
-		default:
-			break;
-		}
-	}
-	break;
+		PostMessage(g_hwndMain, WM_COMMAND, ID_GRID_INCREASE, 0);
+		break;
 	case VK_F1:
 		PostMessage(g_hwndMain, WM_COMMAND, ID_HELP_HELP, 0);
 		break;

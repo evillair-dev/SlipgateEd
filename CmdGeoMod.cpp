@@ -104,7 +104,7 @@ void CmdGeoMod::SetPoint(Brush* br, const vec3 pt)
 	Mesh* m = EnsureMesh(br);
 
 	vec3 p;
-	p = glm::round(pt);
+	p = roundGeo(pt);
 	auto svert = vertMaster.begin();
 	while (svert != vertMaster.end())
 	{
@@ -136,7 +136,7 @@ void CmdGeoMod::SetPoints(Brush* br, const std::vector<vec3> &pts)
 	for (auto ptIt = pts.begin(); ptIt != pts.end(); ++ptIt)
 	{
 		vec3 p;
-		p = glm::round(*ptIt);
+		p = roundGeo(*ptIt);
 		auto svert = vertMaster.begin();
 		while (svert != vertMaster.end())
 		{
@@ -165,7 +165,7 @@ void CmdGeoMod::SetPoint(const vec3 pt, const std::vector<Brush*>& brList)
 		FinalizeBrushList();
 
 	vec3 p;
-	p = glm::round(pt);
+	p = roundGeo(pt);
 	auto svert = vertMaster.begin();
 	while (svert != vertMaster.end())
 	{
@@ -228,7 +228,7 @@ void CmdGeoMod::FinalizeBrushList()
 			Winding& w = f->GetWinding();
 			for (int i = 0; i < w.Count(); i++)
 			{
-				allverts.push_back(glm::round(w[i]->point));
+				allverts.push_back(roundGeo(w[i]->point));
 			}
 		}
 	}
@@ -760,7 +760,7 @@ CmdGeoMod::Polygon::Polygon(CmdGeoMod &gm, Face *f, Mesh *m) :
 	// so that all adjacent polygons have shared pointers to their shared vertices
 	for (int i = 0; i < w.Count(); i++)
 	{
-		pt = glm::round(w[i]->point);
+		pt = roundGeo(w[i]->point);
 		auto vert = std::find(gm.vertMaster.begin(), gm.vertMaster.end(), pt);
 		assert(vert != gm.vertMaster.end());
 		vertices.push_back(&(*vert));

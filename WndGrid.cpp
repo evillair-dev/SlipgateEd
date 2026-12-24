@@ -366,7 +366,7 @@ void WndGrid::MouseMoved(const int x, const int y, const int buttons)
 	if (!buttons || buttons ^ MK_RBUTTON)
 	{
 		gv->ScreenToWorldGrid(x, y, tdp);
-		sprintf(xystring, "xyz Coordinates: (%d %d %d)", (int)tdp[0], (int)tdp[1], (int)tdp[2]);
+		sprintf(xystring, "xyz Coordinates: (%.7g %.7g %.7g)", tdp[0], tdp[1], tdp[2]);
 		WndMain_Status(xystring, 0);
 	}
 

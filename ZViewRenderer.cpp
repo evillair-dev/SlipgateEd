@@ -75,7 +75,7 @@ void ZViewRenderer::DrawGrid()
 		glBegin(GL_LINES);
 		for (zz = zb; zz < ze; zz += g_qeglobals.d_nGridSize)
 		{
-			if (!((int)zz & 63))
+			if (fmodf(zz, 64) == 0)
 				continue;
 			glVertex2f(-w, zz);
 			glVertex2f(w, zz);

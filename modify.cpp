@@ -25,6 +25,7 @@
 #include "CmdCompound.h"
 #include "CmdPaste.h"
 #include "CmdBrushMod.h"
+#include "strlib.h"
 #include "CmdTranslate.h"
 #include "Repeat.h"
 #include "CmdPlaneBrush.h"
@@ -258,7 +259,7 @@ vertex edits land back on the grid. A brush that would collapse is left alone.
 class CmdSnapToGrid : public Command
 {
 public:
-	CmdSnapToGrid(int gridIn, int* snappedOut, int* failedOut) : Command("Snap to Grid"),
+	CmdSnapToGrid(float gridIn, int* snappedOut, int* failedOut) : Command("Snap to Grid"),
 		grid(gridIn > 0 ? gridIn : 1), pSnapped(snappedOut), pFailed(failedOut) {}
 	void UseBrush(Brush* b) { brushes.push_back(b); state = LIVE; }
 private:
@@ -266,7 +267,7 @@ private:
 	int snapped = 0, failed = 0;
 	CmdBrushMod cmdBM;
 	std::vector<Brush*> brushes;
-	int grid;
+	float grid;
 
 	bool SnapFace(Face* f)	// returns true if the plane changed
 	{
@@ -277,7 +278,7 @@ private:
 
 		std::vector<vec3> sp(n);
 		for (int i = 0; i < n; i++)
-			sp[i] = glm::round(w[i]->point / (float)grid) * (float)grid;
+			sp[i] = glm::round(w[i]->point / grid) * grid;
 
 		// the snapped triangle that best keeps the face's facing
 		dvec3 on = f->plane.normal;
@@ -291,7 +292,7 @@ private:
 					double d = fabs(DotProduct(c, on));
 					if (d > best) { best = d; bi = i; bj = j; bk = k; }
 				}
-		if (bi < 0 || best < 0.5)
+		if (bi < 0 || best < 0.5 * min(1.0f, grid * grid))
 			return false;
 
 		Plane p = f->plane;
@@ -371,7 +372,7 @@ void Modify::SnapToGrid()
 	g_cmdQueue.Complete(cmd);
 
 	if (snapped)
-		Log::Print(_S("Snapped %i brushes to grid %i\n") << snapped << g_qeglobals.d_nGridSize);
+		Log::Print(_S("Snapped %i brushes to grid %s\n") << snapped << strlib::FloatToStringNice(g_qeglobals.d_nGridSize, 3));
 	else
 		Log::Print("Selection is already on the grid\n");
 	if (failed)

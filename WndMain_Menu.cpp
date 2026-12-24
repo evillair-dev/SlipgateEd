@@ -965,6 +965,20 @@ LONG WINAPI WndMain_Command(
 	//===================================
 	// Grid Menu
 	//===================================
+	case ID_GRID_INCREASE:
+	case ID_GRID_DECREASE:
+	{	// one step along the sizes below
+		static const float steps[] = { 0.125f, 0.25f, 0.5f, 1, 2, 4, 8, 16, 32, 64, 128, 256 };
+		static const int ids[] = { ID_GRID_0125, ID_GRID_025, ID_GRID_05, ID_GRID_1, ID_GRID_2, ID_GRID_4, ID_GRID_8, ID_GRID_16, ID_GRID_32, ID_GRID_64, ID_GRID_128, ID_GRID_256 };
+		const float want = LOWORD(wParam) == ID_GRID_INCREASE ? g_qeglobals.d_nGridSize * 2 : g_qeglobals.d_nGridSize / 2;
+		for (int i = 0; i < 12; i++)
+			if (steps[i] == want)
+				SendMessage(g_hwndMain, WM_COMMAND, ids[i], 0);
+		break;
+	}
+	case ID_GRID_0125:
+	case ID_GRID_025:
+	case ID_GRID_05:
 	case ID_GRID_1:
 	case ID_GRID_2:
 	case ID_GRID_4:
@@ -974,6 +988,9 @@ LONG WINAPI WndMain_Command(
 	case ID_GRID_64:
 	case ID_GRID_128:
 	case ID_GRID_256:
+		CheckMenuItem(hMenu, ID_GRID_0125, MF_UNCHECKED);
+		CheckMenuItem(hMenu, ID_GRID_025, MF_UNCHECKED);
+		CheckMenuItem(hMenu, ID_GRID_05, MF_UNCHECKED);
 		CheckMenuItem(hMenu, ID_GRID_1, MF_UNCHECKED);
 		CheckMenuItem(hMenu, ID_GRID_2, MF_UNCHECKED);
 		CheckMenuItem(hMenu, ID_GRID_4, MF_UNCHECKED);
@@ -986,6 +1003,9 @@ LONG WINAPI WndMain_Command(
 
 		switch (LOWORD(wParam))
 		{
+		case ID_GRID_0125:	g_qeglobals.d_nGridSize = 0.125f;	break;
+		case ID_GRID_025:	g_qeglobals.d_nGridSize = 0.25f;	break;
+		case ID_GRID_05:	g_qeglobals.d_nGridSize = 0.5f;	break;
 		case ID_GRID_1:		g_qeglobals.d_nGridSize = 1;	break;
 		case ID_GRID_2:		g_qeglobals.d_nGridSize = 2;	break;
 		case ID_GRID_4:		g_qeglobals.d_nGridSize = 4;	break;
@@ -997,6 +1017,8 @@ LONG WINAPI WndMain_Command(
 		case ID_GRID_256:	g_qeglobals.d_nGridSize = 256;	break;
 		}
 
+		if (g_qeglobals.d_nGridSize < 1)
+			g_fineGeometry = true;	// this map now keeps corners on eighths
 		g_cfgUI.GridSize = g_qeglobals.d_nGridSize;
 		CheckMenuItem(hMenu, LOWORD(wParam), MF_CHECKED);
 		WndMain_UpdateWindows(W_XY | W_Z | W_CAMERA);

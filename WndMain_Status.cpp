@@ -61,7 +61,7 @@ void WndMain_UpdateGridStatusBar()
 {
 	char gridstatus[128] = "";
 
-	sprintf(gridstatus, "Grid Size: %d\tGrid Snap: %s\tTool: %s\tTexture Lock: %s\tCubic Clip: %d",
+	sprintf(gridstatus, "Grid Size: %g\tGrid Snap: %s\tTool: %s\tTexture Lock: %s\tCubic Clip: %d",
 		g_qeglobals.d_nGridSize,
 		g_qeglobals.bGridSnap ? "On" : "OFF",
 		Tool::stack.back()->modal ? Tool::stack.back()->name : "None",

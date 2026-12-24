@@ -1520,7 +1520,7 @@ INT_PTR CALLBACK KeylistDlgProc (
 			"Grid\r\n"
 			"============\r\n"
 			"1-9\tGrid size 1-256\r\n"
-			"- / +\tGrid smaller / larger\r\n"
+			"- / +\tGrid smaller / larger (down to 0.125)\r\n"
 			"0\tShow grid\r\n"
 			"Shift+G\tShow grid on faces\r\n"
 			"\r\n"

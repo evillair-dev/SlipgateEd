@@ -283,8 +283,8 @@ Brush *CmdBrushClip::RoundedCut(Brush *original, Brush *flatKept)
 		// cross section
 		{
 			// the grid only where it keeps the arc even, else whole units
-			const vec3 g = glm::round(pointOnGrid(p));
-			p = (glm::length(g - p) < 0.04f * 0.5f * (reach[0] + reach[1])) ? g : glm::round(p);
+			const vec3 g = roundGeo(pointOnGrid(p));
+			p = (glm::length(g - p) < 0.04f * 0.5f * (reach[0] + reach[1])) ? g : roundGeo(p);
 		}
 		p -= along * glm::dot(along, p - v0);
 
@@ -394,8 +394,8 @@ void CmdBrushClip::InwardCut(Brush *original, Brush *flatKept, std::vector<Brush
 		const float r = e.reach[1] + (e.reach[0] - e.reach[1]) * t;
 		vec3 p = e.v0 + u * r;
 
-		const vec3 g = glm::round(pointOnGrid(p));
-		p = (glm::length(g - p) < 0.04f * 0.5f * (e.reach[0] + e.reach[1])) ? g : glm::round(p);
+		const vec3 g = roundGeo(pointOnGrid(p));
+		p = (glm::length(g - p) < 0.04f * 0.5f * (e.reach[0] + e.reach[1])) ? g : roundGeo(p);
 		p -= e.along * glm::dot(e.along, p - e.v0);
 		if (glm::length(p - pts.back()) > 0.5f)
 			pts.push_back(p);

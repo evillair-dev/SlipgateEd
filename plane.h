@@ -30,7 +30,7 @@ public:
 	bool		Make();
 	void		Flip();
 	void		Translate(const vec3 move);
-	void		Snap(int increment = 1);
+	void		Snap(float increment = 1);
 	//winding_t	*BasePoly();
 	vec3		GetTextureAxis(vec3 &xv, vec3 &yv) const;
 	dvec3		GetTextureAxis(dvec3 &xv, dvec3 &yv) const;

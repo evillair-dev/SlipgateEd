@@ -418,7 +418,7 @@ namespace
 			}
 	}
 
-	bool OnGrid(float v) { return fabsf(v - floorf(v + 0.5f)) < 0.01f; }
+	bool OnGrid(float v) { if (g_fineGeometry) v *= 8; return fabsf(v - floorf(v + 0.5f)) < 0.01f; }
 
 	// one undo step for the snap fix: the brush's faces are swapped for the snapped ones
 	class CmdSnapFix : public Command
@@ -448,13 +448,13 @@ namespace
 			Winding &w = f->GetWinding();
 			std::vector<vec3> v;
 			for (int i = 0; i < w.Count(); i++)
-				v.push_back(glm::floor(vec3(w.Vertex(i)->point) + vec3(0.5f)));
+				v.push_back(roundGeo(vec3(w.Vertex(i)->point)));
 			P3 q;
 			bool found = false;
 			for (size_t i = 0; i + 2 < v.size() + 0 && !found; i++)
 				for (size_t j = i + 1; j < v.size() && !found; j++)
 					for (size_t k = j + 1; k < v.size() && !found; k++)
-						if (glm::length(glm::cross(v[i] - v[j], v[k] - v[j])) > 0.5f)
+						if (glm::length(glm::cross(v[i] - v[j], v[k] - v[j])) > (g_fineGeometry ? 0.01f : 0.5f))
 						{
 							q.p[0] = v[i]; q.p[1] = v[j]; q.p[2] = v[k];
 							found = true;

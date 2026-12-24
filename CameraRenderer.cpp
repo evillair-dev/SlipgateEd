@@ -1118,7 +1118,7 @@ void CameraRenderer::DrawFaceGrid(Brush *pList)
 		return;
 
 	const vec3 eye = cv.GetOrigin();
-	const int step = std::max(g_qeglobals.d_nGridSize, 1);
+	const float step = g_qeglobals.d_nGridSize;
 	// the grid fades out gradually from 768 units and is gone at 2048
 	const float farthest = 2048.0f;
 

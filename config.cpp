@@ -33,7 +33,7 @@ ConfigVarInt	cfgv_RenderMode(g_cfgUI.TextureMode, "TextureMode", 1);	// pixelate
 ConfigVarInt	cfgv_Anisotropy(g_cfgUI.Anisotropy, "Anisotropy", 1);
 ConfigVarInt	cfgv_FieldOfView(g_cfgUI.FieldOfView, "FieldOfView", 90);
 ConfigVarInt	cfgv_ShadeStrength(g_cfgUI.ShadeStrength, "ShadeStrength", 50);
-ConfigVarInt	cfgv_GridSize(g_cfgUI.GridSize, "GridSize", 32);
+ConfigVarFloat	cfgv_GridSize(g_cfgUI.GridSize, "GridSize", 32);
 ConfigVarInt	cfgv_FogOn(g_cfgUI.FogOn, "FogOn", 0);
 ConfigVarInt	cfgv_FogDist(g_cfgUI.FogDist, "FogDist", 2048);
 ConfigVarInt	cfgv_EnhancedLighting(g_cfgUI.EnhancedLighting, "EnhancedLighting", 0);	// off for new installs: a weak GPU froze on it

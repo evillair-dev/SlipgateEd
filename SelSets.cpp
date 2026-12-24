@@ -395,22 +395,27 @@ namespace
 		return DefSubclassProc(wnd, msg, wParam, lParam);
 	}
 
+	void PaintBox(HWND wnd, HDC dc)
+	{
+		RECT r;
+		GetClientRect(wnd, &r);
+		Theme::Fill(dc, r, Theme::Panel);
+		InflateRect(&r, 0, -3);
+		Theme::Fill(dc, r, Theme::Field);
+		Theme::Chevron(dc, r.right - ARROW / 2 - 1, (r.top + r.bottom) / 2, Theme::Text, 3);
+	}
+
 	LRESULT CALLBACK BoxProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	{
 		switch (msg)
 		{
-		case WM_ERASEBKGND:
+		case WM_ERASEBKGND:	// drawn here too: at startup the first WM_PAINT waits for the map to load, and the box stayed white
+			PaintBox(wnd, (HDC)wParam);
 			return 1;
 		case WM_PAINT:
 		{
 			PAINTSTRUCT ps;
-			HDC dc = BeginPaint(wnd, &ps);
-			RECT r;
-			GetClientRect(wnd, &r);
-			Theme::Fill(dc, r, Theme::Panel);
-			InflateRect(&r, 0, -3);
-			Theme::Fill(dc, r, Theme::Field);
-			Theme::Chevron(dc, r.right - ARROW / 2 - 1, (r.top + r.bottom) / 2, Theme::Text, 3);
+			PaintBox(wnd, BeginPaint(wnd, &ps));
 			EndPaint(wnd, &ps);
 			return 0;
 		}
@@ -477,6 +482,7 @@ HWND SelSets::CreateBox(HWND parent, HINSTANCE inst, int height, int &width)
 		WNDCLASSA wc = {};
 		wc.lpfnWndProc = BoxProc;
 		wc.hInstance = inst;
+		wc.hbrBackground = Theme::Brush(Theme::Field);
 		wc.lpszClassName = "sgeSelSets";
 		RegisterClassA(&wc);
 		registered = true;

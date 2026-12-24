@@ -5023,6 +5023,8 @@ void WndMain_Create()
 	}
 
 	ShowWindow(g_hwndMain, SW_SHOWMAXIMIZED);	// sikk - changed from "SW_SHOWDEFAULT" (personal preference)
+	if (g_hwndRebar)	// the toolbars draw now, not after the views and the map have loaded
+		RedrawWindow(g_hwndRebar, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 
 	WndMain_CreateViews();
 }

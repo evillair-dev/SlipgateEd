@@ -103,6 +103,7 @@ void CmdImportMap::Do_Impl()
 	// <---sikk
 
 	g_map.LoadFromFile(filename, elist, blist);
+	DetectFineGeometry(blist);
 
 	// list all the unique target/targetname values in the current map
 	if (adjusttargets)

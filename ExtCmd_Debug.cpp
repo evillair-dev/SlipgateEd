@@ -56,7 +56,7 @@ static void DumpSelection()
 	out += std::string("SlipgateEd ") + QE_VERSION_STRING + "\n";
 	out += "map: " + (g_map.name.empty() ? std::string("(unnamed)") : g_map.name)
 		+ (g_map.valve220 ? " [valve220]" : " [quake]") + "\n";
-	snprintf(b, sizeof(b), "brushes %d, entities %d, textures %d, grid %d, undo %s, redo %s\n",
+	snprintf(b, sizeof(b), "brushes %d, entities %d, textures %d, grid %g, undo %s, redo %s\n",
 		g_map.numBrushes, g_map.numEntities, g_map.numTextures, g_qeglobals.d_nGridSize,
 		g_cmdQueue.CanUndo() ? "yes" : "no", g_cmdQueue.CanRedo() ? "yes" : "no");
 	out += b;

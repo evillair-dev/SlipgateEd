@@ -365,6 +365,8 @@ bool Map::Load(const std::string& filename, const std::string& contentFrom)
 	Groups::AfterLoad(*this);
 
 	// must be known before the faces are built
+	g_fineGeometry = g_qeglobals.d_nGridSize < 1;
+	DetectFineGeometry(brActive);
 	valve220 = world->GetKeyValueInt("mapversion") == 220;
 	for (Brush* b = brActive.Next(); b != &brActive && !valve220; b = b->Next())
 		for (Face* f = b->faces; f; f = f->fnext)
@@ -702,6 +704,7 @@ void Map::Free()
 	CamBookmarks::Clear();		// the next map brings its own
 	SelSets::Clear();
 	valve220 = false;
+	g_fineGeometry = g_qeglobals.d_nGridSize < 1;
 	g_cfgUI.ViewFilter &= ~BFL_ISOLATED;
 	Pointfile_Clear();
 	targetGraph.Clear();
@@ -935,6 +938,7 @@ bool Map::LoadBetween(const std::string& buf)
 	}
 
 	elist.MergeListIntoList(&entities);
+	DetectFineGeometry(blist);
 	blist.MergeListIntoList(g_brSelectedBrushes);	// select copied stuff	
 
 	for (Brush* b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())

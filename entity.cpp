@@ -191,8 +191,8 @@ Entity::SetKeyValueIVector
 */
 void Entity::SetKeyValueIVector(const std::string& key, const vec3 vec)
 {
-	vec3 iv = glm::round(vec);
-	SetKeyValue(key, strlib::VecToStringNice(iv, 0));
+	vec3 iv = roundGeo(vec);
+	SetKeyValue(key, strlib::VecToStringNice(iv, g_fineGeometry ? 3 : 0));
 }
 
 /*
@@ -495,7 +495,7 @@ void Entity::Transform(mat4 mat)
 {
 	vec3 origin;
 	origin = mat * glm::vec4(GetOrigin(), 1);
-	origin = glm::round(origin);
+	origin = roundGeo(origin);
 	SetOrigin(origin);
 }
 

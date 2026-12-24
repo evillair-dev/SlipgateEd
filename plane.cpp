@@ -110,7 +110,7 @@ bool Plane::FromPoints(const vec3 p0, const vec3 p1, const vec3 p2)
 
 	pNorm = CrossProduct(dvec3(p0) - dvec3(p1), dvec3(p2) - dvec3(p1));
 
-	if (VectorNormalize(pNorm) < 0.1)
+	if (VectorNormalize(pNorm) < (g_fineGeometry ? 0.005 : 0.1))
 		return false;
 
 	normal = pNorm;
@@ -190,7 +190,7 @@ bool Plane::Make()
 	vec3 norm;
 	norm = CrossProduct(pts[0] - pts[1], pts[2] - pts[1]);
 
-	if (VectorCompare(norm, vec3(0)) || VectorNormalize(norm) < 0.05f)
+	if (VectorCompare(norm, vec3(0)) || VectorNormalize(norm) < (g_fineGeometry ? 0.005f : 0.05f))
 	{
 		Log::Warning("Brush plane with no normal");
 		return false;
@@ -236,11 +236,11 @@ void Plane::Translate(const vec3 move)
 Plane::Snap
 =================
 */
-void Plane::Snap(int increment)
+void Plane::Snap(float increment)
 {
 	for (int i = 0; i < 3; i++)
 	{
-		pts[i] = glm::floor(pts[i] / (float)increment + vec3(0.5)) * (float)increment;
+		pts[i] = glm::floor(pts[i] / increment + vec3(0.5)) * increment;
 	}
 	Make();
 }

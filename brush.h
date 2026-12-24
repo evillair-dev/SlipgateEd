@@ -84,6 +84,8 @@ public:
 
 };
 
+void DetectFineGeometry(Brush &list);	// sets g_fineGeometry if a brush has corners on eighths of a unit
+
 class _brush_ent_accessor
 {
 	friend Entity;

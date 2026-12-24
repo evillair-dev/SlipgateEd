@@ -336,7 +336,7 @@ void SelectTool::DragFaceDist(float dist)
 		s_label[0] = 0;
 		const float g = (float)g_qeglobals.d_nGridSize;
 		float dd = roundf(dist / g) * g;
-		if (dd > 0.5f)
+		if (dd > g * 0.5f)
 			newBrushes = ExtrudeFaces(dd);
 		if (!newBrushes.empty())
 		{
@@ -372,7 +372,8 @@ void SelectTool::DragFaceDist(float dist)
 			if (!fp.empty())
 				mid /= (float)fp.size();
 		}
-		if (height > 0.5f)
+		const float least = min(0.5f, g_qeglobals.d_nGridSize * 0.5f);
+		if (height > least)
 		{
 			newBrush = Extrude(delta);
 			if (newBrush)
@@ -381,10 +382,10 @@ void SelectTool::DragFaceDist(float dist)
 				s_labelPos = mid + grabNormal * height;
 			}
 		}
-		else if (height < -0.5f && dragFace->owner)
+		else if (height < -least && dragFace->owner)
 		{	// dragging inward: the brush is cut in two at that depth (shown as the face moved in)
 			float room = BrushDepthAlong(dragFace->owner, grabNormal, vec3(dragFace->plane.pts[0]));
-			if (-height < room - 0.5f)
+			if (-height < room - least)
 			{
 				sliceDepth = -height;
 				sprintf(s_label, "-%g", sliceDepth);
@@ -511,7 +512,7 @@ one brush per face: a curved band isn't convex
 std::vector<Brush*> SelectTool::ExtrudeFaces(float d)
 {
 	typedef std::array<long long, 3> Key;
-	auto keyOf = [](const vec3 &p) { return Key{ llroundf(p.x * 100), llroundf(p.y * 100), llroundf(p.z * 100) }; };
+	auto keyOf = [](const vec3 &p) { return Key{ llroundf(p.x * 64), llroundf(p.y * 64), llroundf(p.z * 64) }; };
 	const float grid = (float)g_qeglobals.d_nGridSize;
 
 	struct Piece { Face *f; std::vector<vec3> pts; std::vector<Key> keys; vec3 n; };

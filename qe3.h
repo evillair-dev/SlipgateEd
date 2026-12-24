@@ -43,7 +43,7 @@
 typedef struct
 {
 	bool		d_bShowGrid;
-	int			d_nGridSize;
+	float		d_nGridSize;	// 0.125 to 256
 	bool		bGridSnap;
 
 	vec3		d_v3WorkMin, 			// defines the boundaries of the current work area, used to guess

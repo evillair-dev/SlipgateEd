@@ -112,7 +112,7 @@ void CmdClone::Clone(const std::vector<Brush*>& set, const mat4 mat, float yaw)
 		{
 			if (e->brushes.ENext() == &e->brushes)
 			{	// a fresh copy has no marker brush yet: move the origin key, then build it
-				vec3 org = glm::round(vec3(mat * glm::vec4(b->owner->GetOrigin(), 1)));
+				vec3 org = roundGeo(vec3(mat * glm::vec4(b->owner->GetOrigin(), 1)));
 				e->SetKeyValueIVector("origin", org);
 				e->MakeBrush();
 			}
