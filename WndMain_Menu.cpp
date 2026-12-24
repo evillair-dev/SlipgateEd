@@ -876,6 +876,12 @@ LONG WINAPI WndMain_Command(
 	case ID_SELECTION_CSGHOLLOWNOOVERLAP:
 		CSG::Hollow(true);
 		break;
+	case ID_SELECTION_CSGROOM:
+		CSG::MakeRoom();
+		break;
+	case ID_SELECTION_CSGINTERSECT:
+		CSG::Intersect();
+		break;
 	case ID_EDIT_PASTEATPOINTER:
 		if (!g_wndEntity->TryPaste())
 			Modify::PasteAtPointer();
@@ -1098,6 +1104,15 @@ LONG WINAPI WndMain_Command(
 	case ID_REGION_SETSELECTION:
 		g_map.RegionSelectedBrushes();
 		break;
+	case ID_REGION_COMPILE:
+		g_map.regionCompile ^= true;
+		if (!g_map.regionCompile)
+			Log::Print("Compile Region Only is off: Build compiles the whole map.\n");
+		else if (g_map.regionActive)
+			Log::Print("Compile Region Only is on: Build compiles just the region, as <map name>_region.bsp.\n");
+		else
+			Log::Print("Compile Region Only is on. No region is set yet, so Build still compiles the whole map.\n");
+		break;
 
 
 	//===================================
@@ -1185,6 +1200,8 @@ void WndMain_UpdateMenuFilters(HMENU hMenu)
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPNAMES, g_cfgUI.ShowGroupNames);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWGROUPWIRE, g_cfgUI.ShowGroupWire);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWNOTES, g_cfgUI.ShowNotes);
+	WndMain_CheckMenuItem(hMenu, ID_REGION_COMPILE, g_map.regionCompile);
+	EnableMenuItem(hMenu, ID_SELECTION_CSGINTERSECT, Selection::NumBrushes() > 1 ? MF_ENABLED : MF_GRAYED);
 	WndMain_CheckMenuItem(hMenu, ID_HELP_UPDATE_STARTUP, g_cfgUI.UpdateCheck);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMONSTERHULLS, g_cfgUI.ShowMonsterHulls);
 	EnableMenuItem(hMenu, ID_ARRAY_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);

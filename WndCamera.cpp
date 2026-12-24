@@ -590,8 +590,10 @@ void WndCamera::DoPopupMenu(int x, int y)
 			HMENU csgMenu = CreatePopupMenu();
 			AppendMenuA(csgMenu, MF_STRING, ID_SELECTION_CSGHOLLOW, "Hollow\tAlt+H");
 			AppendMenuA(csgMenu, MF_STRING, ID_SELECTION_CSGHOLLOWNOOVERLAP, "Hollow (No Overlap)\tAlt+Shift+H");
+			AppendMenuA(csgMenu, MF_STRING, ID_SELECTION_CSGROOM, "Make Room");
 			AppendMenuA(csgMenu, MF_STRING, ID_SELECTION_CSGSUBTRACT, "Subtract\tAlt+S");
 			AppendMenuA(csgMenu, on(Selection::NumBrushes() > 1), ID_SELECTION_CSGMERGE, "Merge\tM");
+			AppendMenuA(csgMenu, on(Selection::NumBrushes() > 1), ID_SELECTION_CSGINTERSECT, "Intersect");
 			AppendMenuA(menu, MF_POPUP, (UINT_PTR)csgMenu, "CSG");
 		}
 		HMENU convMenu = CreatePopupMenu();

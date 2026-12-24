@@ -252,8 +252,10 @@ BEGIN
         BEGIN
             MENUITEM "CSG &Hollow\tAlt+H",          ID_SELECTION_CSGHOLLOW
             MENUITEM "CSG Hollow (&No Overlap)\tAlt+Shift+H", ID_SELECTION_CSGHOLLOWNOOVERLAP
+            MENUITEM "CSG Make &Room",              ID_SELECTION_CSGROOM
             MENUITEM "CSG &Subtract\tAlt+S",        ID_SELECTION_CSGSUBTRACT
             MENUITEM "CSG &Merge\tM",               ID_SELECTION_CSGMERGE
+            MENUITEM "CSG &Intersect",              ID_SELECTION_CSGINTERSECT
         END
         POPUP "Con&vert To"
         BEGIN
@@ -360,6 +362,8 @@ BEGIN
         MENUITEM "Set YZ\tAlt+Y",               ID_REGION_SETYZ
         MENUITEM "Set &Brush\tAlt+B",           ID_REGION_SETBRUSH
         MENUITEM "Set Brush &Tall",             ID_REGION_SETTALLBRUSH
+        MENUITEM SEPARATOR
+        MENUITEM "&Compile Region Only",        ID_REGION_COMPILE
     END
     POPUP "&Window"
     BEGIN
@@ -440,8 +444,10 @@ BEGIN
         BEGIN
             MENUITEM "CSG Hollow",                  ID_SELECTION_CSGHOLLOW
             MENUITEM "CSG Hollow (No Overlap)",     ID_SELECTION_CSGHOLLOWNOOVERLAP
+            MENUITEM "CSG Make Room",               ID_SELECTION_CSGROOM
             MENUITEM "CSG Subtract",                ID_SELECTION_CSGSUBTRACT
             MENUITEM "CSG Merge",                   ID_SELECTION_CSGMERGE
+            MENUITEM "CSG Intersect",               ID_SELECTION_CSGINTERSECT
         END
         POPUP "Con&vert To"
         BEGIN
@@ -488,6 +494,8 @@ BEGIN
             MENUITEM "Set YZ",                      ID_REGION_SETYZ
             MENUITEM "Set &Brush",                  ID_REGION_SETBRUSH
             MENUITEM "Set Brush &Tall",             ID_REGION_SETTALLBRUSH
+            MENUITEM SEPARATOR
+            MENUITEM "&Compile Region Only",        ID_REGION_COMPILE
         END
         MENUITEM SEPARATOR
         MENUITEM "Create Brush Entity",         ID_MENU_CREATEBRUSHENTITY

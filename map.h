@@ -52,6 +52,7 @@ public:
 
 	vec3		regionMins, regionMaxs;
 	bool		regionActive;
+	bool		regionCompile = false;	// Region > Compile Region Only: Build leaves the rest of the map out
 
 	// WHOLE SCENE
 	clock_t		autosaveTime; // why is this here

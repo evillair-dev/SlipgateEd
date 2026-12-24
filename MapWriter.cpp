@@ -13,9 +13,12 @@
 #include "Layers.h"
 #include "Groups.h"
 #include "Notes.h"
+#include "CameraView.h"
 
 #include <fstream>
 #include <algorithm>
+#include <map>
+#include <set>
 
 // TODO: something better than ostringstream
 
@@ -87,6 +90,244 @@ void MapWriter::WriteMap(Map& map, std::ostream& out, const int subset)
 		WritePartialEntity(*e, map, out, b, count);
 	}
 }
+
+// ----------------------------------------------------------------
+// region compile
+
+// a player standing at org touches none of these brushes
+static bool Region_PlayerFits(const std::vector<Brush*> &solids, const vec3 &org)
+{
+	const dvec3 center = dvec3(org) + dvec3(0, 0, 4), half(16, 16, 28);	// the player's box: -16 -16 -24 to 16 16 32
+	for (Brush *b : solids)
+	{
+		bool clear = false;
+		for (Face *f = b->faces; f && !clear; f = f->fnext)
+		{
+			const dvec3 &n = f->plane.normal;
+			clear = DotProduct(center, n) - f->plane.dist >= fabs(n[0]) * half[0] + fabs(n[1]) * half[1] + fabs(n[2]) * half[2];
+		}
+		if (!clear)
+			return false;
+	}
+	return true;
+}
+
+// the free spot nearest to want, inside the box
+static bool Region_FindStart(const std::vector<Brush*> &solids, const vec3 &mins, const vec3 &maxs, const vec3 &want, vec3 &org)
+{
+	const vec3 lo = mins + vec3(17, 17, 25), hi = maxs - vec3(17, 17, 33);
+	int count[3];
+	for (int i = 0; i < 3; i++)
+	{
+		if (hi[i] < lo[i])
+			return false;	// too tight for a player
+		count[i] = min(16, (int)((hi[i] - lo[i]) / 32) + 1);
+	}
+	bool inside = true;
+	for (int i = 0; i < 3; i++)
+		inside = inside && want[i] >= lo[i] && want[i] <= hi[i];
+	org = glm::round(want);
+	if (inside && Region_PlayerFits(solids, org))
+		return true;
+
+	std::vector<std::pair<float, vec3>> spots;
+	for (int x = 0; x < count[0]; x++) for (int y = 0; y < count[1]; y++) for (int z = 0; z < count[2]; z++)
+	{
+		const int at[3] = { x, y, z };
+		vec3 p;
+		for (int i = 0; i < 3; i++)
+			p[i] = floorf(count[i] == 1 ? (lo[i] + hi[i]) * 0.5f : lo[i] + (hi[i] - lo[i]) * at[i] / (count[i] - 1));
+		const vec3 d = p - want;
+		spots.push_back({ DotProduct(d, d), p });
+	}
+	std::sort(spots.begin(), spots.end(), [](const std::pair<float, vec3> &a, const std::pair<float, vec3> &b) { return a.first < b.first; });
+	for (auto &s : spots)
+		if (Region_PlayerFits(solids, s.second))
+		{
+			org = s.second;
+			return true;
+		}
+	return false;
+}
+
+static std::string Region_Lower(std::string s)
+{
+	for (char &c : s) c = (char)tolower((unsigned char)c);
+	return s;
+}
+
+// what the box is made of: the map's sky if it has one, else the region's most used wall texture
+static std::string Region_BoxTexture(Map& map, const std::vector<Brush*> &world)
+{
+	for (Brush *b = map.world->brushes.ENext(); b != &map.world->brushes; b = b->ENext())
+		for (Face *f = b->faces; f; f = f->fnext)
+			if (!Region_Lower(f->texdef.Name()).compare(0, 3, "sky"))
+				return f->texdef.Name();
+
+	std::map<std::string, int> used;
+	for (Brush *b : world)
+		for (Face *f = b->faces; f; f = f->fnext)
+		{
+			const std::string n = Region_Lower(f->texdef.Name());
+			if (n.empty() || n[0] == '*' || n[0] == '{' || n == "none" || n == "clip" || n == "trigger" || !n.compare(0, 4, "hint") || !n.compare(0, 4, "skip"))
+				continue;
+			used[f->texdef.Name()]++;
+		}
+	std::string best = "skip";
+	int most = 0;
+	for (auto &u : used)
+		if (u.second > most)
+		{
+			most = u.second;
+			best = u.first;
+		}
+	return best;
+}
+
+bool MapWriter::WriteRegion(Map& map, std::ostream& out, const vec3 *start, int startYaw, std::string &info)
+{
+	std::set<Brush*> in;
+	for (Brush *list : { &map.brActive, &g_brSelectedBrushes })
+		for (Brush *b = list->Next(); b != list; b = b->Next())
+			in.insert(b);
+
+	writeLayers = false;	// layers and groups mean nothing to the compiler, their brushes are plain world brushes
+
+	std::vector<Brush*> world, solids;
+	std::vector<std::pair<Entity*, std::vector<Brush*>>> brushEnts;
+	std::vector<Entity*> pointEnts;
+	vec3 mins(99999), maxs(-99999);
+	auto grow = [&](Brush *b) { mins = glm::min(mins, b->mins); maxs = glm::max(maxs, b->maxs); };
+
+	for (Brush *b = map.world->brushes.ENext(); b != &map.world->brushes; b = b->ENext())
+		if (in.count(b) && !Layers::IsOmitted(b->layer))
+		{
+			world.push_back(b);
+			grow(b);
+		}
+	for (Entity *e = map.entities.Next(); e != &map.entities; e = e->Next())
+	{
+		if (Layers::IsOmitted(Layers::EntityLayer(e)) || Notes::IsNote(e))
+			continue;
+		std::vector<Brush*> own;
+		for (Brush *b = e->brushes.ENext(); b != &e->brushes; b = b->ENext())
+			if (in.count(b))
+				own.push_back(b);
+		if (own.empty())
+			continue;
+		for (Brush *b : own)
+			grow(b);
+		if (e->IsPoint())
+			pointEnts.push_back(e);
+		else
+			brushEnts.push_back({ e, own });
+	}
+	if (world.empty() && brushEnts.empty())
+	{
+		info = "There are no brushes in the region.\n";
+		return false;
+	}
+
+	// the box: around what's in the region, but no bigger than the region (a long floor may stick out of it)
+	for (int i = 0; i < 3; i++)
+	{
+		mins[i] = floorf(max(mins[i], map.regionMins[i]));
+		maxs[i] = ceilf(min(maxs[i], map.regionMaxs[i]));
+		if (maxs[i] - mins[i] < 1)
+		{
+			info = "The region is empty.\n";
+			return false;
+		}
+	}
+
+	for (Brush *b : world)
+	{
+		const std::string n = b->faces ? Region_Lower(b->faces->texdef.Name()) : std::string();
+		if (n.compare(0, 4, "hint") && n != "trigger")
+			solids.push_back(b);
+	}
+	for (auto &be : brushEnts)
+		if (be.first->GetKeyValue("classname").compare(0, 8, "trigger_"))
+			solids.insert(solids.end(), be.second.begin(), be.second.end());
+
+	OpenEntity(*map.world, out);
+	writtenEntBrushes = 0;
+	for (Brush *b : world)
+		WriteBrush(*b, out);
+
+	TexDef td;
+	td.SetTemp(Region_BoxTexture(map, world));
+	const float thick = 16;
+	for (int axis = 0; axis < 3; axis++)
+		for (int side = 0; side < 2; side++)
+		{	// each wall reaches over the edges of the others
+			vec3 lo = mins - vec3(thick), hi = maxs + vec3(thick);
+			if (side)
+				lo[axis] = maxs[axis];
+			else
+				hi[axis] = mins[axis];
+			Brush *wall = Brush::Create(lo, hi, &td);
+			wall->MakeFacePlanes();
+			WriteBrush(*wall, out);
+			delete wall;
+		}
+	CloseEntity(out);
+
+	for (auto &be : brushEnts)
+	{
+		OpenEntity(*be.first, out);
+		writtenEntBrushes = 0;
+		for (Brush *b : be.second)
+			WriteBrush(*b, out);
+		CloseEntity(out);
+	}
+
+	bool hasStart = false, hasLight = false;
+	int outside = 0;
+	for (Entity *e : pointEnts)
+	{
+		const std::string cls = e->GetKeyValue("classname");
+		if (start && cls == "info_player_start")
+			continue;	// Start from Here puts its own
+		const vec3 o = e->GetOrigin();
+		if (o[0] <= mins[0] || o[1] <= mins[1] || o[2] <= mins[2] || o[0] >= maxs[0] || o[1] >= maxs[1] || o[2] >= maxs[2])
+		{	// outside the box it would leak
+			outside++;
+			continue;
+		}
+		hasStart = hasStart || cls == "info_player_start";
+		hasLight = hasLight || !cls.compare(0, 5, "light");
+		OpenEntity(*e, out);
+		CloseEntity(out);
+	}
+
+	if (start || !hasStart)
+	{
+		const vec3 want = start ? *start : g_vCamera.GetOrigin() - vec3(0, 0, 22);	// the eyes are 22 above the origin
+		vec3 org;
+		if (!Region_FindStart(solids, mins, maxs, want, org))
+		{
+			org = glm::round((mins + maxs) * 0.5f);
+			info += "No free spot for the player in the region, the start is in its middle.\n";
+		}
+		else if (!start)
+			info += "No player start in the region: added one near the camera (this build only).\n";
+		else if (glm::distance(org, want) > 2)
+			info += "That spot isn't free inside the region, starting at the nearest one.\n";
+		if (!start)
+			startYaw = ((int)floorf(g_vCamera.GetAngles()[YAW] + 0.5f) % 360 + 360) % 360;
+		out << "// entity " << writtenEnts << "\n{\n\"classname\" \"info_player_start\"\n\"origin\" \"" << (int)org[0] << " " << (int)org[1] << " " << (int)org[2]
+			<< "\"\n\"angle\" \"" << startYaw << "\"\n}\n";
+		++writtenEnts;
+	}
+	if (outside)
+		info += std::to_string(outside) + " point entit" + (outside == 1 ? "y" : "ies") + " on the region's edge left out.\n";
+	if (!hasLight)
+		info += "There are no light entities in the region, it may be dark.\n";
+	return true;
+}
+
+// ----------------------------------------------------------------
 
 void MapWriter::WriteCompleteEntity(Entity& e, Map& map, std::ostream& out)
 {

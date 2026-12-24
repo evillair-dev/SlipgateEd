@@ -23,6 +23,10 @@ public:
 	const static int WRITE_VISIBLE = ((int)BrushListFlag::ACTIVE | (int)BrushListFlag::SELECTED);
 
 	void WriteMap(Map& map, std::ostream& dest, const int subset = WRITE_ALL );
+	// the brushes in the region (g_map's active and selected lists) in a sealed box, for compiling on
+	// their own. start: put the player there (Start from Here), else one is added if the region has none.
+	// info gets lines for the build log. false: there is nothing to compile
+	bool WriteRegion(Map& map, std::ostream& dest, const vec3 *start, int startYaw, std::string &info);
 	bool forCompile = false;	// leave out layers marked "omit from compile"
 
 

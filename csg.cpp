@@ -681,6 +681,106 @@ void CSG::Hollow(bool noOverlap)
 }
 
 /*
+==============
+CSG::MakeRoom
+==============
+*/
+void CSG::MakeRoom()
+{
+	Log::Print("CSG Making room...\n");
+
+	if (!Selection::HasBrushes())
+	{
+		Log::Warning("No brushes selected.");
+		return;
+	}
+
+	CmdHollow *cmdH = new CmdHollow(true, true);
+	cmdH->UseBrushes(&g_brSelectedBrushes);
+	g_cmdQueue.Complete(cmdH);
+
+	WndMain_UpdateWindows(W_SCENE);
+}
+
+/*
+==============
+CSG::Intersect
+
+the last selected brush, cut by every side of the others. it keeps its textures, entity,
+layer and group; the cut sides get the texture of the brush that cut them
+==============
+*/
+void CSG::Intersect()
+{
+	Log::Print("CSG Intersecting...\n");
+
+	std::vector<Brush*> brList;
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+	{
+		if (b->owner->IsPoint())
+		{
+			Log::Warning("Can't intersect a point entity.");
+			return;
+		}
+		if (!b->IsHidden())
+			brList.push_back(b);
+	}
+	if (brList.size() < 2)
+	{
+		Log::Warning("Select two or more brushes to intersect.");
+		return;
+	}
+
+	Brush *result = brList[0]->Clone();
+	bool solid = result->Build();
+	for (size_t i = 1; i < brList.size() && solid; i++)
+		for (Face *f = brList[i]->faces; f && solid; f = f->fnext)
+		{
+			if (!f->HasWinding())
+				continue;
+			// how far the result reaches to either side of this plane
+			double front = 0, back = 0;
+			for (Face *rf = result->faces; rf; rf = rf->fnext)
+			{
+				Winding &w = rf->GetWinding();
+				for (int p = 0; p < w.Count(); p++)
+				{
+					double d = DotProduct(dvec3(w[p]->point), f->plane.normal) - f->plane.dist;
+					if (d > front) front = d;
+					if (d < back) back = d;
+				}
+			}
+			if (back > -ON_EPSILON)
+				solid = false;	// all of it is outside this side: nothing shared
+			else if (front > ON_EPSILON)
+			{
+				Face *nf = f->Clone();
+				nf->fnext = result->faces;
+				result->faces = nf;
+				solid = result->Build();
+				result->RemoveEmptyFaces();
+			}
+		}
+
+	if (!solid || result->NumFaces() < 4)
+	{
+		delete result;
+		Log::Warning("The selected brushes don't all overlap, nothing changed.");
+		return;
+	}
+
+	CmdAddRemove *cmdAR = new CmdAddRemove();
+	cmdAR->AddedBrush(result);
+	cmdAR->RemovedBrushes(brList);
+	cmdAR->name = "CSG Intersect";
+	if (g_cmdQueue.Complete(cmdAR))
+		cmdAR->Select();
+
+	Log::Print("Intersect done.\n");
+	WndMain_UpdateWindows(W_SCENE);
+}
+
+/*
 =============
 CSG::Merge
 =============

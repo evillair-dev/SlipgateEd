@@ -7,6 +7,7 @@
 #include "win_dlg.h"
 #include "WndGrid.h"
 #include "select.h"
+#include "map.h"
 #include "GridView.h"
 #include "GridViewRenderer.h"
 #include "CameraView.h"
@@ -142,6 +143,7 @@ void WndGrid::DoPopupMenu(int x, int y)
 		EnableMenuItem(hMenu, ID_SELECTION_CSGHOLLOW, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_CSGSUBTRACT, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_CSGMERGE, MF_GRAYED);
+		EnableMenuItem(hMenu, ID_SELECTION_CSGROOM, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_CSGCONVEXMERGE, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_SELECTCOMPLETETALL, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_SELECTTOUCHING, MF_GRAYED);
@@ -180,6 +182,7 @@ void WndGrid::DoPopupMenu(int x, int y)
 		EnableMenuItem(hMenu, ID_SELECTION_CSGHOLLOW, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_CSGSUBTRACT, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_CSGMERGE, MF_GRAYED);
+		EnableMenuItem(hMenu, ID_SELECTION_CSGROOM, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_CSGCONVEXMERGE, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_DESELECT, MF_GRAYED);
 		EnableMenuItem(hMenu, ID_SELECTION_SELECTCOMPLETETALL, MF_GRAYED);
@@ -199,6 +202,8 @@ void WndGrid::DoPopupMenu(int x, int y)
 		break;
 	}
 
+	EnableMenuItem(hMenu, ID_SELECTION_CSGINTERSECT, Selection::NumBrushes() > 1 ? MF_ENABLED : MF_GRAYED);
+	CheckMenuItem(hMenu, ID_REGION_COMPILE, g_map.regionCompile ? MF_CHECKED : MF_UNCHECKED);
 	EnableMenuItem(hMenu, ID_SELECTION_GROUP, Groups::CanGroup() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_UNGROUP, Groups::CanUngroup() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_MERGEGROUPS, Groups::CanMerge() ? MF_ENABLED : MF_GRAYED);

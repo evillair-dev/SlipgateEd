@@ -12,7 +12,7 @@
 class CmdHollow : public Command
 {
 public:
-	CmdHollow(bool noOverlapIn = false);
+	CmdHollow(bool noOverlapIn = false, bool outwardIn = false);
 	~CmdHollow() {};
 
 	void UseBrush(Brush* br);
@@ -25,6 +25,9 @@ private:
 	std::vector<Brush*> brHollowed;
 	bool noOverlap;	// carve each wall from what the previous walls left, so corners belong to one wall
 
+	bool outward;	// walls go around the brush instead of inside it (never overlapping)
+
+	void MakeRoom(Brush *br);
 	void Do_Impl();
 	void Undo_Impl();
 	void Redo_Impl();

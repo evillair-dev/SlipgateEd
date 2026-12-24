@@ -15,7 +15,9 @@ namespace CSG
 
 	void Subtract();
 	void Hollow(bool noOverlap = false);	// noOverlap: walls meet at the corners instead of overlapping
+	void MakeRoom();	// hollow outward: the brush becomes the inside of the room
 	void Merge();
+	void Intersect();	// keep only what all the selected brushes share
 	void Bridge();
 }
 #endif

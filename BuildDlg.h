@@ -660,6 +660,25 @@ namespace Build
 		return ok;
 	}
 
+	// Region > Compile Region Only: the region on its own, boxed in
+	inline bool WriteRegionMap(const std::string &path, std::string &info)
+	{
+		std::ofstream out(path, std::ios::out | std::ios::trunc);
+		if (out.fail())
+		{
+			info = "Couldn't write " + path + "\n";
+			return false;
+		}
+		MapWriter writer;
+		writer.forCompile = true;
+		if (!writer.WriteRegion(g_map, out, startHere ? &startOrg : nullptr, startYaw, info))
+			return false;
+		out.flush();
+		if (out.fail())
+			info = "Couldn't write " + path + "\n";
+		return !out.fail();
+	}
+
 	inline void Start(bool compile, bool launch)
 	{
 		if (busy)
@@ -689,6 +708,10 @@ namespace Build
 			name = "unnamed";
 		for (char &c : name)
 			if (c == ' ' || c == '"') c = '_';	// the game takes it as one word
+		// the region gets files of its own, so the full map's .map and .bsp are never touched
+		const bool region = g_map.regionCompile && g_map.regionActive;
+		if (region)
+			name += "_region";
 
 		std::string map = FullPath(settings.maps + "\\" + name + ".map");
 		std::string bsp = map.substr(0, map.size() - 4) + ".bsp";
@@ -713,7 +736,17 @@ namespace Build
 		std::string source = map;	// what the compiler reads
 		if (compile)
 		{
-			if (g_map.hasFilename && !_stricmp(FullPath(g_map.name).c_str(), map.c_str()))
+			if (region)
+			{
+				std::string info;
+				if (!WriteRegionMap(map, info))
+				{
+					Print(info);
+					return;
+				}
+				Print("Compiling only the region, as " + map + "\n" + info);
+			}
+			else if (g_map.hasFilename && !_stricmp(FullPath(g_map.name).c_str(), map.c_str()))
 			{
 				QE_SaveMap();	// building the file being edited
 				if (Layers::AnyOmitted() || startHere)
