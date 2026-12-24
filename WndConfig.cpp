@@ -344,11 +344,16 @@ void WndCfg_CheckProjectAlteration()
 {
 	qecfgProject_t oldPrj = g_project;
 	int p = SendDlgItemMessage(hwndCfgProject, IDC_COMBO_PROJECT, CB_GETCURSEL, 0, 0);
-	if (p != 0)		// put the selected project first in the list
+	if (p > 0 && p < (int)g_qeconfig.projectPresets.size())
+	{	// put the selected project first, and save that order: the first one is the project the next start opens
 		std::rotate(g_qeconfig.projectPresets.begin(), g_qeconfig.projectPresets.begin() + p, g_qeconfig.projectPresets.begin() + p + 1);
+		g_qeconfig.Save();
+		Mods::SetReturnTo("");	// picked by hand: it stays
+	}
 
 	g_qeconfig.ExpandProjectPaths(*(g_qeconfig.projectPresets.begin()), g_project);
 	const bool wadDirChanged = oldPrj.wadPath != g_project.wadPath;
+	Mods::UpdateStatus();
 
 	// if the config has changed in a significant way, force a save and reload to 
 	// get any new entity definitions/palette/etc
@@ -362,14 +367,16 @@ void WndCfg_CheckProjectAlteration()
 			{
 				return;
 			}
-			SendMessage(g_hwndMain, WM_COMMAND, 0, ID_FILE_SAVE);
+			QE_SaveMap();
+			if (g_cmdQueue.IsModified())
+				return;	// Save As was cancelled: keep the open map
 		}
 		std::string maptemp;
 		if (g_map.hasFilename)
 			maptemp = g_map.name;
 		QE_InitProject();
 		if (!maptemp.empty())
-			g_map.Load(maptemp);
+			Mods::LoadKeep(maptemp);	// the project picked here, not the one the map was saved for
 	}
 	else if (wadDirChanged)
 	{

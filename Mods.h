@@ -25,6 +25,7 @@
 #include "Command.h"
 
 extern HWND g_hwndStatus;
+extern HWND g_hwndModCombo;
 
 namespace Mods
 {
@@ -70,13 +71,29 @@ namespace Mods
 		return "-game " + Dir() + " " + args;
 	}
 
-	// the status bar field at the right of the grid info
+	// the dropdown at the right of the status bar shows the current project (its list is ShowMenu)
 	inline void UpdateStatus()
 	{
-		if (!g_hwndStatus || !IsWindow(g_hwndStatus))
+		if (!g_hwndModCombo || !IsWindow(g_hwndModCombo))
 			return;
-		std::string t = "Mod: " + g_project.name + "  v";
-		SendMessage(g_hwndStatus, SB_SETTEXT, 4, (LPARAM)t.c_str());
+		SendMessageA(g_hwndModCombo, CB_RESETCONTENT, 0, 0);
+		SendMessageA(g_hwndModCombo, CB_ADDSTRING, 0, (LPARAM)g_project.name.c_str());
+		SendMessageA(g_hwndModCombo, CB_SETCURSEL, 0, 0);
+		InvalidateRect(g_hwndModCombo, NULL, FALSE);
+	}
+
+	// the project that was on before a map brought its own mod: maps without a mod go back to it.
+	// empty once the person picks a project. kept between sessions, like the project order is
+	inline std::string ReturnTo()
+	{
+		char b[256] = "";
+		long size = sizeof(b) - 1;
+		return Sys_RegistryLoadInfo("ModReturnTo", b, &size) ? b : "";
+	}
+	inline void SetReturnTo(const std::string &name)
+	{
+		if (name != ReturnTo())
+			Sys_RegistrySaveInfo("ModReturnTo", (void*)name.c_str(), (long)name.size() + 1);
 	}
 
 	inline int Find(const std::string &name)
@@ -86,6 +103,19 @@ namespace Mods
 			if (pp[i].name == name)
 				return (int)i;
 		return -1;
+	}
+
+	// loads the map under the project the person just picked, whatever mod the file was saved for
+	inline void LoadKeep(const std::string &mapFile)
+	{
+		noPeek = true;
+		g_map.Load(mapFile);
+		noPeek = false;
+		if (!g_map.world)
+			return;
+		const std::string tag = g_map.world->GetKeyValue("_sge_mod");
+		if (tag != (IsMod() ? g_project.name : ""))
+			Log::Print(_S("Save the map to keep it on %s\n") << g_project.name);
 	}
 
 	// the current preset (already first in the list) takes effect: definitions, palette, a fresh map,
@@ -118,9 +148,7 @@ namespace Mods
 		UpdateStatus();
 		if (!mapFile.empty())
 		{
-			noPeek = true;
-			g_map.Load(mapFile);
-			noPeek = false;
+			LoadKeep(mapFile);
 		}
 		WndMain_UpdateWindows(W_SCENE | W_TEXTURE | W_ENTITY);
 	}
@@ -139,6 +167,8 @@ namespace Mods
 			return false;
 		std::string mapFile = (ask && g_map.hasFilename) ? g_map.name : "";
 		std::rotate(pp.begin(), pp.begin() + i, pp.begin() + i + 1);
+		if (ask)
+			SetReturnTo("");	// picked by hand: it stays
 		Reload(mapFile);
 		return true;
 	}
@@ -156,7 +186,18 @@ namespace Mods
 		head.resize((size_t)in.gcount());
 		size_t k = head.find("\"_sge_mod\"");
 		if (k == std::string::npos)
+		{	// a map without a mod: back from the mod the last map brought
+			const std::string back = ReturnTo();
+			if (back.empty())
+				return;
+			SetReturnTo("");
+			if (back != g_project.name && Find(back) >= 0)
+			{
+				Log::Print(_S("This map has no mod: back to '%s'\n") << back);
+				Switch(back, false);
+			}
 			return;
+		}
 		size_t a = head.find('"', k + 10);
 		size_t b = a == std::string::npos ? a : head.find('"', a + 1);
 		if (b == std::string::npos)
@@ -170,6 +211,8 @@ namespace Mods
 			return;
 		}
 		Log::Print(_S("This map belongs to the mod '%s': switching\n") << name);
+		if (ReturnTo().empty())
+			SetReturnTo(g_project.name);
 		Switch(name, false);
 		UpdateStatus();
 	}
@@ -516,6 +559,8 @@ namespace Mods
 		if (reload && !ConfirmModified())
 			return;
 		pp = list;
+		if (n.name != old.name)
+			SetReturnTo("");
 		if (reload)
 			Reload(mapFile);
 		else
@@ -638,8 +683,8 @@ namespace Mods
 			Apply(selName);
 	}
 
-	// click on the status bar field
-	inline void ShowMenu(HWND wnd)
+	// the status bar dropdown's list, opening upward from it
+	inline void ShowMenu(HWND wnd, const RECT &box)
 	{
 		HMENU menu = CreatePopupMenu();
 		auto &pp = g_qeconfig.projectPresets;
@@ -647,9 +692,7 @@ namespace Mods
 			AppendMenuA(menu, MF_STRING | (i == 0 ? MF_CHECKED : 0), 1 + i, pp[i].name.c_str());
 		AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 		AppendMenuA(menu, MF_STRING, 1001, "Add / edit mods...");
-		POINT pt;
-		GetCursorPos(&pt);
-		int cmd = TrackPopupMenu(menu, TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, wnd, NULL);
+		int cmd = TrackPopupMenu(menu, TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON, box.left, box.top, 0, wnd, NULL);
 		DestroyMenu(menu);
 		if (cmd >= 1 && cmd <= (int)pp.size())
 		{
