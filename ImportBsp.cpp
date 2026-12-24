@@ -127,7 +127,7 @@ void ImportBsp_Run()
 	const std::string tools = Build::settings.tools;
 	if (tools.empty())
 	{
-		Fail("Set the tools folder (the one with qbsp.exe) in File > Build Settings first.\nImport BSP needs bsputil.exe from ericw-tools.");
+		Fail("Set the tools folder (the one with qbsp.exe) in File > Build > Build Settings first.\nImport BSP needs bsputil.exe from ericw-tools.");
 		return;
 	}
 	const std::string exe = tools + "\\bsputil.exe";

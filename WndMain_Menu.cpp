@@ -14,6 +14,7 @@ extern bool g_bGraySelTex;
 extern bool g_bGrayLight;
 #include "WndMain.h"
 #include "WndFiles.h"
+#include "ObjExport.h"
 #include "win_dlg.h"
 
 #include "points.h"
@@ -154,6 +155,9 @@ LONG WINAPI WndMain_Command(
 
 	case ID_SELECTION_EXPORTMAP:	// sikk - Export Selection Dialog
 		Dlg_MapExport();
+		break;
+	case ID_SELECTION_EXPORTOBJ:
+		ObjExport_Dialog();
 		break;
 
 	case IDMRU + 1:

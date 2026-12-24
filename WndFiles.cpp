@@ -52,7 +52,7 @@ bool ConfirmModified()
 	{
 	case IDYES:
 		QE_SaveMap();
-		return true;
+		return !g_cmdQueue.IsModified();	// Save As was cancelled: nothing is saved, so stay
 	case IDNO:
 		SafeSave::Remove(autosave);	// discarded on purpose: don't offer it back
 		return true;

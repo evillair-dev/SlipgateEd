@@ -463,7 +463,7 @@ namespace QuickLight
 		const std::string tools = Build::settings.tools;
 		if (tools.empty())
 		{
-			Log::Print(".LIT Preview needs the Tools folder (qbsp.exe, light.exe): set it in File > Build Settings\n");
+			Log::Print(".LIT Preview needs the Tools folder (qbsp.exe, light.exe): set it in File > Build > Build Settings\n");
 			return;
 		}
 		char tmp[MAX_PATH];

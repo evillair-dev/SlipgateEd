@@ -33,16 +33,26 @@ BEGIN
         MENUITEM "&Save\tCtrl+S",               ID_FILE_SAVE
         MENUITEM "Save &As...\tCtrl+Shift+S",   ID_FILE_SAVEAS
         MENUITEM SEPARATOR
-        MENUITEM "&Import...",                  ID_FILE_IMPORTMAP
-        MENUITEM "Import &BSP...",              ID_FILE_IMPORTBSP
-        MENUITEM "E&xport Selection...",        ID_SELECTION_EXPORTMAP
-        MENUITEM SEPARATOR
-        MENUITEM "&Build and Run...\tF9",       40997
-        MENUITEM "Build Setti&ngs...\tShift+F9",  40996
-        MENUITEM "&Pointfile (load / clear)",      ID_FILE_POINTFILE
-        MENUITEM "&Check Map",                  ID_FILE_CHECKMAP
-        MENUITEM ".LIT Pre&view\tF6",             ID_FILE_QUICKLIGHT
-        MENUITEM "&Compile Only\tF10",           ID_MISC_COMPILEONLY
+        POPUP "&Import"
+        BEGIN
+            MENUITEM "&Map...",                     ID_FILE_IMPORTMAP
+            MENUITEM "&BSP...",                     ID_FILE_IMPORTBSP
+        END
+        POPUP "&Export Selection"
+        BEGIN
+            MENUITEM "As &Map...\tCtrl+Shift+M",    ID_SELECTION_EXPORTMAP
+            MENUITEM "As &OBJ...",                  ID_SELECTION_EXPORTOBJ
+        END
+        POPUP "&Build"
+        BEGIN
+            MENUITEM "&Build and Run...\tF9",       40997
+            MENUITEM "Build &Settings...\tShift+F9", 40996
+            MENUITEM "&Compile Only\tF10",          ID_MISC_COMPILEONLY
+            MENUITEM ".LIT Pre&view\tF6",           ID_FILE_QUICKLIGHT
+            MENUITEM SEPARATOR
+            MENUITEM "C&heck Map",                  ID_FILE_CHECKMAP
+            MENUITEM "&Pointfile (load / clear)",   ID_FILE_POINTFILE
+        END
         MENUITEM SEPARATOR
         MENUITEM "E&xit",                       ID_FILE_EXIT
     END
@@ -1211,6 +1221,8 @@ IDB_ABOUT               BITMAP                  "about_header.bmp"
 IDR_TOOLBAR2            BITMAP                  "toolbar2.bmp"
 
 IDB_TOOLBAR48           BITMAP                  "toolbar48.bmp"
+
+IDB_BSPVIEWS            BITMAP                  "bsp_views.bmp"
 
 
 /////////////////////////////////////////////////////////////////////////////

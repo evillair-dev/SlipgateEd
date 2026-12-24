@@ -8,6 +8,7 @@
 #define IDR_TOOLBAR1                    109
 #define IDR_TOOLBAR2                    110
 #define IDB_TOOLBAR48                   220
+#define IDB_BSPVIEWS                    221	// BSP Debugger: textured, flat, wireframe
 #define IDD_FINDREPLACE                 111
 #define IDD_ENTITY                      115
 #define IDD_FINDBRUSH                   119
@@ -404,6 +405,7 @@
 #define ID_REGION_COMPILE               41200	// Build compiles only the region
 #define ID_SELECTION_CSGROOM            41201	// Hollow outward
 #define ID_SELECTION_CSGINTERSECT       41202
+#define ID_SELECTION_EXPORTOBJ          41203
 #define ID_GENERATE_BRIDGE              40532
 #define ID_GENERATE_JUMPPAD             40533
 #define ID_VIEW_SHOWGROUPNAMES          40524

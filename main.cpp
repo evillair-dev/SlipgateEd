@@ -7,6 +7,7 @@
 #include "qe3.h"
 #include "ArrayTool.h"
 #include "Scatter.h"
+#include "BspView.h"
 #include "Bridge.h"
 #include "Terrain.h"
 #include "Curves.h"
@@ -331,6 +332,7 @@ void Main_Loop()
 				if (!Build::Message(&msg) &&
 					!ArrayTool::Message(&msg) &&
 					!Scatter::Message(&msg) &&
+					!BspView::Message(&msg) &&
 					!Bridge::Message(&msg) &&
 					!Terrain::Message(&msg) &&
 					!Curves::Message(&msg) &&

@@ -1771,10 +1771,10 @@ static void Pref_LayoutProject(HWND p)
 		SetDlgItemTextA(p, IDC_PB_LIGHT, Build::settings.quickLight.c_str());
 	}
 	Pref_Tips(p, {
-		{ IDC_PB_TOOLS, "The folder with qbsp.exe, vis.exe and light.exe (ericw-tools). Same as Tools in File > Build Settings." },
-		{ IDC_PB_GAME, "The game that File > Build and Run starts." },
-		{ IDC_PB_QBSP, "Extra options for qbsp when File > .LIT Preview compiles (no vis is run)." },
-		{ IDC_PB_LIGHT, "Options for light when File > .LIT Preview compiles. Keep -lit to get coloured lightmaps." },
+		{ IDC_PB_TOOLS, "The folder with qbsp.exe, vis.exe and light.exe (ericw-tools). Same as Tools in File > Build > Build Settings." },
+		{ IDC_PB_GAME, "The game that File > Build > Build and Run starts." },
+		{ IDC_PB_QBSP, "Extra options for qbsp when File > Build > .LIT Preview compiles (no vis is run)." },
+		{ IDC_PB_LIGHT, "Options for light when File > Build > .LIT Preview compiles. Keep -lit to get coloured lightmaps." },
 		{ IDC_PB_SETTINGS, "Profiles and the full qbsp / vis / light command lines." },
 		{ IDC_EDIT_GAMEBASEPATH, "$QUAKE is the Quake Path from the Editor tab. $SGE is the folder SlipgateEd runs from." },
 		{ IDC_EDIT_MAPSDIRECTORY, "$QUAKE is the Quake Path from the Editor tab. $SGE is the folder SlipgateEd runs from." },

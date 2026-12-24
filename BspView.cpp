@@ -15,12 +15,20 @@
 #include "Texture.h"
 #include "Textures.h"
 #include "Palette.h"
-#include "ExtCmd.h"
+#include "Window.h"
 #include "Log.h"
 #include "IO.h"
 #include "WndMain.h"
 #include "points.h"
 #include "BspView.h"
+#include "BspVis.h"
+#include "Theme.h"
+#include "CameraView.h"
+#include "resource.h"
+#include "GridView.h"
+#include "ExtCmd.h"
+#include "WndFiles.h"
+#include "win_dlg.h"
 
 #include <fstream>
 #include <string>
@@ -52,7 +60,7 @@ namespace
 		std::vector<int> seq;				// animated +0.. / +a.. set: mesh indices of every frame
 		std::vector<float> wuv;				// warped coordinates for liquids
 	};
-	struct Ent { std::string cls, name; glm::vec3 org; bool hasOrg = false; std::map<std::string, std::string> kv; };
+	struct Ent { std::string cls, name; glm::vec3 org; bool hasOrg = false; int leaf = 0; std::map<std::string, std::string> kv; };
 
 	const int LMSIZE = 1024;
 	struct LmPage
@@ -66,6 +74,18 @@ namespace
 	std::vector<LmPage> g_pages;
 	std::vector<unsigned> g_deadTex;
 	bool g_lit = true, g_haveLight = false, g_litFile = false;
+	enum { DRAW_TEXTURED, DRAW_FLATWIRE, DRAW_WIRE };
+	int g_drawAs = DRAW_WIRE;				// the 3D view while the BSP Debugger is open; textured without it
+
+	// what the window keeps between runs
+	struct Look
+	{
+		int opacity;						// of the flat walls, percent
+		COLORREF edge, hidden;				// edges in view; those behind walls or out of the camera's view
+	};
+	Look g_look = { 50, RGB(115, 178, 255), RGB(47, 47, 47) };
+
+	void EdgeColor(COLORREF c, float alpha) { glColor4f(GetRValue(c) / 255.0f, GetGValue(c) / 255.0f, GetBValue(c) / 255.0f, alpha); }
 
 	const void *g_world = nullptr;
 	float g_aWater = 0.3f, g_aLava = 0.3f, g_aSlime = 0.3f, g_aTele = 0.3f;	// worldspawn wateralpha etc.
@@ -77,6 +97,114 @@ namespace
 	std::vector<Texture*> g_dead;			// freed on the next draw, when the GL context is current
 	glm::vec3 g_mins, g_maxs;
 	int g_numFaces = 0;
+
+	// Visible from Camera: what each drawn face added to the lists above, and the part of them vis lets through
+	struct FaceRef { int face, mesh, first, count, page, pageFirst, edge, edges, flat; glm::vec3 normal; float dist; bool liquid, seen; };
+	BspVis g_vis;
+	std::vector<FaceRef> g_faceRefs;
+	std::vector<float> g_faceEdges;			// every face's outline, 2 vertices per edge
+	size_t g_bspFaces = 0;
+	bool g_fromCam = false, g_locked = false;
+	bool g_visOn = false;					// this frame: on, and the camera (or the locked spot) is in the map
+	glm::vec3 g_spot;
+	int g_visLeaf = -1, g_seenLeafs = 0, g_seenFaces = 0;	// -1: work it out again
+	std::vector<char> g_leafSeen;
+	std::vector<std::vector<unsigned>> g_meshIdx, g_pageIdx;
+	std::vector<float> g_visLines;
+
+	// Flat + wireframe: every face in one list, coloured by its direction, and the part of it that faces the camera
+	std::vector<float> g_flatPos, g_flatCol;	// 3 floats per vertex
+	std::vector<unsigned> g_flatIdx, g_flatLiquidIdx;
+	glm::vec3 g_flatEye;
+	bool g_flatOld = true;					// make them again
+	bool g_flatVis = false;
+
+	glm::vec3 FlatColor(const std::string &tex, const glm::vec3 &n)
+	{
+		glm::vec3 c(0.62f, 0.70f, 0.82f);
+		if (tex.compare(0, 5, "*lava") == 0)
+			c = glm::vec3(1.0f, 0.45f, 0.15f);
+		else if (tex.compare(0, 6, "*slime") == 0)
+			c = glm::vec3(0.45f, 0.75f, 0.25f);
+		else if (tex.compare(0, 5, "*tele") == 0)
+			c = glm::vec3(0.65f, 0.4f, 0.95f);
+		else if (!tex.empty() && tex[0] == '*')
+			c = glm::vec3(0.25f, 0.55f, 1.0f);
+		else if (tex.compare(0, 3, "sky") == 0)
+			c = glm::vec3(0.35f, 0.5f, 0.75f);
+		// floors brightest, the two wall directions apart from each other, ceilings darkest
+		return c * (n.x * n.x * 0.76f + n.y * n.y * 0.48f + n.z * n.z * (n.z > 0 ? 1.0f : 0.36f));
+	}
+
+	void UpdateFlat()
+	{
+		const glm::vec3 eye = g_vCamera.GetOrigin();
+		if (!g_flatOld && eye == g_flatEye && g_flatVis == g_visOn)
+			return;
+		g_flatOld = false;
+		g_flatEye = eye;
+		g_flatVis = g_visOn;
+		g_flatIdx.clear();
+		g_flatLiquidIdx.clear();
+		for (const FaceRef &r : g_faceRefs)
+		{
+			if ((g_visOn && !r.seen) || glm::dot(r.normal, eye) <= r.dist)
+				continue;	// seen from its back: left out, so the rooms are open from outside
+			std::vector<unsigned> &idx = r.liquid ? g_flatLiquidIdx : g_flatIdx;
+			for (int i = 0; i < r.count; i++)
+				idx.push_back(r.flat + i);
+		}
+	}
+
+	// the lists for the spot's leaf, made again when it changes
+	void UpdateVis()
+	{
+		g_visOn = false;
+		if (!g_fromCam || !g_vis.HasVis())
+			return;
+		if (!g_locked)
+			g_spot = g_vCamera.GetOrigin();
+		const int leaf = g_vis.LeafAt(&g_spot.x);
+		if (!leaf)
+			return;		// outside the map or in a wall: all of it shows
+		g_visOn = true;
+		if (leaf == g_visLeaf)
+			return;
+		g_visLeaf = leaf;
+		g_seenLeafs = g_vis.LeafsFrom(leaf, g_leafSeen);
+		std::vector<char> shown;
+		g_vis.FacesFrom(g_leafSeen, g_bspFaces, shown);
+		g_meshIdx.assign(g_meshes.size(), {});
+		g_pageIdx.assign(g_pages.size(), {});
+		g_visLines.clear();
+		g_seenFaces = 0;
+		g_flatOld = true;
+		for (FaceRef &r : g_faceRefs)
+		{
+			r.seen = shown[r.face] != 0;
+			if (!r.seen)
+				continue;
+			g_seenFaces++;
+			for (int i = 0; i < r.count; i++)
+			{
+				g_meshIdx[r.mesh].push_back(r.first + i);
+				if (r.page >= 0)
+					g_pageIdx[r.page].push_back(r.pageFirst + i);
+			}
+			g_visLines.insert(g_visLines.end(), g_faceEdges.begin() + r.edge, g_faceEdges.begin() + r.edge + r.edges);
+		}
+	}
+
+	bool EntSeen(const Ent &e) { return !g_visOn || !e.leaf || g_leafSeen[e.leaf]; }
+
+	// all of a list, or the part vis lets through
+	void DrawTris(size_t all, const std::vector<std::vector<unsigned>> &idx, size_t which)
+	{
+		if (!g_visOn)
+			glDrawArrays(GL_TRIANGLES, 0, (GLsizei)all);
+		else if (!idx[which].empty())
+			glDrawElements(GL_TRIANGLES, (GLsizei)idx[which].size(), GL_UNSIGNED_INT, idx[which].data());
+	}
 
 	bool ReadAll(const std::string &path, std::vector<unsigned char> &out)
 	{
@@ -110,6 +238,15 @@ namespace
 		g_ents.clear();
 		g_loaded = false;
 		g_numFaces = 0;
+		g_vis = BspVis();
+		g_faceRefs.clear();
+		g_faceEdges.clear();
+		g_flatPos.clear();
+		g_flatCol.clear();
+		g_flatOld = true;
+		g_bspFaces = 0;
+		g_visLeaf = -1;
+		g_visOn = g_locked = false;
 		g_aWater = g_aLava = g_aSlime = g_aTele = 0.3f;
 	}
 
@@ -332,6 +469,7 @@ namespace
 		std::vector<bool> edgeUsed(edges.size(), false);
 		const glm::vec3 sun = glm::normalize(glm::vec3(0.35f, 0.25f, 0.9f));
 
+		g_bspFaces = faces.size();
 		for (const bface32 &bf : faces)
 		{
 			if (bf.numedges < 3 || bf.plane < 0 || bf.plane >= (int)planes.size() || bf.texinfo < 0 || bf.texinfo >= (int)texinfo.size())
@@ -413,12 +551,21 @@ namespace
 					lmPage = pg; lmx = px; lmy = py;
 				}
 			}
+			g_faceRefs.push_back({ (int)(&bf - &faces[0]), ti.miptex, (int)(m.pos.size() / 3), (int)(pts.size() - 2) * 3,
+				lmPage, lmPage >= 0 ? (int)(g_pages[lmPage].pos.size() / 3) : 0, (int)g_faceEdges.size(), (int)pts.size() * 6,
+				(int)(g_flatPos.size() / 3), nrm, glm::dot(nrm, pts[0]), m.liquid, true });
+			const glm::vec3 flat = FlatColor(m.name, nrm);
+			for (size_t i = 0; i < pts.size(); i++)
+				for (const glm::vec3 *p : { &pts[i], &pts[(i + 1) % pts.size()] })
+					g_faceEdges.insert(g_faceEdges.end(), { p->x, p->y, p->z });
 			for (size_t i = 1; i + 1 < pts.size(); i++)
 			{
 				const glm::vec3 *tri[3] = { &pts[0], &pts[i], &pts[i + 1] };
 				for (const glm::vec3 *p : tri)
 				{
 					m.pos.insert(m.pos.end(), { p->x, p->y, p->z });
+					g_flatPos.insert(g_flatPos.end(), { p->x, p->y, p->z });
+					g_flatCol.insert(g_flatCol.end(), { flat.r, flat.g, flat.b });
 					const size_t vi = (size_t)(p - &pts[0]);
 					const float s = fs[vi], t = ft[vi];
 					m.uv.insert(m.uv.end(), { s / m.w, t / m.h });
@@ -437,6 +584,10 @@ namespace
 
 		if (L[0].len > 0)
 			ParseEntities((const char *)&d[L[0].ofs], (size_t)L[0].len);
+		g_vis.Load(d);
+		for (Ent &e : g_ents)
+			if (e.hasOrg)
+				e.leaf = g_vis.LeafAt(&e.org.x);
 
 		g_path = path;
 		g_world = g_map.world;
@@ -518,7 +669,7 @@ namespace
 		for (size_t n = 1; n < g_ents.size(); n++)
 		{
 			const Ent &e = g_ents[n];
-			if (!e.hasOrg || e.cls.empty())
+			if (!e.hasOrg || e.cls.empty() || !EntSeen(e))
 				continue;
 			KeyScope ks(&e);
 			auto kvi = [&](const char *k) { auto it = e.kv.find(k); return it == e.kv.end() ? 0.0f : (float)atof(it->second.c_str()); };
@@ -575,7 +726,10 @@ namespace
 	}
 
 	// ---- commands ----
-	void Open()
+	HWND g_dlg = NULL;		// the BSP Debugger
+
+	// asDebug: the .bsp takes the place of the open map. otherwise it is a reference behind the map
+	void Open(bool asDebug)
 	{
 		char file[MAX_PATH] = {};
 		std::string dir = g_buildMapsDir.empty() ? g_project.mapPath : g_buildMapsDir;
@@ -589,21 +743,43 @@ namespace
 		ofn.lpstrFile = file;
 		ofn.nMaxFile = sizeof(file);
 		ofn.lpstrInitialDir = dir.c_str();
-		ofn.lpstrTitle = "Open BSP as Reference";
+		ofn.lpstrTitle = asDebug ? "Open BSP in the Debugger" : "Open BSP as Reference";
 		ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_LONGNAMES | OFN_EXPLORER | OFN_NOCHANGEDIR;
 		if (!GetOpenFileNameA(&ofn))
 			return;
+		if (asDebug && !ConfirmModified())
+			return;
+		// for the debugger it is read once before that, so a file that can't be
+		// read doesn't cost the map, and again after: its textures must not come from the old map's wads
 		std::string why;
-		if (!Load(file, why))
+		bool ok = Load(file, why);
+		if (ok && asDebug)
+		{
+			g_map.New();
+			ok = Load(file, why);
+		}
+		if (!ok)
 		{
 			Log::Warning(("BSP reference: " + why + "\n").c_str());
 			return;
 		}
+		g_visible = true;
+		for (const char *cls : { "info_player_start", "info_player_deathmatch" })
+		{	// start where the player does, like an opened map
+			auto e = std::find_if(g_ents.begin(), g_ents.end(), [cls](const Ent &e) { return e.hasOrg && e.cls == cls; });
+			if (!asDebug || e == g_ents.end())
+				continue;
+			g_vCamera.SetOrigin(e->org);
+			g_vGrid[0].Center(e->org);
+			auto a = e->kv.find("angle");
+			g_vCamera.Turn(a == e->kv.end() ? 0.0f : (float)atof(a->second.c_str()), true);
+			break;
+		}
 		char b[400];
-		snprintf(b, sizeof(b), "BSP reference: %s - %d faces, %d textures, %d entities; bounds %g %g %g to %g %g %g (read-only; View > BSP Reference > Show / Hide)\n",
+		snprintf(b, sizeof(b), "BSP reference: %s - %d faces, %d textures, %d entities; bounds %g %g %g to %g %g %g (read-only)\n",
 			file, g_numFaces, (int)g_meshes.size(), (int)g_ents.size(), g_mins.x, g_mins.y, g_mins.z, g_maxs.x, g_maxs.y, g_maxs.z);
 		Log::Print(b);
-		WndMain_UpdateWindows(W_SCENE);
+		WndMain_UpdateWindows(W_ALL);
 	}
 
 	void Close()
@@ -612,16 +788,9 @@ namespace
 		WndMain_UpdateWindows(W_SCENE);
 	}
 
-	void Toggle()
+	void Flip(bool &flag)
 	{
-		g_visible = !g_visible;
-		Log::Print(g_visible ? "BSP reference shown\n" : "BSP reference hidden\n");
-		WndMain_UpdateWindows(W_SCENE);
-	}
-
-	void ToggleEnts()
-	{
-		g_showEnts = !g_showEnts;
+		flag = !flag;
 		WndMain_UpdateWindows(W_SCENE);
 	}
 
@@ -644,14 +813,474 @@ namespace
 		Log::Print(out.c_str());
 	}
 
-	Ext::Reg r1({ "File", "Open...", nullptr, Open, nullptr, "BSP Reference" });
-	Ext::Reg r2({ "File", "Close", nullptr, Close, nullptr, "BSP Reference" });
-	Ext::Reg r3({ "View", "Show / Hide", nullptr, Toggle, nullptr, "BSP Reference", [] { return g_visible; } });
-	Ext::Reg r6({ "View", "Lighting", nullptr, [] { g_lit = !g_lit; WndMain_UpdateWindows(W_SCENE); }, nullptr, "BSP Reference", [] { return g_lit; } });
-	Ext::Reg r5({ "View", "Entities", nullptr, ToggleEnts, nullptr, "BSP Reference", [] { return g_showEnts; } });
-	Ext::Reg r7({ "View", "Models", nullptr, [] { g_showModels = !g_showModels; WndMain_UpdateWindows(W_SCENE); }, nullptr, "BSP Reference", [] { return g_showModels; } });
-	Ext::Reg r4({ "View", "List Entities to Console", nullptr, ListEntities, nullptr, "BSP Reference" });
+	// ---- the window ----
+	// what File and View > BSP Reference had on, put back when the debugger closes
+	struct Shown { bool lit, ents, models; } g_before;
+
+	enum { ID_FILE = 100, ID_OPEN, ID_SHOW, ID_DRAWAS, ID_DRAWFLAT, ID_DRAWWIRE, ID_LIT, ID_OPACITYNAME, ID_OPACITY, ID_PERCENT,
+		ID_EDGE, ID_HIDDEN, ID_EDGENAME, ID_HIDDENNAME, ID_MODELS, ID_ENTS, ID_CAM, ID_LOCK, ID_COUNTS, ID_RULE };
+	POINT g_dlgPos;
+	bool g_dlgPlaced = false;
+
+	void SetText(int id, const std::string &text)
+	{	// only when it changes: no flicker
+		char old[512] = "";
+		GetDlgItemTextA(g_dlg, id, old, sizeof(old));
+		if (text != old)
+			SetDlgItemTextA(g_dlg, id, text.c_str());
+	}
+
+	void SetCheck(int id, bool on, bool enabled)
+	{
+		HWND c = GetDlgItem(g_dlg, id);
+		if ((SendMessage(c, BM_GETCHECK, 0, 0) == BST_CHECKED) != on)
+			SendMessage(c, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
+		if (!!IsWindowEnabled(c) != enabled)
+			EnableWindow(c, enabled);
+	}
+
+	// the window follows what is loaded and where the camera is
+	void Sync()
+	{
+		if (!g_dlg)
+			return;
+		BspView::Visible();		// lets go of it when another map was opened
+		const bool vis = g_loaded && g_vis.HasVis();
+		SetText(ID_FILE, g_loaded ? g_path.substr(g_path.find_last_of("\\/") + 1) : "No .bsp open");
+		SetCheck(ID_SHOW, g_visible, g_loaded);
+		SetCheck(ID_LIT, g_lit, g_loaded && g_drawAs == DRAW_TEXTURED && g_haveLight);
+		SetCheck(ID_MODELS, g_showModels, g_loaded);
+		SetCheck(ID_ENTS, g_showEnts, g_loaded);
+		SetCheck(ID_CAM, g_fromCam, vis);
+		SetCheck(ID_LOCK, g_locked, vis && g_fromCam && (g_visOn || g_locked));
+		for (int id : { ID_OPACITYNAME, ID_PERCENT, ID_EDGENAME, ID_HIDDENNAME })
+		{	// not disabled, only grey: Windows embosses disabled text
+			HWND c = GetDlgItem(g_dlg, id);
+			const bool grey = !g_loaded || (g_drawAs != DRAW_FLATWIRE && (id == ID_OPACITYNAME || id == ID_PERCENT));
+			if ((GetWindowLongPtr(c, GWLP_USERDATA) != 0) != grey)
+			{
+				SetWindowLongPtr(c, GWLP_USERDATA, grey);
+				InvalidateRect(c, NULL, TRUE);
+			}
+		}
+		for (int id : { ID_DRAWAS, ID_DRAWFLAT, ID_DRAWWIRE, ID_EDGE, ID_HIDDEN, ID_OPACITY })
+		{
+			const bool flat = id == ID_OPACITY;
+			const bool on = g_loaded && (!flat || g_drawAs == DRAW_FLATWIRE);
+			if (!!IsWindowEnabled(GetDlgItem(g_dlg, id)) != on)
+			{
+				EnableWindow(GetDlgItem(g_dlg, id), on);
+				InvalidateRect(GetDlgItem(g_dlg, id), NULL, FALSE);
+			}
+		}
+		SetText(ID_PERCENT, std::to_string(g_look.opacity) + "%");
+
+		char b[160] = "";
+		if (!g_loaded)
+			;
+		else if (!vis)
+			snprintf(b, sizeof(b), "No vis data in this .bsp\nFaces: %d", g_numFaces);
+		else if (!g_fromCam)
+			snprintf(b, sizeof(b), "Leafs: %d\nFaces: %d", g_vis.NumLeafs(), g_numFaces);
+		else if (!g_visOn)
+			strcpy(b, g_visible ? "The camera is outside the map:\nall of it shows" : "");
+		else
+			snprintf(b, sizeof(b), "Leafs: %d of %d\nFaces: %d of %d", g_seenLeafs, g_vis.NumLeafs(), g_seenFaces, g_numFaces);
+		SetText(ID_COUNTS, b);
+	}
+
+	// a button with one of the 48px cells of bsp_views.bmp, scaled and greyed out like the toolbar's icons
+	void DrawViewIcon(DRAWITEMSTRUCT *dis, int kind)
+	{
+		const int CELL = 48, SIZE = 24;
+		static HBITMAP art = (HBITMAP)LoadImageA(GetModuleHandle(NULL), MAKEINTRESOURCEA(IDB_BSPVIEWS), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+		const RECT r = dis->rcItem;
+		HDC mem = CreateCompatibleDC(dis->hDC), from = CreateCompatibleDC(dis->hDC);
+		HBITMAP bmp = CreateCompatibleBitmap(dis->hDC, r.right, r.bottom);
+		HGDIOBJ old = SelectObject(mem, bmp), oldArt = SelectObject(from, art);
+		Theme::Fill(mem, r, Theme::Panel);
+		const int x = (r.right - SIZE) / 2;
+		SetStretchBltMode(mem, HALFTONE);
+		SetBrushOrgEx(mem, 0, 0, NULL);
+		StretchBlt(mem, x, 0, SIZE, SIZE, from, kind * CELL, 0, CELL, CELL, SRCCOPY);
+		const bool off = (dis->itemState & ODS_DISABLED) != 0;
+		if (off)
+			for (int py = 0; py < SIZE; py++)
+				for (int px = x; px < x + SIZE; px++)
+				{
+					const COLORREF c = GetPixel(mem, px, py);
+					const int grey = (GetRValue(c) * 30 + GetGValue(c) * 59 + GetBValue(c) * 11) / 100;
+					SetPixel(mem, px, py, RGB((grey * 40 + GetRValue(Theme::Panel) * 60) / 100, (grey * 40 + GetGValue(Theme::Panel) * 60) / 100, (grey * 40 + GetBValue(Theme::Panel) * 60) / 100));
+				}
+		if (g_drawAs == kind)
+		{	// the underline of the toolbar's toggles
+			const RECT ul = { r.left + 2, r.bottom - 2, r.right - 2, r.bottom };
+			Theme::Fill(mem, ul, off ? Theme::Button : Theme::Accent);
+		}
+		BitBlt(dis->hDC, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
+		SelectObject(mem, old);
+		SelectObject(from, oldArt);
+		DeleteObject(bmp);
+		DeleteDC(mem);
+		DeleteDC(from);
+	}
+
+	// a thin slider: dark track, orange up to the knob
+	void PaintSlider(HWND wnd, HDC dc)
+	{
+		RECT r, ch, th;
+		GetClientRect(wnd, &r);
+		SendMessage(wnd, TBM_GETCHANNELRECT, 0, (LPARAM)&ch);
+		SendMessage(wnd, TBM_GETTHUMBRECT, 0, (LPARAM)&th);
+		const bool on = IsWindowEnabled(wnd) != FALSE;
+		const int cy = r.bottom / 2, x = (th.left + th.right) / 2;
+		HDC mem = CreateCompatibleDC(dc);
+		HBITMAP bmp = CreateCompatibleBitmap(dc, r.right, r.bottom);
+		HGDIOBJ old = SelectObject(mem, bmp);
+		Theme::Fill(mem, r, Theme::Panel);
+		const RECT track = { ch.left, cy - 2, ch.right, cy + 2 }, fill = { ch.left, cy - 2, x, cy + 2 }, knob = { x - 4, cy - 7, x + 4, cy + 7 };
+		Theme::Fill(mem, track, Theme::Field);
+		Theme::Fill(mem, fill, on ? Theme::Accent : Theme::Button);
+		Theme::Fill(mem, knob, on ? RGB(200, 202, 205) : Theme::Hot);
+		BitBlt(dc, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
+		SelectObject(mem, old);
+		DeleteObject(bmp);
+		DeleteDC(mem);
+	}
+
+	void DrawSwatch(DRAWITEMSTRUCT *dis, COLORREF c)
+	{
+		if (dis->itemState & ODS_DISABLED)
+			c = Theme::Button;
+		Theme::Fill(dis->hDC, dis->rcItem, c);
+		Theme::Frame(dis->hDC, dis->rcItem, Theme::Edge);
+	}
+
+	void PickEdge(COLORREF &c)
+	{
+		glm::vec3 rgb(GetRValue(c) / 255.0f, GetGValue(c) / 255.0f, GetBValue(c) / 255.0f);
+		if (DoColorSelect(rgb, rgb))
+			c = RGB((int)lroundf(rgb.r * 255), (int)lroundf(rgb.g * 255), (int)lroundf(rgb.b * 255));
+	}
+
+	INT_PTR CALLBACK BspProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
+	{
+		const int pad = 12, rowH = 22, rowGap = 5, clientW = 238, ruleH = 11;
+		switch (msg)
+		{
+		case WM_INITDIALOG:
+		{
+			SetWindowTextA(dlg, "BSP Debugger");
+			TEXTMETRICA tm;
+			HDC dc = GetDC(dlg);
+			HGDIOBJ was = SelectObject(dc, Theme::UIFont());
+			GetTextMetricsA(dc, &tm);
+			SelectObject(dc, was);
+			ReleaseDC(dlg, dc);
+			const int countsH = 2 * tm.tmHeight + 2;
+			const int clientH = pad + 8 * (rowH + rowGap) + 3 * ruleH + countsH + pad;
+			RECT wr = { 0, 0, clientW, clientH };
+			AdjustWindowRectEx(&wr, GetWindowLong(dlg, GWL_STYLE), FALSE, GetWindowLong(dlg, GWL_EXSTYLE));
+			const int w = wr.right - wr.left, h = wr.bottom - wr.top;
+			RECT around;
+			GetWindowRect(g_hwndMain, &around);
+			if (g_dlgPlaced)	// where it was left
+				SetWindowPos(dlg, HWND_TOP, g_dlgPos.x, g_dlgPos.y, w, h, SWP_NOACTIVATE);
+			else
+				SetWindowPos(dlg, HWND_TOP, (around.left + around.right - w) / 2, (around.top + around.bottom - h) / 2, w, h, SWP_NOACTIVATE);
+
+			auto make = [&](const char *cls, const char *text, DWORD style, int x, int y, int cw, int ch, int id)
+			{
+				HWND c = CreateWindowExA(0, cls, text, WS_CHILD | WS_VISIBLE | style, x, y, cw, ch, dlg, (HMENU)(INT_PTR)id, GetModuleHandle(NULL), NULL);
+				SendMessage(c, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
+				return c;
+			};
+			const int inner = clientW - 2 * pad, half = inner / 2;
+			int y = pad;
+			auto rule = [&] {	// a thin line between two groups
+				make("STATIC", "", SS_OWNERDRAW, pad, y + 2, inner, 1, ID_RULE);
+				y += ruleH;
+			};
+
+			// the file
+			make("STATIC", "", SS_CENTERIMAGE | SS_ENDELLIPSIS | SS_NOPREFIX, pad, y, inner - 62, rowH, ID_FILE);
+			make("BUTTON", "Open...", WS_TABSTOP | BS_PUSHBUTTON, pad + inner - 56, y, 56, rowH, ID_OPEN);
+			y += rowH + rowGap;
+			rule();
+
+			// how it is drawn, with what belongs to each way below
+			make("BUTTON", "Show", WS_TABSTOP | BS_AUTOCHECKBOX, pad, y, half - 4, rowH, ID_SHOW);
+			// how the 3D view draws it: three icons
+			const char *tips[3] = { "Textured", "Flat with wireframe", "Wireframe" };
+			HWND tt = CreateWindowExA(WS_EX_TOPMOST, TOOLTIPS_CLASSA, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+				0, 0, 0, 0, dlg, NULL, GetModuleHandle(NULL), NULL);
+			for (int i = 0; i < 3; i++)
+			{
+				const int cw = 28;
+				HWND b = make("BUTTON", tips[i], WS_TABSTOP | BS_OWNERDRAW, pad + inner - (3 - i) * cw - (2 - i) * 4, y - 2, cw, rowH + 4, ID_DRAWAS + i);
+				Theme::NoErase(b);
+				TOOLINFOA ti = { sizeof(ti) };
+				ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+				ti.hwnd = dlg;
+				ti.uId = (UINT_PTR)b;
+				ti.lpszText = (LPSTR)tips[i];
+				SendMessageA(tt, TTM_ADDTOOLA, 0, (LPARAM)&ti);
+			}
+			y += rowH + rowGap;
+			make("BUTTON", "Lighting", WS_TABSTOP | BS_AUTOCHECKBOX, pad, y, inner, rowH, ID_LIT);
+			y += rowH + rowGap;
+			make("STATIC", "Flat opacity", SS_CENTERIMAGE, pad, y, 74, rowH, ID_OPACITYNAME);
+			HWND tb = make(TRACKBAR_CLASSA, "", WS_TABSTOP | TBS_NOTICKS, pad + 74, y, inner - 74 - 38, rowH, ID_OPACITY);
+			SendMessage(tb, TBM_SETRANGE, FALSE, MAKELONG(0, 20));	// steps of 5%
+			SendMessage(tb, TBM_SETPAGESIZE, 0, 2);
+			SendMessage(tb, TBM_SETPOS, TRUE, g_look.opacity / 5);
+			Theme::Paint(tb, PaintSlider);
+			make("STATIC", "", SS_CENTERIMAGE | SS_RIGHT, pad + inner - 36, y, 36, rowH, ID_PERCENT);
+			y += rowH + rowGap;
+			const char *names[2] = { "Edges", "Hidden edges" }, *what[2] = { "Color of the edges in view", "Color of the edges behind walls and out of the camera's view" };
+			for (int i = 0; i < 2; i++)
+			{
+				const int x = pad + (i ? half - 14 : 0);
+				HWND b = make("BUTTON", names[i], WS_TABSTOP | BS_OWNERDRAW, x, y + 3, 26, rowH - 6, ID_EDGE + i);
+				Theme::NoErase(b);
+				TOOLINFOA ti = { sizeof(ti) };
+				ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+				ti.hwnd = dlg;
+				ti.uId = (UINT_PTR)b;
+				ti.lpszText = (LPSTR)what[i];
+				SendMessageA(tt, TTM_ADDTOOLA, 0, (LPARAM)&ti);
+				make("STATIC", names[i], SS_CENTERIMAGE, x + 32, y, i ? pad + inner - x - 32 : half - 14 - 34, rowH, ID_EDGENAME + i);
+			}
+			y += rowH + rowGap;
+			rule();
+
+			// what is in it
+			make("BUTTON", "Models", WS_TABSTOP | BS_AUTOCHECKBOX, pad, y, half - 18, rowH, ID_MODELS);
+			make("BUTTON", "Entity boxes", WS_TABSTOP | BS_AUTOCHECKBOX, pad + half - 14, y, half + 14, rowH, ID_ENTS);
+			y += rowH + rowGap;
+			rule();
+
+			// what vis leaves of it
+			make("BUTTON", "Visible from camera", WS_TABSTOP | BS_AUTOCHECKBOX, pad, y, inner, rowH, ID_CAM);
+			y += rowH + rowGap;
+			make("BUTTON", "Lock the spot", WS_TABSTOP | BS_AUTOCHECKBOX, pad + 18, y, inner - 18, rowH, ID_LOCK);
+			y += rowH + rowGap;
+			make("STATIC", "", 0, pad, y, inner, countsH, ID_COUNTS);
+			Theme::DarkDialog(dlg);
+			Window::DarkTitleBar(dlg);
+			SetTimer(dlg, 1, 200, NULL);	// the counts follow the camera
+			return TRUE;
+		}
+		case WM_TIMER:
+			Sync();
+			return TRUE;
+		case WM_DRAWITEM:
+		{
+			DRAWITEMSTRUCT *dis = (DRAWITEMSTRUCT *)lParam;
+			if (wParam >= ID_DRAWAS && wParam <= ID_DRAWWIRE)
+				DrawViewIcon(dis, (int)wParam - ID_DRAWAS);
+			else if (wParam == ID_EDGE || wParam == ID_HIDDEN)
+				DrawSwatch(dis, wParam == ID_EDGE ? g_look.edge : g_look.hidden);
+			else if (wParam == ID_RULE)
+				Theme::Fill(dis->hDC, dis->rcItem, Theme::Button);
+			else
+				break;
+			return TRUE;
+		}
+		case WM_HSCROLL:
+			g_look.opacity = 5 * (int)SendDlgItemMessage(dlg, ID_OPACITY, TBM_GETPOS, 0, 0);
+			InvalidateRect(GetDlgItem(dlg, ID_OPACITY), NULL, FALSE);	// the control only repaints around its knob
+			Sync();
+			WndMain_UpdateWindows(W_SCENE);
+			if (LOWORD(wParam) == TB_ENDTRACK)
+				SetFocus(g_hwndMain);
+			return TRUE;
+		case WM_COMMAND:
+		{
+			const int id = LOWORD(wParam);
+			if (HIWORD(wParam) != BN_CLICKED)
+				break;
+			switch (id)
+			{
+			case IDCANCEL:
+				SetFocus(g_hwndMain);	// Esc: closing would drop the .bsp, that takes the X
+				return TRUE;
+			case ID_OPEN: Open(true); break;
+			case ID_EDGE:
+			case ID_HIDDEN:
+				PickEdge(id == ID_EDGE ? g_look.edge : g_look.hidden);
+				InvalidateRect(GetDlgItem(dlg, id), NULL, FALSE);
+				break;
+			case ID_SHOW: g_visible = !g_visible; break;
+			case ID_DRAWAS:
+			case ID_DRAWFLAT:
+			case ID_DRAWWIRE:
+				g_drawAs = id - ID_DRAWAS;
+				for (int i = 0; i < 3; i++)
+					InvalidateRect(GetDlgItem(dlg, ID_DRAWAS + i), NULL, FALSE);
+				break;
+			case ID_LIT: g_lit = !g_lit; break;
+			case ID_MODELS: g_showModels = !g_showModels; break;
+			case ID_ENTS: g_showEnts = !g_showEnts; break;
+			case ID_CAM:
+				g_fromCam = !g_fromCam;
+				g_locked = false;
+				break;
+			case ID_LOCK:
+				if (!g_locked)
+					g_spot = g_vCamera.GetOrigin();
+				g_locked = !g_locked;
+				break;
+			}
+			UpdateVis();
+			Sync();
+			WndMain_UpdateWindows(W_SCENE);
+			SetFocus(g_hwndMain);	// the keys go on moving the camera
+			return TRUE;
+		}
+		case WM_CLOSE:
+			DestroyWindow(dlg);
+			return TRUE;
+		case WM_DESTROY:
+		{
+			RECT r;
+			GetWindowRect(dlg, &r);
+			g_dlgPos = { r.left, r.top };
+			g_dlgPlaced = true;
+			g_dlg = NULL;
+			Sys_RegistrySaveInfo("BspReference", &g_look, sizeof(g_look));
+			Free();		// the .bsp goes with its window
+			g_lit = g_before.lit;
+			g_showEnts = g_before.ents;
+			g_showModels = g_before.models;
+			g_fromCam = false;
+			g_visible = true;
+			WndMain_UpdateWindows(W_SCENE);
+			return TRUE;
+		}
+		}
+		INT_PTR result = 0;
+		if (Theme::DialogMessage(dlg, msg, wParam, lParam, result))
+		{
+			if (msg == WM_CTLCOLORSTATIC && GetWindowLongPtr((HWND)lParam, GWLP_USERDATA))
+				SetTextColor((HDC)wParam, RGB(130, 130, 130));
+			return result;
+		}
+		return FALSE;
+	}
+
+	void DrawWire(bool onTop);
+
+	// see-through walls shaded by direction, only a hint: the wireframe goes over all of
+	// them. only the nearest wall shows at each spot, so they don't pile up into a haze
+	void DrawFlat()
+	{
+		UpdateFlat();
+		glDisable(GL_TEXTURE_2D);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glEnableClientState(GL_VERTEX_ARRAY);
+		glLineWidth(1.0f);
+		// glColor's alpha isn't used while a colour array is on: the opacity goes through the blend constant
+		glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glPolygonOffset(1.0f, 1.0f);
+		glVertexPointer(3, GL_FLOAT, 0, g_flatPos.data());
+		glColorPointer(3, GL_FLOAT, 0, g_flatCol.data());
+		if (!g_flatIdx.empty())
+		{
+			glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+			glDrawElements(GL_TRIANGLES, (GLsizei)g_flatIdx.size(), GL_UNSIGNED_INT, g_flatIdx.data());
+			glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+			glEnableClientState(GL_COLOR_ARRAY);
+			glBlendColor(0, 0, 0, g_look.opacity / 100.0f);
+			glDrawElements(GL_TRIANGLES, (GLsizei)g_flatIdx.size(), GL_UNSIGNED_INT, g_flatIdx.data());
+		}
+		glDepthMask(GL_FALSE);
+		if (!g_flatLiquidIdx.empty())
+		{
+			glEnableClientState(GL_COLOR_ARRAY);
+			glBlendColor(0, 0, 0, g_look.opacity / 100.0f * 0.7f);
+			glDrawElements(GL_TRIANGLES, (GLsizei)g_flatLiquidIdx.size(), GL_UNSIGNED_INT, g_flatLiquidIdx.data());
+		}
+		glDisableClientState(GL_COLOR_ARRAY);
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glDisableClientState(GL_VERTEX_ARRAY);
+		glDepthMask(GL_TRUE);
+		glDisable(GL_BLEND);
+		DrawWire(true);
+	}
+
+	// the edges: those in plain sight, and a hint of the ones behind something. with Visible from
+	// Camera on, the rest of the map stays as a faint outline
+	void DrawWire(bool onTop)
+	{
+		glDisable(GL_TEXTURE_2D);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glDepthMask(GL_FALSE);
+		glLineWidth(1.0f);
+		glEnableClientState(GL_VERTEX_ARRAY);
+		auto lines = [](const std::vector<float> &l, COLORREF color, float alpha) {
+			if (l.empty())
+				return;
+			EdgeColor(color, alpha);
+			glVertexPointer(3, GL_FLOAT, 0, l.data());
+			glDrawArrays(GL_LINES, 0, (GLsizei)(l.size() / 3));
+		};
+		const std::vector<float> &main = g_visOn ? g_visLines : g_lines;
+		glDisable(GL_DEPTH_TEST);
+		if (g_visOn)
+			lines(g_lines, g_look.hidden, 0.6f);
+		lines(main, g_look.hidden, 0.7f);
+		if (!onTop)
+			glEnable(GL_DEPTH_TEST);
+		lines(main, g_look.edge, 0.8f);
+		glEnable(GL_DEPTH_TEST);
+		glDisableClientState(GL_VERTEX_ARRAY);
+		glDepthMask(GL_TRUE);
+		glDisable(GL_BLEND);
+	}
+
 }
+
+void BspView::OpenWindow()
+{
+	if (g_dlg)
+	{
+		SetForegroundWindow(g_dlg);
+		return;
+	}
+	Look saved;
+	long size = sizeof(saved);
+	if (Sys_RegistryLoadInfo("BspReference", &saved, &size) && size == sizeof(saved) && saved.opacity >= 0 && saved.opacity <= 100)
+		g_look = saved;
+	// it always starts as a wireframe of what the camera can see
+	g_before = { g_lit, g_showEnts, g_showModels };
+	g_drawAs = DRAW_WIRE;
+	g_fromCam = g_visible = true;
+	g_locked = g_showEnts = g_showModels = false;
+	struct alignas(4) { DLGTEMPLATE t; WORD menu, cls, title, pad; } tpl = {};
+	tpl.t.style = WS_POPUP | WS_CAPTION | WS_CLIPCHILDREN | WS_SYSMENU | WS_VISIBLE | DS_SETFOREGROUND;
+	g_dlg = CreateDialogIndirectParamA(GetModuleHandle(NULL), &tpl.t, g_hwndMain, BspProc, 0);
+	UpdateVis();
+	Sync();
+	WndMain_UpdateWindows(W_SCENE);
+}
+
+static Ext::Reg s_items[] = {
+	{ { "File", "Open...", nullptr, [] { Open(false); }, nullptr, "BSP Reference" } },
+	{ { "File", "Close", nullptr, Close, [] { return g_loaded; }, "BSP Reference" } },
+	{ { "View", "Show / Hide", nullptr, [] { Flip(g_visible); }, nullptr, "BSP Reference", [] { return g_visible; } } },
+	{ { "View", "Lighting", nullptr, [] { Flip(g_lit); }, nullptr, "BSP Reference", [] { return g_lit; } } },
+	{ { "View", "Entities", nullptr, [] { Flip(g_showEnts); }, nullptr, "BSP Reference", [] { return g_showEnts; } } },
+	{ { "View", "Models", nullptr, [] { Flip(g_showModels); }, nullptr, "BSP Reference", [] { return g_showModels; } } },
+	{ { "View", "List Entities to Console", nullptr, ListEntities, [] { return g_loaded; }, "BSP Reference" } },
+	{ { "Tools", "BSP Debugger...", nullptr, BspView::OpenWindow, nullptr } },
+};
+
+bool BspView::Message(MSG *msg) { return g_dlg && IsDialogMessage(g_dlg, msg); }
 
 bool BspView::Loaded() { return g_loaded; }
 bool BspView::Visible()
@@ -661,28 +1290,9 @@ bool BspView::Visible()
 	return g_loaded && g_visible;
 }
 
-void BspView::Draw3D()
+// textured, with the lightmaps over it
+static void DrawFaces(bool lm)
 {
-	for (Texture *t : g_dead)
-		delete t;
-	g_dead.clear();
-	if (!g_deadTex.empty())
-	{
-		glDeleteTextures((GLsizei)g_deadTex.size(), g_deadTex.data());
-		g_deadTex.clear();
-	}
-	if (!Visible())
-		return;
-	const bool lm = g_lit && g_haveLight;
-
-	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_DEPTH_BUFFER_BIT | GL_POLYGON_BIT | GL_TEXTURE_BIT);
-	glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
-	glDisable(GL_CULL_FACE);
-	glDisable(GL_LIGHTING);
-	glDisable(GL_FOG);
-	glEnable(GL_DEPTH_TEST);
-	glDepthFunc(GL_LEQUAL);
-	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	glEnable(GL_POLYGON_OFFSET_FILL);
 	glPolygonOffset(1.0f, 1.0f);	// behind the map's own brushes where the two coincide
 	glEnable(GL_TEXTURE_2D);
@@ -727,7 +1337,7 @@ void BspView::Draw3D()
 				}
 				glVertexPointer(3, GL_FLOAT, 0, p.pos.data());
 				glTexCoordPointer(2, GL_FLOAT, 0, p.uv.data());
-				glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(p.pos.size() / 3));
+				DrawTris(p.pos.size() / 3, g_pageIdx, &p - &g_pages[0]);
 			}
 			glDisable(GL_BLEND);
 			glDepthMask(GL_TRUE);
@@ -742,7 +1352,7 @@ void BspView::Draw3D()
 		}
 		for (Mesh &m : g_meshes)
 		{
-			if (m.pos.empty() || m.liquid != (pass == 1))
+			if (m.pos.empty() || m.liquid != (pass == 1) || (g_visOn && g_meshIdx[&m - &g_meshes[0]].empty()))
 				continue;
 			Texture *t = MakeTexture(m);
 			if (Textures::animate && m.seq.size() > 1)
@@ -774,7 +1384,7 @@ void BspView::Draw3D()
 			glTexCoordPointer(2, GL_FLOAT, 0, uv);
 			if (pass == 0 && !lm)
 				glColorPointer(3, GL_FLOAT, 0, m.col.data());
-			glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(m.pos.size() / 3));
+			DrawTris(m.pos.size() / 3, g_meshIdx, &m - &g_meshes[0]);
 		}
 	}
 	glDepthMask(GL_TRUE);
@@ -785,13 +1395,50 @@ void BspView::Draw3D()
 	glDisable(GL_POLYGON_OFFSET_FILL);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glDisable(GL_TEXTURE_2D);
+}
+
+void BspView::Draw3D()
+{
+	for (Texture *t : g_dead)
+		delete t;
+	g_dead.clear();
+	if (!g_deadTex.empty())
+	{
+		glDeleteTextures((GLsizei)g_deadTex.size(), g_deadTex.data());
+		g_deadTex.clear();
+	}
+	if (!Visible())
+		return;
+	const bool lm = g_lit && g_haveLight;
+	UpdateVis();
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT | GL_DEPTH_BUFFER_BIT | GL_POLYGON_BIT | GL_TEXTURE_BIT);
+	glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_FOG);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LEQUAL);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	if (g_dlg && g_drawAs == DRAW_FLATWIRE)
+		DrawFlat();
+	else if (g_dlg && g_drawAs == DRAW_WIRE)
+		DrawWire(false);
+	else
+		DrawFaces(lm);
 
 	DrawModels();
+	if (g_visOn && g_locked)
+	{	// the spot it is seen from
+		glColor3f(1.0f, 0.55f, 0.1f);
+		glLineWidth(2.0f);
+		Wire(g_spot, 12.0f);
+	}
 	glColor3f(1, 1, 1);
 	glLineWidth(1.0f);
 	for (const Ent &e : g_ents)
 	{
-		if (!g_showEnts || !e.hasOrg)
+		if (!g_showEnts || !e.hasOrg || !EntSeen(e))
 			continue;
 		const glm::vec3 c = EntColor(e.cls);
 		glColor3f(c.r, c.g, c.b);
@@ -812,15 +1459,27 @@ void BspView::Draw2D()
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	glLineWidth(1.0f);
-	glColor4f(0.35f, 0.6f, 0.95f, 0.7f);
+	UpdateVis();
+	EdgeColor(g_visOn ? g_look.hidden : g_look.edge, g_visOn ? 0.4f : 0.7f);
 	glEnableClientState(GL_VERTEX_ARRAY);
 	glVertexPointer(3, GL_FLOAT, 0, g_lines.data());
 	glDrawArrays(GL_LINES, 0, (GLsizei)(g_lines.size() / 3));
+	if (g_visOn && !g_visLines.empty())
+	{
+		EdgeColor(g_look.edge, 0.8f);
+		glVertexPointer(3, GL_FLOAT, 0, g_visLines.data());
+		glDrawArrays(GL_LINES, 0, (GLsizei)(g_visLines.size() / 3));
+	}
 	glDisableClientState(GL_VERTEX_ARRAY);
+	if (g_visOn && g_locked)
+	{
+		glColor4f(1.0f, 0.55f, 0.1f, 1.0f);
+		Wire(g_spot, 12.0f);
+	}
 	glBegin(GL_LINES);
 	for (const Ent &e : g_ents)
 	{
-		if (!g_showEnts || !e.hasOrg)
+		if (!g_showEnts || !e.hasOrg || !EntSeen(e))
 			continue;
 		const glm::vec3 c = EntColor(e.cls);
 		glColor4f(c.r, c.g, c.b, 0.9f);
