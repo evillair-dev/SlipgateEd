@@ -504,8 +504,8 @@ static bool CornerPlane(Plane &pl, const std::vector<vec3> &pts, const vec3 &wan
 
 /*
 every selected face is pulled out along its normal by d, and the pieces stay joined: a corner two faces
-share moves along the miter of their normals, so both new brushes reach the same point, and the new
-corners snap to the grid together. each edge two pieces share gets one plane both use, textured skip.
+share moves along the miter of their normals, so both new brushes reach the same point, and the corner
+steps snap to the grid together. each edge two pieces share gets one plane both use, textured skip.
 one brush per face: a curved band isn't convex
 */
 std::vector<Brush*> SelectTool::ExtrudeFaces(float d)
@@ -561,40 +561,58 @@ std::vector<Brush*> SelectTool::ExtrudeFaces(float d)
 	for (auto &kv : normals)
 	{
 		const std::vector<vec3> &ns = kv.second;
-		const int k = (int)ns.size();
-		double G[6][7];
-		for (int a = 0; a < k; a++)
+		// least squares: every face's normal . m = d, with a light pull toward the average normal so
+		// nearly parallel normals (a twisted or curved surface) can't blow the corner up
+		vec3 avg(0);
+		for (const vec3 &nn : ns)
+			avg += nn;
+		avg = glm::length(avg) > 0.001f ? glm::normalize(avg) : ns[0];
+		const double mu = 1e-3;
+		double A[3][4];
+		for (int r = 0; r < 3; r++)
 		{
-			for (int b = 0; b < k; b++)
-				G[a][b] = glm::dot(ns[a], ns[b]) + (a == b ? 1e-5 : 0.0);
-			G[a][k] = d;
+			for (int c = 0; c < 3; c++)
+			{
+				double v = (r == c) ? mu : 0.0;
+				for (const vec3 &nn : ns)
+					v += (double)nn[r] * nn[c];
+				A[r][c] = v;
+			}
+			double rhs = mu * d * avg[r];
+			for (const vec3 &nn : ns)
+				rhs += (double)nn[r] * d;
+			A[r][3] = rhs;
 		}
-		for (int c = 0; c < k; c++)		// gauss, partial pivot
+		for (int c = 0; c < 3; c++)		// gauss-jordan, partial pivot
 		{
 			int piv = c;
-			for (int r = c + 1; r < k; r++)
-				if (fabs(G[r][c]) > fabs(G[piv][c]))
+			for (int r = c + 1; r < 3; r++)
+				if (fabs(A[r][c]) > fabs(A[piv][c]))
 					piv = r;
-			for (int j = 0; j <= k; j++)
-				std::swap(G[c][j], G[piv][j]);
-			for (int r = 0; r < k; r++)
+			for (int j = 0; j < 4; j++)
+				std::swap(A[c][j], A[piv][j]);
+			for (int r = 0; r < 3; r++)
 			{
 				if (r == c)
 					continue;
-				double fct = G[r][c] / G[c][c];
-				for (int j = c; j <= k; j++)
-					G[r][j] -= fct * G[c][j];
+				double fct = A[r][c] / A[c][c];
+				for (int j = c; j < 4; j++)
+					A[r][j] -= fct * A[c][j];
 			}
 		}
-		vec3 m(0);
-		for (int a = 0; a < k; a++)
-			m += ns[a] * (float)(G[a][k] / G[a][a]);
+		vec3 m((float)(A[0][3] / A[0][0]), (float)(A[1][3] / A[1][1]), (float)(A[2][3] / A[2][2]));
 		float len = glm::length(m);
 		if (len > 3 * d)
 			m *= 3 * d / len;	// a very sharp corner: don't spike
-		vec3 w = pos[kv.first] + m;
+		// a corner already on the grid moves by a whole grid step; shared corners get the same result from both faces
+		// a corner that was off the grid (a twisted or clipped face) lands on a grid point
+		const vec3 &p0 = pos[kv.first];
+		vec3 w = p0;
 		for (int i = 0; i < 3; i++)
-			w[i] = roundf(w[i] / grid) * grid;
+		{
+			bool onGrid = fabs(p0[i] - roundf(p0[i] / grid) * grid) < 0.01f;
+			w[i] = onGrid ? p0[i] + roundf(m[i] / grid) * grid : roundf((p0[i] + m[i]) / grid) * grid;
+		}
 		moved[kv.first] = w;
 	}
 
