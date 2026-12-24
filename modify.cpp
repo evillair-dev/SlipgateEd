@@ -26,6 +26,7 @@
 #include "CmdPaste.h"
 #include "CmdBrushMod.h"
 #include "CmdTranslate.h"
+#include "Repeat.h"
 #include "CmdPlaneBrush.h"
 #include "CmdTextureApply.h"
 #include "CmdCreateBrushEntity.h"
@@ -240,6 +241,7 @@ void Modify::Clone()
 	CmdClone *cmd = new CmdClone(&g_brSelectedBrushes, delta);
 	Selection::DeselectAll();
 	g_cmdQueue.Complete(cmd);
+	Repeat::Note(cmd);
 }
 
 

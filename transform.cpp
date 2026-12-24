@@ -7,6 +7,7 @@
 #include "select.h"
 #include "transform.h"
 #include "Pivot.h"
+#include "Repeat.h"
 #include "CmdClone.h"
 #include "CmdCompound.h"
 #include "CmdRotate.h"
@@ -93,6 +94,7 @@ void Transform_RotateAxis(int axis, float deg, bool bMouse)
 	cmdR->Rotate(deg, pivot, rx);
 
 	g_cmdQueue.Complete(cmdR);
+	Repeat::Note(cmdR);
 }
 
 /*

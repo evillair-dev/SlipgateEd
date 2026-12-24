@@ -61,6 +61,7 @@ public:
 	void Clear();
 	void SetSaved();
 	bool IsModified();
+	bool IsDone(unsigned id);	// still in effect: not undone (steps too old to undo count as done)
 
 	Command* LastUndo() { return CanUndo() ? undoQueue.back() : nullptr; }
 	bool CanUndo() { return (undoQueue.size() != 0); }

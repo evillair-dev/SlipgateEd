@@ -50,6 +50,7 @@ Windows (x64) only. Quake 1 only.
 | Build Settings | Shift+F9 |
 | Live Lighting / .LIT Preview | F5 / F6 |
 | Clone selection (toward cursor) | Space |
+| Repeat the last move, rotate or clone | Ctrl+D |
 | Clone Array (copies with move and turn) | Shift+Space |
 | Working pivot under the mouse (Esc clears) | P |
 | Group / Ungroup / Rename Group | Ctrl+G / Ctrl+Shift+G / Ctrl+Alt+G |

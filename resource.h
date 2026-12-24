@@ -393,6 +393,7 @@
 #define ID_SELECTION_ARRAY              40530
 #define ID_ARRAY_BRIDGE                 40531
 #define ID_ARRAY_SCATTER                41170
+#define ID_SELECTION_REPEAT             41171	// Repeat Transform
 #define ID_FILE_IMPORTBSP               41180
 #define ID_CONVERT_TRIGGER              41190	// Convert To: tool textures, then entities
 #define ID_CONVERT_CLIP                 41191

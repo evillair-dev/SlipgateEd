@@ -17,6 +17,7 @@
 #include "CmdTextureMod.h"
 #include "WindowGL.h"
 #include "ImGuiHost.h"
+#include "UVStrip.h"
 #include "imgui/imgui.h"
 
 
@@ -96,6 +97,30 @@ void WndSurf_AddToEditTexdef(Face* f)
 		g_nEditSurfMixed |= SFI_ROTATE;
 }
 
+static bool WndSurf_Strip();
+
+// unwrapped faces: the texture's place on the whole layout, instead of a different one per face
+static void WndSurf_StripToEditTexdef()
+{
+	if (!WndSurf_Strip())
+		return;
+	const UVStrip::Params &p = UVStrip::Get();
+	Texture *tex = (g_nEditSurfMixed & SFI_NAME) ? nullptr : g_texdefEdit.Tex();
+	const double off[2] = { p.ou, p.ov };
+	for (int i = 0; i < 2; i++)
+	{
+		const int size = tex ? (i ? tex->height : tex->width) : 0;
+		double v = size > 0 ? off[i] - floor(off[i] / size) * size : off[i];
+		if (size > 0 && size - v < 0.0005)
+			v = 0;
+		g_texdefEdit.shift[i] = (float)(floor(v * 1000 + 0.5) / 1000);
+	}
+	g_texdefEdit.scale[0] = (float)p.su;
+	g_texdefEdit.scale[1] = (float)p.sv;
+	g_texdefEdit.rotate = (float)p.ang;
+	g_nEditSurfMixed &= SFI_NAME;
+}
+
 /*
 ==============
 WndSurf_RefreshEditTexdef
@@ -120,6 +145,7 @@ void WndSurf_RefreshEditTexdef()
 			else
 				WndSurf_AddToEditTexdef((*fIt));
 		}
+		WndSurf_StripToEditTexdef();
 		return;
 	}
 
@@ -200,6 +226,8 @@ static void WndSurf_Redraw()
 	WndMain_UpdateWindows(W_CAMERA | W_SURF);
 }
 
+static glm::dvec2 WndSurf_StripPivot();		// what numbers typed for unwrapped faces turn and scale about
+
 /*
 ==============
 WndSurf_ApplyField
@@ -234,6 +262,23 @@ static void WndSurf_ApplyField(int id)
 	if ((field == SFI_SCALEX || field == SFI_SCALEY) && value == 0)
 	{
 		WndSurf_UpdateUI();		// put the old value back
+		return;
+	}
+	if (field != SFI_NAME && WndSurf_Strip())
+	{
+		UVStrip::Params p = UVStrip::Get();
+		switch (field)
+		{
+		case SFI_SHIFTX:	p.ou = value; break;
+		case SFI_SHIFTY:	p.ov = value; break;
+		case SFI_SCALEX:	p.su = value; break;
+		case SFI_SCALEY:	p.sv = value; break;
+		case SFI_ROTATE:	p.ang = UVStrip::Wrap(value); break;
+		}
+		if (field == SFI_ROTATE || field == SFI_SCALEX || field == SFI_SCALEY)
+			p = UVStrip::KeepAt(p, UVStrip::Get(), WndSurf_StripPivot());
+		UVStrip::Apply(p);
+		WndSurf_Redraw();
 		return;
 	}
 	if (field == SFI_ROTATE && (Selection::NumFaces() || Selection::HasBrushes()))
@@ -379,6 +424,25 @@ static void WndSurf_Spin(int id, int delta)
 	WndSurf_ReadSettings();
 	int shift = GetKeyState(VK_CONTROL) < 0 ? 1 : (int)(g_nStepShift * mod);
 
+	if (id >= SI_SPINSHIFTX && id <= SI_SPINANGLE && WndSurf_Strip())
+	{	// unwrapped faces go together
+		UVStrip::Params p = UVStrip::Get();
+		auto step = [&](double v) { v += dir * g_fStepScale * mod; return fabs(v) < 0.0005 ? (double)(dir * g_fStepScale * mod) : v; };
+		switch (id)
+		{
+		case SI_SPINSHIFTX:	p.ou += dir * shift; break;
+		case SI_SPINSHIFTY:	p.ov += dir * shift; break;
+		case SI_SPINSCALEX:	p.su = step(p.su); break;
+		case SI_SPINSCALEY:	p.sv = step(p.sv); break;
+		case SI_SPINANGLE:	p.ang = UVStrip::Wrap(p.ang + dir * g_fStepAngle * mod); break;
+		}
+		if (id >= SI_SPINSCALEX)
+			p = UVStrip::KeepAt(p, UVStrip::Get(), WndSurf_StripPivot());
+		UVStrip::Apply(p);
+		WndSurf_Redraw();
+		return;
+	}
+
 	switch (id)
 	{
 	case SI_SPINSHIFTX:	g_texTool->ShiftTexture(dir * shift, 0); break;
@@ -399,6 +463,80 @@ static void WndSurf_Spin(int id, int delta)
 	WndSurf_Redraw();
 }
 
+// the buttons on unwrapped faces: the whole layout is treated as one face
+static bool WndSurf_StripButton(int id)
+{
+	switch (id)
+	{
+	case SI_FLIPH: case SI_FLIPV: case SI_ROTLEFT: case SI_ROTRIGHT: case SI_FIT:
+	case SI_LEFT: case SI_RIGHT: case SI_TOP: case SI_BOTTOM: case SI_CENTER:
+		break;
+	default:
+		return false;	// Reset too: that puts every face back on its own
+	}
+	if (!WndSurf_Strip())
+		return false;
+
+	const UVStrip::Params was = UVStrip::Get();
+	UVStrip::Params p = was;
+	const glm::dvec2 size = UVStrip::Size(), mid = size * 0.5;
+	Texture *tex = Selection::faces.front()->texdef.Tex();
+	const double tile[2] = { (double)(std::max)(1, tex ? tex->width : 1), (double)(std::max)(1, tex ? tex->height : 1) };
+	switch (id)
+	{
+	case SI_FLIPH:		p.su = -p.su; p = UVStrip::KeepAt(p, was, mid); break;
+	case SI_FLIPV:		p.sv = -p.sv; p = UVStrip::KeepAt(p, was, mid); break;
+	case SI_ROTLEFT:	p.ang = UVStrip::Wrap(p.ang - 90); p = UVStrip::KeepAt(p, was, mid); break;
+	case SI_ROTRIGHT:	p.ang = UVStrip::Wrap(p.ang + 90); p = UVStrip::KeepAt(p, was, mid); break;
+
+	case SI_FIT:
+	{
+		// W and H count the repeats of the texture. One single copy stretched along a whole curve is no
+		// use, so 1 along the long side means as many as keep the texture's proportions
+		WndSurf_ReadSettings();
+		p.ang = UVStrip::Wrap(floor(p.ang / 90 + 0.5) * 90);
+		const int odd = (int)floor(fabs(p.ang) / 90 + 0.5) % 2;	// turned: the texture's X runs down the layout
+		const double len[2] = { (std::max)(1.0, odd ? size.y : size.x), (std::max)(1.0, odd ? size.x : size.y) };
+		double count[2] = { g_fTexFitW, g_fTexFitH };
+		const int along = len[1] > len[0];
+		if (count[along] == 1)
+		{
+			const double sc = len[!along] / (count[!along] * tile[!along]);
+			count[along] = (std::max)(1.0, floor(len[along] / (sc * tile[along]) + 0.5));
+		}
+		p.su = (p.su < 0 ? -1 : 1) * len[0] / (count[0] * tile[0]);
+		p.sv = (p.sv < 0 ? -1 : 1) * len[1] / (count[1] * tile[1]);
+		p.ou = p.ov = 0;
+		break;
+	}
+
+	default:
+	{	// justify
+		glm::dvec2 lo(1e30), hi(-1e30);
+		for (int i = 0; i < 4; i++)
+		{
+			const glm::dvec2 t = UVStrip::Texel(p, glm::dvec2(i & 1 ? size.x : 0, i & 2 ? size.y : 0));
+			lo = glm::min(lo, t);
+			hi = glm::max(hi, t);
+		}
+		auto onto = [](double at, double t) { return floor(at / t + 0.5) * t - at; };
+		if (id == SI_LEFT)			p.ou += onto(lo.x, tile[0]);
+		else if (id == SI_RIGHT)	p.ou += onto(hi.x, tile[0]);
+		else if (id == SI_TOP)		p.ov += onto(lo.y, tile[1]);
+		else if (id == SI_BOTTOM)	p.ov += onto(hi.y, tile[1]);
+		else
+		{
+			const glm::dvec2 m = (lo + hi) * 0.5;
+			p.ou += (floor(m.x / tile[0]) + 0.5) * tile[0] - m.x;
+			p.ov += (floor(m.y / tile[1]) + 0.5) * tile[1] - m.y;
+		}
+	}
+	}
+	UVStrip::Apply(p);
+	WndSurf_Redraw();
+	return true;
+}
+
 /*
 =================
 WndSurf_Button
@@ -406,6 +544,8 @@ WndSurf_Button
 */
 static void WndSurf_Button(int id)
 {
+	if (WndSurf_StripButton(id))
+		return;
 	switch (id)
 	{
 	case SI_FLIPH:		WndSurf_ModifyFaces(WndSurf_FlipFace, 0); break;
@@ -495,8 +635,11 @@ whole view, like TrenchBroom's. The face stays still and upright; the
 texture moves, turns and stretches around it.
 Wheel zooms, right or middle drag pans, double-click or the fit button in
 the top right corner fits the face again. A hint line along the bottom says
-what a drag on the thing under the mouse does. Other selected faces facing
-the same way are outlined faintly, where they sit on this face's plane.
+what a drag on the thing under the mouse does. Other selected faces are drawn
+where they sit on the texture.
+Unwrap (top right, with two or more faces selected) lays the faces out flat, a
+curve as a straight strip, with one texture across them. From then on the view
+shows that layout, and everything here works on it as if it were one face.
 Left drag shifts the texture; its edges snap to the face's corners, and
 Ctrl drags freely (still whole texels).
 The square is the pivot: drag it to move it (it snaps to corners, edge
@@ -524,6 +667,10 @@ static struct
 	float	panX = 0, panY = 0;	// view center, from the face's center
 	bool	panning = false;
 	POINT	last = {};
+	bool	strip = false;		// the selected faces are unwrapped: the view shows their layout (see UVStrip.h)
+	UVStrip::Params	strip0;		// the texture on it when the drag began
+	std::vector<Face*> shown;	// what the view was last fitted to
+	bool	shownStrip = false;
 
 	// the pivot, on the face, and the screen layout it was last drawn with
 	glm::dvec2	pivot;
@@ -645,9 +792,90 @@ static SurfUVBasis WndSurf_UVBasis(Face *f, const TexDef &td)
 	return b;
 }
 
+// is the view on a layout? fixed while something is dragged
+static bool WndSurf_Strip()
+{
+	if (!(g_uv.shifting || g_uv.pivoting || g_uv.rotating || g_uv.scaling || g_uv.skewing))
+		g_uv.strip = UVStrip::On();
+	return g_uv.strip;
+}
+
+// the same for a layout: there the "plane" coordinates are the places on it
+static SurfUVBasis WndSurf_StripBasis(const UVStrip::Params &p)
+{
+	SurfUVBasis b = {};
+	const glm::dvec2 o = UVStrip::Texel(p, glm::dvec2(0)), x = UVStrip::Texel(p, glm::dvec2(1, 0)) - o, y = UVStrip::Texel(p, glm::dvec2(0, 1)) - o;
+	b.a[0][0] = x.x; b.a[0][1] = y.x; b.a[0][2] = o.x;
+	b.a[1][0] = x.y; b.a[1][1] = y.y; b.a[1][2] = o.y;
+	const double det = x.x * y.y - y.x * x.y;
+	b.ok = fabs(det) > 1e-9;
+	if (b.ok)
+	{
+		b.inv[0][0] = y.y / det;  b.inv[0][1] = -y.x / det;
+		b.inv[1][0] = -x.y / det; b.inv[1][1] = x.x / det;
+		b.inv[0][2] = -(b.inv[0][0] * o.x + b.inv[0][1] * o.y);
+		b.inv[1][2] = -(b.inv[1][0] * o.x + b.inv[1][1] * o.y);
+	}
+	return b;
+}
+
 static SurfUVBasis WndSurf_UVBasis(Face *f)
 {
-	return WndSurf_UVBasis(f, f->texdef);
+	return WndSurf_Strip() ? WndSurf_StripBasis(UVStrip::Get()) : WndSurf_UVBasis(f, f->texdef);
+}
+
+// the outlines in the view: every face of a layout, or just the one face
+static std::vector<std::vector<glm::dvec2>> WndSurf_UVOutlines(Face *f, const SurfUVBasis &b)
+{
+	if (WndSurf_Strip())
+		return UVStrip::Flat();
+	std::vector<std::vector<glm::dvec2>> out(1);
+	Winding &w = f->GetWinding();
+	for (int i = 0; i < w.Count(); i++)
+	{
+		const dvec3 d = dvec3(w[i]->point) - b.origin;
+		out[0].push_back(glm::dvec2(glm::dot(d, b.ex), glm::dot(d, b.ey)));
+	}
+	return out;
+}
+
+// the other selected faces, by where they are on the texture: each face shows the part of it that it has in the map
+static std::vector<std::vector<glm::dvec2>> WndSurf_UVOthers(Face *f, const SurfUVBasis &b, glm::dvec2 center)
+{
+	std::vector<std::vector<glm::dvec2>> out;
+	Texture *tex = f->texdef.Tex();
+	if (WndSurf_Strip() || Selection::NumFaces() > 512 || !tex)
+		return out;
+	const glm::dvec2 tile((std::max)(1, (int)tex->width), (std::max)(1, (int)tex->height));
+	const glm::dvec2 at(b.a[0][0] * center.x + b.a[0][1] * center.y + b.a[0][2], b.a[1][0] * center.x + b.a[1][1] * center.y + b.a[1][2]);
+	for (Face *o : Selection::faces)
+	{
+		if (o == f || !o || !o->HasWinding() || !o->texdef.Tex())
+			continue;
+		const glm::dvec2 size((std::max)(1, (int)o->texdef.Tex()->width), (std::max)(1, (int)o->texdef.Tex()->height));
+		Winding &w = o->GetWinding();
+		std::vector<glm::dvec2> p(w.Count());
+		glm::dvec2 mid(0);
+		bool same = glm::dot(o->plane.normal, f->plane.normal) > 0.999;		// one wall, one projection: leave it in its place
+		for (int i = 0; i < w.Count(); i++)
+		{
+			double u, v, fu, fv;
+			WndSurf_UVTexel(o, dvec3(w[i]->point), u, v);
+			WndSurf_UVTexel(f, dvec3(w[i]->point), fu, fv);
+			p[i] = glm::dvec2(u, v) / size * tile;
+			same = same && fabs(p[i].x - fu) < 0.5 && fabs(p[i].y - fv) < 0.5;
+			mid += p[i] / (double)w.Count();
+		}
+		// otherwise the tile next to the first face: the texture repeats, so they are all alike
+		const glm::dvec2 move = same ? glm::dvec2(0) : glm::floor((at - mid) / tile + 0.5) * tile;
+		for (glm::dvec2 &q : p)
+		{
+			q += move;
+			q = glm::dvec2(b.inv[0][0] * q.x + b.inv[0][1] * q.y + b.inv[0][2], b.inv[1][0] * q.x + b.inv[1][1] * q.y + b.inv[1][2]);
+		}
+		out.push_back(p);
+	}
+	return out;
 }
 
 // which way the texture's X runs on the face, in face coordinates
@@ -671,13 +899,20 @@ static double WndSurf_UVWrap(double a)
 	return a;
 }
 
-enum { UVHIT_NONE, UVHIT_FACE, UVHIT_PIVOT, UVHIT_RING, UVHIT_SCALEX, UVHIT_SCALEY, UVHIT_SCALEXY, UVHIT_FIT, UVHIT_EDGE };	// UVHIT_EDGE + n: the skew grip on edge n
+enum { UVHIT_NONE, UVHIT_FACE, UVHIT_PIVOT, UVHIT_RING, UVHIT_SCALEX, UVHIT_SCALEY, UVHIT_SCALEXY, UVHIT_FIT, UVHIT_UNWRAP, UVHIT_EDGE };	// UVHIT_EDGE + n: the skew grip on edge n
 #define SURF_UVHINT		18		// hint line height, in pixels
 
 // the fit button, top right, in pixels
 static RECT WndSurf_UVFitRect()
 {
 	RECT r = { g_uv.w - 26, 4, g_uv.w - 4, 26 };
+	return r;
+}
+
+// Unwrap, beside it
+static RECT WndSurf_UVUnwrapRect()
+{
+	RECT r = { g_uv.w - 82, 4, g_uv.w - 30, 26 };
 	return r;
 }
 #define SURF_UVRING		44		// ring radius, in pixels
@@ -733,6 +968,9 @@ static int WndSurf_UVHit(POINT p)
 	RECT fit = WndSurf_UVFitRect();
 	if (PtInRect(&fit, p))
 		return UVHIT_FIT;
+	RECT unwrap = WndSurf_UVUnwrapRect();
+	if (Selection::NumFaces() > 1 && PtInRect(&unwrap, p))
+		return UVHIT_UNWRAP;
 	glm::dvec2 s = WndSurf_UVToScreen(g_uv.pivot);
 	double dx = p.x - s.x, dy = p.y - s.y;
 	if (fabs(dx) <= 7 && fabs(dy) <= 7)
@@ -743,7 +981,7 @@ static int WndSurf_UVHit(POINT p)
 		if (fabs(p.x - k.x) <= 6 && fabs(p.y - k.y) <= 6)
 			return UVHIT_SCALEX + i;
 	}
-	for (int i = 2; i < 4; i++)	// bottom and left only; on a Standard face the first drag offers Valve220
+	for (int i = 2; i < 4 && !g_uv.strip; i++)	// bottom and left only; on a Standard face the first drag offers Valve220
 		{
 			glm::dvec2 k = WndSurf_UVCompass(i);
 			if (fabs(p.x - k.x) <= 6 && fabs(p.y - k.y) <= 6)
@@ -844,6 +1082,30 @@ static void WndSurf_UVDrawFit()
 	glEnd();
 }
 
+// lit while the faces are unwrapped
+static void WndSurf_UVDrawUnwrap()
+{
+	if (Selection::NumFaces() < 2)
+		return;
+	RECT r = WndSurf_UVUnwrapRect();
+	const bool hot = g_uv.hover == UVHIT_UNWRAP && !g_uv.shifting && !g_uv.pivoting && !g_uv.rotating && !g_uv.scaling && !g_uv.skewing;
+	WndSurf_UVColor(hot ? Theme::Accent : Theme::Field, 1, hot ? 1.0f : 0.85f);
+	glBegin(GL_QUADS);
+	glVertex2i(r.left, r.top); glVertex2i(r.right, r.top);
+	glVertex2i(r.right, r.bottom); glVertex2i(r.left, r.bottom);
+	glEnd();
+	if (g_uv.strip)
+	{
+		WndSurf_UVColor(Theme::Accent);
+		glBegin(GL_LINE_LOOP);
+		glVertex2d(r.left + 0.5, r.top + 0.5); glVertex2d(r.right - 0.5, r.top + 0.5);
+		glVertex2d(r.right - 0.5, r.bottom - 0.5); glVertex2d(r.left + 0.5, r.bottom - 0.5);
+		glEnd();
+	}
+	WndSurf_UVColor(hot ? Theme::Field : g_uv.strip ? Theme::Accent : Theme::Text);
+	WndSurf_UVText(r.left + 8, r.top + 15, "Unwrap");
+}
+
 // one line along the bottom: what a drag on the thing under the mouse does
 static void WndSurf_UVDrawHint(int w, int h)
 {
@@ -860,7 +1122,8 @@ static void WndSurf_UVDrawHint(int w, int h)
 	case UVHIT_SCALEY:	text = "Drag: scale Y   Ctrl: free   Shift: keep ratio"; break;
 	case UVHIT_SCALEXY:	text = "Drag: scale X and Y   Ctrl: free   Shift: keep ratio"; break;
 	case UVHIT_EDGE:	text = "Drag: skew the texture   Ctrl: free"; break;
-	case UVHIT_FIT:		text = "Click: fit the face in the view"; break;
+	case UVHIT_FIT:		text = "Click: fit the faces in the view"; break;
+	case UVHIT_UNWRAP:	text = "Click: lay the selected faces out flat"; break;
 	default:			text = "Drag: shift   Ctrl: free   Wheel: zoom   Right drag: pan"; break;
 	}
 	WndSurf_UVColor(Theme::Field, 1, 0.85f);
@@ -940,7 +1203,7 @@ static void WndSurf_UVDrawHandles(int w, int h)
 	}
 
 	// skew squares on the ring, opposite the scale bars; the arcs between them rotate
-	if (!g_uv.rotating && !g_uv.scaling && !g_uv.pivoting && !g_uv.shifting && g_uv.face)
+	if (!g_uv.rotating && !g_uv.scaling && !g_uv.pivoting && !g_uv.shifting && g_uv.face && !g_uv.strip)
 		for (int i = 2; i < 4; i++)
 		{
 			bool lit = (g_uv.skewing && g_uv.skewEdge == i) || (!g_uv.skewing && g_uv.hover == UVHIT_EDGE + i);
@@ -964,17 +1227,21 @@ static void WndSurf_UVDrawHandles(int w, int h)
 	if (g_uv.rotating && g_uv.face)
 	{
 		char text[32];
-		sprintf(text, "%g\xB0", (double)g_uv.face->texdef.rotate);
+		sprintf(text, "%g\xB0", g_uv.strip ? floor(UVStrip::Get().ang * 1000 + 0.5) / 1000 : (double)g_uv.face->texdef.rotate);
 		WndSurf_UVReadout(s + g_uv.uDir * (SURF_UVRING + 16.0), text, w, h);
 	}
 	if (g_uv.scaling && g_uv.face)
 	{
 		char text[48];
-		sprintf(text, "%g x %g", (double)g_uv.face->texdef.scale[0], (double)g_uv.face->texdef.scale[1]);
+		if (g_uv.strip)
+			sprintf(text, "%.4g x %.4g", UVStrip::Get().su, UVStrip::Get().sv);
+		else
+			sprintf(text, "%g x %g", (double)g_uv.face->texdef.scale[0], (double)g_uv.face->texdef.scale[1]);
 		WndSurf_UVReadout(s - (g_uv.uDir + g_uv.vDir) * (double)(SURF_UVRING * 0.75), text, w, h);
 	}
 
 	WndSurf_UVDrawFit();
+	WndSurf_UVDrawUnwrap();
 	WndSurf_UVDrawHint(w, h);
 
 	glMatrixMode(GL_PROJECTION);
@@ -998,23 +1265,33 @@ static void WndSurf_UVRender(int w, int h)
 	SurfUVBasis b;
 	if (f && tex && tex->width > 0 && tex->height > 0 && (b = WndSurf_UVBasis(f)).ok)
 	{
-		Winding &wd = f->GetWinding();
-		int count = wd.Count();
-		std::vector<glm::dvec2> pts(count);
+		const bool strip = WndSurf_Strip();
+		const std::vector<std::vector<glm::dvec2>> shapes = WndSurf_UVOutlines(f, b);
 		glm::dvec2 mins(1e30), maxs(-1e30);
-		for (int i = 0; i < count; i++)
-		{
-			dvec3 d = dvec3(wd[i]->point) - b.origin;
-			pts[i] = glm::dvec2(glm::dot(d, b.ex), glm::dot(d, b.ey));
-			mins = glm::min(mins, pts[i]);
-			maxs = glm::max(maxs, pts[i]);
-		}
+		for (auto &pts : shapes)
+			for (auto &q : pts)
+			{
+				mins = glm::min(mins, q);
+				maxs = glm::max(maxs, q);
+			}
 		glm::dvec2 center = (mins + maxs) * 0.5;
+		const std::vector<std::vector<glm::dvec2>> others = WndSurf_UVOthers(f, b, center);
 
-		if (f != g_uv.face)
-		{	// a new face: fit it, with some texture around it
+		const bool dragging = g_uv.shifting || g_uv.pivoting || g_uv.rotating || g_uv.scaling || g_uv.skewing;
+		if (f != g_uv.face || (!dragging && (strip != g_uv.shownStrip || g_uv.shown != Selection::faces)))
+		{	// other faces: fit them, with some texture around them
 			g_uv.face = f;
-			g_uv.panX = g_uv.panY = 0;
+			g_uv.shown = Selection::faces;
+			g_uv.shownStrip = strip;
+			glm::dvec2 lo = mins, hi = maxs;
+			for (auto &o : others)
+				for (auto &q : o)
+				{
+					lo = glm::min(lo, q);
+					hi = glm::max(hi, q);
+				}
+			g_uv.panX = (float)((lo.x + hi.x) * 0.5 - center.x);
+			g_uv.panY = (float)((lo.y + hi.y) * 0.5 - center.y);
 			Log::Print(f->texdef.valve ? "UV view: Valve220 face\n" : g_map.valve220 ? "UV view: face without Valve220 axes in a Valve220 map\n" : "UV view: Standard face (skew offers Valve220)\n");
 			// pivot on the lower left corner of the tile under the face's center
 			double uc = b.a[0][0] * center.x + b.a[0][1] * center.y + b.a[0][2];
@@ -1023,8 +1300,10 @@ static void WndSurf_UVRender(int w, int h)
 			double v = (floor(vc / tex->height) + 1) * tex->height;
 			g_uv.pivot = glm::dvec2(b.inv[0][0] * u + b.inv[0][1] * v + b.inv[0][2],
 				b.inv[1][0] * u + b.inv[1][1] * v + b.inv[1][2]);
-			double fw = (std::max)(maxs.x - mins.x, 1.0), fh = (std::max)(maxs.y - mins.y, 1.0);
-			g_uv.zoom = (float)(std::min)(w / (fw * 1.4), (h - SURF_UVHINT) / (fh * 1.4));
+			if (strip)
+				g_uv.pivot = glm::dvec2(0);	// where unwrapping puts the texture's corner
+			double fw = (std::max)(hi.x - lo.x, 1.0), fh = (std::max)(hi.y - lo.y, 1.0);
+			g_uv.zoom = (float)(std::min)(w / (fw * (strip ? 1.3 : 1.4)), (h - SURF_UVHINT) / (fh * 1.4));
 			g_uv.zoom = (std::max)(1 / 64.0f, (std::min)(g_uv.zoom, 64.0f));
 		}
 
@@ -1066,44 +1345,24 @@ static void WndSurf_UVRender(int w, int h)
 		}
 		glEnd();
 		glColor3f(1, 1, 1);
-		glBegin(GL_POLYGON);
-		for (int i = 0; i < count; i++)
-		{
-			double u, v;
-			texel(pts[i].x, pts[i].y, u, v);
-			glTexCoord2d(u / tex->width, v / tex->height);
-			glVertex2d(pts[i].x, pts[i].y);
-		}
-		glEnd();
+		for (auto *list : { &others, &shapes })
+			for (auto &pts : *list)
+			{
+				glBegin(GL_POLYGON);
+				for (auto &q : pts)
+				{
+					double u, v;
+					texel(q.x, q.y, u, v);
+					glTexCoord2d(u / tex->width, v / tex->height);
+					glVertex2d(q.x, q.y);
+				}
+				glEnd();
+			}
 		tex->glTex.Unbind();
 		glDisable(GL_TEXTURE_2D);
 
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-		// other selected faces facing the same way, laid onto this face's plane
-		for (Face *o : Selection::faces)
-		{
-			if (o == f || !o || !o->HasWinding() || glm::dot(o->plane.normal, f->plane.normal) < 0.999)
-				continue;
-			Winding &ow = o->GetWinding();
-			std::vector<glm::dvec2> op(ow.Count());
-			for (int i = 0; i < ow.Count(); i++)
-			{
-				dvec3 d = dvec3(ow[i]->point) - b.origin;
-				op[i] = glm::dvec2(glm::dot(d, b.ex), glm::dot(d, b.ey));
-			}
-			WndSurf_UVColor(Theme::Accent, 1, 0.12f);
-			glBegin(GL_POLYGON);
-			for (auto &q : op)
-				glVertex2d(q.x, q.y);
-			glEnd();
-			WndSurf_UVColor(Theme::Accent, 1, 0.45f);
-			glBegin(GL_LINE_LOOP);
-			for (auto &q : op)
-				glVertex2d(q.x, q.y);
-			glEnd();
-		}
 
 		// texture edges, drawn in texel space: these turn and stretch with the texture
 		double tileU = tex->width, tileV = tex->height;
@@ -1134,20 +1393,28 @@ static void WndSurf_UVRender(int w, int h)
 			glPopMatrix();
 		}
 
-		// face outline: thin white
+		// face outlines: thin white, the other selected faces fainter
 		glLineWidth(1);
-		WndSurf_UVColor(RGB(255, 255, 255));
-		glBegin(GL_LINE_LOOP);
-		for (int i = 0; i < count; i++)
-			glVertex2d(pts[i].x, pts[i].y);
-		glEnd();
-		glLineWidth(1);
+		for (auto *list : { &others, &shapes })
+		{
+			WndSurf_UVColor(RGB(255, 255, 255), 1, list == &others ? 0.55f : 1.0f);
+			for (auto &pts : *list)
+			{
+				glBegin(GL_LINE_LOOP);
+				for (auto &q : pts)
+					glVertex2d(q.x, q.y);
+				glEnd();
+			}
+		}
 
 		WndSurf_UVDrawHandles(w, h);
 		glDisable(GL_BLEND);
 	}
 	else
+	{
 		g_uv.face = nullptr;
+		g_uv.shown.clear();
+	}
 
 	// border, in pixels
 	glMatrixMode(GL_PROJECTION);
@@ -1329,7 +1596,8 @@ static HCURSOR WndSurf_UVCursorFor(int hit)
 	case UVHIT_SCALEX:	return LoadCursor(NULL, along(g_uv.uDir));
 	case UVHIT_SCALEY:	return LoadCursor(NULL, along(g_uv.vDir));
 	case UVHIT_SCALEXY:	return LoadCursor(NULL, along(g_uv.uDir + g_uv.vDir));
-	case UVHIT_FIT:		return LoadCursor(NULL, IDC_HAND);
+	case UVHIT_FIT:
+	case UVHIT_UNWRAP:	return LoadCursor(NULL, IDC_HAND);
 	case UVHIT_EDGE + 2:
 	case UVHIT_EDGE + 3:
 	{
@@ -1371,6 +1639,7 @@ static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 		g_uv.dc = NULL;
 		g_uv.wnd = NULL;
 		g_uv.face = nullptr;
+		g_uv.shown.clear();
 		return 0;
 
 	case WM_ERASEBKGND:
@@ -1422,6 +1691,11 @@ static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 				break;
 			case UVHIT_FIT:
 				g_uv.face = nullptr;	// fit again
+				InvalidateRect(wnd, NULL, FALSE);
+				break;
+			case UVHIT_UNWRAP:
+				UVStrip::Unwrap();
+				g_uv.face = nullptr;
 				InvalidateRect(wnd, NULL, FALSE);
 				break;
 			}
@@ -1523,6 +1797,12 @@ static LRESULT CALLBACK WndSurf_UVProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM
 	return DefWindowProc(wnd, msg, wParam, lParam);
 }
 
+// the pivot, if the view shows the layout; its middle otherwise
+static glm::dvec2 WndSurf_StripPivot()
+{
+	return g_uv.face && g_uv.shownStrip ? g_uv.pivot : UVStrip::Size() * 0.5;
+}
+
 /*
 =================
 WndSurf_UVShift
@@ -1540,14 +1820,11 @@ static void WndSurf_UVShiftBegin(POINT p)
 	if (!b.ok)
 		return;
 
-	Winding &wd = f->GetWinding();
-	g_uv.startTex.resize(wd.Count());
-	for (int i = 0; i < wd.Count(); i++)
-	{
-		double u, v;
-		WndSurf_UVTexel(f, dvec3(wd[i]->point), u, v);
-		g_uv.startTex[i] = glm::dvec2(u, v);
-	}
+	g_uv.startTex.clear();
+	for (auto &pts : WndSurf_UVOutlines(f, b))
+		for (auto &q : pts)
+			g_uv.startTex.push_back(glm::dvec2(b.a[0][0] * q.x + b.a[0][1] * q.y + b.a[0][2], b.a[1][0] * q.x + b.a[1][1] * q.y + b.a[1][2]));
+	g_uv.strip0 = UVStrip::Get();
 	g_uv.grad[0][0] = b.a[0][0]; g_uv.grad[0][1] = b.a[0][1];
 	g_uv.grad[1][0] = b.a[1][0]; g_uv.grad[1][1] = b.a[1][1];
 	g_uv.tileW = (std::max)(1, tex->width);
@@ -1608,7 +1885,15 @@ static void WndSurf_UVShiftMove(POINT p)
 		g_uv.cmd = new CmdTextureMod();
 		g_uv.cmd->UseFaces(Selection::faces);
 	}
-	g_uv.cmd->Shift(u - g_uv.appliedU, v - g_uv.appliedV);
+	if (g_uv.strip)
+	{
+		UVStrip::Params to = g_uv.strip0;
+		to.ou += u;
+		to.ov += v;
+		UVStrip::Write(g_uv.cmd, to);
+	}
+	else
+		g_uv.cmd->Shift(u - g_uv.appliedU, v - g_uv.appliedV);
 	g_uv.appliedU = u;
 	g_uv.appliedV = v;
 
@@ -1645,23 +1930,16 @@ static void WndSurf_UVPivotBegin(POINT p)
 	if (!f || f != g_uv.face)
 		return;
 	SurfUVBasis b = WndSurf_UVBasis(f);
-	Winding &wd = f->GetWinding();
-	int count = wd.Count();
-	std::vector<glm::dvec2> pts(count);
 	glm::dvec2 mins(1e30), maxs(-1e30);
-	for (int i = 0; i < count; i++)
-	{
-		dvec3 d = dvec3(wd[i]->point) - b.origin;
-		pts[i] = glm::dvec2(glm::dot(d, b.ex), glm::dot(d, b.ey));
-		mins = glm::min(mins, pts[i]);
-		maxs = glm::max(maxs, pts[i]);
-	}
 	g_uv.snaps.clear();
-	for (int i = 0; i < count; i++)
-	{
-		g_uv.snaps.push_back(pts[i]);
-		g_uv.snaps.push_back((pts[i] + pts[(i + 1) % count]) * 0.5);
-	}
+	for (auto &pts : WndSurf_UVOutlines(f, b))
+		for (size_t i = 0; i < pts.size(); i++)
+		{
+			mins = glm::min(mins, pts[i]);
+			maxs = glm::max(maxs, pts[i]);
+			g_uv.snaps.push_back(pts[i]);
+			g_uv.snaps.push_back((pts[i] + pts[(i + 1) % pts.size()]) * 0.5);
+		}
 	g_uv.snaps.push_back((mins + maxs) * 0.5);
 
 	g_uv.pivotGrab = g_uv.pivot - WndSurf_UVFromScreen(p);
@@ -1730,25 +2008,35 @@ static void WndSurf_UVRotateBegin(POINT p)
 	g_uv.angle0 = WndSurf_UVAngle(glm::dvec2(p.x - s.x, p.y - s.y));
 	g_uv.uAngle0 = WndSurf_UVAngle(WndSurf_UVDir(b));
 	g_uv.angleNow = g_uv.uAngle0;
-	g_uv.rot0 = f->texdef.rotate;
+	g_uv.strip0 = UVStrip::Get();
+	g_uv.rot0 = g_uv.strip ? (float)g_uv.strip0.ang : f->texdef.rotate;
 	g_uv.rotApplied = 0;
 	g_uv.pivotWorld = b.origin + b.ex * g_uv.pivot.x + b.ey * g_uv.pivot.y;
 
 	// which way a bigger angle turns it on screen (mirrored textures turn backwards)
-	TexDef test = f->texdef;
-	test.SetRotation(test.rotate + 10);
-	SurfUVBasis tb = WndSurf_UVBasis(f, test);
+	SurfUVBasis tb;
+	if (g_uv.strip)
+	{
+		UVStrip::Params test = g_uv.strip0;
+		test.ang += 10;
+		tb = WndSurf_StripBasis(test);
+	}
+	else
+	{
+		TexDef test = f->texdef;
+		test.SetRotation(test.rotate + 10);
+		tb = WndSurf_UVBasis(f, test);
+	}
 	g_uv.rotSign = (tb.ok && WndSurf_UVWrap(WndSurf_UVAngle(WndSurf_UVDir(tb)) - g_uv.uAngle0) < 0) ? -1 : 1;
 
 	// the face's edges, to line the texture up with
 	g_uv.edgeAngles.clear();
-	Winding &wd = f->GetWinding();
-	for (int i = 0; i < wd.Count(); i++)
+	const std::vector<glm::dvec2> pts = WndSurf_UVOutlines(f, b)[0];
+	for (size_t i = 0; i < pts.size(); i++)
 	{
-		dvec3 d = dvec3(wd[(i + 1) % wd.Count()]->point) - dvec3(wd[i]->point);
-		double x = glm::dot(d, b.ex), y = glm::dot(d, b.ey);
-		if (x * x + y * y > 1e-6)
-			g_uv.edgeAngles.push_back(atan2(y, x) * 180.0 / Q_PI);
+		const glm::dvec2 d = pts[(i + 1) % pts.size()] - pts[i];
+		if (glm::dot(d, d) > 1e-6)
+			g_uv.edgeAngles.push_back(atan2(d.y, d.x) * 180.0 / Q_PI);
 	}
 
 	g_uv.origTex.clear();
@@ -1804,7 +2092,14 @@ static void WndSurf_UVRotateMove(POINT p)
 		g_uv.cmd->UseFaces(Selection::faces);
 	}
 	g_uv.rotApplied = delta;
-	g_uv.cmd->Modify(WndSurf_UVRotateFace, 0);
+	if (g_uv.strip)
+	{
+		UVStrip::Params to = g_uv.strip0;
+		to.ang = UVStrip::Wrap(to.ang + delta);
+		UVStrip::Write(g_uv.cmd, UVStrip::KeepAt(to, g_uv.strip0, g_uv.pivot));
+	}
+	else
+		g_uv.cmd->Modify(WndSurf_UVRotateFace, 0);
 
 	Face *f = WndSurf_UVFace();
 	if (f)
@@ -1869,6 +2164,7 @@ static void WndSurf_UVScaleBegin(POINT p, int axis)
 	if (!b.ok)
 		return;
 
+	g_uv.strip0 = UVStrip::Get();
 	g_uv.scaleU = g_uv.uDir;
 	g_uv.scaleV = g_uv.vDir;
 	glm::dvec2 s = WndSurf_UVToScreen(g_uv.pivot);
@@ -1912,18 +2208,19 @@ static void WndSurf_UVScaleMove(POINT p)
 	}
 
 	// snap the first face's resulting scales, and use the same ratios for the rest
-	const TexDef &first = g_uv.origTex.front().second;
+	const TexDef &td = g_uv.origTex.front().second;
+	const double first[2] = { g_uv.strip ? g_uv.strip0.su : td.scale[0], g_uv.strip ? g_uv.strip0.sv : td.scale[1] };
 	bool free = GetKeyState(VK_CONTROL) < 0;
 	float ratio[2];
 	for (int i = 0; i < 2; i++)
 	{
-		double o = first.scale[i] ? first.scale[i] : 1;
+		double o = first[i] ? first[i] : 1;
 		double want = fabs(o) * r[i];
 		want = free ? floor(want * 1000 + 0.5) / 1000 : floor(want / 0.05 + 0.5) * 0.05;
 		want = (std::max)(free ? 0.001 : 0.05, want);
 		ratio[i] = (float)(want / fabs(o));
 	}
-	if (GetKeyState(VK_SHIFT) < 0 && fabs(first.scale[0]) == fabs(first.scale[1]))
+	if (GetKeyState(VK_SHIFT) < 0 && fabs(first[0]) == fabs(first[1]))
 		ratio[1] = ratio[0];	// rounding mustn't pull them apart
 
 	if (g_uv.cmd && ratio[0] == g_uv.scaleRatio[0] && ratio[1] == g_uv.scaleRatio[1])
@@ -1937,7 +2234,15 @@ static void WndSurf_UVScaleMove(POINT p)
 	}
 	g_uv.scaleRatio[0] = ratio[0];
 	g_uv.scaleRatio[1] = ratio[1];
-	g_uv.cmd->Modify(WndSurf_UVScaleFace, 0);
+	if (g_uv.strip)
+	{
+		UVStrip::Params to = g_uv.strip0;
+		to.su = floor(to.su * ratio[0] * 100000 + 0.5) / 100000;
+		to.sv = floor(to.sv * ratio[1] * 100000 + 0.5) / 100000;
+		UVStrip::Write(g_uv.cmd, UVStrip::KeepAt(to, g_uv.strip0, g_uv.pivot));
+	}
+	else
+		g_uv.cmd->Modify(WndSurf_UVScaleFace, 0);
 
 	WndSurf_RefreshEditTexdef();
 	WndSurf_FromEditTexdef();

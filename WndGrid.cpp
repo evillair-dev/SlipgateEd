@@ -14,6 +14,7 @@
 #include "Tool.h"
 #include "Groups.h"
 #include "Bridge.h"
+#include "Repeat.h"
 #include "Terrain.h"
 #include "Curves.h"
 #include "modify.h"
@@ -204,6 +205,7 @@ void WndGrid::DoPopupMenu(int x, int y)
 	EnableMenuItem(hMenu, ID_SELECTION_RENAMEGROUPS, Groups::CanRename() ? MF_ENABLED : MF_GRAYED);
 
 	// Array / Generate submenus: same rules as the Tools menu
+	EnableMenuItem(hMenu, ID_SELECTION_REPEAT, Selection::HasBrushes() && Repeat::Can() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_ARRAY_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_GENERATE_BRIDGE, Bridge::CanOpen() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu, ID_SELECTION_ARRAY, (Selection::g_selMode == sel_brush && Selection::HasBrushes()) ? MF_ENABLED : MF_GRAYED);

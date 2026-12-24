@@ -17,7 +17,11 @@ public:
 	CmdClone(Brush* brList, const std::vector<mat4>& steps, const std::vector<float>& yaws);	// Clone Array: one transform per copy
 	struct Piece { std::vector<Brush*> brushes; mat4 mat; float yaw; };
 	CmdClone(const std::vector<Piece>& pieces);	// Random Scatter: each piece copies its own brushes
+	CmdClone(const std::vector<Brush*>& set, const mat4& mat, float yaw);	// Repeat Transform: one copy, moved and turned
 	~CmdClone();
+
+	bool IsSingle() const { return single; }	// a plain clone: one copy moved by Offset()
+	const mat4& Offset() const { return offsetMat; }
 
 	int BrushDelta() { return cmdAR.BrushDelta(); };
 	int EntityDelta() { return cmdAR.EntityDelta(); };
@@ -35,6 +39,8 @@ private:
 	std::vector<Rewire> rewires;
 	std::vector<std::string> newNames;
 	bool chain = false;
+	bool single = false;
+	mat4 offsetMat = mat4(1);
 
 	void Do_Impl();
 	void Undo_Impl();

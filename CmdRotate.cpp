@@ -42,6 +42,10 @@ void CmdRotate::Rotate(const float degrees, const vec3 pivot, const vec3 axis)
 	if (degrees == 0)
 		return;
 
+	deg = degrees;
+	center = pivot;
+	turnAxis = axis;
+
 	float radians;
 	mat4 tr1, rot, tr2;
 

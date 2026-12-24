@@ -9,6 +9,7 @@
 #include "winding.h"
 #include "select.h"
 #include "Layers.h"
+#include "Repeat.h"
 
 /*
 ========================================================================
@@ -326,6 +327,7 @@ void CommandQueue::Clear()
 {
 	ClearAllUndos();
 	ClearAllRedos();
+	Repeat::Reset();
 }
 
 /*
@@ -367,6 +369,23 @@ bool CommandQueue::IsModified()
 		return false;
 
 	return true;
+}
+
+/*
+==================
+CommandQueue::IsDone
+==================
+*/
+bool CommandQueue::IsDone(unsigned id)
+{
+	if (undoQueue.empty())
+		return false;
+	if (id < undoQueue.front()->id)
+		return redoQueue.empty() || id < redoQueue.back()->id;
+	for (auto it = undoQueue.rbegin(); it != undoQueue.rend() && (*it)->id >= id; ++it)
+		if ((*it)->id == id)
+			return true;
+	return false;
 }
 
 /*

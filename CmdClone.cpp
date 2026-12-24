@@ -18,7 +18,18 @@ CmdClone::CmdClone(Brush *brList, const vec3 offset) : Command("Clone")
 	selectOnDo = true;
 	modifiesSelection = true;
 	chain = true;
-	Clone(brList, glm::translate(mat4(1), offset));
+	single = true;
+	offsetMat = glm::translate(mat4(1), offset);
+	Clone(brList, offsetMat);
+	state = LIVE;
+}
+
+CmdClone::CmdClone(const std::vector<Brush*>& set, const mat4& mat, float yaw) : Command("Repeat Clone")
+{
+	selectOnDo = true;
+	modifiesSelection = true;
+	chain = true;
+	Clone(set, mat, yaw);
 	state = LIVE;
 }
 

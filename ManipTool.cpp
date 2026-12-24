@@ -29,6 +29,7 @@
 #include "CmdPlaneShift.h"
 #include "CmdTranslate.h"
 #include "CmdRotate.h"
+#include "Repeat.h"
 #include "Pivot.h"
 #include "imgui/imgui.h"
 #include "imgui/imgui_impl_win32.h"
@@ -382,6 +383,11 @@ bool ManipTool::Input(UINT uMsg, WPARAM wParam, LPARAM lParam)
 		if (what == ID_SELECTION_CLONE)
 		{
 			Modify::Clone();
+			return true;
+		}
+		if (what == ID_SELECTION_REPEAT)
+		{
+			Repeat::Again();
 			return true;
 		}
 		if (what == ID_SELECTION_FLIPVIEW || what == ID_SELECTION_ROTATEVIEW)
@@ -1016,6 +1022,7 @@ void ManipTool::DragFinish()
 			break;
 		cmdCmpClone->Complete(cmdTr);
 		g_cmdQueue.Complete(cmdCmpClone);
+		Repeat::Note(cmdCmpClone);
 		cmdTr = nullptr;
 		cmdCmpClone = nullptr;
 		break;
@@ -1023,6 +1030,7 @@ void ManipTool::DragFinish()
 		if(!cmdTr)
 			break;
 		g_cmdQueue.Complete(cmdTr);
+		Repeat::Note(cmdTr);
 		cmdTr = nullptr;
 		break;
 	case MT_PLANESHIFT:
@@ -1091,11 +1099,13 @@ void ManipTool::Nudge(int nudge, vec3 right, vec3 up)
 		if (!reuse)
 			cmdCmpClone->Complete(lastNudge);
 		g_cmdQueue.Complete(cmdCmpClone);
+		Repeat::Note(cmdCmpClone);
 	}
 	else
 	{
 		if (!reuse)
 			g_cmdQueue.Complete(lastNudge);
+		Repeat::Note(lastNudge);
 	}
 	lastNudgeTime = clock();
 	cmdCmpClone = nullptr;
@@ -1736,10 +1746,15 @@ void ManipTool::RotFinish()
 			c->Complete(cl);
 			c->Complete(RotMake(rotApplied));
 			g_cmdQueue.Complete(c);
+			Repeat::Note(c);
 		}
 	}
 	else if (rotApplied != 0 && !Selection::IsEmpty() && gzDrag >= 0)
-		g_cmdQueue.Complete(RotMake(rotApplied));
+	{
+		CmdRotate *r = RotMake(rotApplied);
+		g_cmdQueue.Complete(r);
+		Repeat::Note(r);
+	}
 	rotApplied = 0;
 	rotAccum = 0;
 	gzRot = false;

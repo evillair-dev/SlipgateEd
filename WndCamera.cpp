@@ -17,6 +17,7 @@
 #include "TextureView.h"
 #include "CmdTextureApply.h"
 #include "CmdTranslate.h"
+#include "Repeat.h"
 #include "CmdPaste.h"
 #include "Theme.h"
 #include "WndLevel.h"
@@ -612,6 +613,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 	}
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	AppendMenuA(menu, on(brushes), ID_SELECTION_CLONE, "Clone\tSpace");
+	AppendMenuA(menu, on(brushes && Repeat::Can()), ID_SELECTION_REPEAT, "Repeat Transform\tCtrl+D");
 	AppendMenuA(menu, on(brushes), ID_SELECTION_DROPTOFLOOR, "Drop to Floor\tShift+D");
 	AppendMenuA(menu, on(brushes && !pointOnly), ID_SELECTION_SNAPTOGRID, "Snap to Grid\tAlt+G");
 

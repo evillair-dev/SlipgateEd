@@ -16,6 +16,7 @@ public:
 	bool Complete(Command* cmd);
 	int BrushDelta();
 	int EntityDelta();
+	const std::vector<Command*>& Series() const { return series; }
 
 private:
 	std::vector<Command*> series;

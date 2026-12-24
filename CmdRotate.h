@@ -21,10 +21,18 @@ public:
 	void TextureLock(bool lock) { textureLock = lock; }
 	void EntitiesInPlace(bool b) { entInPlace = b; }	// point entities only turn, they don't orbit the pivot
 
+	float Degrees() const { return deg; }
+	vec3 Pivot() const { return center; }
+	vec3 Axis() const { return turnAxis; }
+	float Yaw() const { return entAngMod; }
+	bool InPlace() const { return entInPlace; }
+
 private:
 	bool textureLock;
 	bool entInPlace;
 	float entAngMod;
+	float deg = 0;	// what Rotate() was told, for Repeat Transform
+	vec3 center = vec3(0), turnAxis = vec3(0);
 
 	mat4 mat;
 	std::vector<Brush*> brMoved;

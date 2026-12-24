@@ -57,6 +57,7 @@ BEGIN
         MENUITEM "Paste at Poin&ter\tCtrl+Shift+V", ID_EDIT_PASTEATPOINTER
         MENUITEM SEPARATOR
         MENUITEM "&Clone\tSpace",               ID_SELECTION_CLONE
+        MENUITEM "Repeat Transform\tCtrl+D",    ID_SELECTION_REPEAT
         MENUITEM "Drop to Floo&r\tShift+D",      ID_SELECTION_DROPTOFLOOR
         MENUITEM "Drop Lift to Floor\tCtrl+Shift+D", ID_SELECTION_DROPLIFT
         MENUITEM "&Delete\tDel",                ID_SELECTION_DELETE
@@ -425,6 +426,7 @@ BEGIN
         MENUITEM "Paste",                       ID_EDIT_PASTE
         MENUITEM SEPARATOR
         MENUITEM "Clone",                       ID_SELECTION_CLONE
+        MENUITEM "Repeat Transform\tCtrl+D",    ID_SELECTION_REPEAT
         MENUITEM "Deselect",                    ID_SELECTION_DESELECT
         MENUITEM "Invert",                      ID_SELECTION_INVERT
         MENUITEM "Delete",                      ID_SELECTION_DELETE
@@ -1116,6 +1118,7 @@ BEGIN
     "X",            ID_EDIT_CUT,            VIRTKEY, CONTROL, NOINVERT
     "F",            ID_VIEW_FRAME,          VIRTKEY, CONTROL, NOINVERT
     "F",            ID_EDIT_FINDBRUSH,      VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "D",            ID_SELECTION_REPEAT,    VIRTKEY, CONTROL, NOINVERT
     "D",            ID_SELECTION_DROPLIFT,  VIRTKEY, SHIFT, CONTROL, NOINVERT
     "V",            ID_EDIT_PASTE,          VIRTKEY, CONTROL, NOINVERT
     "Y",            ID_EDIT_REDO,           VIRTKEY, CONTROL, NOINVERT
