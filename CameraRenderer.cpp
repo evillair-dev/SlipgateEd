@@ -6,6 +6,7 @@
 #include "pre.h"
 #include "Scatter.h"
 #include "BspView.h"
+#include "PortalView.h"
 #include "qe3.h"
 #include "CameraRenderer.h"
 #include "CameraView.h"
@@ -1997,6 +1998,141 @@ static void EntityNames_Draw(CameraView &cv, const glm::mat4 &matProj)
 	glPopAttrib();
 }
 
+extern vec3 SizeInfo_Color(int axis);	// GridViewRenderer.cpp
+
+/*
+==============
+SizeInfo_Draw
+
+View > Show Size Info in the 3D view: the selection's x, y and z sizes on three edges of its
+bounds (the near bottom edges and an upright one at the side). An edge that runs out of the view
+is labelled in the middle of what shows
+==============
+*/
+static void SizeInfo_Draw(CameraView &cv, const glm::mat4 &matProj)
+{
+	if (!g_cfgUI.ShowSizeInfo || Selection::g_selMode == sel_face)
+		return;
+	vec3 mins, maxs;
+	ClearBounds(mins, maxs);
+	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
+	{
+		if (b->owner->IsPoint())
+			return;		// a fixed size: nothing to tell, like the 2D views
+		mins = glm::min(mins, b->mins);
+		maxs = glm::max(maxs, b->maxs);
+	}
+	if (mins.x > maxs.x)
+		return;
+	const vec3 size = maxs - mins;
+	for (Tool *t : Tool::stack)
+	{	// dragged but not moved yet: the size goes along with what is drawn
+		vec3 ofs(0);
+		ManipTool *mt = dynamic_cast<ManipTool*>(t);
+		if (mt && mt->PendingOffset(ofs))
+		{
+			mins += ofs;
+			maxs += ofs;
+		}
+	}
+
+	const int W = cv.GetWidth(), H = cv.GetHeight();
+	const vec3 eye = cv.GetOrigin(), mid = (mins + maxs) * 0.5f;
+	const float nx = eye.x < mid.x ? mins.x : maxs.x, fx = eye.x < mid.x ? maxs.x : mins.x;
+	const float ny = eye.y < mid.y ? mins.y : maxs.y, fy = eye.y < mid.y ? maxs.y : mins.y;
+	// the upright edge: of the two at the sides, the one further right on screen
+	auto clipAt = [&](float x, float y, float z) { return matProj * glm::vec4(x, y, z, 1.0f); };
+	const glm::vec4 s1 = clipAt(nx, fy, mid.z), s2 = clipAt(fx, ny, mid.z);
+	const bool first = s1.w > 1.0f && (s2.w <= 1.0f || s1.x / s1.w > s2.x / s2.w);
+	const float ux = first ? nx : fx, uy = first ? fy : ny;
+	const vec3 ends[3][2] = {
+		{ vec3(mins.x, ny, mins.z), vec3(maxs.x, ny, mins.z) },
+		{ vec3(nx, mins.y, mins.z), vec3(nx, maxs.y, mins.z) },
+		{ vec3(ux, uy, mins.z), vec3(ux, uy, maxs.z) } };
+
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_TRANSFORM_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT | GL_LINE_BIT);
+	glDisable(GL_TEXTURE_1D);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_FOG);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_LINE_STIPPLE);
+	glDisable(GL_DEPTH_TEST);
+	glDepthMask(GL_FALSE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glLineWidth(1);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0, W, 0, H, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+
+	for (int i = 0; i < 3; i++)
+	{
+		const vec3 col = SizeInfo_Color(i);
+		// the part of the edge inside the view
+		const glm::vec4 a = clipAt(ends[i][0].x, ends[i][0].y, ends[i][0].z), b = clipAt(ends[i][1].x, ends[i][1].y, ends[i][1].z);
+		const float da[5] = { a.w - 1.0f, a.w + a.x, a.w - a.x, a.w + a.y, a.w - a.y };
+		const float db[5] = { b.w - 1.0f, b.w + b.x, b.w - b.x, b.w + b.y, b.w - b.y };
+		float t0 = 0, t1 = 1;
+		for (int k = 0; k < 5; k++)
+		{
+			if (da[k] < 0 && db[k] < 0)
+				t1 = -1;
+			else if (da[k] < 0)
+				t0 = max(t0, da[k] / (da[k] - db[k]));
+			else if (db[k] < 0)
+				t1 = min(t1, da[k] / (da[k] - db[k]));
+		}
+		if (t0 >= t1)
+			continue;
+		const glm::vec4 p = a + (b - a) * t0, q = a + (b - a) * t1;
+		const float x0 = (p.x / p.w * 0.5f + 0.5f) * W, y0 = (p.y / p.w * 0.5f + 0.5f) * H;
+		const float x1 = (q.x / q.w * 0.5f + 0.5f) * W, y1 = (q.y / q.w * 0.5f + 0.5f) * H;
+		glColor4f(col.x, col.y, col.z, 0.9f);
+		glBegin(GL_LINES);
+		glVertex2f(x0, y0);
+		glVertex2f(x1, y1);
+		glEnd();
+		if (fabsf(x1 - x0) + fabsf(y1 - y0) < 12)
+			continue;	// seen end on or far away: no room for a number
+
+		char text[32];
+		sprintf(text, "%c:%.f", "xyz"[i], size[i]);
+		GLfloat start[4], end[4];
+		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+		glRasterPos2f(0, 0);
+		glGetFloatv(GL_CURRENT_RASTER_POSITION, start);
+		glCallLists((GLsizei)strlen(text), GL_UNSIGNED_BYTE, text);
+		glGetFloatv(GL_CURRENT_RASTER_POSITION, end);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		const float w = end[0] - start[0] + 8, h = 14;
+		const float bx = floorf(min(max((x0 + x1 - w) * 0.5f, 0.0f), max(W - w, 0.0f)));
+		const float by = floorf(min(max((y0 + y1 - h) * 0.5f, 0.0f), max(H - h, 0.0f)));
+		glColor4f(0.07f, 0.075f, 0.08f, 0.8f);
+		glBegin(GL_QUADS);
+		glVertex2f(bx, by);
+		glVertex2f(bx + w, by);
+		glVertex2f(bx + w, by + h);
+		glVertex2f(bx, by + h);
+		glEnd();
+		glColor4f(col.x + (1 - col.x) * 0.35f, col.y + (1 - col.y) * 0.35f, col.z + (1 - col.z) * 0.35f, 1);
+		glRasterPos2f(bx + 4, by + 4);
+		glCallLists((GLsizei)strlen(text), GL_UNSIGNED_BYTE, text);
+	}
+
+	glPopMatrix();
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	glPopAttrib();
+}
+
 /*
 ==============
 CameraRenderer::Draw
@@ -2225,6 +2361,8 @@ void CameraRenderer::Draw()
 	if (!g_bGameViewNow)
 		DrawGroups();
 	BspView::Draw3D();
+	if (!g_bGameViewNow)
+		PortalView::Draw3D();
 	EntGhost_Draw3D();
 	Notes::Draw3D();
 	if (g_qeglobals.d_nPointfileDisplayList)
@@ -2233,6 +2371,7 @@ void CameraRenderer::Draw()
 	{
 		DrawAxis();
 		EntityNames_Draw(cv, matProj);
+		SizeInfo_Draw(cv, matProj);
 		DrawGroupLabels();
 	}
 #if QE_SHOW_FPS

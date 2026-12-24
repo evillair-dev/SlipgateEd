@@ -54,6 +54,7 @@ struct qecfgUI_t
 	bool	ShowMapBoundary;
 	bool	ShowNames;
 	bool	ShowSizeInfo;
+	bool	SizeInfoColors;	// x red, y green, z blue instead of the selection colour
 	bool	ShowWorkzone;
 	bool	ShowAngles;
 	bool	ShowGroupNames;

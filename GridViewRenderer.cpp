@@ -24,6 +24,7 @@
 #include "Groups.h"
 #include "WndEntity.h"
 #include "points.h"
+#include "PortalView.h"
 
 // a renderer is bound to one view for its entire lifetime
 GridViewRenderer::GridViewRenderer(GridView &view) : gv(view) {}
@@ -436,6 +437,13 @@ bool GridViewRenderer::DrawTools()
 	return false;
 }
 
+// the sizes' colour: the selection's, or one per direction (Preferences > Display)
+vec3 SizeInfo_Color(int axis)
+{
+	static const vec3 cols[3] = { vec3(0.95f, 0.33f, 0.30f), vec3(0.35f, 0.80f, 0.32f), vec3(0.35f, 0.60f, 1.0f) };
+	return g_cfgUI.SizeInfoColors ? cols[axis] : vec3(g_colors.selection);
+}
+
 /*
 ==================
 GridViewRenderer::DrawSizeInfo
@@ -456,9 +464,7 @@ void GridViewRenderer::DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds
 
 	vSize = vMaxBounds - vMinBounds;
 
-	glColor3f(g_colors.selection[0] * .65,
-		g_colors.selection[1] * .65,
-		g_colors.selection[2] * .65);
+	const vec3 colU = SizeInfo_Color(gv.DimU()), colV = SizeInfo_Color(gv.DimV());
 
 	six = 6.0f / gv.GetScale();
 	ten = 10.0f / gv.GetScale();
@@ -466,6 +472,7 @@ void GridViewRenderer::DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds
 	if (gv.GetAxis() == GRID_XY)	// dimU = 0, dimV = 1, axis = 2
 	{
 		glBegin(GL_LINES);
+		glColor3f(colU.r * .65f, colU.g * .65f, colU.b * .65f);
 
 		glVertex3f(vMinBounds[gv.DimU()], vMinBounds[gv.DimV()] - six, 0.0f);
 		glVertex3f(vMinBounds[gv.DimU()], vMinBounds[gv.DimV()] - ten, 0.0f);
@@ -476,6 +483,7 @@ void GridViewRenderer::DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds
 		glVertex3f(vMaxBounds[gv.DimU()], vMinBounds[gv.DimV()] - six, 0.0f);
 		glVertex3f(vMaxBounds[gv.DimU()], vMinBounds[gv.DimV()] - ten, 0.0f);
 
+		glColor3f(colV.r * .65f, colV.g * .65f, colV.b * .65f);
 		glVertex3f(vMaxBounds[gv.DimU()] + six, vMinBounds[gv.DimV()], 0.0f);
 		glVertex3f(vMaxBounds[gv.DimU()] + ten, vMinBounds[gv.DimV()], 0.0f);
 
@@ -487,19 +495,18 @@ void GridViewRenderer::DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds
 
 		glEnd();
 
-		glColor4f(g_colors.selection[0],
-			g_colors.selection[1],
-			g_colors.selection[2],
-			1.0f);
+		glColor3fv(&colU.r);
 
 		glRasterPos3f((vMinBounds[gv.DimU()] + vMaxBounds[gv.DimU()]) * 0.5f, vMinBounds[gv.DimV()] - 20.0 / gv.GetScale(), 0.0f);
 		sprintf(dimstr, g_pszDimStrings[gv.DimU()], vSize[gv.DimU()]);
 		glCallLists(strlen(dimstr), GL_UNSIGNED_BYTE, dimstr);
 
+		glColor3fv(&colV.r);
 		glRasterPos3f(vMaxBounds[gv.DimU()] + 16.0 / gv.GetScale(), (vMinBounds[gv.DimV()] + vMaxBounds[gv.DimV()]) * 0.5f, 0.0f);
 		sprintf(dimstr, g_pszDimStrings[gv.DimV()], vSize[gv.DimV()]);
 		glCallLists(strlen(dimstr), GL_UNSIGNED_BYTE, dimstr);
 
+		glColor3fv(&g_colors.selection.r);
 		glRasterPos3f(vMinBounds[gv.DimU()] + 4, vMaxBounds[gv.DimV()] + 8 / gv.GetScale(), 0.0f);
 		sprintf(dimstr, g_pszOrgStrings[0], vMinBounds[gv.DimU()], vMaxBounds[gv.DimV()]);
 		glCallLists(strlen(dimstr), GL_UNSIGNED_BYTE, dimstr);
@@ -507,6 +514,7 @@ void GridViewRenderer::DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds
 	else if (gv.GetAxis() == GRID_XZ)	// dimU = 0, dimV = 2, axis = 1
 	{
 		glBegin(GL_LINES);
+		glColor3f(colU.r * .65f, colU.g * .65f, colU.b * .65f);
 
 		glVertex3f(vMinBounds[gv.DimU()], 0.0f, vMinBounds[gv.DimV()] - six);
 		glVertex3f(vMinBounds[gv.DimU()], 0.0f, vMinBounds[gv.DimV()] - ten);
@@ -517,6 +525,7 @@ void GridViewRenderer::DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds
 		glVertex3f(vMaxBounds[gv.DimU()], 0.0f, vMinBounds[gv.DimV()] - six);
 		glVertex3f(vMaxBounds[gv.DimU()], 0.0f, vMinBounds[gv.DimV()] - ten);
 
+		glColor3f(colV.r * .65f, colV.g * .65f, colV.b * .65f);
 		glVertex3f(vMaxBounds[gv.DimU()] + six, 0.0f, vMinBounds[gv.DimV()]);
 		glVertex3f(vMaxBounds[gv.DimU()] + ten, 0.0f, vMinBounds[gv.DimV()]);
 
@@ -528,15 +537,17 @@ void GridViewRenderer::DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds
 
 		glEnd();
 
-		glColor3fv((GLfloat*)&g_colors.selection);
+		glColor3fv(&colU.r);
 		glRasterPos3f((vMinBounds[gv.DimU()] + vMaxBounds[gv.DimU()]) * 0.5f, 0.0f, vMinBounds[gv.DimV()] - 20.0 / gv.GetScale());
 		sprintf(dimstr, g_pszDimStrings[gv.DimU()], vSize[gv.DimU()]);
 		glCallLists(strlen(dimstr), GL_UNSIGNED_BYTE, dimstr);
 
+		glColor3fv(&colV.r);
 		glRasterPos3f(vMaxBounds[gv.DimU()] + 16.0 / gv.GetScale(), 0.0f, (vMinBounds[gv.DimV()] + vMaxBounds[gv.DimV()]) * 0.5f);
 		sprintf(dimstr, g_pszDimStrings[gv.DimV()], vSize[gv.DimV()]);
 		glCallLists(strlen(dimstr), GL_UNSIGNED_BYTE, dimstr);
 
+		glColor3fv(&g_colors.selection.r);
 		glRasterPos3f(vMinBounds[gv.DimU()] + 4, 0.0f, vMaxBounds[gv.DimV()] + 8 / gv.GetScale());
 		sprintf(dimstr, g_pszOrgStrings[1], vMinBounds[gv.DimU()], vMaxBounds[gv.DimV()]);
 		glCallLists(strlen(dimstr), GL_UNSIGNED_BYTE, dimstr);
@@ -544,6 +555,7 @@ void GridViewRenderer::DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds
 	else	// YZ	// dimU = 1, dimV = 2, axis = 0
 	{
 		glBegin(GL_LINES);
+		glColor3f(colU.r * .65f, colU.g * .65f, colU.b * .65f);
 
 		glVertex3f(0.0f, vMinBounds[gv.DimU()], vMinBounds[gv.DimV()] - six);
 		glVertex3f(0.0f, vMinBounds[gv.DimU()], vMinBounds[gv.DimV()] - ten);
@@ -554,6 +566,7 @@ void GridViewRenderer::DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds
 		glVertex3f(0.0f, vMaxBounds[gv.DimU()], vMinBounds[gv.DimV()] - six);
 		glVertex3f(0.0f, vMaxBounds[gv.DimU()], vMinBounds[gv.DimV()] - ten);
 
+		glColor3f(colV.r * .65f, colV.g * .65f, colV.b * .65f);
 		glVertex3f(0.0f, vMaxBounds[gv.DimU()] + six, vMinBounds[gv.DimV()]);
 		glVertex3f(0.0f, vMaxBounds[gv.DimU()] + ten, vMinBounds[gv.DimV()]);
 
@@ -565,15 +578,17 @@ void GridViewRenderer::DrawSizeInfo(const vec3 vMinBounds, const vec3 vMaxBounds
 
 		glEnd();
 
-		glColor3fv((GLfloat*)&g_colors.selection);
+		glColor3fv(&colU.r);
 		glRasterPos3f(0.0f, (vMinBounds[gv.DimU()] + vMaxBounds[gv.DimU()]) * 0.5f, vMinBounds[gv.DimV()] - 20.0 / gv.GetScale());
 		sprintf(dimstr, g_pszDimStrings[gv.DimU()], vSize[gv.DimU()]);
 		glCallLists(strlen(dimstr), GL_UNSIGNED_BYTE, dimstr);
 
+		glColor3fv(&colV.r);
 		glRasterPos3f(0.0f, vMaxBounds[gv.DimU()] + 16.0 / gv.GetScale(), (vMinBounds[gv.DimV()] + vMaxBounds[gv.DimV()]) * 0.5f);
 		sprintf(dimstr, g_pszDimStrings[gv.DimV()], vSize[gv.DimV()]);
 		glCallLists(strlen(dimstr), GL_UNSIGNED_BYTE, dimstr);
 
+		glColor3fv(&g_colors.selection.r);
 		glRasterPos3f(0.0f, vMinBounds[gv.DimU()] + 4.0, vMaxBounds[gv.DimV()] + 8 / gv.GetScale());
 		sprintf(dimstr, g_pszOrgStrings[2], vMinBounds[gv.DimU()], vMaxBounds[gv.DimV()]);
 		glCallLists(strlen(dimstr), GL_UNSIGNED_BYTE, dimstr);
@@ -849,6 +864,7 @@ void GridViewRenderer::Draw()
 	Pivot::Draw2D(gv);
 	SelectTool::DrawFaceDrag2D();
 	BspView::Draw2D();
+	PortalView::Draw2D();
 	EntGhost_Draw2D(gv.GetAxis());
 
 	if (gv.GetAxis() != GRID_XY)

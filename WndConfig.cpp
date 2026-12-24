@@ -793,6 +793,7 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_XFORMBOX	4987	// 2D transform box
 #define IDC_PREF_PLAYERANIM	4993	// the player's animation in the 3D view
 #define IDC_PREF_SELOUTLINE	4986	// selected models: outline instead of tint
+#define IDC_PREF_SIZECOLORS	4988	// selection sizes: x red, y green, z blue
 #define IDC_PREF_NEWFORMAT	4942	// format of new maps
 #define IDC_PREF_LIGHT		4931	// light preview slider: 0-10 = off, 10-100%
 #define IDC_PREF_LIGHTVAL	4932
@@ -1650,7 +1651,10 @@ static void Pref_LayoutUI(HWND p)
 			Theme::DarkChild(cb, 0);
 		}
 		L.Place(IDC_PREF_PLAYERANIM, colX[1] + 108, 150);
-		L.y += L.rowH;
+		L.y += L.rowH + 4;
+		newCheck(IDC_PREF_SIZECOLORS, "Color sizes by axis");
+		check(IDC_PREF_SIZECOLORS, 0);
+		L.y += L.checkH;
 	}
 	Pref_Tips(p, {
 		{ IDC_PREF_LAYOUT0, "Click a layout, then Apply or OK. View > Presets switches right away." },
@@ -1660,6 +1664,7 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_ANIMTEX, "Water, lava, slime, sky and +0 textures animate in the 3D view. Same as View > Toggle > Animate Textures." },
 		{ IDC_PREF_BOXES, "Entities show as boxes instead of their 3D models (lightest). Same as View > Toggle > Show Entities as Boxes." },
 		{ IDC_PREF_SELOUTLINE, "A selected entity model gets an orange outline (also seen through walls) and keeps its own colours. Off: the model is tinted the selection colour instead." },
+		{ IDC_PREF_SIZECOLORS, "The selection's sizes in the 2D and 3D views show x in red, y in green and z in blue. Off: all in the selection colour. Q shows or hides the sizes." },
 		{ IDC_PREF_ANIMMODELS, "Entity models play their animation in the 3D view. Same as View > Toggle > Animate Models." },
 		{ IDC_PREF_PLAYERANIM, "What player starts (and teleport exits) do in the 3D view while Animate models is on. None shows the still pose." },
 		{ IDC_PREF_MSAA, "Antialiasing smooths edges in the 3D view. It applies after a restart." },
@@ -2202,6 +2207,7 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_SETCHECK, ui.EnhancedLighting ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_GHOSTANIM, BM_SETCHECK, ui.GhostAnim ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SELOUTLINE, BM_SETCHECK, ui.SelOutline ? BST_CHECKED : BST_UNCHECKED, 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SIZECOLORS, BM_SETCHECK, ui.SizeInfoColors ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHTAUTO, BM_SETCHECK, ui.LightAutoOff ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANIMTEX, BM_SETCHECK, Textures::animate ? BST_CHECKED : BST_UNCHECKED, 0);	// View > Toggle, not in the settings file
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANIMMODELS, BM_SETCHECK, g_bAnimModels ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -2362,6 +2368,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.EnhancedLighting = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.GhostAnim = SendDlgItemMessage(hwndCfgUI, IDC_PREF_GHOSTANIM, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.SelOutline = SendDlgItemMessage(hwndCfgUI, IDC_PREF_SELOUTLINE, BM_GETCHECK, 0, 0) == BST_CHECKED;
+	cfgUI.SizeInfoColors = SendDlgItemMessage(hwndCfgUI, IDC_PREF_SIZECOLORS, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.LightAutoOff = SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHTAUTO, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.SkyAmbient = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.QuickBlend = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_GETPOS, 0, 0) * 10;
@@ -2976,6 +2983,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_PREF_ANIMTEX:
 		case IDC_PREF_ANIMMODELS:
 		case IDC_PREF_SELOUTLINE:
+		case IDC_PREF_SIZECOLORS:
 			g_needApply = true;
 			break;
 		case IDC_PREF_BOXES:

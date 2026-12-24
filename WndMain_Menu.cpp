@@ -289,7 +289,7 @@ LONG WINAPI WndMain_Command(
 		break;
 	case ID_VIEW_SHOWSIZEINFO:
 		g_cfgUI.ShowSizeInfo ^= true;
-		WndMain_UpdateWindows(W_XY);
+		WndMain_UpdateWindows(W_XY | W_CAMERA);
 		break;
 	case ID_VIEW_SHOWWORKZONE:
 		g_cfgUI.ShowWorkzone ^= true;

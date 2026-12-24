@@ -73,6 +73,7 @@ ConfigVarBool	cfgv_ShowLightRadius(g_cfgUI.ShowLightRadius, "ShowLightRadius", 0
 ConfigVarBool	cfgv_ShowMapBoundary(g_cfgUI.ShowMapBoundary, "ShowMapBoundary", 1);
 ConfigVarBool	cfgv_ShowNames(g_cfgUI.ShowNames, "ShowNames", 0);
 ConfigVarBool	cfgv_ShowSizeInfo(g_cfgUI.ShowSizeInfo, "ShowSizeInfo", 1);
+ConfigVarBool	cfgv_SizeInfoColors(g_cfgUI.SizeInfoColors, "SizeInfoColors", 0);
 ConfigVarBool	cfgv_ShowWorkzone(g_cfgUI.ShowWorkzone, "ShowWorkzone", 0);
 ConfigVarBool	cfgv_ShowAngles(g_cfgUI.ShowAngles, "ShowAngles", 1);
 ConfigVarBool	cfgv_ShowGroupNames(g_cfgUI.ShowGroupNames, "ShowGroupNames", 1);
@@ -133,6 +134,7 @@ ConfigVar* const cfgUIVars[] = {
 	&cfgv_ShowMapBoundary,
 	&cfgv_ShowNames,
 	&cfgv_ShowSizeInfo,
+	&cfgv_SizeInfoColors,
 	&cfgv_ShowWorkzone,
 	&cfgv_ShowAngles,
 	&cfgv_ShowGroupNames,
