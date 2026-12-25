@@ -5,6 +5,7 @@ SlipgateEd is a modernized Quake 1 level editor forked from Lunaran's Win32/Open
 It keeps the speed and small footprint of classic QuakeEd and adds TrenchBroom-style 3D editing, Radiant selection tools, real-time lighting previews and a customizable dark dockable interface: roughly 150 new features on top of QuakeEd 3.2.
 
 Windows (x64) only. Quake 1 only.
+Website: https://evillair.net/SlipgateEd/
 
 ![SlipgateEd with Live Lighting, Layers and the Entity panel](docs/screenshots/SGE_01.jpg)
 
