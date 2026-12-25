@@ -6,7 +6,6 @@
 #include "qe3.h"
 #include "Prefabs.h"
 #include "UpdateCheck.h"
-extern bool g_bShowModels;
 extern bool g_bBoxEntities, g_bAnimModels, g_bShowLights, g_bShowLightModels;
 extern bool g_bShowFaceGrid;
 extern bool g_bFenceAlpha;
@@ -512,12 +511,6 @@ LONG WINAPI WndMain_Command(
 	case ID_VIEW_SHOWBOXES:
 		g_bBoxEntities = !g_bBoxEntities;
 		Sys_RegistrySaveInfo("BoxEntities", &g_bBoxEntities, sizeof(g_bBoxEntities));
-		WndMain_UpdateWindows(W_CAMERA);
-		break;
-	case ID_VIEW_SHOWMODELS:
-		g_bShowModels = !g_bShowModels;
-		Sys_RegistrySaveInfo("ShowModels", &g_bShowModels, sizeof(g_bShowModels));
-		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 		WndMain_UpdateWindows(W_CAMERA);
 		break;
 	case ID_VIEW_LIGHTPREVIEW:
@@ -1332,7 +1325,6 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_WINDOW_VIEWPORTC,	WndMain_Layout() == LAYOUT_C);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CAMERA,	IsWindowVisible(g_hwndCamera));
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_CONSOLE,	WndMain_ConsoleShown());
-	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWMODELS,	g_bShowModels);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_SHOWBOXES,	g_bBoxEntities);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_ANIMTEX,	Textures::animate);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_ANIMMODELS,	g_bAnimModels);

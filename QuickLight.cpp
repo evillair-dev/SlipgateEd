@@ -14,6 +14,7 @@
 #include "Log.h"
 #include "BuildDlg.h"
 #include "QuickLight.h"
+#include "LightStyle.h"
 
 #include <atomic>
 #include <fstream>
@@ -22,6 +23,8 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+
+extern bool g_bAnimModelsDrawn;	// brush.cpp: keeps the redraw timer repainting the camera
 
 namespace QuickLight
 {
@@ -32,12 +35,14 @@ namespace QuickLight
 	{
 		const int ATLAS = 1024;
 
+		struct StyleLayer { int style, page; std::vector<glm::vec2> lm; };	// the light of one animated style (1-11)
 		struct LFace
 		{
 			Face *face;
 			std::vector<glm::vec3> pts;
 			std::vector<glm::vec2> st, lm;
-			int page;
+			int page;		// the steady light: style 0 and the switchable lights
+			std::vector<StyleLayer> animated;	// added on top at their brightness of the moment
 		};
 		struct Page { std::vector<unsigned char> rgb; unsigned id = 0; int x = 0, y = 0, rowH = 0; };
 
@@ -140,6 +145,45 @@ namespace QuickLight
 			return pos || neg;
 		}
 
+		// how much of each light style the preview shows as steady light. light.exe gives every named light a style from 32 up and
+		// writes it back to the entity: those show as on, Start Off ones dim (as in the Live Lighting). The layer of a switchable
+		// shadow is the light that comes in while the shadow is off, so it stays out
+		std::vector<float> StyleScales(const std::string &ents)
+		{
+			std::vector<float> scale(256, 1.0f);
+			std::vector<std::string> tok;	// key, value, key, value...
+			for (size_t i = 0; i < ents.size(); i++)
+			{
+				if (ents[i] == '{')
+					tok.clear();
+				else if (ents[i] == '"')
+				{
+					const size_t e = ents.find('"', i + 1);
+					if (e == std::string::npos)
+						break;
+					tok.push_back(ents.substr(i + 1, e - i - 1));
+					i = e;
+				}
+				else if (ents[i] == '}')
+				{
+					std::string cls;
+					int style = 0, shadow = 0, flags = 0;
+					for (size_t k = 0; k + 1 < tok.size(); k += 2)
+					{
+						if (tok[k] == "classname") cls = tok[k + 1];
+						else if (tok[k] == "style") style = atoi(tok[k + 1].c_str());
+						else if (tok[k] == "switchshadstyle") shadow = atoi(tok[k + 1].c_str());
+						else if (tok[k] == "spawnflags") flags = atoi(tok[k + 1].c_str());
+					}
+					if (shadow > 0 && shadow < 255)
+						scale[shadow] = 0;
+					if (!cls.compare(0, 5, "light") && style >= 32 && style < 255 && (flags & 1))
+						scale[style] = 0.25f;
+				}
+			}
+			return scale;
+		}
+
 		// returns false with a reason
 		bool Load(const std::string &bspPath, const std::string &litPath, std::string &why)
 		{
@@ -194,6 +238,7 @@ namespace QuickLight
 			auto surfedges = Get<int>(d, L[13]);
 			const unsigned char *lighting = L[8].len ? &d[L[8].ofs] : nullptr;
 			const int lightLen = L[8].len;
+			const std::vector<float> styleScale = StyleScales(std::string(d.begin() + L[0].ofs, d.begin() + L[0].ofs + L[0].len));
 
 			// texture names
 			std::vector<std::string> texNames;
@@ -236,7 +281,7 @@ namespace QuickLight
 			int unmatched = 0;
 			for (const bface32 &bf : faces)
 			{
-				if (bf.lightofs < 0 || bf.styles[0] != 0 || bf.numedges < 3 || bf.plane < 0 || bf.plane >= (int)planes.size() || bf.texinfo < 0 || bf.texinfo >= (int)texinfo.size())
+				if (bf.lightofs < 0 || bf.styles[0] == 255 || bf.numedges < 3 || bf.plane < 0 || bf.plane >= (int)planes.size() || bf.texinfo < 0 || bf.texinfo >= (int)texinfo.size())
 					continue;
 				std::vector<glm::vec3> pts;
 				for (int i = 0; i < bf.numedges; i++)
@@ -308,7 +353,7 @@ namespace QuickLight
 					ext[k] = (bmax - bmin) * 16;
 				}
 				const int w = ext[0] / 16 + 1, h = ext[1] / 16 + 1;
-				if (w > 64 || h > 64 || (size_t)bf.lightofs + (size_t)w * h * (haveLit ? 1 : 1) > (size_t)lightLen)
+				if (w > 64 || h > 64 || (size_t)bf.lightofs + (size_t)w * h > (size_t)lightLen)
 					continue;
 
 				Hit hit;
@@ -316,27 +361,59 @@ namespace QuickLight
 				int px, py;
 				if (!Place(w, h, hit.lf.page, px, py))
 					continue;
-				Page &pg = pages[hit.lf.page];
-				for (int y = 0; y < h; y++)
-					for (int x = 0; x < w; x++)
+				// up to four lightmaps follow each other, one per light style (255 ends the list)
+				auto sample = [&](int layer, int i, int k) -> int
+				{
+					const size_t s = (size_t)bf.lightofs + (size_t)layer * w * h + i;
+					return haveLit && s * 3 + 2 < lit.size() - 8 ? rgb[s * 3 + k] : lighting[s];
+				};
+				std::vector<float> steady(w * h * 3, 0.0f);
+				struct Anim { int style, page, x, y; };
+				std::vector<Anim> anims;
+				for (int layer = 0; layer < 4 && bf.styles[layer] != 255; layer++)
+				{
+					if ((size_t)bf.lightofs + (size_t)(layer + 1) * w * h > (size_t)lightLen)
+						break;
+					const int style = bf.styles[layer];
+					if (style >= 1 && style <= 11)
 					{
-						const int s = bf.lightofs + y * w + x;
-						unsigned char *o = &pg.rgb[((py + y) * ATLAS + px + x) * 3];
-						if (haveLit && (size_t)s * 3 + 2 < lit.size() - 8)
-						{
-							o[0] = rgb[s * 3]; o[1] = rgb[s * 3 + 1]; o[2] = rgb[s * 3 + 2];
-						}
-						else
-							o[0] = o[1] = o[2] = lighting[s];
+						Anim an = { style, 0, 0, 0 };
+						if (!Place(w, h, an.page, an.x, an.y))
+							continue;
+						for (int i = 0; i < w * h; i++)
+							for (int k = 0; k < 3; k++)
+								pages[an.page].rgb[((an.y + i / w) * ATLAS + an.x + i % w) * 3 + k] = (unsigned char)sample(layer, i, k);
+						anims.push_back(an);
 					}
+					else if (styleScale[style] > 0)
+						for (int i = 0; i < w * h; i++)
+							for (int k = 0; k < 3; k++)
+								steady[i * 3 + k] += sample(layer, i, k) * styleScale[style];
+				}
+				Page &pg = pages[hit.lf.page];
+				for (int i = 0; i < w * h; i++)
+					for (int k = 0; k < 3; k++)
+						pg.rgb[((py + i / w) * ATLAS + px + i % w) * 3 + k] = (unsigned char)std::min(255.0f, steady[i * 3 + k]);
 				Texture *tex = match->texdef.Tex();
 				hit.lf.face = match;
+				auto lmCoord = [&](size_t i, int x, int y)
+				{
+					return glm::vec2((x + (sv[i].x - tmin[0]) / 16.0f + 0.5f) / ATLAS, (y + (sv[i].y - tmin[1]) / 16.0f + 0.5f) / ATLAS);
+				};
 				for (size_t i = 0; i < pts.size(); i++)
 				{
 					hit.lf.pts.push_back(pts[i]);
 					hit.lf.st.push_back(glm::vec2(sv[i].x / tex->width, sv[i].y / tex->height));
-					hit.lf.lm.push_back(glm::vec2((px + (sv[i].x - tmin[0]) / 16.0f + 0.5f) / ATLAS,
-						(py + (sv[i].y - tmin[1]) / 16.0f + 0.5f) / ATLAS));
+					hit.lf.lm.push_back(lmCoord(i, px, py));
+				}
+				for (const Anim &an : anims)
+				{
+					StyleLayer sl;
+					sl.style = an.style;
+					sl.page = an.page;
+					for (size_t i = 0; i < pts.size(); i++)
+						sl.lm.push_back(lmCoord(i, an.x, an.y));
+					hit.lf.animated.push_back(std::move(sl));
 				}
 				hits.push_back(std::move(hit));
 			}
@@ -594,6 +671,7 @@ namespace QuickLight
 		glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE1_RGB, GL_TEXTURE);
 		glTexEnvf(GL_TEXTURE_ENV, GL_RGB_SCALE, 2.0f);	// overbright: 128 is the texture as it is
 
+		std::vector<const LFace*> animated;	// drawn faces that flickering lights reach
 		int stale = 0;
 		staleFaces = 0;
 		for (Brush *brush = list->Next(); brush != list; brush = brush->Next())
@@ -637,8 +715,46 @@ namespace QuickLight
 						glVertex3fv(&lf.pts[i][0]);
 					}
 					glEnd();
+					if (!lf.animated.empty())
+						animated.push_back(&lf);
 				}
 			}
+		}
+		if (!animated.empty())
+		{	// the animated light styles are added on top, so their brightness changes without a recompile
+			g_bAnimModelsDrawn = true;	// keeps the redraw timer repainting the camera
+			const float black[4] = { 0, 0, 0, 1 };	// added light: fog adds nothing
+			GLfloat fogCol[4];
+			glGetFloatv(GL_FOG_COLOR, fogCol);
+			glFogfv(GL_FOG_COLOR, black);
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+			glDepthMask(GL_FALSE);
+			for (const LFace *lf : animated)
+			{
+				glActiveTexture(GL_TEXTURE0);
+				Textures::Frame(lf->face->texdef.Tex())->glTex.Bind();
+				glActiveTexture(GL_TEXTURE1);
+				for (const StyleLayer &sl : lf->animated)
+				{
+					glBindTexture(GL_TEXTURE_2D, pages[sl.page].id);
+					// a style goes up to double brightness and a color stops at 1: the rest is a second pass
+					for (float left = LightStyle_Scale(sl.style); left > 0.001f; left -= 1.0f)
+					{
+						const float c = std::min(1.0f, left);
+						glColor4f(c, c, c, 1.0f - blend);
+						glBegin(GL_POLYGON);
+						for (size_t i = 0; i < lf->pts.size(); i++)
+						{
+							glMultiTexCoord2f(GL_TEXTURE0, lf->st[i].x, lf->st[i].y);
+							glMultiTexCoord2f(GL_TEXTURE1, sl.lm[i].x, sl.lm[i].y);
+							glVertex3fv(&lf->pts[i][0]);
+						}
+						glEnd();
+					}
+				}
+			}
+			glFogfv(GL_FOG_COLOR, fogCol);
 		}
 		glActiveTexture(GL_TEXTURE1);
 		glTexEnvf(GL_TEXTURE_ENV, GL_RGB_SCALE, 1.0f);

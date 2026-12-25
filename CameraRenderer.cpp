@@ -1842,7 +1842,7 @@ static void CameraRenderer_DrawFps(int W, int H)
 }
 #endif
 
-extern bool g_bShowModels, g_bBoxEntities;
+extern bool g_bBoxEntities;
 
 /*
 ==============
@@ -1881,7 +1881,7 @@ static void EntityNames_Draw(CameraView &cv, const glm::mat4 &matProj)
 			}
 			// a point entity wearing a model: the tag sits just over the model, not over its (often taller) box
 			float topZ = maxs.z;
-			if (e->IsPoint() && e->eclass && g_bShowModels && !g_bBoxEntities && g_cfgUI.DrawMode != CD_GRAYBOX)
+			if (e->IsPoint() && e->eclass && !g_bBoxEntities && g_cfgUI.DrawMode != CD_GRAYBOX)
 			{
 				ModelSpecs::keyLookup = [e](const std::string &k) { return e->GetKeyValue(k); };
 				float mt;

@@ -390,7 +390,6 @@ BEGIN
         MENUITEM "S&urface Inspector\tS",       ID_TEXTURES_INSPECTOR
         MENUITEM "&Level (Layers)\tL",           ID_VIEW_LEVEL
         MENUITEM "Outl&iner\tF3",               ID_EDIT_ENTITYINFO
-        MENUITEM "Show &Models",                ID_VIEW_SHOWMODELS
         MENUITEM "&Live Lighting\tF5",    ID_VIEW_LIGHTPREVIEW
         MENUITEM ".LIT Pre&view",        ID_VIEW_QUICKLIGHT
         MENUITEM "XY View (Top)\tAlt+1",        ID_VIEW_TOGGLE_XY

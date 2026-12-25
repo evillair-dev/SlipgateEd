@@ -229,7 +229,6 @@
 #define ID_VIEW_SHOWCLIP                40101
 #define ID_VIEW_SHOWWATER               40102
 #define ID_VIEW_SHOWWORLD               40103
-#define ID_VIEW_SHOWMODELS              40999
 #define ID_VIEW_SHOWFACEGRID            40989
 #define ID_VIEW_FENCEALPHA              41000
 #define ID_VIEW_GRAYSELTEX              41001

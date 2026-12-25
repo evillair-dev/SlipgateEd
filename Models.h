@@ -409,19 +409,42 @@ namespace Models
 		return col * (1.0f - r) + rimCol * r;
 	}
 
-	// the loaded model, cached (failures too, so a missing file is only looked for once)
+	// a file that couldn't be read (missing, or held by another program) is looked for again
+	// a few times, 5 seconds apart, before it's given up on for this session
+	struct miss_t { int tries = 0; DWORD at = 0; };
+	const int maxTries = 4;
+	inline bool RetryDue(const miss_t &m) { return m.tries < maxTries && GetTickCount() - m.at > 5000; }
+	inline void Missed(miss_t &m) { m.tries++; m.at = GetTickCount(); }
+
+	// the loaded model, cached (a file that isn't a usable model is only tried once)
 	inline const model_t *Get(const std::string &base, const std::string &name, int frame, bool bsp)
 	{
 		static std::map<std::string, std::unique_ptr<model_t>> cache;
+		static std::map<std::string, miss_t> misses;
 		std::string key = base + "|" + name + "|" + std::to_string(frame);
 		auto it = cache.find(key);
+		if (it != cache.end() && !it->second)
+		{
+			auto miss = misses.find(key);
+			if (miss != misses.end() && RetryDue(miss->second))
+			{
+				cache.erase(it);
+				it = cache.end();
+			}
+		}
 		if (it == cache.end())
 		{
 			std::vector<char> data;
 			std::unique_ptr<model_t> m;
+			bool first = misses.find(key) == misses.end();
 			if (ReadGameFile(base, name, data))
+			{
 				m = bsp ? ParseBsp(data) : Parse(data, frame);
-			if (!m)
+				misses.erase(key);
+			}
+			else
+				Missed(misses[key]);
+			if (!m && first)
 				Log::Warning(_S("Couldn't load %s from %s\n") << name << base);
 			it = cache.emplace(key, std::move(m)).first;
 		}
@@ -715,14 +738,29 @@ namespace Models
 		if (frame > 0)
 			return nullptr;	// the definitions pick a still frame (a corpse): not animated
 		static std::map<std::string, std::unique_ptr<animModel_t>> cache;
+		static std::map<std::string, miss_t> misses;
 		std::string key = base + "|" + name + "|" + std::to_string(skin);
 		auto it = cache.find(key);
+		if (it != cache.end() && !it->second)
+		{
+			auto miss = misses.find(key);
+			if (miss != misses.end() && RetryDue(miss->second))
+			{
+				cache.erase(it);
+				it = cache.end();
+			}
+		}
 		if (it == cache.end())
 		{
 			std::vector<char> data;
 			std::unique_ptr<animModel_t> m;
 			if (ReadGameFile(base, name, data))
+			{
 				m = ParseAnim(data, skin);
+				misses.erase(key);
+			}
+			else
+				Missed(misses[key]);
 			it = cache.emplace(key, std::move(m)).first;
 		}
 		return it->second.get();

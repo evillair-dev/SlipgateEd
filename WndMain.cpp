@@ -4968,12 +4968,8 @@ void WndMain_Create()
 	WndMain_CreateStatusBar(g_hwndMain);
 
 	{
-		extern bool g_bShowModels;
 		bool shown;
 		long size = sizeof(shown);
-		if (Sys_RegistryLoadInfo("ShowModels", &shown, &size))
-			g_bShowModels = shown;
-		size = sizeof(shown);
 		if (Sys_RegistryLoadInfo("AnimTextures", &shown, &size))
 			Textures::animate = shown;
 		extern bool g_bShowLights, g_bShowLightModels;

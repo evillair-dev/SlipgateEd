@@ -24,7 +24,6 @@ bool g_bGameView = false;
 bool g_bGameViewNow = false;
 bool g_bShowLights = true;		// View > Toggle > Show Lights (the diamond markers)
 bool g_bShowLightModels = true;	// View > Toggle > Show Light Models (lights drawn as a 3D model)
-bool g_bShowModels = true;	// Window > Show Models
 #include <iostream>
 
 /*
@@ -129,7 +128,7 @@ bool Brush::IsFiltered() const
 		{
 			std::string mname;
 			int mframe, mskin;
-			const bool hasModel = g_bShowModels && Models::Resolve(owner->eclass->name, owner->GetKeyValueInt("spawnflags"),
+			const bool hasModel = Models::Resolve(owner->eclass->name, owner->GetKeyValueInt("spawnflags"),
 				g_map.world->GetKeyValueInt("worldtype"), mname, mframe, mskin);
 			if (hasModel ? (!g_bShowLightModels && g_bGameViewNow) : (!g_bShowLights || g_bGameViewNow))
 				return true;
@@ -876,12 +875,12 @@ void Brush::Draw ()
 
 		// boxes instead of models: the switch, or GrayBox. Game View shows what the game shows,
 		// so there it's models whatever the switch says
-		bool useModels = g_bShowModels && (g_bGameViewNow || (!g_bBoxEntities && g_cfgUI.DrawMode != CD_GRAYBOX));
+		bool useModels = g_bGameViewNow || (!g_bBoxEntities && g_cfgUI.DrawMode != CD_GRAYBOX);
 		if (owner->eclass->showFlags & EFL_LIGHT)
 		{
 			std::string mname;
 			int mframe, mskin;
-			const bool hasModel = g_bShowModels && Models::Resolve(owner->eclass->name, owner->GetKeyValueInt("spawnflags"),
+			const bool hasModel = Models::Resolve(owner->eclass->name, owner->GetKeyValueInt("spawnflags"),
 				g_map.world->GetKeyValueInt("worldtype"), mname, mframe, mskin);
 			if (hasModel)
 			{
