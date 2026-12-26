@@ -21,6 +21,7 @@
 #include "Groups.h"
 #include <array>
 #include <map>
+#include <set>
 
 // copies rather than pointers, so nothing dangles if the map changes
 static std::vector<vec3> s_hover;
@@ -338,10 +339,32 @@ void SelectTool::DragFaceDist(float dist)
 		float dd = roundf(dist / g) * g;
 		if (dd > g * 0.5f)
 			newBrushes = ExtrudeFaces(dd);
+		multiSlice = 0;
 		if (!newBrushes.empty())
 		{
 			sprintf(s_label, "+%g", dd);
 			s_labelPos = grab + grabNormal * dd;
+		}
+		else if (dd < -g * 0.5f)
+		{	// inward: each selected face's brush is cut in two at that depth, shown as the face moved in
+			for (Face *f : Selection::faces)
+			{
+				if (!f->owner || f->owner->owner->IsPoint() || !f->HasWinding())
+					continue;
+				vec3 n = glm::normalize(vec3(f->plane.normal));
+				std::vector<vec3> cut = FacePoints(f);
+				if (-dd >= BrushDepthAlong(f->owner, n, cut[0]) - g * 0.5f)
+					continue;
+				for (vec3 &p : cut)
+					p += n * dd;
+				s_preview.push_back(cut);
+				multiSlice = -dd;
+			}
+			if (multiSlice > 0)
+			{
+				sprintf(s_label, "-%g", multiSlice);
+				s_labelPos = grab - grabNormal * multiSlice;
+			}
 		}
 		for (Brush *b : newBrushes)
 			for (Face *f = b->faces; f; f = f->fnext)
@@ -749,6 +772,40 @@ void SelectTool::FinishFaceDrag()
 			g_cmdQueue.Complete(cmp);
 			ar->Select();
 		}
+		else if (multiSlice > 0)
+		{	// every selected face's brush cut at that depth: one undo step
+			const float depth = multiSlice;
+			const float least = min(0.5f, g_qeglobals.d_nGridSize * 0.5f);
+			std::vector<Face*> fl = Selection::faces;
+			Selection::DeselectAllFaces();
+			Selection::DeselectAll();
+			Selection::g_selMode = sel_brush;
+			CmdCompound *cmp = new CmdCompound("Slice Faces");
+			std::set<Brush*> done;
+			bool any = false;
+			for (Face *f : fl)
+			{
+				Brush *b = f->owner;
+				if (!b || b->owner->IsPoint() || done.count(b) || !f->HasWinding())
+					continue;
+				vec3 n = glm::normalize(vec3(f->plane.normal));
+				if (depth >= BrushDepthAlong(b, n, vec3(f->plane.pts[0])) - least)
+					continue;
+				done.insert(b);
+				Selection::DeselectAll();
+				Selection::SelectBrushSorted(b);
+				CmdBrushClip *c = new CmdBrushClip();
+				c->SetSide(CmdBrushClip::clipside::CLIP_BOTH);
+				c->StartBrushes(&g_brSelectedBrushes);
+				c->SetPoints(vec3(f->plane.pts[0]) - n * depth, vec3(f->plane.pts[1]) - n * depth, vec3(f->plane.pts[2]) - n * depth);
+				cmp->Complete(c);
+				any = true;
+			}
+			if (any)
+				g_cmdQueue.Complete(cmp);
+			else
+				delete cmp;
+		}
 	}
 	else if (!newBrush && sliceDepth > 0)
 	{
@@ -768,6 +825,7 @@ void SelectTool::FinishFaceDrag()
 	faceDrag = FD_NONE;
 	drag2D = false;
 	multi = false;
+	multiSlice = 0;
 	for (Brush *b : newBrushes)
 		delete b;
 	newBrushes.clear();

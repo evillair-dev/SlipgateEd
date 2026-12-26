@@ -49,6 +49,7 @@ private:
 	Face *PickDragFace2D(int x, int y, GridView &v, vec3 &grabPoint);
 	bool drag2D = false;
 	bool multi = false;	// Ctrl+Shift+drag with faces selected: all of them at once
+	float multiSlice = 0;	// multi-face drag inward: the depth the brushes are cut at, 0 = none
 	std::vector<Brush*> newBrushes;
 	std::vector<Brush*> ExtrudeFaces(float d);
 	void FinishFaceDrag();
