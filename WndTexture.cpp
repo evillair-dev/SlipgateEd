@@ -7,6 +7,7 @@
 #include "Theme.h"
 #include "TextureGroup.h"
 #include "WndTexture.h"
+#include "Keys.h"
 #include "TextureView.h"
 #include "TexBrowserRenderer.h"
 #include "Tool.h"
@@ -268,6 +269,7 @@ void WndTexture::DoPopupMenu(int x, int y)
 		InsertMenuA(hMenu, 3, MF_BYPOSITION | MF_STRING, removeWad, label.c_str());
 	}
 
+	Keys::LabelMenu(hMenu, false);
 	retval = TrackPopupMenu(hMenu, TPM_LEFTALIGN | TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON, point.x, point.y, 0, wHwnd, NULL);
 
 	switch (retval)

@@ -10,7 +10,7 @@
 //		nullptr });				// optional: enabled check
 //
 // The id (42000+) is assigned automatically. The item is appended to the end
-// of the named top-level menu. Shortcuts that clash with a built-in one are
+// of the named top-level menu. The shortcut goes into the table in Keys.cpp; ones that clash with a built-in one are
 // reported in the console (the built-in wins).
 // Existing menu items/shortcuts are NOT affected by this.
 
@@ -36,7 +36,6 @@ namespace Ext
 	bool	Command(int id);		// run it; false if id isn't an Ext command
 	void	InstallMenus(HMENU bar);	// once, after the main menu exists
 	void	UpdateMenus(HMENU bar);		// refresh enabled/disabled state
-	bool	Translate(HWND wnd, MSG *msg, HACCEL builtin);	// after the built-in accelerators
 
 	struct Reg { Reg(const Def &d) { Add(d); } };
 }

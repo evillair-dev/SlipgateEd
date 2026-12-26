@@ -4,7 +4,6 @@
 //
 #define IDAPPLY                         3
 #define IDR_MENU1                       101
-#define IDR_ACCELERATOR1                104
 #define IDR_TOOLBAR1                    109
 #define IDR_TOOLBAR2                    110
 #define IDB_TOOLBAR48                   220

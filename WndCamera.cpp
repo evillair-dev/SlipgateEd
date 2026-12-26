@@ -29,6 +29,7 @@ extern bool g_bShowFaceGrid;
 #include "Curves.h"
 #include "modify.h"
 #include "Prefabs.h"
+#include "Keys.h"
 #include <algorithm>
 
 HWND g_hwndCamera;
@@ -658,6 +659,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 	AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 	AppendMenuA(menu, MF_STRING, CTX_STARTHERE, "Start from Here");
 
+	Keys::LabelMenu(menu, false);
 	POINT pt;
 	GetCursorPos(&pt);
 	int cmd = TrackPopupMenu(menu, TPM_LEFTALIGN | TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, wHwnd, NULL);

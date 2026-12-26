@@ -1,4 +1,4 @@
-# (touched so Visual Studio re-scans the source list: Repeat.cpp, UVStrip.cpp are new)
+# (touched so Visual Studio re-scans the source list: Keys.cpp is new)
 cmake_minimum_required(VERSION 3.25)
 project(quaked3 LANGUAGES CXX RC)
 

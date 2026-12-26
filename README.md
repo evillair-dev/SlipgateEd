@@ -6,6 +6,8 @@ It keeps the speed and small footprint of classic QuakeEd and adds TrenchBroom-s
 
 Windows (x64) only. Quake 1 only.
 
+Website: https://evillair.net/SlipgateEd/
+
 ![SlipgateEd with Live Lighting, Layers and the Entity panel](docs/screenshots/SGE_01.jpg)
 
 ## Key features

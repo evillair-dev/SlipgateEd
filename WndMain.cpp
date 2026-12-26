@@ -29,6 +29,7 @@
 #include "WndLevel.h"
 #include "Outliner.h"
 #include "ExtCmd.h"
+#include "Keys.h"
 #include "WndTexList.h"
 
 HWND	g_hwndMain;
@@ -4621,6 +4622,7 @@ LONG WINAPI WMain_WndProc(
 		g_hwndMain = hWnd;
 		WndMain_CreateMRU();
 		Ext::InstallMenus(GetMenu(hWnd));	// items registered through ExtCmd.h
+		Keys::LabelMenu(GetMenu(hWnd), true);	// shortcut texts
 		return 0;
 
 	case WM_SIZE:

@@ -20,6 +20,7 @@
 #include "Curves.h"
 #include "modify.h"
 #include "Prefabs.h"
+#include "Keys.h"
 
 HWND g_hwndGrid[4];
 
@@ -225,6 +226,7 @@ void WndGrid::DoPopupMenu(int x, int y)
 	AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
 	AppendMenuA(hMenu, MF_POPUP, (UINT_PTR)Prefabs::BuildMenu(), "Prefabs");
 
+	Keys::LabelMenu(hMenu, false);
 	retval = TrackPopupMenu(hMenu, TPM_LEFTALIGN | TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON, point.x, point.y, 0, wHwnd, NULL);
 
 	switch (retval)

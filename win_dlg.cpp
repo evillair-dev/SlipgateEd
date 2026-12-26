@@ -5,6 +5,7 @@
 #include "pre.h"
 #include "qe3.h"
 #include "win_dlg.h"
+#include "Keys.h"
 #include "select.h"
 #include "map.h"
 #include "CameraView.h"
@@ -1283,6 +1284,170 @@ void DoSides (int nType)	// sikk - Brush Primitives (previously took no argument
 =====================================================================
 */
 
+// Help > Key Commands. Keys come from the table in Keys.cpp; "key" is only for mouse actions and keys inside a tool
+struct KeyRow
+{
+	const char *key;		// without a text: a heading
+	const char *text;
+	std::vector<int> cmds;
+	bool all;				// every key of the command, not just the first
+};
+static const int EXT_KEYS = -1;		// here come the commands registered through ExtCmd.h
+
+static const KeyRow s_keyRows[] =
+{
+	{ "File" },
+	{ nullptr, "New map", { ID_FILE_NEW } },
+	{ nullptr, "Open", { ID_FILE_OPEN } },
+	{ nullptr, "Save", { ID_FILE_SAVE } },
+	{ nullptr, "Save as", { ID_FILE_SAVEAS } },
+	{ nullptr, "Export selection", { ID_SELECTION_EXPORTMAP } },
+	{ nullptr, "Find brush or entity", { ID_EDIT_FINDBRUSH } },
+	{ nullptr, "Build and run", { ID_MISC_BUILD } },
+	{ nullptr, "Build settings", { ID_MISC_BUILDSETTINGS } },
+	{ nullptr, "Compile only", { ID_MISC_COMPILEONLY } },
+	{ nullptr, "Live lighting", { ID_VIEW_LIGHTPREVIEW } },
+	{ nullptr, ".LIT preview", { ID_FILE_QUICKLIGHT } },
+	{ "Panels and Info" },
+	{ nullptr, "Entities", { ID_VIEW_ENTITY } },
+	{ nullptr, "Layers", { ID_VIEW_LEVEL } },
+	{ nullptr, "Textures", { ID_VIEW_TEXTURE } },
+	{ nullptr, "Surfaces", { ID_TEXTURES_INSPECTOR } },
+	{ nullptr, "Console", { ID_VIEW_CONSOLE } },
+	{ nullptr, "Top / Front / Side view", { ID_VIEW_TOGGLE_XY, ID_VIEW_TOGGLE_XZ, ID_VIEW_TOGGLE_YZ } },
+	{ nullptr, "Z view", { ID_VIEW_TOGGLE_Z } },
+	{ nullptr, "Map info", { ID_EDIT_MAPINFO } },
+	{ nullptr, "Outliner (F2 in it: rename)", { ID_EDIT_ENTITYINFO } },
+	{ nullptr, "Preferences", { ID_EDIT_PREFERENCES } },
+	{ nullptr, "Toggle size info", { ID_VIEW_SHOWSIZEINFO } },
+	{ "Views" },
+	{ nullptr, "Cycle view under mouse", { ID_VIEW_NEXTVIEW } },
+	{ nullptr, "Swap grid and camera", { ID_VIEW_SWAPGRIDCAM } },
+	{ nullptr, "Drag faces mode", { ID_SELECTION_DRAGFACES } },
+	{ nullptr, "Frame selection or map (2D, Z)", { ID_VIEW_FRAME } },
+	{ nullptr, "Center views on selection", { ID_VIEW_CENTERONSELECTION } },
+	{ nullptr, "Level camera", { ID_VIEW_CENTER } },
+	{ nullptr, "Grid zoom 100%", { ID_VIEW_100 } },
+	{ nullptr, "Grid zoom in", { ID_VIEW_ZOOMIN } },
+	{ nullptr, "Z zoom 100%", { ID_VIEW_Z100 } },
+	{ nullptr, "Z zoom in / out", { ID_VIEW_ZZOOMIN, ID_VIEW_ZZOOMOUT } },
+	{ nullptr, "Cubic clipping", { ID_VIEW_CUBICCLIP } },
+	{ nullptr, "Clip range nearer / farther", { ID_VIEW_CUBICCLIPNEARER, ID_VIEW_CUBICCLIPFARTHER } },
+	{ "Camera" },
+	{ nullptr, "Forward / back", { K_CAMFORWARD, K_CAMBACK } },
+	{ nullptr, "Turn", { K_CAMTURNLEFT, K_CAMTURNRIGHT } },
+	{ nullptr, "Look up / down", { K_CAMLOOKUP, K_CAMLOOKDOWN } },
+	{ nullptr, "Move up / down", { K_CAMUP, K_CAMDOWN } },
+	{ nullptr, "Strafe left / right", { K_CAMLEFT, K_CAMRIGHT } },
+	{ nullptr, "Floor above / below", { ID_VIEW_UPFLOOR, ID_VIEW_DOWNFLOOR } },
+	{ "Grid" },
+	{ nullptr, "Grid size 1-256", { ID_GRID_1, ID_GRID_2, ID_GRID_4, ID_GRID_8, ID_GRID_16, ID_GRID_32, ID_GRID_64, ID_GRID_128, ID_GRID_256 } },
+	{ nullptr, "Grid smaller / larger (down to 0.125)", { ID_GRID_DECREASE, ID_GRID_INCREASE } },
+	{ nullptr, "Show grid", { ID_GRID_TOGGLE } },
+	{ nullptr, "Show grid on faces", { ID_VIEW_SHOWFACEGRID } },
+	{ "Editing" },
+	{ nullptr, "Undo / redo", { ID_EDIT_UNDO, ID_EDIT_REDO } },
+	{ nullptr, "Cut / copy / paste", { ID_EDIT_CUT, ID_EDIT_COPY, ID_EDIT_PASTE } },
+	{ nullptr, "Paste at pointer", { ID_EDIT_PASTEATPOINTER } },
+	{ "Space + drag", "Clone (see Preferences)" },
+	{ nullptr, "Clone Array: copies with a move and turn", { ID_SELECTION_ARRAY } },
+	{ nullptr, "Repeat the last move, rotate or clone", { ID_SELECTION_REPEAT } },
+	{ nullptr, "Working pivot under the mouse (Esc clears)", { K_PIVOT } },
+	{ nullptr, "Delete", { ID_SELECTION_DELETE }, true },
+	{ nullptr, "Nudge by grid", { ID_NUDGE_UP, ID_NUDGE_DOWN, ID_NUDGE_LEFT, ID_NUDGE_RIGHT } },
+	{ nullptr, "Drop to floor", { ID_SELECTION_DROPTOFLOOR } },
+	{ nullptr, "Drop lift (func_plat) to floor", { ID_SELECTION_DROPLIFT } },
+	{ "Wheel on Value", "Step an entity number" },
+	{ nullptr, "Flip (view under mouse)", { ID_SELECTION_FLIPVIEW } },
+	{ nullptr, "Rotate (view under mouse)", { ID_SELECTION_ROTATEVIEW } },
+	{ "Alt+R", "Rotate 45 (view under mouse)" },
+	{ "Ctrl+Alt+R", "Rotate -45" },
+	{ nullptr, "Snap selection to grid", { ID_SELECTION_SNAPTOGRID } },
+	{ "Ctrl+Shift+drag", "Extrude faces (3D) or an edge (2D)" },
+	{ nullptr, "Move / rotate gizmo (if enabled in Preferences)", { K_GIZMO } },
+	{ "Shift+drag gizmo", "Drag a copy (move or rotate); the original stays" },
+	{ nullptr, "Arbitrary rotation", { ID_SELECTION_ARBITRARYROTATION } },
+	{ "Right-click > Prefabs", "Insert a saved prefab at the cursor" },
+	{ "Textures > Select", "Similar faces: texture, facing, size" },
+	{ "RMB filter icon", "Its texture / func_detail on the selection, or back" },
+	{ "Ctrl+Shift+RMB detail icon", "func_group, or back" },
+	{ "Brushes and Entities" },
+	{ nullptr, "Draw brushes tool", { ID_TOOLS_DRAWBRUSHESTOOL } },
+	{ nullptr, "Clip tool", { ID_SELECTION_CLIPPER } },
+	{ "J", "Inward bevel (in clip tool)" },
+	{ nullptr, "Clip / create drawn brush", { ID_SELECTION_CLIPSELECTED } },
+	{ nullptr, "Split", { ID_SELECTION_SPLITSELECTED } },
+	{ nullptr, "Flip clip side", { ID_SELECTION_FLIPCLIP } },
+	{ nullptr, "Vertex mode", { ID_SELECTION_DRAGVERTICES } },
+	{ nullptr, "Edge mode", { ID_SELECTION_DRAGEDGES } },
+	{ nullptr, "Cone", { ID_BRUSH_CONE } },
+	{ nullptr, "Sphere", { ID_BRUSH_SPHERE } },
+	{ nullptr, "CSG merge", { ID_SELECTION_CSGMERGE }, true },
+	{ nullptr, "CSG hollow", { ID_SELECTION_CSGHOLLOW } },
+	{ nullptr, "CSG hollow, no overlap", { ID_SELECTION_CSGHOLLOWNOOVERLAP } },
+	{ nullptr, "CSG subtract", { ID_SELECTION_CSGSUBTRACT } },
+	{ nullptr, "Connect entities", { ID_SELECTION_CONNECT } },
+	{ nullptr, "Move brush into entity", { ID_SELECTION_INSERTBRUSH } },
+	{ nullptr, "Move brush to world", { ID_SELECTION_UNGROUPENTITY } },
+	{ nullptr, "Entity color", { ID_MISC_SELECTENTITYCOLOR } },
+	{ "Selection and Visibility" },
+	{ nullptr, "Cancel / deselect", { ID_SELECTION_DESELECT } },
+	{ nullptr, "Invert", { ID_SELECTION_INVERT } },
+	{ nullptr, "Select all", { ID_SELECTION_SELECTALL } },
+	{ nullptr, "Select all of type", { ID_SELECTION_SELECTALLTYPE } },
+	{ nullptr, "Group selected objects", { ID_SELECTION_GROUP } },
+	{ nullptr, "Ungroup", { ID_SELECTION_UNGROUP } },
+	{ nullptr, "Rename groups", { ID_SELECTION_RENAMEGROUPS } },
+	{ nullptr, "Matching texture", { ID_SELECTION_SELECTMATCHINGTEXTURES } },
+	{ nullptr, "Matching key/value", { ID_SELECTION_SELECTMATCHINGKEYVALUE } },
+	{ nullptr, "Select connected", { ID_SELECTION_SELECTCONNECTED } },
+	{ nullptr, "Connected faces, same texture", { ID_SELECTION_CONNECTEDFACESTEX } },
+	{ nullptr, "Grow / shrink face selection (Shift: any texture)", { ID_SELECTION_GROWFACES, ID_SELECTION_SHRINKFACES } },
+	{ nullptr, "Complete tall", { ID_SELECTION_SELECTCOMPLETETALL } },
+	{ nullptr, "Partial tall", { ID_SELECTION_SELECTPARTIALTALL } },
+	{ nullptr, "Touching", { ID_SELECTION_SELECTTOUCHING } },
+	{ nullptr, "Inside", { ID_SELECTION_SELECTINSIDE } },
+	{ nullptr, "Hide selected", { ID_VIEW_HIDESHOW_HIDESELECTED } },
+	{ nullptr, "Hide unselected", { ID_VIEW_HIDESHOW_HIDEUNSELECTED } },
+	{ nullptr, "Show hidden", { ID_VIEW_HIDESHOW_SHOWHIDDEN } },
+	{ nullptr, "Isolate selection", { ID_VIEW_ISOLATE } },
+	{ nullptr, "Hide hidden handles (vertex modes)", { ID_VIEW_HIDEOCCLUDED } },
+	{ nullptr, nullptr, { EXT_KEYS } },
+	{ "Region" },
+	{ nullptr, "Region off", { ID_REGION_OFF } },
+	{ nullptr, "Region from brush", { ID_REGION_SETBRUSH } },
+	{ nullptr, "Region from XY / YZ / XZ", { ID_REGION_SETXY, ID_REGION_SETYZ, ID_REGION_SETXZ } },
+	{ "Texturing" },
+	{ nullptr, "Texture lock", { ID_TEXTURES_LOCK } },
+	{ nullptr, "Hide unused textures", { ID_TEXTURES_HIDEUNUSED } },
+	{ nullptr, "Shift texture", { K_TEXUP, K_TEXDOWN, K_TEXLEFT, K_TEXRIGHT } },
+	{ nullptr, "Scale texture", { K_TEXTALLER, K_TEXSHORTER, K_TEXWIDER, K_TEXNARROWER } },
+	{ nullptr, "Rotate 1", { K_TEXROT1, K_TEXROTM1 } },
+	{ nullptr, "Rotate 15", { K_TEXROT15, K_TEXROTM15 } },
+	{ nullptr, "Find / replace textures", { ID_TEXTURES_REPLACEALL } },
+	{ "Leaks" },
+	{ nullptr, "Next / previous leak point", { ID_MISC_NEXTLEAKSPOT, ID_MISC_PREVIOUSLEAKSPOT } },
+};
+
+static std::string KeylistText()
+{
+	std::string out;
+	for (const KeyRow &r : s_keyRows)
+	{
+		if (!r.cmds.empty() && r.cmds[0] == EXT_KEYS)
+			out += Keys::ExtList();
+		else if (!r.text)
+			out += (out.empty() ? "" : "\r\n") + std::string(r.key) + "\r\n============\r\n";
+		else
+		{
+			const std::string key = r.key ? r.key : r.all ? Keys::TextAll(r.cmds[0]) : Keys::TextOf(r.cmds);
+			if (!key.empty())
+				out += key + "\t" + r.text + "\r\n";
+		}
+	}
+	return out + "\r\n";
+}
+
 /*
 ============
 KeylistDlgProc
@@ -1480,161 +1645,7 @@ INT_PTR CALLBACK KeylistDlgProc (
 		{
 		DWORD tab = 90;	// dialog units
 		SendDlgItemMessage(hwndDlg, IDC_EDIT_KEYLIST, EM_SETTABSTOPS, 1, (LPARAM)&tab);
-		SetDlgItemText(hwndDlg, IDC_EDIT_KEYLIST,
-			"File\r\n"
-			"============\r\n"
-			"Ctrl+N\tNew map\r\n"
-			"Ctrl+O\tOpen\r\n"
-			"Ctrl+S\tSave\r\n"
-			"Ctrl+Shift+S\tSave as\r\n"
-			"Ctrl+Shift+M\tExport selection\r\n"
-			"Ctrl+Shift+F\tFind brush or entity\r\n"
-			"F9\tBuild and run\r\n"
-			"Shift+F9\tBuild settings\r\n"
-			"F10\tCompile only\r\n"
-			"F5\tLive lighting\r\n"
-			"F6\t.LIT preview\r\n"
-			"\r\n"
-			"Panels and Info\r\n"
-			"============\r\n"
-			"N\tEntities\r\n"
-			"L\tLayers\r\n"
-			"T\tTextures\r\n"
-			"S\tSurfaces\r\n"
-			"O\tConsole\r\n"
-			"Alt+1 / 2 / 3\tTop / Front / Side view\r\n"
-			"Alt+4\tZ view\r\n"
-			"F2\tMap info\r\n"
-			"F3\tOutliner (F2 in it: rename)\r\n"
-			"F4\tPreferences\r\n"
-			"Q\tToggle size info\r\n"
-			"\r\n"
-			"Views\r\n"
-			"============\r\n"
-			"Tab\tCycle view under mouse\r\n"
-			"Shift+Tab\tSwap grid and camera\r\n"
-			"F\tDrag faces mode\r\n"
-			"Ctrl+F\tFrame selection or map (2D, Z)\r\n"
-			"\\\tCenter views on selection\r\n"
-			"End\tLevel camera\r\n"
-			"Home\tGrid zoom 100%\r\n"
-			"Insert / Delete\tGrid zoom in / out\r\n"
-			"Ctrl+Home\tZ zoom 100%\r\n"
-			"Ctrl+Ins / Del\tZ zoom in / out\r\n"
-			"Ctrl+\\\tCubic clipping\r\n"
-			"Ctrl+[ / ]\tClip range nearer / farther\r\n"
-			"\r\n"
-			"Camera\r\n"
-			"============\r\n"
-			"Up / Down\tForward / back\r\n"
-			"Left / Right\tTurn\r\n"
-			"A / Z\tLook up / down\r\n"
-			"D / C\tMove up / down\r\n"
-			", / .\tStrafe left / right\r\n"
-			"PgUp / PgDn\tFloor above / below\r\n"
-			"\r\n"
-			"Grid\r\n"
-			"============\r\n"
-			"1-9\tGrid size 1-256\r\n"
-			"- / +\tGrid smaller / larger (down to 0.125)\r\n"
-			"0\tShow grid\r\n"
-			"Shift+G\tShow grid on faces\r\n"
-			"\r\n"
-			"Editing\r\n"
-			"============\r\n"
-			"Ctrl+Z / Ctrl+Y\tUndo / redo\r\n"
-			"Ctrl+X / C / V\tCut / copy / paste\r\n"
-			"Ctrl+Shift+V\tPaste at pointer\r\n"
-			"Space + drag\tClone (see Preferences)\r\n"
-			"Shift+Space\tClone Array: copies with a move and turn\r\n"
-			"Ctrl+D\tRepeat the last move, rotate or clone\r\n"
-			"P\tWorking pivot under the mouse (Esc clears)\r\n"
-			"Backspace\tDelete\r\n"
-			"Alt+arrows\tNudge by grid\r\n"
-			"Shift+D\tDrop to floor\r\n"
-			"Ctrl+Shift+D\tDrop lift (func_plat) to floor\r\n"
-			"Wheel on Value\tStep an entity number\r\n"
-			"Shift+F\tFlip (view under mouse)\r\n"
-			"R\tRotate (view under mouse)\r\n"
-			"Alt+R\tRotate 45 (view under mouse)\r\n"
-			"Ctrl+Alt+R\tRotate -45\r\n"
-			"Alt+G\tSnap selection to grid\r\n"
-			"Ctrl+Shift+drag\tExtrude faces (3D) or an edge (2D)\r\n"
-			"W\tMove / rotate gizmo (if enabled in Preferences)\r\n"
-			"Shift+drag gizmo\tDrag a copy (move or rotate); the original stays\r\n"
-			"Ctrl+Shift+R\tArbitrary rotation\r\n"
-			"Right-click > Prefabs\tInsert a saved prefab at the cursor\r\n"
-			"Textures > Select\tSimilar faces: texture, facing, size\r\n"
-			"RMB filter icon\tIts texture / func_detail on the selection, or back\r\n"
-			"Ctrl+Shift+RMB detail icon\tfunc_group, or back\r\n"
-			"\r\n"
-			"Brushes and Entities\r\n"
-			"============\r\n"
-			"B\tDraw brushes tool\r\n"
-			"X\tClip tool\r\n"
-			"J\tInward bevel (in clip tool)\r\n"
-			"Enter\tClip / create drawn brush\r\n"
-			"Shift+Enter\tSplit\r\n"
-			"Ctrl+Enter\tFlip clip side\r\n"
-			"V\tVertex mode\r\n"
-			"E\tEdge mode\r\n"
-			"Ctrl+B\tCone\r\n"
-			"Ctrl+Shift+B\tSphere\r\n"
-			"M  or  Alt+M\tCSG merge\r\n"
-			"Alt+H\tCSG hollow\r\n"
-			"Alt+Shift+H\tCSG hollow, no overlap\r\n"
-			"Alt+S\tCSG subtract\r\n"
-			"Ctrl+K\tConnect entities\r\n"
-			"Ctrl+I\tMove brush into entity\r\n"
-			"Ctrl+U\tMove brush to world\r\n"
-			"K\tEntity color\r\n"
-			"\r\n"
-			"Selection and Visibility\r\n"
-			"============\r\n"
-			"Esc\tCancel / deselect\r\n"
-			"I\tInvert\r\n"
-			"Ctrl+A\tSelect all\r\n"
-			"Ctrl+Shift+A\tSelect all of type\r\n"
-			"Ctrl+G\tGroup selected objects\r\n"
-			"Ctrl+Shift+G\tUngroup\r\n"
-			"Ctrl+Alt+G\tRename groups\r\n"
-			"Ctrl+T\tMatching texture\r\n"
-			"Ctrl+E\tMatching key/value\r\n"
-			"Ctrl+Shift+E\tSelect connected\r\n"
-			"Ctrl+Shift+T\tConnected faces, same texture\r\n"
-			"= / -\tGrow / shrink face selection (Shift: any texture)\r\n"
-			"Alt+C\tComplete tall\r\n"
-			"Alt+P\tPartial tall\r\n"
-			"Alt+T\tTouching\r\n"
-			"Alt+I\tInside\r\n"
-			"H\tHide selected\r\n"
-			"Shift+H\tHide unselected\r\n"
-			"Ctrl+H\tShow hidden\r\n"
-			"/\tIsolate selection\r\n"
-			"Ctrl+Alt+H\tHide hidden handles (vertex modes)\r\n"
-			"Ctrl+Alt+Shift+D\tDump selection to console\r\n"
-			"\r\n"
-			"Region\r\n"
-			"============\r\n"
-			"Alt+O\tRegion off\r\n"
-			"Alt+B\tRegion from brush\r\n"
-			"Alt+X / Y / Z\tRegion from XY / YZ / XZ\r\n"
-			"\r\n"
-			"Texturing\r\n"
-			"============\r\n"
-			"Shift+L\tTexture lock\r\n"
-			"U\tHide unused textures\r\n"
-			"Shift+arrows\tShift texture\r\n"
-			"Ctrl+arrows\tScale texture\r\n"
-			"Ctrl+Shift+Up/Dn\tRotate 1\r\n"
-			"Ctrl+Shift+Lt/Rt\tRotate 15\r\n"
-			"Ctrl+R\tFind / replace textures\r\n"
-			"\r\n"
-			"Leaks\r\n"
-			"============\r\n"
-			"Ctrl+. / Ctrl+,\tNext / previous leak point\r\n"
-			"\r\n"
-		);
+		SetDlgItemText(hwndDlg, IDC_EDIT_KEYLIST, KeylistText().c_str());
 		}
 		return TRUE;
 

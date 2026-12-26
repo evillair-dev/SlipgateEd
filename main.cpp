@@ -34,7 +34,7 @@ extern "C" {
 #include "IO.h"
 #include "BuildDlg.h"
 #include "WndEntity.h"
-#include "ExtCmd.h"
+#include "Keys.h"
 
 std::string g_qeAppName;
 std::string g_qePath;
@@ -301,14 +301,12 @@ Main_Loop
 void Main_Loop()
 {
 	MSG		msg;
-	HACCEL	accelerators;
 	bool	haveQuit = false;
 
 	Log::Print("Entering message loop...\n");
 
-	accelerators = LoadAccelerators(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDR_ACCELERATOR1));
-	if (!accelerators)
-		Error("LoadAccelerators: Failed.");
+	if (!Keys::Accelerators())
+		Error("CreateAcceleratorTable: Failed.");
 
 	while (!haveQuit)
 	{
@@ -349,7 +347,7 @@ void Main_Loop()
 						|| ImGuiHost::FocusedWantsTyping();	// typing in an ImGui panel
 					if (searching && msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
 						SetWindowText(msg.hwnd, "");
-					if (searching || !(TranslateAccelerator(g_hwndMain, accelerators, &msg) || Ext::Translate(g_hwndMain, &msg, accelerators)))
+					if (searching || !TranslateAccelerator(g_hwndMain, Keys::Accelerators(), &msg))
 					{
 						try {
 							TranslateMessage(&msg);
