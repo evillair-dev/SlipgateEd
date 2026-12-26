@@ -4658,6 +4658,7 @@ LONG WINAPI WMain_WndProc(
 		g_hwndMain = hWnd;
 		WndMain_CreateMRU();
 		Ext::InstallMenus(GetMenu(hWnd));	// items registered through ExtCmd.h
+		Keys::Load(g_cfgEditor.Shortcuts);	// after the Ext commands, it needs their ids
 		Keys::LabelMenu(GetMenu(hWnd), true);	// shortcut texts
 		return 0;
 
@@ -4840,7 +4841,7 @@ LONG WINAPI WMain_WndProc(
 				sizeof(szToolTip));
 			{	// the tooltip reads the text after this function returns: a local buffer is gone by then (cut-off tips in Release)
 				static char s_tip[128];
-				strncpy(s_tip, szToolTip, sizeof(s_tip) - 1);
+				strncpy(s_tip, Keys::Tip((int)lpToolTipText->hdr.idFrom, szToolTip).c_str(), sizeof(s_tip) - 1);
 				s_tip[sizeof(s_tip) - 1] = 0;
 				lpToolTipText->lpszText = s_tip;
 			}
@@ -4905,6 +4906,8 @@ LONG WINAPI WMain_WndProc(
 		return 0;
 	case WM_COMMAND:
 	{
+		if (Keys::OnCommand(LOWORD(wParam), !lParam && HIWORD(wParam) == 1))	// 1: an accelerator
+			return 0;
 		if (Tool::HandleInput(uMsg, wParam, lParam))
 			return 0;
 		LRESULT r = WndMain_Command(hWnd, wParam, lParam);

@@ -180,6 +180,7 @@ ConfigVarBool	cfgv_CloneToMouse(g_cfgEditor.CloneToMouse, "CloneToMouse", 1);
 ConfigVarBool	cfgv_TransformGizmos(g_cfgEditor.TransformGizmos, "TransformGizmos", 0);
 ConfigVarBool	cfgv_TransformBox2D(g_cfgEditor.TransformBox2D, "TransformBox2D", 0);
 ConfigVarBool	cfgv_ExtrudeGroup(g_cfgEditor.ExtrudeGroup, "ExtrudeGroup", 1);
+ConfigVarString	cfgv_Shortcuts(g_cfgEditor.Shortcuts, "Shortcuts", "");
 ConfigVarInt	cfgv_CloneDist(g_cfgEditor.CloneDist, "CloneDist", 32);
 
 ConfigVar* const cfgEditorVars[] = {
@@ -207,7 +208,8 @@ ConfigVar* const cfgEditorVars[] = {
 	&cfgv_TransformGizmos,
 	&cfgv_TransformBox2D,
 	&cfgv_ExtrudeGroup,
-	&cfgv_CloneDist
+	&cfgv_CloneDist,
+	&cfgv_Shortcuts
 };
 const int cfgEditorVarCount = sizeof(cfgEditorVars) / sizeof(ConfigVar*);
 

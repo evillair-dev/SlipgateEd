@@ -551,7 +551,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 			AppendMenuA(texMenu, MF_STRING, CTX_APPLYTEX, "Apply Current Texture Here");
 			AppendMenuA(texMenu, MF_SEPARATOR, 0, NULL);
 			AppendMenuA(texMenu, on(!entTex), CTX_SELECTTEX, ("Select Faces Using " + shown).c_str());
-			AppendMenuA(texMenu, MF_STRING, CTX_CONNFACESTEX, "Select Connected Faces (Same Texture)\tCtrl+Shift+T");
+			AppendMenuA(texMenu, MF_STRING, CTX_CONNFACESTEX, ("Select Connected Faces (Same Texture)" + Keys::Tab(ID_SELECTION_CONNECTEDFACESTEX)).c_str());
 			AppendMenuA(texMenu, MF_STRING, CTX_CONNSURFACE, "Select Connected Surface");
 		}
 		else
@@ -572,7 +572,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 			std::string shown = texName.size() > 32 ? texName.substr(0, 32) + "..." : texName;
 			for (size_t i = 0; (i = shown.find('&', i)) != std::string::npos; i += 2)
 				shown.insert(i, "&");
-			AppendMenuA(texMenu, MF_STRING, CTX_FINDREPLACETEX, ("Find / Replace " + shown + "...\tCtrl+R").c_str());
+			AppendMenuA(texMenu, MF_STRING, CTX_FINDREPLACETEX, ("Find / Replace " + shown + "..." + Keys::Tab(ID_TEXTURES_REPLACEALL)).c_str());
 		}
 		else
 			AppendMenuA(texMenu, MF_STRING, ID_TEXTURES_REPLACEALL, "Find / Replace...\tCtrl+R");

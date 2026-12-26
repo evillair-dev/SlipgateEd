@@ -199,13 +199,6 @@ void Main_HandleMWheel(MSG &msg)
 				return;
 			}
 
-	// a toolbar too long for its side scrolls
-	if (WndMain_ToolbarTakesWheel(WindowFromPoint(p)))
-	{
-		msg.hwnd = g_hwndRebar;
-		return;
-	}
-
 	msg.hwnd = WndMain_WindowForPoint(p);
 	// mouse message coords are client-area relative, except for the mousewheel which
 	// is screen-relative, just to make win32 programming a fun adventure

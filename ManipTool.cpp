@@ -7,6 +7,7 @@
 #include "ManipTool.h"
 #include "map.h"
 #include "select.h"
+#include "Keys.h"
 #include "CmdScale.h"
 #include "winding.h"
 #include "modify.h"
@@ -467,9 +468,9 @@ void ManipTool::SelectionChanged()
 
 void ManipTool::Flip3D(CameraView& v)
 {
-	if (CtrlDown())	// forward/back
+	if (CtrlDown() && !Keys::Exact())	// forward/back
 		Transform_FlipAxis(CrossProduct(v.GetPlanarUp(), v.GetPlanarRight()));
-	else if (ShiftDown())	// up/down
+	else if (ShiftDown() && !Keys::Exact())	// up/down
 		Transform_FlipAxis(v.GetPlanarUp());
 	else	// left/right
 		Transform_FlipAxis(v.GetPlanarRight());
@@ -477,8 +478,8 @@ void ManipTool::Flip3D(CameraView& v)
 
 void ManipTool::Flip2D(GridView& v)
 {
-	if (CtrlDown()) Transform_FlipAxis(v.GetAxis());	// forward/back
-	else if (ShiftDown()) Transform_FlipAxis(v.DimV());	// up/down
+	if (CtrlDown() && !Keys::Exact()) Transform_FlipAxis(v.GetAxis());	// forward/back
+	else if (ShiftDown() && !Keys::Exact()) Transform_FlipAxis(v.DimV());	// up/down
 	else Transform_FlipAxis(v.DimU());	// left/right
 }
 

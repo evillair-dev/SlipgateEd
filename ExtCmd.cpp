@@ -67,6 +67,22 @@ namespace Ext
 		return false;
 	}
 
+	const char *Label(int id)
+	{
+		for (auto &it : Items())
+			if (it.id == id)
+				return it.def.label;
+		return nullptr;
+	}
+
+	int Find(const std::string &label)
+	{
+		for (auto &it : Items())
+			if (label == it.def.label)
+				return it.id;
+		return 0;
+	}
+
 	void InstallMenus(HMENU bar)
 	{
 		if (!bar)

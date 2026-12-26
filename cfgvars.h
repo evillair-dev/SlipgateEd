@@ -75,6 +75,7 @@ struct qecfgUI_t
 struct qecfgEditor_t
 {
 	std::string QuakePath;
+	std::string Shortcuts;	// the changed keyboard shortcuts (Keys::Save)
 	bool LogConsole;
 	bool LoadLastMap;
 	int	AutosaveTime;

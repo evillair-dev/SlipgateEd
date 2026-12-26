@@ -592,7 +592,11 @@ int Window::WindowProcedure(UINT uMsg, WPARAM wParam, LPARAM lParam)
 		return OnCreate();
 
 	case WM_PAINT:
-		if (!IsWindowVisible(wHwnd)) return 0;
+		if (!IsWindowVisible(wHwnd))
+		{	// not validated, Windows would send it again and again and nothing else would get painted. Showing it asks for a paint again
+			ValidateRect(wHwnd, NULL);
+			return 0;
+		}
 		if (OnPaint())
 			return DefWindowProc(wHwnd, uMsg, wParam, lParam);
 		return 1;

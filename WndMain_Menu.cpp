@@ -44,6 +44,7 @@ extern bool g_bGrayLight;
 #include "Command.h"
 #include "map.h"
 #include "select.h"
+#include "Keys.h"
 #include "transform.h"
 #include "modify.h"
 
@@ -1490,7 +1491,8 @@ WndMain_RotForModifiers
 */
 int WndMain_RotForModifiers()
 {
-	if (GetKeyState(VK_MENU) < 0) return (GetKeyState(VK_CONTROL) < 0) ? -45 : 45;	// Alt+R / Ctrl+Alt+R
+	if (Keys::Angle()) return Keys::Angle();	// its own shortcut: Alt+R / Ctrl+Alt+R, or one from Preferences
+	if (GetKeyState(VK_MENU) < 0) return (GetKeyState(VK_CONTROL) < 0) ? -45 : 45;
 	if (GetKeyState(VK_SHIFT) < 0) return 180;
 	if (GetKeyState(VK_CONTROL) < 0) return -90;
 	return 90;

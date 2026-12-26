@@ -13,6 +13,7 @@
 #include "strlib.h"
 #include "IO.h"
 #include "Theme.h"
+#include "KeysPanel.h"
 #include "ImGuiHost.h"
 #include "Command.h"
 #include "CameraView.h"
@@ -757,7 +758,7 @@ void WndCfg_ColorComboChanged()
 static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define PREF_TABS_H		34
 #define PREF_FOOTER_H	56
-#define PREF_PAGES		5
+#define PREF_PAGES		6
 
 #define IDC_PREF_LABEL		4901
 #define IDC_PREF_HEADING	4902
@@ -842,8 +843,8 @@ static const struct { int layout; const char *name; } prefLayouts[NUM_LAYOUTS] =
 static int g_prefLayout = LAYOUT_C;	// picked on the page, applied with the rest
 
 // page 4 (Display) is the lower half of the UI page: the UI page got too tall, so it shows as two tabs
-static const char *prefTabNames[PREF_PAGES] = { "Editor", "Rendering", "Project", "Colors", "Display" };
-static const int prefTabOrder[PREF_PAGES] = { 0, 1, 4, 2, 3 };	// left to right
+static const char *prefTabNames[PREF_PAGES] = { "Editor", "Rendering", "Project", "Colors", "Display", "Shortcuts" };
+static const int prefTabOrder[PREF_PAGES] = { 0, 1, 4, 5, 2, 3 };	// left to right
 static int g_uiSplitY = -1;	// the UI page's y where the Display part begins
 static RECT prefTabRects[PREF_PAGES];
 static int prefPage = 0, prefTabHot = -1;
@@ -861,7 +862,7 @@ static BOOL CALLBACK Pref_SetFontProc(HWND child, LPARAM)
 	return TRUE;
 }
 
-// tabs: gear, monitor, folder, palette; drawn 4x larger then shrunk smoothly
+// tabs: gear, monitor, folder, palette, keyboard; drawn 4x larger then shrunk smoothly
 static void Pref_DrawTabIcon(HDC dc, int x, int y, int kind, COLORREF ink, COLORREF bg)
 {
 	const int size = 16, big = 88;	// drawn big, shrunk smooth
@@ -921,6 +922,19 @@ static void Pref_DrawTabIcon(HDC dc, int x, int y, int kind, COLORREF ink, COLOR
 		hole(22, 52, 8);
 		hole(58, 62, 11);
 		break;
+	case 5:	// keyboard
+	{
+		RoundRect(mem, 0, 16, 88, 74, 14, 14);
+		for (int row = 0; row < 2; row++)
+			for (int col = 0; col < 4; col++)
+			{
+				RECT key = { 11 + col * 18, 27 + row * 14, 22 + col * 18, 35 + row * 14 };
+				Theme::Fill(mem, key, bg);
+			}
+		RECT space = { 25, 56, 63, 64 };
+		Theme::Fill(mem, space, bg);
+		break;
+	}
 	}
 
 	SetStretchBltMode(dc, HALFTONE);
@@ -1238,7 +1252,10 @@ static void Pref_LayoutEditor(HWND p)
 		chk(IDC_CHECK_BRUSHPRECISION, 0);
 		chk(IDC_CHECK_LOADLASTMAP, 1);
 		L.y += L.checkH;
-		chk(IDC_PREF_GIZMOS, 0, "Transform gizmo (W)");
+		{
+			const std::string key = Keys::Text(K_GIZMO);
+			chk(IDC_PREF_GIZMOS, 0, key.empty() ? "Transform gizmo" : ("Transform gizmo (" + key + ")").c_str());
+		}
 		chk(IDC_CHECK_LOGCONSOLE, 1);
 		L.y += L.checkH;
 		chk(IDC_PREF_XFORMBOX, 0, "Transform box (2D)");
@@ -1962,6 +1979,11 @@ static void Pref_PlacePage(HWND page)
 		SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOZORDER);
 }
 
+static RECT Pref_KeysRect()
+{
+	return { 0, PREF_TABS_H + 1, PREF_W, g_prefH - PREF_FOOTER_H };
+}
+
 // the Performance combo shows the level the controls below match, or Custom
 static Perf::values_t Pref_PerfFromWnd()
 {
@@ -2111,6 +2133,7 @@ void WndCfg_ListSel(int idx)
 	ShowWindow(hwndCfgProject, SW_HIDE);
 	ShowWindow(hwndCfgColor, SW_HIDE);
 	ShowWindow(hwndCfgUI, SW_HIDE);
+	KeysPanel::Show(idx == 5);
 
 	switch (idx)
 	{
@@ -2284,6 +2307,9 @@ void WndCfg_RestoreDefaults()
 		InvalidateRect(hwndCfgColor, NULL, TRUE);
 		break;
 	}
+	case 5:
+		KeysPanel::RestoreDefaults();
+		return;
 	default:
 		return;
 	}
@@ -2732,6 +2758,13 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	if (!g_qeconfig.projectPresets.empty())
 		g_qeconfig.projectPresets[i] = cfgCtx.cfgProj;
 
+	if (const Keys::Edits *keys = KeysPanel::Edited())
+	{
+		if (*keys != Keys::Current())
+			Keys::Apply(*keys);
+		g_cfgEditor.Shortcuts = Keys::Save();
+	}
+
 	g_qeconfig.Save();
 	g_needApply = false;
 }
@@ -3117,7 +3150,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 		struct { int id; const char *text; } tips[] = {
 			{ IDC_CHECK_VFEEXCLUSIVE, "Vertex, edge and face editing are mutually exclusive: switching to one turns the others off and deselects their handles. When off, the modes can be combined." },
 			{ IDC_PREF_XFORMBOX, "2D views: a thin box with 8 handles (corners and edge middles) around the selection. Drag a handle to scale about the opposite side, snapped to the grid; Shift on a corner keeps the proportions; Esc cancels. Dragging anywhere else works as before." },
-			{ IDC_PREF_GIZMOS, "W shows a gizmo on the selection in the 3D and 2D views; W again hides it. Drag an arrow to move along that axis, snapped to the grid. Drag a ring to turn around that axis in 15 degree steps (Ctrl: 1 degree)." },
+			{ IDC_PREF_GIZMOS, "Its key shows a gizmo on the selection in the 3D and 2D views; the key again hides it. Drag an arrow to move along that axis, snapped to the grid. Drag a ring to turn around that axis in 15 degree steps (Ctrl: 1 degree)." },
 			{ IDC_PREF_EXTRUDEGROUP, "Extruding several faces at once makes one brush per face. On: they are made one group, so they select and move as one piece. Off: separate brushes." },
 			{ IDC_PREF_CLONEMOUSE, "Space clones to the side the mouse is on (2D: X or Y axis; 3D: nearest horizontal axis). Off: always the same direction." },
 			{ IDC_PREF_NEWFORMAT, "Texture format of new maps. Valve220 allows skewed and free-angle textures; Standard works with every compiler." },
@@ -3196,6 +3229,11 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	WndCfg_FillColorCombo();
 	Pref_LayoutColors(hwndCfgColor);
 	ShowWindow(hwndCfgColor, SW_HIDE);
+
+	// --------------------------------
+	// Shortcuts
+
+	KeysPanel::Create(hwndCfg, Pref_KeysRect(), &g_needApply);
 
 	// --------------------------------
 
@@ -3322,6 +3360,7 @@ static void Pref_FitHeight(HWND dlg)
 	for (HWND p : pages)
 		if (p)
 			Pref_PlacePage(p);
+	KeysPanel::Place(Pref_KeysRect());
 	InvalidateRect(dlg, NULL, TRUE);
 }
 
@@ -3447,6 +3486,7 @@ void DoConfigWindow()
 	g_noProject = false;
 	g_cfgNeedReload = false;
 	DialogBox(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_CONFIG), g_hwndMain, ConfigDlgProc);
+	KeysPanel::Destroy();
 }
 
 void DoConfigWindowProject()
@@ -3455,4 +3495,5 @@ void DoConfigWindowProject()
 	g_noProject = true;
 	g_cfgNeedReload = false;
 	DialogBox(g_qeglobals.d_hInstance, MAKEINTRESOURCE(IDD_CONFIG), g_hwndMain, ConfigDlgProc);
+	KeysPanel::Destroy();
 }

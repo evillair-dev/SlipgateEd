@@ -12,7 +12,9 @@
 #include "ManipTool.h"
 #include "Pivot.h"
 #include "Prefabs.h"
+#include "ExtCmd.h"
 #include "WndMain.h"
+#include <algorithm>
 
 #define	SPEED_MOVE	32.0f
 #define	SPEED_TURN	22.5f
@@ -162,8 +164,8 @@ namespace Keys
 		{ ID_SELECTION_DRAGFACES,			'F',			0,		C|A,	VIEW },
 		{ ID_SELECTION_FLIPVIEW,			'F',			S,		C|A,	VIEW },
 		{ ID_SELECTION_ROTATEVIEW,			'R',			0,		S|C|A,	VIEW },
-		{ ID_SELECTION_ROTATEVIEW,			'R',			A,		0,		APP },	// the tool looks at Alt and Ctrl: 45, -45
-		{ ID_SELECTION_ROTATEVIEW,			'R',			C|A,	0,		APP },
+		{ K_ROT45,							'R',			A,		0,		APP },
+		{ K_ROTM45,							'R',			C|A,	0,		APP },
 		{ ID_SELECTION_INVERT,				'I',			0,		S|C|A,	VIEW },
 		{ ID_MISC_SELECTENTITYCOLOR,		'K',			0,		S|C|A,	VIEW },
 		{ ID_VIEW_LEVEL,					'L',			0,		C|A,	VIEW },
@@ -232,6 +234,17 @@ namespace Keys
 	static void Grow(bool anyTex) { Selection::GrowFaces(anyTex); WndMain_UpdateWindows(W_SCENE | W_SURF); }
 	static void Shrink(bool anyTex) { Selection::ShrinkFaces(anyTex); WndMain_UpdateWindows(W_SCENE | W_SURF); }
 
+	// how the next flip or rotate is meant (they look at the modifiers when they run)
+	static bool s_exact = false;
+	static int s_angle = 0;
+
+	static void Rotate(int angle)
+	{
+		s_exact = true;
+		s_angle = angle;
+		PostMessage(g_hwndMain, WM_COMMAND, ID_SELECTION_ROTATEVIEW, 0);
+	}
+
 	static const Act s_acts[] =
 	{
 		{ K_CAMFORWARD,		"Camera Forward",			[] { g_vCamera.Step(SPEED_MOVE, 0, 0); Moved(); } },
@@ -268,7 +281,9 @@ namespace Keys
 		{ ID_NUDGE_DOWN,	"Nudge Down" },
 		{ ID_NUDGE_LEFT,	"Nudge Left" },
 		{ ID_NUDGE_RIGHT,	"Nudge Right" },
-		{ ID_SELECTION_ROTATEVIEW,	"Rotate in View Under Mouse" },
+		{ ID_SELECTION_ROTATEVIEW,	"Rotate 90 in View Under Mouse" },
+		{ K_ROT45,			"Rotate 45 in View Under Mouse",	[] { Rotate(45); } },
+		{ K_ROTM45,			"Rotate -45 in View Under Mouse",	[] { Rotate(-45); } },
 		{ ID_SELECTION_FLIPVIEW,	"Flip in View Under Mouse" },
 		{ ID_HELP_HELP,		"SlipgateEd Manual" },
 		{ Prefabs::CMD_SAVE,	"Save Selection as Prefab..." },	// their menu is filled when it opens
@@ -283,12 +298,140 @@ namespace Keys
 		return nullptr;
 	}
 
+	/*
+	==============================================================================
+
+		THE USER'S CHANGES
+
+	s_user has the commands with their own keys. A key that is also in the table keeps its line there
+	(loose modifiers and all); the others get a line in s_new, which goes before the table.
+
+	==============================================================================
+	*/
+	static Edits s_user;
+	static std::vector<Bind> s_new;
+
+	static const Bind *Line(int cmd, const Key &k)		// the table's line for this key of the command
+	{
+		for (const Bind &b : s_binds)
+			if (b.cmd == cmd && b.vk == k.vk && b.mods == k.mods)
+				return &b;
+		return nullptr;
+	}
+
+	static bool Has(const std::vector<Key> &keys, const Bind &b)
+	{
+		for (const Key &k : keys)
+			if (k.vk == b.vk && k.mods == b.mods)
+				return true;
+		return false;
+	}
+
+	bool Fixed(const Bind &b)
+	{
+		return b.route == TOOL || b.vk == VK_ESCAPE;
+	}
+
+	static bool Active(const Bind &b)	// a line of the table that still counts
+	{
+		if (s_user.empty() || Fixed(b))
+			return true;
+		auto it = s_user.find(b.cmd);
+		return it == s_user.end() || Has(it->second, b);
+	}
+
+	static Bind NewLine(int cmd, const Key &k)
+	{
+		const bool fkey = k.vk >= VK_F1 && k.vk <= VK_F24;
+		const bool nav = k.vk >= VK_PRIOR && k.vk <= VK_DOWN || k.vk == VK_INSERT || k.vk == VK_DELETE || k.vk == VK_BACK || k.vk == VK_TAB || k.vk == VK_RETURN;
+		Bind n = { cmd, k.vk, k.mods, 0, VIEW };
+		// the views never get Alt keys; what a text field uses (letters, Ctrl+arrows) must not be an accelerator
+		if (fkey || (k.mods & A) || ((k.mods & C) && !nav))
+			n.route = APP;
+		for (const Bind &b : s_binds)
+			n.repeat = n.repeat || (b.cmd == cmd && b.repeat);
+		return n;
+	}
+
+	std::vector<Bind> Of(int cmd, const Edits &e)
+	{
+		std::vector<Bind> out;
+		auto it = e.find(cmd);
+		for (const Bind &b : s_binds)
+			if (b.cmd == cmd && (it == e.end() || Fixed(b)))
+				out.push_back(b);
+		if (it != e.end())
+			for (const Key &k : it->second)
+			{
+				const Bind *b = Line(cmd, k);
+				out.push_back(b ? *b : NewLine(cmd, k));
+			}
+		return out;
+	}
+
+	void Set(Edits &e, int cmd, const std::vector<Key> &keys)
+	{
+		std::vector<Key> table;
+		for (const Bind &b : s_binds)
+			if (b.cmd == cmd && !Fixed(b))
+				table.push_back({ b.vk, b.mods });
+		if (keys == table)
+			e.erase(cmd);
+		else
+			e[cmd] = keys;
+	}
+
+	std::vector<int> Users(const Key &k, int cmd, const Edits &e)
+	{
+		std::vector<int> cmds, out;
+		for (const Bind &b : s_binds)
+			if (b.vk == k.vk && std::find(cmds.begin(), cmds.end(), b.cmd) == cmds.end())
+				cmds.push_back(b.cmd);
+		for (auto &u : e)
+			if (std::find(cmds.begin(), cmds.end(), u.first) == cmds.end())
+				cmds.push_back(u.first);
+		const bool mine = Line(cmd, k) != nullptr;
+		for (int c : cmds)
+		{
+			if (c == cmd || (mine && Line(c, k)))	// two lines of the table share it: + and - are for faces or the grid
+				continue;
+			for (const Bind &b : Of(c, e))
+				if (b.vk == k.vk && b.mods == k.mods)
+				{
+					out.push_back(c);
+					break;
+				}
+		}
+		return out;
+	}
+
+	const char *Refuse(const Key &k)
+	{
+		if (k.vk == VK_ESCAPE)
+			return "Esc always cancels and deselects";
+		if (k.vk == VK_SPACE && !(k.mods & (C | A)))
+			return "Space always clones";
+		if (k.mods == A && (k.vk == VK_F4 || k.vk == VK_SPACE || k.vk == VK_TAB))
+			return "Windows uses this key itself";
+		if (k.vk == VK_TAB && (k.mods & (C | A)))
+			return "Ctrl+Tab and Alt+Tab can't be used";
+		return nullptr;
+	}
+
 	// runs the first line of the key that fits. False if none did
+	static void Fire(int cmd, const Act *act)
+	{
+		if (act && act->run)
+			act->run();
+		else
+			PostMessage(g_hwndMain, WM_COMMAND, cmd, 0);
+	}
+
 	static bool RunView(int vk, BYTE mods, bool repeating, const Act *&act, bool &known)
 	{
 		for (const Bind &b : s_binds)
 		{
-			if (b.route != VIEW || b.vk != vk || b.repeat != repeating)
+			if (b.route != VIEW || b.vk != vk || b.repeat != repeating || !Active(b))
 				continue;
 			known = true;
 			if ((mods & ~b.any) != b.mods)
@@ -296,13 +439,39 @@ namespace Keys
 			act = FindAct(b.cmd);
 			if (act && act->when && !act->when())
 				continue;
-			if (act && act->run)
-				act->run();
-			else
-				PostMessage(g_hwndMain, WM_COMMAND, b.cmd, 0);
+			s_exact = false;
+			s_angle = 0;
+			Fire(b.cmd, act);
 			return true;
 		}
 		return false;
+	}
+
+	// a key the user gave or took away. False: as if nothing was changed
+	static bool RunNew(int vk, BYTE mods, bool repeat)
+	{
+		for (const Bind &b : s_new)
+		{
+			if (b.route != VIEW || b.vk != vk || b.mods != mods)
+				continue;
+			const Act *act = FindAct(b.cmd);
+			if ((repeat && !b.repeat) || (act && act->when && !act->when()))
+				return true;
+			s_exact = true;
+			s_angle = b.cmd == ID_SELECTION_ROTATEVIEW ? 90 : 0;
+			Fire(b.cmd, act);
+			return true;
+		}
+		// Ctrl+X taken from Cut does nothing, it is not a loose X now
+		bool taken = false;
+		for (const Bind &b : s_binds)
+			if (b.vk == vk && b.mods == mods && b.route != TOOL)
+			{
+				if (Active(b))
+					return false;
+				taken = true;
+			}
+		return taken;
 	}
 
 	bool Down(int vk, bool repeat)
@@ -311,6 +480,8 @@ namespace Keys
 		const Act *act = nullptr;
 		bool known = false;
 
+		if (!s_user.empty() && RunNew(vk, mods, repeat))
+			return true;
 		if (RunView(vk, mods, true, act, known) && act && act->stop)
 			return true;
 		if (repeat)
@@ -320,6 +491,27 @@ namespace Keys
 		known = false;
 		return RunView(vk, mods, false, act, known) || known;
 	}
+
+	bool OnCommand(int id, bool fromKey)
+	{
+		const bool view = id == ID_SELECTION_ROTATEVIEW || id == ID_SELECTION_FLIPVIEW;
+		if (fromKey || !view)
+		{
+			s_exact = fromKey && view;
+			s_angle = fromKey && id == ID_SELECTION_ROTATEVIEW ? 90 : 0;
+		}
+		if (!fromKey && (id < K_FIRST || id >= K_END))
+			return false;
+		const Act *act = FindAct(id);
+		if (!act || !act->run)
+			return false;
+		if (!act->when || act->when())
+			act->run();
+		return true;
+	}
+
+	bool Exact() { return s_exact; }
+	int Angle() { return s_angle; }
 
 	/*
 	==============================================================================
@@ -335,7 +527,11 @@ namespace Keys
 		if (s_accel)
 			return s_accel;
 		std::vector<ACCEL> list;
+		std::vector<Bind> all = s_new;	// first: the first one of a key wins
 		for (const Bind &b : s_binds)
+			if (Active(b))
+				all.push_back(b);
+		for (const Bind &b : all)
 		{
 			if (b.route != APP)
 				continue;
@@ -347,6 +543,89 @@ namespace Keys
 		}
 		s_accel = CreateAcceleratorTableA(list.data(), (int)list.size());
 		return s_accel;
+	}
+
+	static void DropAccelerators()	// made again at the next key
+	{
+		if (s_accel)
+			DestroyAcceleratorTable(s_accel);
+		s_accel = nullptr;
+	}
+
+	const Edits &Current() { return s_user; }
+
+	static void Use(const Edits &e)
+	{
+		s_user = e;
+		s_new.clear();
+		for (auto &u : s_user)
+			for (const Key &k : u.second)
+				if (!Line(u.first, k))
+					s_new.push_back(NewLine(u.first, k));
+		DropAccelerators();
+	}
+
+	void Apply(const Edits &e)
+	{
+		Use(e);
+		LabelMenu(GetMenu(g_hwndMain), true);
+	}
+
+	// "40012=2.68,0.112;@Dump Selection to Console=;": command = modifiers.key, ... in numbers.
+	// commands of ExtCmd.h by their label, their ids change from build to build
+	static std::string Clean(std::string s)
+	{
+		for (char &c : s)
+			if (strchr("\"\\;=@", c))
+				c = '_';
+		return s;
+	}
+
+	std::string Save()
+	{
+		std::string out;
+		for (auto &u : s_user)
+		{
+			const char *label = Ext::Label(u.first);
+			out += (label ? "@" + Clean(label) : std::to_string(u.first)) + "=";
+			for (size_t i = 0; i < u.second.size(); i++)
+				out += (i ? "," : "") + std::to_string(u.second[i].mods) + "." + std::to_string(u.second[i].vk);
+			out += ";";
+		}
+		return out;
+	}
+
+	void Load(const std::string &text)
+	{
+		Edits e;
+		for (size_t at = 0; at < text.size(); )
+		{
+			const size_t end = std::min<size_t>(text.find(';', at), text.size());
+			const std::string one = text.substr(at, end - at);
+			at = end + 1;
+			const size_t eq = one.find('=');
+			if (eq == std::string::npos || !eq)
+				continue;
+			const int cmd = one[0] == '@' ? Ext::Find(one.substr(1, eq - 1)) : atoi(one.c_str());
+			if (cmd <= 0)
+				continue;
+			std::vector<Key> keys;
+			for (const char *p = one.c_str() + eq + 1; *p; )
+			{
+				const int mods = atoi(p);
+				const char *dot = strchr(p, '.');
+				const int vk = dot ? atoi(dot + 1) : 0;
+				const Key k = { (WORD)vk, (BYTE)(mods & (S | C | A)) };
+				if (vk > 0 && vk < 256 && !Refuse(k) && std::find(keys.begin(), keys.end(), k) == keys.end())
+					keys.push_back(k);
+				p = strchr(p, ',');
+				if (!p)
+					break;
+				p++;
+			}
+			Set(e, cmd, keys);
+		}
+		Use(e);
 	}
 
 	// "Ctrl+Shift+D" -> virtual key + modifiers. false if unparseable.
@@ -403,11 +682,7 @@ namespace Keys
 		}
 		s_binds.push_back(n);
 		s_ext.push_back({ cmd, label });
-		if (s_accel)
-		{
-			DestroyAcceleratorTable(s_accel);
-			s_accel = nullptr;
-		}
+		DropAccelerators();
 	}
 
 	/*
@@ -421,7 +696,9 @@ namespace Keys
 	{
 		if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))
 			return std::string(1, (char)vk);
-		if (vk >= VK_F1 && vk <= VK_F12)
+		if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9)
+			return "Num " + std::to_string(vk - VK_NUMPAD0);
+		if (vk >= VK_F1 && vk <= VK_F24)
 			return "F" + std::to_string(vk - VK_F1 + 1);
 		switch (vk)
 		{
@@ -443,6 +720,9 @@ namespace Keys
 		case VK_ADD:		return "Num +";
 		case VK_SUBTRACT:	return "Num -";
 		case VK_DIVIDE:		return "Num /";
+		case VK_MULTIPLY:	return "Num *";
+		case VK_DECIMAL:	return "Num .";
+		case VK_CLEAR:		return "Num 5 (NumLock off)";
 		case VK_OEM_PLUS:	return "+";
 		case VK_OEM_MINUS:	return "-";
 		case VK_OEM_COMMA:	return ",";
@@ -452,7 +732,14 @@ namespace Keys
 		case VK_OEM_5:		return "\\";
 		case VK_OEM_6:		return "]";
 		}
-		return "?";
+		// the rest (; ' ` and what other keyboards have) as this keyboard prints it
+		const UINT ch = MapVirtualKeyA(vk, MAPVK_VK_TO_CHAR) & 0xFF;
+		if (ch > ' ')
+			return std::string(1, (char)toupper(ch));
+		char buf[64] = "";
+		if (GetKeyNameTextA(MapVirtualKeyA(vk, MAPVK_VK_TO_VSC) << 16, buf, sizeof(buf)) > 0)
+			return buf;
+		return "Key " + std::to_string(vk);
 	}
 
 	static std::string ModText(BYTE mods)
@@ -465,55 +752,97 @@ namespace Keys
 		return b.show ? b.show : ModText(b.mods) + KeyName(b.vk);
 	}
 
-	static const Bind *First(int cmd)
+	std::string Text(const Key &k)
 	{
-		for (const Bind &b : s_binds)
-			if (b.cmd == cmd)
-				return &b;
-		return nullptr;
+		return ModText(k.mods) + KeyName(k.vk);
 	}
 
 	std::string Text(int cmd)
 	{
-		const Bind *b = First(cmd);
-		return b ? Text(*b) : "";
+		const std::vector<Bind> all = Of(cmd, s_user);
+		return all.empty() ? "" : Text(all[0]);
+	}
+
+	std::string Tab(int cmd)
+	{
+		const std::string key = Text(cmd);
+		return key.empty() ? "" : "\t" + key;
+	}
+
+	// "Del or Backspace", "Ctrl+N", "\\": a shortcut someone typed
+	static bool IsKeyText(std::string s)
+	{
+		size_t at;
+		while ((at = s.find(" or ")) != std::string::npos)
+			if (!IsKeyText(s.substr(0, at)))
+				return false;
+			else
+				s = s.substr(at + 4);
+		for (const Bind &b : s_binds)
+			if (Text(b) == s)
+				return true;
+		return false;
+	}
+
+	std::string Tip(int cmd, const char *text)
+	{
+		std::string s = text;
+		const size_t at = s.rfind('(');
+		if (at != std::string::npos && s.back() == ')' && IsKeyText(s.substr(at + 1, s.size() - at - 2)))
+			s.erase(at);
+		while (!s.empty() && s.back() == ' ')
+			s.pop_back();
+		const std::string key = Text(cmd);
+		if (!key.empty() && !s.empty())
+			s += " (" + key + ")";
+		return s;
 	}
 
 	std::string TextAll(int cmd)
 	{
 		std::string out;
-		for (const Bind &b : s_binds)
-			if (b.cmd == cmd)
-				out += (out.empty() ? "" : " / ") + Text(b);
+		for (const Bind &b : Of(cmd, s_user))
+			out += (out.empty() ? "" : " / ") + Text(b);
 		return out;
 	}
 
 	std::string TextOf(const std::vector<int> &cmds)
 	{
-		std::vector<const Bind*> list;
+		std::vector<Bind> list;
+		size_t none = 0;
 		for (int c : cmds)
-			if (const Bind *b = First(c))
-				list.push_back(b);
-		if (list.empty())
+		{
+			const std::vector<Bind> all = Of(c, s_user);
+			none += all.empty();
+			list.push_back(all.empty() ? Bind() : all[0]);
+		}
+		if (none == list.size())
 			return "";
+		if (none)
+		{	// "Up / none"
+			std::string out;
+			for (const Bind &b : list)
+				out += (out.empty() ? "" : " / ") + (b.vk ? Text(b) : std::string("none"));
+			return out;
+		}
 
 		bool sameMods = true, digits = true, arrows = list.size() == 4;
 		for (size_t i = 0; i < list.size(); i++)
 		{
-			sameMods = sameMods && list[i]->mods == list[0]->mods && !list[i]->show;
-			digits = digits && list[i]->vk >= '0' && list[i]->vk <= '9' && list[i]->vk == list[0]->vk + i;
-			arrows = arrows && list[i]->vk >= VK_LEFT && list[i]->vk <= VK_DOWN;	// four next to each other: 37-40
+			sameMods = sameMods && list[i].mods == list[0].mods && !list[i].show;
+			digits = digits && list[i].vk >= '0' && list[i].vk <= '9' && list[i].vk == list[0].vk + i;
+			arrows = arrows && list[i].vk >= VK_LEFT && list[i].vk <= VK_DOWN;	// four next to each other: 37-40
 			for (size_t k = 0; k < i; k++)
-				arrows = arrows && list[k]->vk != list[i]->vk;
+				arrows = arrows && list[k].vk != list[i].vk;
 		}
 		if (sameMods && digits && list.size() > 4)
-			return ModText(list[0]->mods) + KeyName(list[0]->vk) + "-" + KeyName(list.back()->vk);
+			return ModText(list[0].mods) + KeyName(list[0].vk) + "-" + KeyName(list.back().vk);
 		if (sameMods && arrows)
-			return ModText(list[0]->mods) + "arrows";
+			return ModText(list[0].mods) + "arrows";
 
 		std::string out;
 		for (size_t i = 0; i < list.size(); i++)
-			out += (i ? " / " : "") + (i && sameMods ? KeyName(list[i]->vk) : Text(*list[i]));
+			out += (i ? " / " : "") + (i && sameMods ? KeyName(list[i].vk) : Text(list[i]));
 		return out;
 	}
 
@@ -521,7 +850,8 @@ namespace Keys
 	{
 		std::string out;
 		for (const ExtKey &e : s_ext)
-			out += Text(e.cmd) + "\t" + e.label + "\r\n";
+			if (!Text(e.cmd).empty())
+				out += TextAll(e.cmd) + "\t" + e.label + "\r\n";
 		return out;
 	}
 
@@ -548,6 +878,17 @@ namespace Keys
 		return out;
 	}
 
+	struct MenuKey { std::string made, put; };		// the shortcut text an item came with, the one we gave it
+	static std::map<std::pair<HMENU, int>, MenuKey> s_menuKeys;	// main menu
+
+	static bool InTable(int cmd)
+	{
+		for (const Bind &b : s_binds)
+			if (b.cmd == cmd)
+				return true;
+		return false;
+	}
+
 	void LabelMenu(HMENU menu, bool add)
 	{
 		const int n = GetMenuItemCount(menu);
@@ -558,18 +899,31 @@ namespace Keys
 				LabelMenu(sub, add);
 				continue;
 			}
-			const std::string key = Text((int)GetMenuItemID(menu, i));
-			if (key.empty())
-				continue;
+			const int id = (int)GetMenuItemID(menu, i);
 			const std::string old = ItemText(menu, i);
 			const size_t tab = old.find('\t');
-			if (tab == std::string::npos && !add)
+			const std::string has = tab == std::string::npos ? "" : old.substr(tab + 1);
+			if (has.empty() && !add)
 				continue;
-			// already right: leave the item alone, its mnemonic (Grid 1, "\t&1") or note ("= (Shift: any texture)") included
-			const std::string has = tab == std::string::npos ? "" : NoAmp(old.substr(tab + 1));
-			if (has == key || !has.compare(0, key.size() + 1, key + " "))
+			// what the item was made with: a mnemonic (Grid 1, "\t&1"), a note ("= (Shift: any texture)") or a mouse way ("RMB icon")
+			MenuKey fresh = { has, has };
+			MenuKey &item = add ? s_menuKeys.insert({ { menu, id }, fresh }).first->second : fresh;
+			const std::string &made = item.made;
+			const std::string key = Text(id), plain = NoAmp(made);
+			std::string want = made;
+			if (key.empty())
+			{
+				if (InTable(id))
+					want = "";
+				else if (has != item.put)
+					continue;	// not ours
+			}
+			else if (plain != key && plain.compare(0, key.size() + 1, key + " "))
+				want = key;
+			if (want == has)
 				continue;
-			std::string text = old.substr(0, tab) + "\t" + key;
+			item.put = want;
+			std::string text = old.substr(0, tab) + (want.empty() ? "" : "\t" + want);
 			MENUITEMINFOA mi = { sizeof(mi) };
 			mi.fMask = MIIM_STRING;
 			mi.dwTypeData = &text[0];

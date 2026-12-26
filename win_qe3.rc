@@ -1628,7 +1628,7 @@ BEGIN
     ID_VIEW_LIGHTPREVIEW    "Live Lighting: the light preview and contrast from Prefs (on/off) (F5)"
     ID_MISC_COMPILEONLY     "Compile Only: build the lightmaps (qbsp + light), no game launch"
     ID_FILE_QUICKLIGHT      ".LIT Preview: compile with qbsp + light (no vis) and show the lightmaps in the 3D view (F6)"
-    ID_VIEW_QUICKLIGHT      ".LIT Preview: the compiled lighting in the 3D view. First press compiles (F6), then on/off"
+    ID_VIEW_QUICKLIGHT      ".LIT Preview: the compiled lighting in the 3D view. First press compiles, then on/off"
     ID_VIEW_TOOLBAR_LIGHTBAND "Show or hide the Lighting toolbar"
     ID_VIEW_TOOLBAR_SELSETSBAND "Show or hide the Selection Sets box"
     ID_VIEW_GAMEVIEW        "Game View: hide everything the game does not show (on/off)"

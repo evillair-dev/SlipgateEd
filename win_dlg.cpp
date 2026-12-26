@@ -6,6 +6,7 @@
 #include "qe3.h"
 #include "win_dlg.h"
 #include "Keys.h"
+#include "ExtCmd.h"
 #include "select.h"
 #include "map.h"
 #include "CameraView.h"
@@ -1360,8 +1361,8 @@ static const KeyRow s_keyRows[] =
 	{ "Wheel on Value", "Step an entity number" },
 	{ nullptr, "Flip (view under mouse)", { ID_SELECTION_FLIPVIEW } },
 	{ nullptr, "Rotate (view under mouse)", { ID_SELECTION_ROTATEVIEW } },
-	{ "Alt+R", "Rotate 45 (view under mouse)" },
-	{ "Ctrl+Alt+R", "Rotate -45" },
+	{ nullptr, "Rotate 45 (view under mouse)", { K_ROT45 } },
+	{ nullptr, "Rotate -45", { K_ROTM45 } },
 	{ nullptr, "Snap selection to grid", { ID_SELECTION_SNAPTOGRID } },
 	{ "Ctrl+Shift+drag", "Extrude faces (3D) or an edge (2D)" },
 	{ nullptr, "Move / rotate gizmo (if enabled in Preferences)", { K_GIZMO } },
@@ -1445,6 +1446,22 @@ static std::string KeylistText()
 				out += key + "\t" + r.text + "\r\n";
 		}
 	}
+
+	// commands the list above doesn't have, which got a key in Preferences
+	std::string more;
+	if (!Keys::Current().empty())
+	{
+		for (const Keys::Command &c : Keys::Commands())
+		{
+			bool have = !Keys::Current().count(c.id) || Keys::Text(c.id).empty();
+			for (const KeyRow &r : s_keyRows)
+				have = have || std::find(r.cmds.begin(), r.cmds.end(), c.id) != r.cmds.end();
+			if (!have && !Ext::Label(c.id))
+				more += Keys::TextAll(c.id) + "\t" + c.name + "\r\n";
+		}
+	}
+	if (!more.empty())
+		out += "\r\nAdded in Preferences\r\n============\r\n" + more;
 	return out + "\r\n";
 }
 
@@ -1475,7 +1492,11 @@ INT_PTR CALLBACK MouselistDlgProc(
 		{
 		DWORD tab = 90;	// dialog units
 		SendDlgItemMessage(hwndDlg, IDC_EDIT_MOUSELIST, EM_SETTABSTOPS, 1, (LPARAM)&tab);
-		SetDlgItemText(hwndDlg, IDC_EDIT_MOUSELIST,
+		auto key = [](int cmd) {
+			const std::string k = Keys::Text(cmd);
+			return k.empty() ? k : " (" + k + ")";
+		};
+		SetDlgItemText(hwndDlg, IDC_EDIT_MOUSELIST, (std::string(
 			"All Views\r\n"
 			"============\r\n"
 			"Drag divider\tResize panes\r\n"
@@ -1545,7 +1566,7 @@ INT_PTR CALLBACK MouselistDlgProc(
 			"Wheel+Shift\tScroll faster\r\n"
 			"Wheel+Ctrl\tZoom\r\n"
 			"\r\n"
-			"Clip Tool (X)\r\n"
+			"Clip Tool") + key(ID_SELECTION_CLIPPER) + "\r\n"
 			"============\r\n"
 			"LMB\tPlace / drag clip point\r\n"
 			"LMB+Alt drag\tQuick clip (or hold X)\r\n"
@@ -1553,13 +1574,13 @@ INT_PTR CALLBACK MouselistDlgProc(
 			"Wheel over brush\tRound the cut (down = more)\r\n"
 			"J\tInward bevel: curve the cut into the brush (Enter clips + groups)\r\n"
 			"\r\n"
-			"Draw Brushes Tool (B)\r\n"
+			"Draw Brushes Tool" + key(ID_TOOLS_DRAWBRUSHESTOOL) + "\r\n"
 			"============\r\n"
 			"LMB\tPlace / drag point (grid views)\r\n"
 			"LMB+Shift\tAdd at other end\r\n"
 			"DblClick\tCreate brush\r\n"
 			"\r\n"
-			"Vertex / Edge Mode (V / E)\r\n"
+			"Vertex" + key(ID_SELECTION_DRAGVERTICES) + " / Edge" + key(ID_SELECTION_DRAGEDGES) + " Mode\r\n"
 			"============\r\n"
 			"LMB\tSelect handle\r\n"
 			"LMB+Ctrl\tAdd / remove handle\r\n"
@@ -1583,7 +1604,7 @@ INT_PTR CALLBACK MouselistDlgProc(
 			"============\r\n"
 			"DblClick class\tCreate entity / change class\r\n"
 			"\r\n"
-			"Outliner (F3)\r\n"
+			"Outliner" + key(ID_EDIT_ENTITYINFO) + "\r\n"
 			"============\r\n"
 			"LMB\tSelect (Ctrl / Shift for several)\r\n"
 			"DblClick\tCentre the views on it\r\n"
@@ -1593,7 +1614,7 @@ INT_PTR CALLBACK MouselistDlgProc(
 			"============\r\n"
 			"Ctrl+Shift+click\tPick target faces\r\n"
 			"\r\n"
-		);
+		).c_str());
 		}
 		return TRUE;
 

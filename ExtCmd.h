@@ -18,6 +18,7 @@
 
 #include <windows.h>
 #include <functional>
+#include <string>
 
 namespace Ext
 {
@@ -34,6 +35,8 @@ namespace Ext
 
 	int		Add(const Def &d);		// returns the command id
 	bool	Command(int id);		// run it; false if id isn't an Ext command
+	const char *Label(int id);	// the menu text; null if id isn't an Ext command
+	int		Find(const std::string &label);	// its id, or 0. Ids depend on the build, labels don't
 	void	InstallMenus(HMENU bar);	// once, after the main menu exists
 	void	UpdateMenus(HMENU bar);		// refresh enabled/disabled state
 
