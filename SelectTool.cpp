@@ -337,34 +337,13 @@ void SelectTool::DragFaceDist(float dist)
 		s_label[0] = 0;
 		const float g = (float)g_qeglobals.d_nGridSize;
 		float dd = roundf(dist / g) * g;
-		if (dd > g * 0.5f)
+		if (fabs(dd) > g * 0.5f)
 			newBrushes = ExtrudeFaces(dd);
 		multiSlice = 0;
 		if (!newBrushes.empty())
 		{
-			sprintf(s_label, "+%g", dd);
+			sprintf(s_label, "%+g", dd);
 			s_labelPos = grab + grabNormal * dd;
-		}
-		else if (dd < -g * 0.5f)
-		{	// inward: each selected face's brush is cut in two at that depth, shown as the face moved in
-			for (Face *f : Selection::faces)
-			{
-				if (!f->owner || f->owner->owner->IsPoint() || !f->HasWinding())
-					continue;
-				vec3 n = glm::normalize(vec3(f->plane.normal));
-				std::vector<vec3> cut = FacePoints(f);
-				if (-dd >= BrushDepthAlong(f->owner, n, cut[0]) - g * 0.5f)
-					continue;
-				for (vec3 &p : cut)
-					p += n * dd;
-				s_preview.push_back(cut);
-				multiSlice = -dd;
-			}
-			if (multiSlice > 0)
-			{
-				sprintf(s_label, "-%g", multiSlice);
-				s_labelPos = grab - grabNormal * multiSlice;
-			}
 		}
 		for (Brush *b : newBrushes)
 			for (Face *f = b->faces; f; f = f->fnext)
@@ -577,8 +556,17 @@ std::vector<Brush*> SelectTool::ExtrudeFaces(float d)
 		pieces.push_back(pc);
 	}
 	std::vector<Brush*> out;
+	for (Brush *c : coreBrushes)
+		delete c;
+	coreBrushes.clear();
+	coreOrig.clear();
 	if (pieces.empty())
 		return out;
+	if (d < 0)
+		for (Piece &pc : pieces)	// can't go in further than the brush is deep
+			if (-d >= BrushDepthAlong(pc.f->owner, pc.n, pc.pts[0]) - grid * 0.5f)
+				return out;
+	const float sgn = d > 0 ? 1.0f : -1.0f;
 
 	// where each shared corner goes
 	std::map<Key, vec3> moved;
@@ -626,8 +614,8 @@ std::vector<Brush*> SelectTool::ExtrudeFaces(float d)
 		}
 		vec3 m((float)(A[0][3] / A[0][0]), (float)(A[1][3] / A[1][1]), (float)(A[2][3] / A[2][2]));
 		float len = glm::length(m);
-		if (len > 3 * d)
-			m *= 3 * d / len;	// a very sharp corner: don't spike
+		if (len > 3 * fabs(d))
+			m *= 3 * fabs(d) / len;	// a very sharp corner: don't spike
 		// a corner already on the grid moves by a whole grid step; shared corners get the same result from both faces
 		// a corner that was off the grid (a twisted or clipped face) lands on a grid point
 		const vec3 &p0 = pos[kv.first];
@@ -661,7 +649,7 @@ std::vector<Brush*> SelectTool::ExtrudeFaces(float d)
 		ft->texdef = pc.f->texdef;
 		Face *fb = new Face(b);
 		fb->texdef = pc.f->texdef;
-		ok = CornerPlane(ft->plane, top, pc.n) && CornerPlane(fb->plane, pc.pts, -pc.n);
+		ok = CornerPlane(ft->plane, top, pc.n * sgn) && CornerPlane(fb->plane, pc.pts, -pc.n * sgn);
 
 		for (size_t i = 0; ok && i < pc.pts.size(); i++)
 		{
@@ -671,6 +659,26 @@ std::vector<Brush*> SelectTool::ExtrudeFaces(float d)
 			Key lo = aLow ? ka : kb;
 			vec3 pLo = pos[lo], pHi = pos[aLow ? kb : ka], qLo = moved[lo];
 			Face *side = new Face(b);
+			bool shared = edgeUse[ka < kb ? std::make_pair(ka, kb) : std::make_pair(kb, ka)] > 1;
+
+			// going in, a free edge next to a face that isn't selected follows that face, so the pieces
+			// fill the old brush exactly
+			Face *adj = nullptr;
+			if (d < 0 && !shared)
+				for (Face *o = pc.f->owner->faces; o && !adj; o = o->fnext)
+				{
+					if (o == pc.f || std::find(Selection::faces.begin(), Selection::faces.end(), o) != Selection::faces.end())
+						continue;
+					const vec3 on = glm::normalize(vec3(o->plane.normal));
+					if (fabs(glm::dot(on, pLo) - o->plane.dist) < 0.05f && fabs(glm::dot(on, pHi) - o->plane.dist) < 0.05f)
+						adj = o;
+				}
+			if (adj)
+			{
+				side->plane = adj->plane;
+				side->texdef = adj->texdef;
+				continue;
+			}
 			if (!side->plane.FromPoints(pLo, pHi, qLo))
 			{
 				ok = false;
@@ -679,7 +687,6 @@ std::vector<Brush*> SelectTool::ExtrudeFaces(float d)
 			if (glm::dot(vec3(side->plane.normal), mid) > side->plane.dist)
 				side->plane.FromPoints(qLo, pHi, pLo);
 
-			bool shared = edgeUse[ka < kb ? std::make_pair(ka, kb) : std::make_pair(kb, ka)] > 1;
 			side->texdef = pc.f->texdef;
 			if (shared)
 				side->texdef.Set("skip");
@@ -706,6 +713,44 @@ std::vector<Brush*> SelectTool::ExtrudeFaces(float d)
 			return out;
 		}
 		out.push_back(b);
+	}
+
+	if (d < 0)
+	{	// what is left of each brush: the same planes, with the selected faces pulled in
+		std::set<Brush*> seen;
+		for (Piece &pc : pieces)
+		{
+			Brush *orig = pc.f->owner;
+			if (seen.count(orig))
+				continue;
+			seen.insert(orig);
+			Brush *core = new Brush();
+			core->owner = orig->owner;
+			for (Face *f = orig->faces; f; f = f->fnext)
+			{
+				Face *nf = new Face(core, f);
+				for (Piece &q : pieces)
+					if (q.f == f)
+					{
+						nf->plane.Translate(q.n * d);
+						nf->texdef.Set("skip");
+					}
+			}
+			if (!core->Build())
+			{
+				delete core;
+				for (Brush *c : coreBrushes)
+					delete c;
+				coreBrushes.clear();
+				coreOrig.clear();
+				for (Brush *o : out)
+					delete o;
+				out.clear();
+				return out;
+			}
+			coreBrushes.push_back(core);
+			coreOrig.push_back(orig);
+		}
 	}
 	return out;
 }
@@ -760,51 +805,24 @@ void SelectTool::FinishFaceDrag()
 		{
 			std::vector<Brush*> made = newBrushes;
 			newBrushes.clear();
+			std::vector<Brush*> cores = coreBrushes, origs = coreOrig;
+			coreBrushes.clear();
+			coreOrig.clear();
 			Selection::DeselectAllFaces();
 			Selection::DeselectAll();
 			Selection::g_selMode = sel_brush;
 			CmdAddRemove *ar = new CmdAddRemove();
+			for (Brush *o : origs)
+				ar->RemovedBrush(o);
 			ar->AddedBrushes(made);
+			if (!cores.empty())
+				ar->AddedBrushes(cores);
 			CmdCompound *cmp = new CmdCompound("Extrude Faces");
 			cmp->Complete(ar);
-			if (made.size() > 1)
+			if (made.size() > 1 && g_cfgEditor.ExtrudeGroup)
 				cmp->Complete(Groups::MakeGroupCmd(made, "Extrude"));
 			g_cmdQueue.Complete(cmp);
 			ar->Select();
-		}
-		else if (multiSlice > 0)
-		{	// every selected face's brush cut at that depth: one undo step
-			const float depth = multiSlice;
-			const float least = min(0.5f, g_qeglobals.d_nGridSize * 0.5f);
-			std::vector<Face*> fl = Selection::faces;
-			Selection::DeselectAllFaces();
-			Selection::DeselectAll();
-			Selection::g_selMode = sel_brush;
-			CmdCompound *cmp = new CmdCompound("Slice Faces");
-			std::set<Brush*> done;
-			bool any = false;
-			for (Face *f : fl)
-			{
-				Brush *b = f->owner;
-				if (!b || b->owner->IsPoint() || done.count(b) || !f->HasWinding())
-					continue;
-				vec3 n = glm::normalize(vec3(f->plane.normal));
-				if (depth >= BrushDepthAlong(b, n, vec3(f->plane.pts[0])) - least)
-					continue;
-				done.insert(b);
-				Selection::DeselectAll();
-				Selection::SelectBrushSorted(b);
-				CmdBrushClip *c = new CmdBrushClip();
-				c->SetSide(CmdBrushClip::clipside::CLIP_BOTH);
-				c->StartBrushes(&g_brSelectedBrushes);
-				c->SetPoints(vec3(f->plane.pts[0]) - n * depth, vec3(f->plane.pts[1]) - n * depth, vec3(f->plane.pts[2]) - n * depth);
-				cmp->Complete(c);
-				any = true;
-			}
-			if (any)
-				g_cmdQueue.Complete(cmp);
-			else
-				delete cmp;
 		}
 	}
 	else if (!newBrush && sliceDepth > 0)
@@ -826,6 +844,10 @@ void SelectTool::FinishFaceDrag()
 	drag2D = false;
 	multi = false;
 	multiSlice = 0;
+	for (Brush *c : coreBrushes)
+		delete c;
+	coreBrushes.clear();
+	coreOrig.clear();
 	for (Brush *b : newBrushes)
 		delete b;
 	newBrushes.clear();

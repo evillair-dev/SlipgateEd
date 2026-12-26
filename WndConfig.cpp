@@ -791,6 +791,7 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_ANIMMODELS	4980	// View > Toggle > Animate Models
 #define IDC_PREF_BOXES	4981	// View > Toggle > Show Entities as Boxes
 #define IDC_PREF_XFORMBOX	4987	// 2D transform box
+#define IDC_PREF_EXTRUDEGROUP	4995	// multi-face extrude: group the new pieces
 #define IDC_PREF_PLAYERANIM	4993	// the player's animation in the 3D view
 #define IDC_PREF_SELOUTLINE	4986	// selected models: outline instead of tint
 #define IDC_PREF_SIZECOLORS	4988	// selection sizes: x red, y green, z blue
@@ -1230,6 +1231,7 @@ static void Pref_LayoutEditor(HWND p)
 		mkcheck(IDC_PREF_GIZMOS);
 		mkcheck(IDC_PREF_XFORMBOX);
 		mkcheck(IDC_PREF_CLONEMOUSE);
+		mkcheck(IDC_PREF_EXTRUDEGROUP);
 		chk(IDC_CHECK_VFEEXCLUSIVE, 0);
 		chk(IDC_PREF_CLONEMOUSE, 1, "Clone toward mouse");
 		L.y += L.checkH;
@@ -1240,6 +1242,7 @@ static void Pref_LayoutEditor(HWND p)
 		chk(IDC_CHECK_LOGCONSOLE, 1);
 		L.y += L.checkH;
 		chk(IDC_PREF_XFORMBOX, 0, "Transform box (2D)");
+		chk(IDC_PREF_EXTRUDEGROUP, 1, "Group extruded pieces");
 		L.y += L.checkH;
 	}
 
@@ -2172,6 +2175,7 @@ void WndCfg_EditorToWnd(const qecfgEditor_t &ed)
 	SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_VFEEXCLUSIVE, BM_SETCHECK, (ed.VFEModesExclusive ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEMOUSE, BM_SETCHECK, (ed.CloneToMouse ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_XFORMBOX, BM_SETCHECK, (ed.TransformBox2D ? BST_CHECKED : BST_UNCHECKED), 0);
+	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_EXTRUDEGROUP, BM_SETCHECK, (ed.ExtrudeGroup ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_GIZMOS, BM_SETCHECK, (ed.TransformGizmos ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_NEWFORMAT, CB_SETCURSEL, ed.NewMapValve ? 1 : 0, 0);
 	SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEDIST, CB_SETCURSEL, ed.CloneDist <= 0 ? 0 : ed.CloneDist <= 16 ? 1 : ed.CloneDist >= 64 ? 3 : 2, 0);
@@ -2340,6 +2344,7 @@ void WndCfg_WndToConfigEditor(qecfgEditor_t &cfgEd)
 	cfgEd.NewMapValve = SendDlgItemMessage(hwndCfgEditor, IDC_PREF_NEWFORMAT, CB_GETCURSEL, 0, 0) == 1;
 	cfgEd.CloneToMouse = SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEMOUSE, BM_GETCHECK, 0, 0) != 0;
 	cfgEd.TransformBox2D = SendDlgItemMessage(hwndCfgEditor, IDC_PREF_XFORMBOX, BM_GETCHECK, 0, 0) != 0;
+	cfgEd.ExtrudeGroup = SendDlgItemMessage(hwndCfgEditor, IDC_PREF_EXTRUDEGROUP, BM_GETCHECK, 0, 0) != 0;
 	cfgEd.TransformGizmos = SendDlgItemMessage(hwndCfgEditor, IDC_PREF_GIZMOS, BM_GETCHECK, 0, 0) != 0;
 	{ int ci = (int)SendDlgItemMessage(hwndCfgEditor, IDC_PREF_CLONEDIST, CB_GETCURSEL, 0, 0); cfgEd.CloneDist = ci <= 0 ? 0 : 16 << (ci - 1); }
 	cfgEd.BrushPrecision = SendDlgItemMessage(hwndCfgEditor, IDC_CHECK_BRUSHPRECISION, BM_GETCHECK, 0, 0) != 0;
@@ -3004,6 +3009,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 		case IDC_PREF_CLONEMOUSE:
 		case IDC_PREF_GIZMOS:
 		case IDC_PREF_XFORMBOX:
+		case IDC_PREF_EXTRUDEGROUP:
 		case IDC_PREF_LIGHTAUTO:
 		case IDC_PREF_GHOSTANIM:
 		case IDC_PREF_ANIMTEX:
@@ -3112,6 +3118,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 			{ IDC_CHECK_VFEEXCLUSIVE, "Vertex, edge and face editing are mutually exclusive: switching to one turns the others off and deselects their handles. When off, the modes can be combined." },
 			{ IDC_PREF_XFORMBOX, "2D views: a thin box with 8 handles (corners and edge middles) around the selection. Drag a handle to scale about the opposite side, snapped to the grid; Shift on a corner keeps the proportions; Esc cancels. Dragging anywhere else works as before." },
 			{ IDC_PREF_GIZMOS, "W shows a gizmo on the selection in the 3D and 2D views; W again hides it. Drag an arrow to move along that axis, snapped to the grid. Drag a ring to turn around that axis in 15 degree steps (Ctrl: 1 degree)." },
+			{ IDC_PREF_EXTRUDEGROUP, "Extruding several faces at once makes one brush per face. On: they are made one group, so they select and move as one piece. Off: separate brushes." },
 			{ IDC_PREF_CLONEMOUSE, "Space clones to the side the mouse is on (2D: X or Y axis; 3D: nearest horizontal axis). Off: always the same direction." },
 			{ IDC_PREF_NEWFORMAT, "Texture format of new maps. Valve220 allows skewed and free-angle textures; Standard works with every compiler." },
 			{ IDC_PREF_BACKUPS, "On every save the previous file is kept as map.bak1 (older ones shift to .bak2, ...). Saves go to a temp file first, so a failed save never damages the map. Autosaves go to map.map.autosave and are offered back after a crash." },

@@ -50,6 +50,7 @@ private:
 	bool drag2D = false;
 	bool multi = false;	// Ctrl+Shift+drag with faces selected: all of them at once
 	float multiSlice = 0;	// multi-face drag inward: the depth the brushes are cut at, 0 = none
+	std::vector<Brush*> coreBrushes, coreOrig;	// inward multi-face drag: what is left of each brush, and the brush it replaces
 	std::vector<Brush*> newBrushes;
 	std::vector<Brush*> ExtrudeFaces(float d);
 	void FinishFaceDrag();
