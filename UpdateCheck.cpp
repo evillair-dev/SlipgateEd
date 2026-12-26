@@ -33,8 +33,9 @@ namespace
 	std::atomic<bool> g_busy(false);
 	HWND g_wnd = NULL;
 
-	// "0.9.b6.5" -> numbers {0,9}, beta {6,5} ; "1.0" -> numbers {1,0}, release
-	struct Ver { std::vector<int> n, b; bool beta = false; };
+	// "0.9.b6.5" -> numbers {0,9}, beta {6,5} ; "1.0 RC1" -> {1,0}, release candidate {1} ; "1.0" -> {1,0}, release
+	enum { BETA, RC, RELEASE };
+	struct Ver { std::vector<int> n, b; int stage = RELEASE; };
 
 	Ver Parse(const std::string &s)
 	{
@@ -47,7 +48,7 @@ namespace
 				int x = 0;
 				while (i < s.size() && isdigit((unsigned char)s[i]))
 					x = x * 10 + (s[i++] - '0');
-				if (v.beta)
+				if (v.stage != RELEASE)
 					v.b.push_back(x);
 				else
 					v.n.push_back(x);
@@ -55,7 +56,9 @@ namespace
 			else
 			{
 				if (s[i] == 'b' || s[i] == 'B')
-					v.beta = true;
+					v.stage = BETA;
+				else if (s[i] == 'r' || s[i] == 'R')
+					v.stage = RC;
 				i++;
 			}
 		}
@@ -72,8 +75,8 @@ namespace
 			if (x != y)
 				return x > y ? 1 : -1;
 		}
-		if (a.beta != b.beta)
-			return a.beta ? -1 : 1;		// a release beats a beta of the same number
+		if (a.stage != b.stage)
+			return a.stage > b.stage ? 1 : -1;	// same number: beta < RC < release
 		return a.b == b.b ? 0 : (a.b > b.b ? 1 : -1);	// {6} < {6,5} < {7}
 	}
 

@@ -36,7 +36,13 @@ Website: https://evillair.net/SlipgateEd/
 - **Dark dockable UI:** split panes with layout presets, linkable 2D views, optional floating panel window, customizable toolbar.
 - **Compiler and map checker:** Build and Run (F9), Compile Only (F10), Check Map (leaks with pointfile viewer, off-grid points, solid entity checks with fixes).
 
-### Also in 0.9.b6.5
+### New in 1.0 RC1
+- **Your own shortcuts:** Preferences > Shortcuts lists every command and lets you change its keys.
+- **Toolbar on any side** of the window, and a Selection Sets window.
+- **Skies:** the moving clouds or the map's skybox in .LIT Preview, sunlight through sky faces in Live Lighting.
+- **External textures** in place of the wad images.
+
+### Since 0.9.b5
 - **Blocking out:** Repeat Transform (Ctrl+D), Clone Array, Random Scatter, working pivot (P), multi-face extrude, CSG Make Room and Intersect, grid down to 0.125.
 - **Texturing:** Unwrap lays arches and pipes out as one strip; Convert To for tool textures and func_detail.
 - **Finding your way:** Outliner (F3), named selection sets, 3D size readout.
