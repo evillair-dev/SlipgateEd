@@ -429,6 +429,9 @@ BEGIN
         MENUITEM "&Key Commands...",            ID_HELP_KEYLIST
         MENUITEM "&Mouse Commands...",          ID_HELP_MOUSELIST
         MENUITEM SEPARATOR
+        MENUITEM "&ericw-tools Docs",           ID_HELP_ERICWDOCS
+        MENUITEM "SlipgateEd on &GitHub",       ID_HELP_GITHUB
+        MENUITEM SEPARATOR
         MENUITEM "Check for &Updates...",       ID_HELP_UPDATE
         MENUITEM "Check at &Startup",           ID_HELP_UPDATE_STARTUP, CHECKED
         MENUITEM SEPARATOR
@@ -1519,6 +1522,8 @@ BEGIN
     ID_HELP_ABOUT           "About SlipgateEd..."
     ID_HELP_UPDATE          "Check if a newer SlipgateEd version is available"
     ID_HELP_UPDATE_STARTUP  "Check for a new version when the editor starts"
+    ID_HELP_ERICWDOCS       "Open the ericw-tools documentation in your browser"
+    ID_HELP_GITHUB          "Open the SlipgateEd GitHub page in your browser"
     ID_TEXTURES_INSPECTOR   "Open Surface Inspector (S)"
 END
 

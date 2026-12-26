@@ -1178,6 +1178,12 @@ LONG WINAPI WndMain_Command(
 	case ID_HELP_MOUSELIST:
 		DoMouselist();
 		break;
+	case ID_HELP_ERICWDOCS:
+		ShellExecute(NULL, "open", "https://ericw-tools.readthedocs.io/en/latest/index.html", NULL, NULL, SW_SHOWNORMAL);
+		break;
+	case ID_HELP_GITHUB:
+		ShellExecute(NULL, "open", "https://github.com/evillair-dev/SlipgateEd", NULL, NULL, SW_SHOWNORMAL);
+		break;
 
 	case ID_HELP_ABOUT:
 		DoAbout();
