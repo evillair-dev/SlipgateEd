@@ -198,7 +198,7 @@ void WndMain_SetInspectorMode(int nType)
 #define TAB_SEP 4	// between the tabs of one pane, like the gaps between panes
 #define CLOSE_W 18	// the X at the right end of each pane header
 #define TREE_GAP 4	// the split panes: a thin dark gap between them, Blender style
-#define TOP_EDGE 2	// dark border between the toolbar and the views, full window width
+#define TOP_EDGE 2	// dark border between the toolbar and the views, and along the top
 
 enum { DIV_NONE, DIV_MAIN, DIV_CONSOLE, DIV_TOPGRID, DIV_LOWGRIDS, DIV_LAYERS, DIV_TEXLIST, DIV_ZCOL, DIV_CUSTOMX, DIV_CUSTOMY };
 
@@ -335,16 +335,37 @@ static void Group_Save();
 static bool Group_Showing();
 static void Group_SelectTab(int m);
 
-// toolbar, menu and status bar included, Z column included
+int WndMain_StatusHeight()
+{
+	RECT r;
+	if (!g_hwndStatus || !IsWindow(g_hwndStatus) || !GetWindowRect(g_hwndStatus, &r))
+		return 0;
+	return r.bottom - r.top;
+}
+
+// everything between the toolbar (on any side) and the status bar, Z column included
 static RECT WndMain_DockAreaFull()
 {
-	RECT area, status, toolbar;
+	RECT area, toolbar;
 	GetWindowRect(g_hwndRebar, &toolbar);
-	GetWindowRect(g_hwndStatus, &status);
 	GetClientRect(g_hwndMain, &area);
-	area.top = toolbar.bottom - toolbar.top + TOP_EDGE;	// dark line under the toolbar
-	area.bottom -= status.bottom - status.top;
+	area.top += TOP_EDGE;	// dark line under the menu, or under the toolbar
+	area.bottom -= WndMain_StatusHeight();
+	switch (WndMain_ToolbarPos())
+	{
+	case TOOLBAR_TOP:		area.top += toolbar.bottom - toolbar.top; break;
+	case TOOLBAR_BOTTOM:	area.bottom -= toolbar.bottom - toolbar.top + TOP_EDGE; break;
+	case TOOLBAR_LEFT:		area.left += toolbar.right - toolbar.left + TOP_EDGE; break;
+	case TOOLBAR_RIGHT:		area.right -= toolbar.right - toolbar.left + TOP_EDGE; break;
+	}
 	return area;
+}
+
+RECT WndMain_DockAreaScreen()
+{
+	RECT a = WndMain_DockAreaFull();
+	MapWindowPoints(g_hwndMain, NULL, (POINT*)&a, 2);
+	return a;
 }
 
 // what's left for the views, console and side panel once the Z column is in
@@ -429,7 +450,14 @@ static void WndMain_PaintDividers(HDC dc)
 	ExcludeClipRect(dc, full.left, full.top, full.right, full.bottom);
 	Theme::Fill(dc, client, Theme::Panel);
 	RestoreDC(dc, saved);
-	RECT edge = { client.left, full.top - TOP_EDGE, client.right, full.top };
+	RECT edge = full;	// the dark line along the top and beside the toolbar
+	edge.top -= TOP_EDGE;
+	switch (WndMain_ToolbarPos())
+	{
+	case TOOLBAR_BOTTOM:	edge.bottom += TOP_EDGE; break;
+	case TOOLBAR_LEFT:		edge.left -= TOP_EDGE; break;
+	case TOOLBAR_RIGHT:		edge.right += TOP_EDGE; break;
+	}
 	Theme::Fill(dc, edge, Theme::Edge);
 	Theme::Fill(dc, full, Theme::Edge);
 
@@ -2204,6 +2232,14 @@ static void WndMain_PlaceShell()
 	RECT a = WndMain_DockAreaFull();
 	SetWindowPos(g_shell->wHwnd, editing ? HWND_TOP : HWND_BOTTOM, a.left, a.top, a.right - a.left, a.bottom - a.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 	g_shell->Redraw();
+}
+
+void WndMain_ToolbarMoved()
+{
+	WndMain_PackRebar();
+	WndMain_ApplyDock();
+	RedrawWindow(g_hwndMain, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+	RedrawWindow(g_hwndRebar, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);	// now: Preferences may still have textures to load
 }
 
 // Window > ImGui Style Editor: open or close it
@@ -4628,14 +4664,7 @@ LONG WINAPI WMain_WndProc(
 	case WM_SIZE:
 		// resize the status window
 		MoveWindow(g_hwndStatus, -100, 100, 10, 10, true);
-		// stretch the toolbar strip across the whole window
-		if (g_hwndRebar)
-		{
-			RECT rb;
-			GetWindowRect(g_hwndRebar, &rb);
-			MoveWindow(g_hwndRebar, 0, 0, LOWORD(lParam), rb.bottom - rb.top, TRUE);
-			WndMain_PackRebar();	// lays the bands out again for the new width
-		}
+		WndMain_PackRebar();	// the toolbar along its whole side, its bands laid out for the new length
 		WndMain_ApplyDock();
 		return 0;
 

@@ -891,16 +891,9 @@ Window::TryDocking
 */
 bool Window::TryDocking(long side, LPRECT rect)
 {
-	RECT	field, statusrect, toolbarrect;
 	if (floating)
 		return false;
-	GetWindowRect(g_hwndRebar, &toolbarrect);
-	GetWindowRect(g_hwndStatus, &statusrect);
-
-	// FIXME: assumes toolbar is at the top of the screen
-	GetClientRect(g_hwndMain, &field);
-	field.top = toolbarrect.bottom;
-	field.bottom = statusrect.top;
+	RECT	field = WndMain_DockAreaScreen();
 
 	switch (side)
 	{

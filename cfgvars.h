@@ -32,7 +32,8 @@ struct qecfgUI_t
 	int		GrayEdges;	// Gray Box: outline every face
 	int		KeepLightModels;	// Lights filtered: their 3D models stay
 	int		ToolbarSize;	// icon size in percent, read at startup
-	int		ToolbarAlign;	// toolbar rows: 0 left, 1 center, 2 right
+	int		ToolbarPos;		// which side of the window the toolbar is on: TOOLBAR_TOP, _BOTTOM, _LEFT, _RIGHT (WndMain.h)
+	int		ToolbarAlign;	// where the buttons sit in their row or column: 0 left / top, 1 center, 2 right / bottom
 	std::string	PlayerAnim;	// the player's animation in the 3D view ("" = none, the still pose)
 	int		SelOutline;	// selected entity models get an outline instead of a tint
 	int		GhostAnim;	// links and ghosts animate (flowing dots, pulses)

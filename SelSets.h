@@ -14,7 +14,8 @@
 
 namespace SelSets
 {
-	HWND	CreateBox(HWND parent, HINSTANCE inst, int height, int &width);	// the toolbar box
+	HWND	CreateBox(HWND parent, HINSTANCE inst, int iconW, int height, int &width);	// the toolbar band: the sets window's icon and the name box
+	void	SetCompact(bool compact);	// toolbar on the left or right: just the icon
 	bool	Typing(HWND wnd);			// the name box has the keyboard: no shortcuts
 
 	void	SelectionChanged();			// from Selection::HandleChange

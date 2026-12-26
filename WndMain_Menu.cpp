@@ -260,6 +260,7 @@ LONG WINAPI WndMain_Command(
 			WndMain_UpdateGridStatusBar();
 			WndMain_UpdateBrushStatusBar();
 		}
+		WndMain_ToolbarMoved();	// the views, or a toolbar at the bottom, take or give the room
 		break;
 
 	case ID_VIEW_SHOWAXIS:	// sikk - Show Axis

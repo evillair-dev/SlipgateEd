@@ -814,7 +814,8 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PB_SETTINGS	4966
 #define IDC_PREF_ACTIVEFRAME	4952	// orange frame round the active view
 #define IDC_PREF_PANELSDOCKED	4953	// off: the panels float together in one window
-#define IDC_PREF_TBALIGN	4951	// toolbar alignment: Left, Center, Right
+#define IDC_PREF_TBALIGN	4951	// toolbar alignment: Left, Center, Right (Top, Center, Bottom on the sides)
+#define IDC_PREF_TBPOS	4994	// toolbar position: Top, Bottom, Left, Right
 #define IDC_PREF_QBLEND	4955	// quick light blend slider: 0-10 = 0-100%
 #define IDC_PREF_QBLENDVAL	4956
 #define IDC_PREF_TOOLALPHA	4957	// tool brush opacity slider: 1-10 = 10-100%
@@ -1587,17 +1588,21 @@ static void Pref_LayoutUI(HWND p)
 		check(IDC_CHECK_RADIANTLIGHTS, 1);
 		L.y += L.checkH + 4;
 		check(IDC_CHECK_KEEPLIGHTMODELS, 0);
-		L.Static(IDC_PREF_LABEL, "Toolbar Align", colX[1], L.y, 100, L.rowH, SS_LEFT | SS_CENTERIMAGE);
-		if (!GetDlgItem(p, IDC_PREF_TBALIGN))
+		L.Static(IDC_PREF_LABEL, "Toolbar", colX[1], L.y, 100, L.rowH, SS_LEFT | SS_CENTERIMAGE);
+		for (int id : { IDC_PREF_TBPOS, IDC_PREF_TBALIGN })	// side of the window, then where the buttons sit along it
 		{
+			if (GetDlgItem(p, id))
+				continue;
 			HWND cb = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
-				0, 0, 10, 200, p, (HMENU)(INT_PTR)IDC_PREF_TBALIGN, g_qeglobals.d_hInstance, NULL);
+				0, 0, 10, 200, p, (HMENU)(INT_PTR)id, g_qeglobals.d_hInstance, NULL);
 			SendMessage(cb, WM_SETFONT, (WPARAM)Theme::UIFont(), FALSE);
-			for (const char *s : { "Left", "Center", "Right" })
-				SendMessage(cb, CB_ADDSTRING, 0, (LPARAM)s);
+			if (id == IDC_PREF_TBPOS)
+				for (const char *s : { "Top", "Bottom", "Left", "Right" })	// TOOLBAR_TOP...
+					SendMessage(cb, CB_ADDSTRING, 0, (LPARAM)s);
 			Theme::DarkChild(cb, 0);
 		}
-		L.Place(IDC_PREF_TBALIGN, colX[1] + 108, 120);
+		L.Place(IDC_PREF_TBPOS, colX[1] + 108, 90);
+		L.Place(IDC_PREF_TBALIGN, colX[1] + 204, 90);
 		L.y += L.rowH + 4;
 		if (!GetDlgItem(p, IDC_PREF_ACTIVEFRAME))
 		{
@@ -1684,7 +1689,8 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_SLIDER_BRIGHTNESS, "Texture brightness. Applies to the textures right away." },
 		{ IDC_CHECK_NOSTIPPLE, "Draws selection outlines dotted." },
 		{ IDC_CHECK_RADIANTLIGHTS, "Draws light entities as Radiant-style diamonds." },
-		{ IDC_PREF_TBALIGN, "Where the toolbar buttons sit in their rows." },
+		{ IDC_PREF_TBPOS, "Which side of the window the toolbar is on." },
+		{ IDC_PREF_TBALIGN, "Where the toolbar's buttons sit along that side." },
 		{ IDC_PREF_GHOSTANIM, "Target links in the 3D view show dots flowing toward the target, and ghosts pulse. Off: still, flat lines and rings (a little lighter on a weak GPU)." },
 		{ IDC_PREF_ACTIVEFRAME, "A thin orange frame round the 3D or 2D view you last clicked in." },
 		{ IDC_PREF_PANELSDOCKED, "On: Entity, Surface, Textures and Layers are panes of the layout. Off: they float together as tabs of one window; opening any of them opens it, closing the tab that shows closes it." },
@@ -2176,12 +2182,24 @@ void WndCfg_EditorToWnd(const qecfgEditor_t &ed)
 	SendDlgItemMessage(hwndCfgEditor, IDC_COMBO_MAPSIZE, CB_SELECTSTRING, (WPARAM)-1, (LPARAM)sz);
 }
 
+// the align names follow the side the toolbar is on: it runs down the left and right ones
+static void Pref_FillToolbarAlign(int align)
+{
+	const int pos = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBPOS, CB_GETCURSEL, 0, 0);
+	const bool vertical = pos == TOOLBAR_LEFT || pos == TOOLBAR_RIGHT;
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_RESETCONTENT, 0, 0);
+	for (const char *s : { vertical ? "Top" : "Left", "Center", vertical ? "Bottom" : "Right" })
+		SendDlgItemMessageA(hwndCfgUI, IDC_PREF_TBALIGN, CB_ADDSTRING, 0, (LPARAM)s);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_SETCURSEL, min(max(0, align), 2), 0);
+}
+
 void WndCfg_UIToWnd(const qecfgUI_t &ui)
 {
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_NOSTIPPLE, BM_SETCHECK, (ui.Stipple ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_SETCHECK, (ui.RadiantLights ? BST_CHECKED : BST_UNCHECKED), 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_SETCHECK, (ui.KeepLightModels ? BST_CHECKED : BST_UNCHECKED), 0);
-	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_SETCURSEL, min(max(0, ui.ToolbarAlign), 2), 0);
+	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBPOS, CB_SETCURSEL, min(max(0, ui.ToolbarPos), 3), 0);
+	Pref_FillToolbarAlign(ui.ToolbarAlign);
 	{	// the list comes from the player model itself, so a mod's own model works too
 		extern std::vector<std::string> Brush_PlayerAnimNames();
 		SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_RESETCONTENT, 0, 0);
@@ -2338,6 +2356,7 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.Stipple = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_NOSTIPPLE, BM_GETCHECK, 0, 0);
 	cfgUI.RadiantLights = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_RADIANTLIGHTS, BM_GETCHECK, 0, 0);
 	cfgUI.KeepLightModels = SendDlgItemMessage(hwndCfgUI, IDC_CHECK_KEEPLIGHTMODELS, BM_GETCHECK, 0, 0);
+	cfgUI.ToolbarPos = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBPOS, CB_GETCURSEL, 0, 0)), 3);
 	cfgUI.ToolbarAlign = min(max(0, (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_GETCURSEL, 0, 0)), 2);
 	{
 		const int sel = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_PLAYERANIM, CB_GETCURSEL, 0, 0);
@@ -2652,6 +2671,7 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	// copy values to the real config
 	g_cfgEditor = cfgCtx.cfgEd;
 	const bool enhChanged = cfgCtx.cfgUI.EnhancedLighting != g_cfgUI.EnhancedLighting;
+	const bool movebar = cfgCtx.cfgUI.ToolbarPos != g_cfgUI.ToolbarPos;
 	const bool realign = cfgCtx.cfgUI.ToolbarAlign != g_cfgUI.ToolbarAlign;
 	const bool reframe = cfgCtx.cfgUI.ActiveViewFrame != g_cfgUI.ActiveViewFrame;
 	const bool redock = cfgCtx.cfgUI.PanelsDocked != g_cfgUI.PanelsDocked;
@@ -2671,7 +2691,9 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 		WndMain_PanelDockChanged();
 	if (reframe)
 		RedrawWindow(g_hwndMain, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);	// the pane chrome draws it
-	if (realign)
+	if (movebar)
+		WndMain_ToolbarMoved();
+	else if (realign)
 		WndMain_PackRebar();
 	(void)enhChanged;	// Game View is its own toggle: Prefs never switch it on
 	{	// colours that are worked into the faces (Gray Box base): the brushes are built again
@@ -2866,6 +2888,10 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			case IDC_PREF_MSAA:
 			case IDC_PREF_SHADOWS:
 				Pref_UpdatePerfCombo();
+				g_needApply = true;
+				return TRUE;
+			case IDC_PREF_TBPOS:
+				Pref_FillToolbarAlign((int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TBALIGN, CB_GETCURSEL, 0, 0));
 				g_needApply = true;
 				return TRUE;
 			case IDC_PREF_TBALIGN:

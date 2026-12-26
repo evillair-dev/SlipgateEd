@@ -23,17 +23,23 @@ HWND g_hwndRebar;
 
 const char qe_bandRegKey[] = "QEBandLayout";	// the order and hidden bands (the old rebar layout key is no longer read)
 
-// our own toolbar host: the bands are laid out here, left to right in order, wrapping when a row is full.
+// our own toolbar host: the bands are laid out here in order, left to right along the top or bottom of the window or
+// down its left or right side (Preferences > Display). it's always one row or
+// column, and what doesn't fit is scrolled to (wheel, or drag the bar).
 // no rebar control, so nothing but this code decides where a band goes
 struct hostBand_t {
 	int id;			// 0..REBARBANDCOUNT-1, the same as the index in g_hwndToolbar
 	HWND tb;
-	int width, height;
+	int width, height;		// lying down
+	int widthV, heightV;	// standing up, one button wide
 	bool hidden;
-	RECT rect;		// where it sits now (host client coordinates), including its grip when unlocked
+	RECT rect;		// where it sits now (host client coordinates), including its grip
 };
 static std::vector<hostBand_t> s_bands;	// in on-screen order
 static const int BAND_GRIP = 12;
+static const int BAND_SELSETS = 14;	// the selection sets' box: just an icon, always last, while the toolbar stands up
+static bool s_vertical = false;		// how the bands are built now
+static int s_scroll = 0, s_scrollMax = 0;	// how far the toolbar is scrolled, and can be (0 = it all fits)
 static const char *s_bandNames[REBARBANDCOUNT] = { "File", "Edit", "Panels", "Transform", "Select", "CSG", "Edit Modes", "Entity", "Primitives", "Find/Replace Texture", "View", "Build", "Show / Hide", "Lighting", "Selection Sets: type a name + Enter to save the selection, arrow to pick a set (Shift adds it)" };
 static HWND s_bandTips = NULL;	// a tooltip with the band's name over the grip and the gaps (the buttons keep their own)		// the grip strip at the left of each band while unlocked
 
@@ -45,8 +51,7 @@ struct qeBandSave_t {
 
 static int s_iconPercent = 100;	// what the toolbars were actually built with
 
-// space left after each toolbar's buttons, so the groups read apart
-static int WndMain_ToolbarGap() { return 0; }	// none now: the grips set the groups apart
+static void WndMain_ClearHotIcons();
 
 static void WndMain_NotifyHeight()
 {
@@ -54,88 +59,165 @@ static void WndMain_NotifyHeight()
 	SendMessage(g_hwndMain, WM_NOTIFY, ID_REBAR, (LPARAM)&nm);
 }
 
-// shifts the visible bands in [from, to) right so their row sits left, centered or right (Toolbar Align); rowEnd is where the row's last gap ends
-static void WndMain_CenterRow(size_t from, size_t to, int rowEnd, int width)
+int WndMain_ToolbarPos()
 {
-	const int room = (std::max)(0, width - (rowEnd - WndMain_ToolbarGap()));
-	const int shift = g_cfgUI.ToolbarAlign == 0 ? 0 : g_cfgUI.ToolbarAlign == 2 ? room : room / 2;	// Preferences > Display: left, center, right
-	for (size_t i = from; i < to; i++)
-		if (!s_bands[i].hidden)
-			OffsetRect(&s_bands[i].rect, shift, 0);
+	const int pos = g_cfgUI.ToolbarPos;
+	return pos >= TOOLBAR_TOP && pos <= TOOLBAR_RIGHT ? pos : TOOLBAR_TOP;
+}
+
+// the strip a band is dragged by: at its left, or at its top while the toolbar stands up
+static RECT WndMain_BandGrip(const hostBand_t &b)
+{
+	RECT r = b.rect;
+	if (!s_vertical)
+		r.right = r.left + BAND_GRIP;
+	else if (b.id == BAND_SELSETS)
+		r.bottom = r.top;	// stays at the end
+	else
+		r.bottom = r.top + BAND_GRIP;
+	return r;
+}
+
+/*
+==============
+WndMain_StandBand
+
+one button per row while the toolbar is on the left or right, all in one row otherwise.
+the line breaks are part of the buttons, so they are put in again with (or without) them
+==============
+*/
+static void WndMain_StandBand(hostBand_t &b, bool vertical)
+{
+	if (b.id == BAND_SELSETS)
+	{
+		SelSets::SetCompact(vertical);
+		return;
+	}
+	const int count = (int)SendMessage(b.tb, TB_BUTTONCOUNT, 0, 0);
+	const LRESULT size = SendMessage(b.tb, TB_GETBUTTONSIZE, 0, 0);
+	std::vector<TBBUTTON> buttons(count);
+	for (int i = 0; i < count; i++)
+		SendMessage(b.tb, TB_GETBUTTON, (WPARAM)i, (LPARAM)&buttons[i]);
+	for (int i = 0; i < count; i++)
+	{	// a separator ends the row of the button before it, its own size is the gap
+		const bool sepNext = i + 1 < count && (buttons[i + 1].fsStyle & TBSTYLE_SEP);
+		if (vertical && !sepNext)
+			buttons[i].fsState |= TBSTATE_WRAP;
+		else
+			buttons[i].fsState &= ~TBSTATE_WRAP;
+	}
+	SendMessage(b.tb, WM_SETREDRAW, FALSE, 0);
+	for (int i = count - 1; i >= 0; i--)
+		SendMessage(b.tb, TB_DELETEBUTTON, (WPARAM)i, 0);
+	SendMessage(b.tb, TB_ADDBUTTONS, (WPARAM)count, (LPARAM)buttons.data());
+	SendMessage(b.tb, TB_SETBUTTONSIZE, 0, size);
+	SendMessage(b.tb, WM_SETREDRAW, TRUE, 0);
+	if (vertical)
+	{
+		RECT last = {};
+		SendMessage(b.tb, TB_GETITEMRECT, (WPARAM)(count - 1), (LPARAM)&last);
+		b.widthV = LOWORD(size);
+		b.heightV = last.bottom;
+	}
+}
+
+static void WndMain_SetBandTip(const hostBand_t &b)
+{
+	if (!s_bandTips)
+		return;
+	TOOLINFOA ti = { sizeof(ti) };
+	ti.hwnd = g_hwndRebar;
+	ti.uId = (UINT_PTR)b.id;
+	ti.rect = b.rect;
+	SendMessageA(s_bandTips, TTM_NEWTOOLRECT, 0, (LPARAM)&ti);
 }
 
 /*
 ==============
 WndMain_PackRebar
 
-lays every visible band out in its order and sizes the host to the rows, each row centered
+lays every visible band out in its order, along the side of the window the toolbar is on, aligned as in
+the preferences. when they're too long to fit it keeps the place it was scrolled to
 ==============
 */
 void WndMain_PackRebar()
 {
 	if (!g_hwndRebar)
 		return;
-	RECT rc;
-	GetClientRect(g_hwndRebar, &rc);
-	const int width = rc.right - rc.left;
-	if (width <= 0)
+	RECT room;
+	GetClientRect(g_hwndMain, &room);
+	room.bottom -= WndMain_StatusHeight();
+	if (room.right <= 0 || room.bottom <= 0)
 		return;
-	const int grip = BAND_GRIP;	// every band has its grip: drag it there to reorder
-	int x = 0, y = 0, rowH = 0;
-	size_t rowStart = 0;
+	const int pos = WndMain_ToolbarPos();
+	const bool vertical = pos == TOOLBAR_LEFT || pos == TOOLBAR_RIGHT;
+	if (vertical != s_vertical)
+	{
+		s_vertical = vertical;
+		for (hostBand_t &b : s_bands)
+			WndMain_StandBand(b, vertical);
+	}
+
+	std::vector<hostBand_t*> shown;
 	for (hostBand_t &b : s_bands)
 	{
-		if (b.hidden)
+		if (!b.hidden)
+			shown.push_back(&b);
+		else
 		{
 			ShowWindow(b.tb, SW_HIDE);
 			SetRectEmpty(&b.rect);
-			if (s_bandTips)
-			{
-				TOOLINFOA ti = { sizeof(ti) };
-				ti.hwnd = g_hwndRebar;
-				ti.uId = (UINT_PTR)b.id;
-				SetRectEmpty(&ti.rect);
-				SendMessageA(s_bandTips, TTM_NEWTOOLRECT, 0, (LPARAM)&ti);
-			}
-			continue;
+			WndMain_SetBandTip(b);
 		}
-		const int w = grip + b.width, need = w + WndMain_ToolbarGap();
-		if (x > 0 && x + need > width)
-		{
-			WndMain_CenterRow(rowStart, &b - s_bands.data(), x, width);
-			rowStart = &b - s_bands.data();
-			y += rowH;
-			x = 0;
-			rowH = 0;
-		}
-		b.rect = { x, y, x + w, y + b.height };
-		x += need;
-		rowH = (std::max)(rowH, b.height);
 	}
-	WndMain_CenterRow(rowStart, s_bands.size(), x, width);
-	for (hostBand_t &b : s_bands)
+	if (vertical)
+		std::stable_partition(shown.begin(), shown.end(), [](const hostBand_t *b) { return b->id != BAND_SELSETS; });
+
+	// "along" runs with the toolbar, "across" is its thickness
+	const int length = vertical ? room.bottom : room.right;
+	const int across = vertical ? 1 : 0;
+	int along = 0, thick = 0;
+	for (hostBand_t *band : shown)
 	{
-		if (b.hidden)
-			continue;
-		if (s_bandTips)
-		{
-			TOOLINFOA ti = { sizeof(ti) };
-			ti.hwnd = g_hwndRebar;
-			ti.uId = (UINT_PTR)b.id;
-			ti.rect = b.rect;
-			ti.rect.right += WndMain_ToolbarGap();
-			SendMessageA(s_bandTips, TTM_NEWTOOLRECT, 0, (LPARAM)&ti);
-		}
-		SetWindowPos(b.tb, NULL, b.rect.left + grip, b.rect.top, b.width, b.height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+		hostBand_t &b = *band;
+		const int grip = vertical && b.id == BAND_SELSETS ? 0 : BAND_GRIP;	// every band has its grip: drag it there to reorder
+		const int need = grip + (vertical ? b.heightV : b.width), deep = vertical ? b.widthV : b.height;
+		b.rect = vertical ? RECT{ across, along, across + deep, along + need } : RECT{ along, across, along + need, across + deep };
+		along += need;
+		thick = (std::max)(thick, deep);
 	}
-	const int total = y + rowH + 2;
-	RECT wr;
-	GetWindowRect(g_hwndRebar, &wr);
-	if (wr.bottom - wr.top != total)
+	const int space = (std::max)(0, length - along);
+	s_scrollMax = (std::max)(0, along - length);
+	s_scroll = (std::min)(s_scroll, s_scrollMax);
+	const int shift = (g_cfgUI.ToolbarAlign == 0 ? 0 : g_cfgUI.ToolbarAlign == 2 ? space : space / 2) - s_scroll;
+	for (hostBand_t *b : shown)
+		OffsetRect(&b->rect, vertical ? 0 : shift, vertical ? shift : 0);
+	for (hostBand_t *b : shown)
 	{
-		SetWindowPos(g_hwndRebar, NULL, 0, 0, width, total, SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE);
+		WndMain_SetBandTip(*b);
+		const RECT g = WndMain_BandGrip(*b);
+		const int x = vertical ? b->rect.left : g.right, y = vertical ? g.bottom : b->rect.top;
+		SetWindowPos(b->tb, NULL, x, y, b->rect.right - x, b->rect.bottom - y, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+	}
+
+	const int total = across + thick + (vertical ? 1 : 2);
+	RECT to = room;
+	switch (pos)
+	{
+	case TOOLBAR_TOP:		to.bottom = total; break;
+	case TOOLBAR_BOTTOM:	to.top = to.bottom - total; break;
+	case TOOLBAR_LEFT:		to.right = total; break;
+	case TOOLBAR_RIGHT:		to.left = to.right - total; break;
+	}
+	SetWindowPos(g_hwndRebar, NULL, to.left, to.top, to.right - to.left, to.bottom - to.top, SWP_NOZORDER | SWP_NOACTIVATE);
+	static int s_total = -1, s_pos = -1;
+	if (s_total != total || s_pos != pos)
+	{
+		s_total = total;
+		s_pos = pos;
 		WndMain_NotifyHeight();
 	}
+	WndMain_ClearHotIcons();
 	WndMain_RedrawRebar();
 }
 
@@ -143,6 +225,42 @@ void WndMain_RedrawRebar()
 {
 	if (g_hwndRebar)
 		RedrawWindow(g_hwndRebar, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+}
+
+// the bands moved under the mouse: an icon that isn't under it any more doesn't stay lit
+static void WndMain_ClearHotIcons()
+{
+	POINT pt;
+	GetCursorPos(&pt);
+	const HWND under = WindowFromPoint(pt);
+	for (const hostBand_t &b : s_bands)
+		if (b.id != BAND_SELSETS && b.tb != under)
+			SendMessage(b.tb, TB_SETHOTITEM, (WPARAM)-1, 0);
+}
+
+// scrolls a toolbar that doesn't fit on its side
+static void WndMain_ScrollToolbar(int by)
+{
+	const int to = (std::max)(0, (std::min)(s_scroll + by, s_scrollMax));
+	if (s_scroll == to)
+		return;
+	const int dx = s_vertical ? 0 : s_scroll - to, dy = s_vertical ? s_scroll - to : 0;
+	s_scroll = to;
+	for (hostBand_t &b : s_bands)
+		if (!b.hidden)
+		{
+			OffsetRect(&b.rect, dx, dy);
+			WndMain_SetBandTip(b);
+		}
+	ScrollWindowEx(g_hwndRebar, dx, dy, NULL, NULL, NULL, NULL, SW_SCROLLCHILDREN | SW_INVALIDATE | SW_ERASE);
+	WndMain_ClearHotIcons();
+	RedrawWindow(g_hwndRebar, NULL, NULL, RDW_UPDATENOW | RDW_ALLCHILDREN);
+}
+
+// the wheel over the toolbar is its own while it has something to scroll to
+bool WndMain_ToolbarTakesWheel(HWND under)
+{
+	return s_scrollMax > 0 && g_hwndRebar && (under == g_hwndRebar || IsChild(g_hwndRebar, under));
 }
 
 static void WndMain_RestoreBandLayout()
@@ -171,7 +289,7 @@ static void WndMain_RestoreBandLayout()
 		if (used[b.id])
 			continue;
 		auto at = ordered.end();
-		if (b.id == 14)	// Selection Sets: right after Select
+		if (b.id == BAND_SELSETS)	// Selection Sets: right after Select
 			for (auto it = ordered.begin(); it != ordered.end(); ++it)
 				if (it->id == 4)
 				{
@@ -225,21 +343,67 @@ void WndMain_ResetToolbarOrder()
 	WndMain_PackRebar();
 }
 
-// right click on the empty part of the toolbars: a small menu of its own
+// right click on a band's grip or its gaps: hide that band (Window > Tool Bar brings it back)
 static void WndMain_ToolbarContextMenu(POINT pt)
 {
+	POINT client = pt;
+	ScreenToClient(g_hwndRebar, &client);
+	int id = -1;
+	for (const hostBand_t &b : s_bands)
+		if (!b.hidden && PtInRect(&b.rect, client))
+			id = b.id;
+	if (id < 0)
+		return;
+	const std::string text = std::string("Hide ") + (id == BAND_SELSETS ? "Selection Sets" : s_bandNames[id]) + " Bar";
 	HMENU menu = CreatePopupMenu();
-	AppendMenuA(menu, MF_STRING, 2, "Reset Toolbar Order");
+	AppendMenuA(menu, MF_STRING, 1, text.c_str());
 	int pick = (int)TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, g_hwndMain, NULL);
 	DestroyMenu(menu);
-	if (pick == 2)
-		WndMain_ResetToolbarOrder();
+	if (pick == 1)
+	{
+		WndMain_ToggleToolbarBand(id);
+		WndMain_SaveRebarPositions();
+	}
+}
+
+// ---- moving a toolbar that doesn't fit by hand: drag the gaps or the icons, or the middle button anywhere ----
+static bool s_panning = false;
+static int s_panAt = 0;			// where the mouse was last (screen)
+static int s_pressAt = 0;		// where the left button went down on an icon
+static bool s_pressed = false;
+static int s_pressCmd = 0;		// that icon, and its state before the click
+static LRESULT s_pressState = 0;
+static const int PAN_START = 6;	// this far with the button down is a drag, not a click
+
+// the mouse along the toolbar (screen)
+static int WndMain_MouseAlong()
+{
+	POINT pt;
+	GetCursorPos(&pt);
+	return s_vertical ? pt.y : pt.x;
+}
+
+static HCURSOR WndMain_PanCursor()
+{
+	return LoadCursor(NULL, s_vertical ? IDC_SIZENS : IDC_SIZEWE);
+}
+
+static bool WndMain_StartPan()
+{
+	if (!s_scrollMax)
+		return false;
+	s_panAt = WndMain_MouseAlong();
+	SetCapture(g_hwndRebar);
+	s_panning = true;
+	SetCursor(WndMain_PanCursor());
+	return true;
 }
 
 // ---- the drag: grab a band, a bar shows where it lands, nothing moves until the button is let go ----
 static int s_dragBand = -1;		// index in s_bands of the band being carried
 static int s_dropTarget = -1;	// index in s_bands of the band it would land beside
 static bool s_dropAfter = false;
+static const UINT_PTR DRAG_TIMER = 1;	// scrolls the toolbar while a band is held near its end
 
 static void WndMain_DropSpot(POINT pt)
 {
@@ -247,16 +411,17 @@ static void WndMain_DropSpot(POINT pt)
 	for (int i = 0; i < (int)s_bands.size(); i++)
 	{
 		const hostBand_t &b = s_bands[i];
-		if (b.hidden || i == s_dragBand)
+		if (b.hidden || i == s_dragBand || (s_vertical && b.id == BAND_SELSETS))
 			continue;
 		const RECT &r = b.rect;
 		const int dy = pt.y < r.top ? r.top - pt.y : (pt.y >= r.bottom ? pt.y - r.bottom + 1 : 0);
 		const int dx = pt.x < r.left ? r.left - pt.x : (pt.x >= r.right ? pt.x - r.right + 1 : 0);
-		if (dy * 1000 + dx < bestDist)
+		const int dist = s_vertical ? dx * 10000 + dy : dy * 10000 + dx;	// the row or column under the mouse first
+		if (dist < bestDist)
 		{
-			bestDist = dy * 1000 + dx;
+			bestDist = dist;
 			best = i;
-			s_dropAfter = pt.x > (r.left + r.right) / 2;
+			s_dropAfter = s_vertical ? pt.y > (r.top + r.bottom) / 2 : pt.x > (r.left + r.right) / 2;
 		}
 	}
 	s_dropTarget = best;
@@ -269,20 +434,39 @@ static void WndMain_DrawBandOverlay(HWND wnd, HDC dc)
 		const hostBand_t &b = s_bands[i];
 		if (b.hidden)
 			continue;
-		const RECT &r = b.rect;
-		for (int y = r.top + 4; y + 2 <= r.bottom - 4; y += 4)
+		const RECT r = WndMain_BandGrip(b);
+		const int end = s_vertical ? r.right : r.bottom;
+		if (IsRectEmpty(&r))
+			continue;
+		for (int at = (s_vertical ? r.left : r.top) + 4; at + 2 <= end - 4; at += 4)
 			for (int c = 0; c < 2; c++)
 			{
-				RECT dot = { r.left + 3 + c * 3, y, r.left + 5 + c * 3, y + 2 };
+				const int x = s_vertical ? at : r.left + 3 + c * 3, y = s_vertical ? r.top + 4 + c * 3 : at;
+				RECT dot = { x, y, x + 2, y + 2 };
 				Theme::Fill(dc, dot, i == s_dragBand ? Theme::Accent : RGB(160, 160, 160));
 			}
 	}
 	if (s_dragBand >= 0 && s_dropTarget >= 0 && s_dropTarget < (int)s_bands.size())
 	{
 		const RECT &r = s_bands[s_dropTarget].rect;
-		RECT bar = s_dropAfter ? RECT{ r.right - 3, r.top, r.right + 1, r.bottom } : RECT{ r.left - 1, r.top, r.left + 3, r.bottom };
+		RECT bar = s_vertical ? (s_dropAfter ? RECT{ r.left, r.bottom - 3, r.right, r.bottom + 1 } : RECT{ r.left, r.top - 1, r.right, r.top + 3 })
+			: s_dropAfter ? RECT{ r.right - 3, r.top, r.right + 1, r.bottom } : RECT{ r.left - 1, r.top, r.left + 3, r.bottom };
 		Theme::Fill(dc, bar, Theme::Accent);
 	}
+}
+
+// the toolbar moves under a band being carried: where it lands moves with it
+static void WndMain_ScrollDrag(int by)
+{
+	const int old = s_scroll;
+	WndMain_ScrollToolbar(by);
+	if (old == s_scroll)
+		return;
+	POINT pt;
+	GetCursorPos(&pt);
+	ScreenToClient(g_hwndRebar, &pt);
+	WndMain_DropSpot(pt);
+	WndMain_RedrawRebar();
 }
 
 static LRESULT CALLBACK WndMain_HostProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
@@ -308,18 +492,62 @@ static LRESULT CALLBACK WndMain_HostProc(HWND wnd, UINT msg, WPARAM wParam, LPAR
 		ReleaseDC(wnd, dc);
 		return r;
 	}
+	case WM_MOUSEWHEEL:
+	{
+		static int carry = 0;	// fine-grained wheels send less than a notch at a time
+		carry += GET_WHEEL_DELTA_WPARAM(wParam) * 60;	// two icons a notch
+		const int by = carry / WHEEL_DELTA;
+		carry -= by * WHEEL_DELTA;
+		if (s_dragBand >= 0)
+			WndMain_ScrollDrag(-by);
+		else
+			WndMain_ScrollToolbar(-by);
+		return 0;
+	}
+	case WM_TIMER:
+		if (wParam == DRAG_TIMER)
+		{
+			if (s_dragBand < 0)
+			{
+				KillTimer(wnd, DRAG_TIMER);
+				return 0;
+			}
+			POINT pt;
+			RECT area;
+			GetCursorPos(&pt);
+			ScreenToClient(wnd, &pt);
+			GetClientRect(wnd, &area);
+			const int at = s_vertical ? pt.y : pt.x, end = s_vertical ? area.bottom : area.right;
+			if (at < 16)
+				WndMain_ScrollDrag(-8);
+			else if (at >= end - 16)
+				WndMain_ScrollDrag(8);
+			return 0;
+		}
+		break;
+	case WM_MBUTTONDOWN:
+		if (s_dragBand < 0 && WndMain_StartPan())
+			return 0;
+		break;
 	case WM_LBUTTONDOWN:
 		{
 			const POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
 			for (int i = 0; i < (int)s_bands.size(); i++)
-				if (!s_bands[i].hidden && PtInRect(&s_bands[i].rect, pt) && pt.x < s_bands[i].rect.left + BAND_GRIP)	// the grip only
+			{
+				const RECT grip = WndMain_BandGrip(s_bands[i]);
+				if (!s_bands[i].hidden && PtInRect(&grip, pt))	// the grip only
 				{
 					s_dragBand = i;
 					s_dropTarget = -1;
 					SetCapture(wnd);
+					if (s_scrollMax)
+						SetTimer(wnd, DRAG_TIMER, 30, NULL);
 					WndMain_RedrawRebar();
 					return 0;
 				}
+			}
+			if (WndMain_StartPan())
+				return 0;
 		}
 		break;
 	case WM_SETCURSOR:	// a move cursor over the grips
@@ -329,14 +557,30 @@ static LRESULT CALLBACK WndMain_HostProc(HWND wnd, UINT msg, WPARAM wParam, LPAR
 			GetCursorPos(&pt);
 			ScreenToClient(wnd, &pt);
 			for (const hostBand_t &b : s_bands)
-				if (!b.hidden && PtInRect(&b.rect, pt) && pt.x < b.rect.left + BAND_GRIP)
+			{
+				const RECT grip = WndMain_BandGrip(b);
+				if (!b.hidden && PtInRect(&grip, pt))
 				{
 					SetCursor(LoadCursor(NULL, IDC_SIZEALL));
 					return TRUE;
 				}
+			}
 		}
 		break;
 	case WM_MOUSEMOVE:
+		if (s_panning)
+		{
+			if (!(wParam & (MK_LBUTTON | MK_MBUTTON)))
+			{	// let go somewhere unseen
+				ReleaseCapture();
+				return 0;
+			}
+			const int at = WndMain_MouseAlong();
+			WndMain_ScrollToolbar(s_panAt - at);
+			s_panAt = at;
+			SetCursor(WndMain_PanCursor());
+			return 0;
+		}
 		if (s_dragBand >= 0)
 		{
 			if (!(wParam & MK_LBUTTON))
@@ -355,7 +599,19 @@ static LRESULT CALLBACK WndMain_HostProc(HWND wnd, UINT msg, WPARAM wParam, LPAR
 			return 0;
 		}
 		break;
+	case WM_MBUTTONUP:
+		if (s_panning)
+		{
+			ReleaseCapture();
+			return 0;
+		}
+		break;
 	case WM_LBUTTONUP:
+		if (s_panning)
+		{
+			ReleaseCapture();
+			return 0;
+		}
 		if (s_dragBand >= 0)
 		{
 			const int from = s_dragBand, to = s_dropTarget;
@@ -379,6 +635,7 @@ static LRESULT CALLBACK WndMain_HostProc(HWND wnd, UINT msg, WPARAM wParam, LPAR
 		}
 		break;
 	case WM_CAPTURECHANGED:
+		s_panning = false;
 		if (s_dragBand >= 0)
 		{
 			s_dragBand = s_dropTarget = -1;
@@ -426,7 +683,7 @@ static int WndMain_FilterIconCommand(HWND wnd, int index)
 WndMain_ToolbarProc
 
 classic toolbars draw their separators as white etched lines: draw a dark one
-over each instead
+over each instead (across the gap between two buttons while the toolbar stands up)
 ==============
 */
 static LRESULT CALLBACK WndMain_ToolbarProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
@@ -448,6 +705,39 @@ static LRESULT CALLBACK WndMain_ToolbarProc(HWND wnd, UINT msg, WPARAM wParam, L
 				SendMessage(g_hwndMain, WM_COMMAND, cmd, 0);
 				return 0;
 			}
+	}
+	if (msg == WM_MBUTTONDOWN && WndMain_StartPan())
+		return 0;
+	if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK)
+	{
+		POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+		if ((int)SendMessage(wnd, TB_HITTEST, 0, (LPARAM)&pt) < 0)
+		{	// between the icons
+			if (WndMain_StartPan())
+				return 0;
+		}
+		else if (s_scrollMax)
+		{
+			TBBUTTON b = {};
+			SendMessage(wnd, TB_GETBUTTON, (WPARAM)SendMessage(wnd, TB_HITTEST, 0, (LPARAM)&pt), (LPARAM)&b);
+			s_pressCmd = b.idCommand;
+			s_pressState = SendMessage(wnd, TB_GETSTATE, (WPARAM)s_pressCmd, 0);
+			s_pressAt = WndMain_MouseAlong();
+			s_pressed = true;
+		}
+	}
+	if (msg == WM_LBUTTONUP || (msg == WM_MOUSEMOVE && !(wParam & MK_LBUTTON)))
+		s_pressed = false;
+	if (msg == WM_MOUSEMOVE && s_pressed)
+	{
+		if (abs(WndMain_MouseAlong() - s_pressAt) >= PAN_START)
+		{	// moving the toolbar, not a click: the icon is let go outside of it, which does nothing
+			s_pressed = false;
+			DefSubclassProc(wnd, WM_LBUTTONUP, 0, MAKELPARAM(-100, -100));
+			SendMessage(wnd, TB_SETSTATE, (WPARAM)s_pressCmd, MAKELPARAM(s_pressState & ~TBSTATE_PRESSED, 0));	// an on/off icon can come out flipped
+			WndMain_StartPan();
+			return 0;
+		}
 	}
 	if (msg == WM_RBUTTONUP || msg == WM_CONTEXTMENU)
 	{	// a right click beside the buttons is a right click on the toolbars
@@ -482,6 +772,20 @@ static LRESULT CALLBACK WndMain_ToolbarProc(HWND wnd, UINT msg, WPARAM wParam, L
 			if (!SendMessage(wnd, TB_GETBUTTON, (WPARAM)i, (LPARAM)&b) || !(b.fsStyle & TBSTYLE_SEP) || (b.fsState & TBSTATE_HIDDEN))
 				continue;
 			RECT r;
+			if (s_vertical)
+			{
+				RECT above, below;
+				if (!SendMessage(wnd, TB_GETITEMRECT, (WPARAM)(i - 1), (LPARAM)&above) || !SendMessage(wnd, TB_GETITEMRECT, (WPARAM)(i + 1), (LPARAM)&below))
+					continue;
+				GetClientRect(wnd, &r);
+				r.top = above.bottom;
+				r.bottom = below.top;
+				Theme::Fill(dc, r, Theme::Panel);
+				const int y = (r.top + r.bottom) / 2;
+				RECT line = { r.left + 3, y, r.right - 3, y + 1 };
+				Theme::Fill(dc, line, Theme::Edge);
+				continue;
+			}
 			if (!SendMessage(wnd, TB_GETITEMRECT, (WPARAM)i, (LPARAM)&r))
 				continue;
 			Theme::Fill(dc, r, Theme::Panel);
@@ -703,8 +1007,9 @@ void WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst)
 	{	// 14: the selection sets' name box, as tall as the buttons beside it
 		hostBand_t band = {};
 		band.id = tb++;
-		band.height = s_bands.empty() ? 30 : s_bands[0].height;
-		band.tb = SelSets::CreateBox(hwndRB, hInst, band.height, band.width);
+		band.height = band.heightV = s_bands.empty() ? 30 : s_bands[0].height;
+		band.widthV = s_bands.empty() ? 31 : LOWORD(SendMessage(s_bands[0].tb, TB_GETBUTTONSIZE, 0, 0));
+		band.tb = SelSets::CreateBox(hwndRB, hInst, band.widthV, band.height, band.width);
 		g_hwndToolbar[band.id] = band.tb;
 		s_bands.push_back(band);
 	}

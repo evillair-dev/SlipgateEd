@@ -101,6 +101,8 @@ void	WndMain_UpdateGridStatusBar();
 void	WndMain_CreateStatusBar(HWND hWnd);
 
 // WndMain_Toolbar
+enum { TOOLBAR_TOP, TOOLBAR_BOTTOM, TOOLBAR_LEFT, TOOLBAR_RIGHT };	// qecfgUI_t::ToolbarPos
+int		WndMain_ToolbarPos();	// the preference, always one of the four
 void	WndMain_CreateReBar(HWND hWnd, HINSTANCE hInst);
 void	WndMain_SaveRebarPositions();
 void	WndMain_RedrawRebar();
@@ -114,6 +116,10 @@ class WndMain {	// sooon
 };
 
 void WndMain_PanelsTopmost(bool on);
+int  WndMain_StatusHeight();	// 0 while the status bar is off
+RECT WndMain_DockAreaScreen();	// what the toolbar and status bar leave for the views, on the screen
+void WndMain_ToolbarMoved();	// the toolbar changed sides, or the status bar came or went: lay everything out again
+bool WndMain_ToolbarTakesWheel(HWND under);	// the toolbar is too long for its side and the mouse is over it
 void WndMain_UpdatePanelButtons();
 void WndMain_PanelDockChanged();	// Preferences > Docked panels
 bool WndMain_SeveralViews();
