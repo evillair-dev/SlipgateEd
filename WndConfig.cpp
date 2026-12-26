@@ -4,6 +4,7 @@
 
 #include "pre.h"
 #include "qe3.h"
+#include "QuickLight.h"
 #include "map.h"
 #include "WndConfig.h"
 #include "Mods.h"
@@ -805,8 +806,6 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_CONTRASTVAL	4944
 #define IDC_PREF_FONTSIZE	4945	// UI font size slider: 11-18 px, applies after a restart
 #define IDC_PREF_FONTSIZEVAL	4946
-#define IDC_PREF_SKYAMB	4947	// sky ambient slider: 0-10 = 0-100%
-#define IDC_PREF_SKYAMBVAL	4948
 #define IDC_PB_TOOLS	4960	// the Build section of the Project page (stored in sge_build.ini, same as the Build Settings window)
 #define IDC_PB_TOOLS_BTN	4961
 #define IDC_PB_GAME	4962
@@ -818,8 +817,6 @@ static int g_prefH = PREF_H;	// actual client height, set by Pref_FitHeight
 #define IDC_PREF_PANELSDOCKED	4953	// off: the panels float together in one window
 #define IDC_PREF_TBALIGN	4951	// toolbar alignment: Left, Center, Right (Top, Center, Bottom on the sides)
 #define IDC_PREF_TBPOS	4994	// toolbar position: Top, Bottom, Left, Right
-#define IDC_PREF_QBLEND	4955	// quick light blend slider: 0-10 = 0-100%
-#define IDC_PREF_QBLENDVAL	4956
 #define IDC_PREF_TOOLALPHA	4957	// tool brush opacity slider: 1-10 = 10-100%
 #define IDC_PREF_TOOLALPHAVAL	4958
 #define IDC_PREF_SHADOWS	4933	// light preview shadows: Off, Low, High
@@ -1592,9 +1589,6 @@ static void Pref_LayoutUI(HWND p)
 		slider(0, "Light Preview", IDC_PREF_LIGHT, IDC_PREF_LIGHTVAL, 0, 10, 2, true);
 		slider(1, "Contrast", IDC_PREF_CONTRAST, IDC_PREF_CONTRASTVAL, 0, 10, 2, true);
 		L.Next(rowPitch);
-		slider(0, "Sky Ambient", IDC_PREF_SKYAMB, IDC_PREF_SKYAMBVAL, 0, 10, 2, true);
-		slider(1, ".LIT Preview Blend", IDC_PREF_QBLEND, IDC_PREF_QBLENDVAL, 0, 10, 2, true);
-		L.Next(rowPitch);
 	}
 
 	g_uiSplitY = L.y;	// everything from here down is the Display tab
@@ -1699,8 +1693,6 @@ static void Pref_LayoutUI(HWND p)
 		{ IDC_PREF_FOG, "How far the 3D view fogs out. Fog is switched on in View > Toggle > Fog." },
 		{ IDC_PREF_LIGHTAUTO, "At startup, a software renderer or a slow first few lit frames (under ~16 fps) switch Live Lighting off, with a note in the console. F5 turns it back on." },
 		{ IDC_PREF_ENHANCED, "Shows the light preview, shadows and contrast below in the 3D view. Off gives the plain viewport lighting. It always starts off when the editor opens; turn it on here or with F5. Same as the toolbar button in the Toggle Band and View > Toggle > Live Lighting." },
-		{ IDC_PREF_QBLEND, ".LIT Preview (the compiled lightmaps) against Live Lighting. 0% shows the lightmaps only, 100% Live Lighting only, in between mixes them. Faces edited since the compile always use Live Lighting when it is on." },
-		{ IDC_PREF_SKYAMB, "Extra flat light from the map's _sunlight, _sunlight2 and _minlight keys. 30% is the normal amount." },
 		{ IDC_PREF_CONTRAST, "Darkens the areas no light reaches. Only available while Light Preview is on." },
 		{ IDC_PREF_LIGHT, "Preview lighting from light entities in the 3D view. Off turns it off." },
 		{ IDC_PREF_TOOLALPHA, "How solid clip, hint, trigger and skip brushes look in the 3D view, textured and Gray Box. Water, slime and lava are not affected." },
@@ -2080,16 +2072,9 @@ static void Pref_UpdateSliderValues()
 
 	const bool enhanced = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ENHANCED, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SHADE), enhanced);
-	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SKYAMB), enhanced);
-	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10);
-	SetDlgItemTextA(hwndCfgUI, IDC_PREF_SKYAMBVAL, sz);
-	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_SKYAMB), NULL, FALSE);
 	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TOOLALPHA, TBM_GETPOS, 0, 0) * 10);
 	SetDlgItemTextA(hwndCfgUI, IDC_PREF_TOOLALPHAVAL, sz);
 	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_TOOLALPHA), NULL, FALSE);
-	sprintf(sz, "%d%%", (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_GETPOS, 0, 0) * 10);
-	SetDlgItemTextA(hwndCfgUI, IDC_PREF_QBLENDVAL, sz);
-	InvalidateRect(GetDlgItem(hwndCfgUI, IDC_PREF_QBLEND), NULL, FALSE);
 	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_LIGHT), enhanced);	// all of these only count while Enhanced 3D Lighting is on
 	EnableWindow(GetDlgItem(hwndCfgUI, IDC_PREF_SHADOWS), enhanced);
 	{	// contrast belongs to the light preview: greyed while that is off
@@ -2257,8 +2242,6 @@ void WndCfg_UIToWnd(const qecfgUI_t &ui)
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANIMTEX, BM_SETCHECK, Textures::animate ? BST_CHECKED : BST_UNCHECKED, 0);	// View > Toggle, not in the settings file
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANIMMODELS, BM_SETCHECK, g_bAnimModels ? BST_CHECKED : BST_UNCHECKED, 0);
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_BOXES, BM_SETCHECK, g_bBoxEntities ? BST_CHECKED : BST_UNCHECKED, 0);
-	SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_SETPOS, TRUE, min(max(0, (ui.SkyAmbient + 5) / 10), 10));
-	SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_SETPOS, TRUE, min(max(0, (ui.QuickBlend + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_TOOLALPHA, TBM_SETPOS, TRUE, min(max(1, (ui.ToolOpacity + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_CONTRAST, TBM_SETPOS, TRUE, min(max(0, (ui.Contrast + 5) / 10), 10));
 	SendDlgItemMessage(hwndCfgUI, IDC_PREF_MSAA, CB_SETCURSEL, ui.Antialiasing >= 8 ? 3 : ui.Antialiasing >= 4 ? 2 : ui.Antialiasing >= 2 ? 1 : 0, 0);
@@ -2420,8 +2403,6 @@ void WndCfg_WndToConfigUI(qecfgUI_t &cfgUI)
 	cfgUI.SelOutline = SendDlgItemMessage(hwndCfgUI, IDC_PREF_SELOUTLINE, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.SizeInfoColors = SendDlgItemMessage(hwndCfgUI, IDC_PREF_SIZECOLORS, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	cfgUI.LightAutoOff = SendDlgItemMessage(hwndCfgUI, IDC_PREF_LIGHTAUTO, BM_GETCHECK, 0, 0) == BST_CHECKED;
-	cfgUI.SkyAmbient = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_SKYAMB, TBM_GETPOS, 0, 0) * 10;
-	cfgUI.QuickBlend = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_QBLEND, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.ToolOpacity = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_TOOLALPHA, TBM_GETPOS, 0, 0) * 10;
 	cfgUI.Contrast = (int)SendDlgItemMessage(hwndCfgUI, IDC_PREF_CONTRAST, TBM_GETPOS, 0, 0) * 10;
 	{
@@ -2707,6 +2688,8 @@ void WndCfg_ApplyToConfig(cfgContext_t cfgCtx)
 	const bool reframe = cfgCtx.cfgUI.ActiveViewFrame != g_cfgUI.ActiveViewFrame;
 	const bool redock = cfgCtx.cfgUI.PanelsDocked != g_cfgUI.PanelsDocked;
 	g_cfgUI = cfgCtx.cfgUI;
+	if (enhChanged && g_cfgUI.EnhancedLighting)
+		QuickLight::enabled = false;	// the two lightings exclude each other
 	if (hwndCfgUI && GetDlgItem(hwndCfgUI, IDC_PREF_ANIMTEX))
 	{	// the View > Toggle switches on this page (registry, not the settings file)
 		bool tex = SendDlgItemMessage(hwndCfgUI, IDC_PREF_ANIMTEX, BM_GETCHECK, 0, 0) == BST_CHECKED;
@@ -2870,7 +2853,7 @@ INT_PTR CALLBACK ConfigSubDlgProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM
 			return TRUE;
 		}
 		if ((HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_ANISO) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOV) ||
-			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOG) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CONTRAST) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SKYAMB) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_QBLEND) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_TOOLALPHA) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FONTSIZE) ||
+			(HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_SHADE) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FOG) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_LIGHT) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_CONTRAST) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_TOOLALPHA) || (HWND)lParam == GetDlgItem(hwndDlg, IDC_PREF_FONTSIZE) ||
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_GAMMA) || 
 			(HWND)lParam == GetDlgItem(hwndDlg, IDC_SLIDER_BRIGHTNESS))
 		{

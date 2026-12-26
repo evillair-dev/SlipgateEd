@@ -13,7 +13,7 @@ Website: https://evillair.net/SlipgateEd/
 ## Key features
 
 ### 3D viewport and rendering
-- **Real-time lighting:** Live Lighting (F5) with optional shadows, light radius spheres, surface lights, sky lights and colored lights, plus .LIT Preview (F6) to show the compiler's lightmaps. Drag lights directly in the 3D view.
+- **Real-time lighting:** Live Lighting (F5) with optional shadows, light radius spheres, surface lights, sun and sky light with shadows, and colored lights, plus .LIT Preview (F6) to show the compiler's lightmaps, with the moving sky or the map's skybox. Drag lights directly in the 3D view.
 - **Animated entity models** in the camera view, with an animation picker.
 - **Visual modes and overlays:** TrenchBroom-style face grid, GrayBox blockout mode, Game View (hides editor overlays), monster hulls with facing arrows and sight cones, entity path helper ghosts.
 - **Rendering options:** texture filtering presets (Pixelated, Retro, Smooth, Smooth + Mipmaps), anisotropic filtering, MSAA, FOV, distance fog, animated liquids and skies, alpha for fence textures.

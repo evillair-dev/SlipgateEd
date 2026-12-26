@@ -18,8 +18,6 @@ struct qecfgUI_t
 	int		EnhancedLighting;	// the toolbar toggle: the light preview, shadows and contrast only apply while on
 	int		UIFontSize;		// pixel height of the UI font (needs a restart)
 	int		ToolOpacity;	// 3D view: opacity of clip, hint, trigger and skip brushes, percent (textured and Gray Box)
-	int		QuickBlend;		// Quick Light: 0 = lightmaps only, 100 = the enhanced lighting only, percent
-	int		SkyAmbient;		// extra flat light from the map's sky keys, percent (30 = default)
 	int		Contrast;		// light preview: how much the areas no light reaches are darkened, percent
 	int		LightShadows;	// light preview shadows: 0 off, 1 low (per face), 2 high (per corner)
 	int		LightPreview;	// 3D light entity preview strength, percent: 0 = off

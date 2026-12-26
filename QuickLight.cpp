@@ -14,6 +14,7 @@
 #include "Log.h"
 #include "BuildDlg.h"
 #include "QuickLight.h"
+#include "Sky.h"
 #include "LightStyle.h"
 
 #include <atomic>
@@ -518,6 +519,16 @@ namespace QuickLight
 
 	bool Loaded() { return loaded; }
 
+	static void SwitchOn()
+	{
+		enabled = true;
+		if (g_cfgUI.EnhancedLighting)
+		{	// the two lightings exclude each other
+			g_cfgUI.EnhancedLighting = 0;
+			g_qeconfig.Save();
+		}
+	}
+
 	void Toggle()
 	{
 		if (!loaded)
@@ -525,7 +536,12 @@ namespace QuickLight
 			Run();
 			return;
 		}
-		enabled = !enabled;
+		if (enabled)
+			enabled = false;
+		else
+			SwitchOn();
+		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		WndMain_UpdateToggleBand();
 		WndMain_UpdateWindows(W_CAMERA);
 	}
 
@@ -599,7 +615,8 @@ namespace QuickLight
 		{
 			const double now = Sys_DoubleTime();
 			Log::PrintColor(_S(".LIT Preview built in %2 s (compile %2 s, load %2 s)\n") << (now - runStart) << compileTime << (now - loadStart), Log::GoodColor);
-			enabled = true;
+			SwitchOn();
+			Sky::Reload();
 			WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 			WndMain_UpdateToggleBand();
 			WndMain_Status(".LIT Preview: done", 0);
@@ -643,23 +660,14 @@ namespace QuickLight
 				p.rgb.shrink_to_fit();
 			}
 
-		const float blend = std::min(1.0f, std::max(0.0f, g_cfgUI.QuickBlend * 0.01f));
-		if (blend >= 0.999f)
-			return;	// 100%: the Enhanced lighting only
 		glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_POLYGON_BIT);
 		glDisable(GL_CULL_FACE);
-		if (blend > 0.001f)
-		{	// the lightmaps fade into the face as it is (fake shading, and the Enhanced light drawn after)
-			glEnable(GL_BLEND);
-			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-		}
-		else
-			glDisable(GL_BLEND);
+		glDisable(GL_BLEND);
 		glEnable(GL_DEPTH_TEST);
 		glDepthFunc(GL_LEQUAL);
 		glEnable(GL_POLYGON_OFFSET_FILL);
 		glPolygonOffset(-1.0f, -1.0f);
-		glColor4f(1, 1, 1, 1.0f - blend);
+		glColor4f(1, 1, 1, 1);
 		glActiveTexture(GL_TEXTURE0);
 		glEnable(GL_TEXTURE_2D);
 		glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
@@ -742,7 +750,7 @@ namespace QuickLight
 					for (float left = LightStyle_Scale(sl.style); left > 0.001f; left -= 1.0f)
 					{
 						const float c = std::min(1.0f, left);
-						glColor4f(c, c, c, 1.0f - blend);
+						glColor4f(c, c, c, 1);
 						glBegin(GL_POLYGON);
 						for (size_t i = 0; i < lf->pts.size(); i++)
 						{

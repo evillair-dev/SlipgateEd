@@ -6,6 +6,7 @@
 #include "texdef.h"
 #include "Texture.h"
 #include "TextureView.h"
+#include "palette.h"
 
 
 /*
@@ -29,6 +30,7 @@ Texture::Texture(int w, int h, const std::string& n, vec3 c, const char* texData
 	{
 		const int hw = w / 2;
 		std::vector<char> back((size_t)hw * h * 4), front((size_t)hw * h * 4);
+		const unsigned clear = g_palette.ColorAsInt(0);	// not quite black: the brightness settings lift it
 		for (int y = 0; y < h; y++)
 			for (int x = 0; x < hw; x++)
 			{
@@ -36,10 +38,14 @@ Texture::Texture(int w, int h, const std::string& n, vec3 c, const char* texData
 				const char *b = texData + ((size_t)y * w + hw + x) * 4;
 				memcpy(&front[((size_t)y * hw + x) * 4], f, 4);
 				memcpy(&back[((size_t)y * hw + x) * 4], b, 4);
-				front[((size_t)y * hw + x) * 4 + 3] = (f[0] || f[1] || f[2]) ? (char)255 : 0;	// black is see-through
+				if (!memcmp(f, &clear, 3))
+					memset(&front[((size_t)y * hw + x) * 4], 0, 4);	// colour 0 is see-through
+				else
+					front[((size_t)y * hw + x) * 4 + 3] = (char)255;
 				back[((size_t)y * hw + x) * 4 + 3] = (char)255;
 			}
 		skyBack.Make(hw, h, back.data());
+		skyFront.alpha = true;	// or the clouds would hide the back layer
 		skyFront.Make(hw, h, front.data());
 		sky2 = true;
 	}

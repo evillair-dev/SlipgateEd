@@ -14,6 +14,7 @@
 #include "LightStyle.h"
 #include "Notes.h"
 #include "GhostFx.h"
+#include "Sky.h"
 
 bool g_bBoxEntities = false;	// View > Toggle > Show Entities as Boxes (GrayBox always does)
 bool g_bAnimModels = false;	// View > Toggle > Animate Models
@@ -1113,11 +1114,13 @@ void Brush::Draw ()
 				Brush_GrayEnv(false);	// a real texture: modulated as usual
 		}
 
-		if (g_cfgUI.DrawMode == CD_TEXTURED && face->texdef.Tex()->sky2 && Textures::animate)
+		if (g_cfgUI.DrawMode == CD_TEXTURED && (face->texdef.Tex()->showflags & BFL_SKY))
 		{
 			std::vector<vec3> pts;
 			for (int k = 0; k < w.Count(); k++)
 				pts.push_back(vec3(w[k]->point));
+			if (!owner->IsPoint() && Sky::DrawFace(face->texdef.Tex(), pts))	// .LIT Preview: the sky as in the game
+				continue;
 			const double nrm[3] = { face->plane.normal.x, face->plane.normal.y, face->plane.normal.z };
 			if (Textures::DrawSky(face->texdef.Tex(), nrm, pts, dim))
 				continue;
