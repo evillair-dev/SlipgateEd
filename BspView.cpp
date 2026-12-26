@@ -1363,7 +1363,7 @@ static void DrawFaces(bool lm)
 					t = ft;
 			}
 			if (t)
-				t->glTex.Bind();
+				t->Bind();
 			else
 				glBindTexture(GL_TEXTURE_2D, 0);
 			if (pass == 1)

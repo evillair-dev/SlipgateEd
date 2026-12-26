@@ -907,7 +907,7 @@ static void EntPreview_Box(const vec3 &mn, const vec3 &mx, const vec3 &color, Te
 	if (tex)
 	{
 		glEnable(GL_TEXTURE_2D);
-		tex->glTex.Bind();
+		tex->Bind();
 	}
 	glBegin(GL_QUADS);
 	for (int f = 0; f < 6; f++)

@@ -29,6 +29,7 @@ Website: https://evillair.net/SlipgateEd/
 ### UV, textures and entities
 - **UV gizmo** in the Surface panel, and Find/Replace textures.
 - **Texture browser** with search, usage/group filters, size scaling, automatic wad key syncing and fallback wads.
+- **External textures:** .tga, .png and .jpg images in the `textures` folder are shown in place of the wad textures of the same name.
 - **Full .fgd support:** works with TrenchBroom's Quake.fgd; ships a rewritten Quake.fgd with full key and flag help; live entity preview browser with drag-and-drop; target/targetname dropdowns; color picker.
 
 ### Interface and build pipeline

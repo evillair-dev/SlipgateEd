@@ -31,6 +31,7 @@
 #include "ExtCmd.h"
 #include "Keys.h"
 #include "WndTexList.h"
+#include "TexImages.h"
 
 HWND	g_hwndMain;
 HWND	g_hwndSplash;
@@ -5029,6 +5030,9 @@ void WndMain_Create()
 		size = sizeof(shown);
 		if (Sys_RegistryLoadInfo("FenceAlpha", &shown, &size))
 			g_bFenceAlpha = shown;
+		size = sizeof(shown);
+		if (Sys_RegistryLoadInfo("ExternalTextures", &shown, &size))
+			TexImages::enabled = shown;
 		extern bool g_bGraySelTex;
 		size = sizeof(shown);
 		if (Sys_RegistryLoadInfo("GraySelTex", &shown, &size))

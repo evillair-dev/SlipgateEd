@@ -32,6 +32,7 @@ extern bool g_bGrayLight;
 #include "WndConsole.h"
 #include "Validate.h"
 #include "QuickLight.h"
+#include "TexImages.h"
 #include "EntFilter.h"
 #include "ArrayTool.h"
 #include "Scatter.h"
@@ -533,6 +534,14 @@ LONG WINAPI WndMain_Command(
 		Sys_RegistrySaveInfo("FenceAlpha", &g_bFenceAlpha, sizeof(g_bFenceAlpha));
 		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
 		WndMain_UpdateWindows(W_CAMERA | W_TEXTURE);	// the texture browser cuts fences out too
+		break;
+	case ID_VIEW_TEXIMAGES:
+		TexImages::enabled = !TexImages::enabled;
+		if (TexImages::enabled)
+			TexImages::Rescan();
+		Sys_RegistrySaveInfo("ExternalTextures", &TexImages::enabled, sizeof(TexImages::enabled));
+		WndMain_UpdateMenuFilters(GetMenu(g_hwndMain));
+		WndMain_UpdateWindows(W_CAMERA | W_TEXTURE | W_SURF);
 		break;
 	case ID_VIEW_GRAYLIGHT:
 		g_bGrayLight = !g_bGrayLight;
@@ -1346,6 +1355,7 @@ void WndMain_UpdateMenu ()
 	WndMain_CheckMenuItem(hMenu, ID_GRID_FACES,			g_bShowFaceGrid);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_HIDEOCCLUDED, g_cfgUI.HideOccluded);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_FENCEALPHA,	g_bFenceAlpha);
+	WndMain_CheckMenuItem(hMenu, ID_VIEW_TEXIMAGES,		TexImages::enabled);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_GRAYSELTEX,	g_bGraySelTex);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_GRAYLIGHT,	g_bGrayLight);
 	WndMain_CheckMenuItem(hMenu, ID_VIEW_TOGGLE_XY,	IsWindowVisible(g_hwndGrid[0]));

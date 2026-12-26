@@ -10,6 +10,8 @@ license. Their copyright notices and license texts are reproduced in full.
   Dear ImGui 1.93.1 (docking)    imgui/ (built into the exe)  MIT
   stb_truetype / stb_rectpack /  imgui/imstb_*.h              MIT or Public Domain
     stb_textedit (ImGui copies)                               (Unlicense)
+  stb_image 2.34                 stb_image.h                  MIT or Public Domain
+                                                              (Unlicense)
   gl3w-based OpenGL loader       imgui/imgui_impl_opengl3_    Public Domain
                                    loader.h                   (Unlicense)
   GLEW                           glew32.dll (via vcpkg)       Modified BSD + MIT

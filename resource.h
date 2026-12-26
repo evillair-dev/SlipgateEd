@@ -260,6 +260,7 @@
 #define ID_HELP_UPDATE_STARTUP          41151
 #define ID_HELP_ERICWDOCS               41152
 #define ID_HELP_GITHUB                  41153
+#define ID_VIEW_TEXIMAGES               41154
 #define ID_SELECTION_SIMILAR_TEX        41140
 #define ID_SELECTION_SIMILAR_FACING     41141
 #define ID_SELECTION_SIMILAR_SIZE       41142

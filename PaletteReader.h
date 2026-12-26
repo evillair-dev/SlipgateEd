@@ -11,8 +11,6 @@ public:
 	bool Load(const std::string& f);
     void LoadDefault();
 	void GenerateErrorPalette();
-
-private:
 	void GenerateGammaTable(byte* table);
 };
 

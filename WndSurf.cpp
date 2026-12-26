@@ -1328,7 +1328,7 @@ static void WndSurf_UVRender(int w, int h)
 
 		// the texture tiled over the whole view, dimmed, then the face at full brightness
 		glEnable(GL_TEXTURE_2D);
-		tex->glTex.Bind();
+		tex->Bind();
 		glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
 		const double corner[4][2] = { { cx - hw, cy - hh }, { cx + hw, cy - hh }, { cx + hw, cy + hh }, { cx - hw, cy + hh } };
 		double umin = 1e30, umax = -1e30, vmin = 1e30, vmax = -1e30;

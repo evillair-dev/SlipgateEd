@@ -123,7 +123,7 @@ void TexBrowserRenderer::Draw()
 
 			// Draw the texture
 			glColor3f(1, 1, 1);
-			Textures::Frame(thumb->tex, true)->glTex.Bind();
+			Textures::Frame(thumb->tex, true)->Bind();
 			extern bool g_bFenceAlpha;	// View > Show Alpha Transparency, same cutout as the 3D view
 			const bool fence = g_bFenceAlpha && !thumb->tex->name.empty() && thumb->tex->name[0] == '{';
 			if (fence)

@@ -7,6 +7,7 @@
 #include "Texture.h"
 #include "TextureView.h"
 #include "palette.h"
+#include "TexImages.h"
 
 
 /*
@@ -49,6 +50,14 @@ Texture::Texture(int w, int h, const std::string& n, vec3 c, const char* texData
 		skyFront.Make(hw, h, front.data());
 		sky2 = true;
 	}
+}
+
+void Texture::Bind()
+{
+	if (TexImages::enabled && glGenerateMipmap && (imageStamp == TexImages::stamp || TexImages::Resolve(this)) && image)
+		image->Bind();
+	else
+		glTex.Bind();
 }
 
 void Texture::Use()

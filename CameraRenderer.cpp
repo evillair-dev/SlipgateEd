@@ -25,6 +25,7 @@
 #include "WndMain.h"
 #include "QuickLight.h"
 #include "Sky.h"
+#include "TexImages.h"
 #include "LightStyle.h"
 #include "SunLight.h"
 #include "Terrain.h"
@@ -930,7 +931,7 @@ void CameraRenderer::DrawLightPass(Brush *pList)
 			{
 				if (tex != bound)
 				{
-					Textures::Frame(tex)->glTex.Bind();
+					Textures::Frame(tex)->Bind();
 					bound = tex;
 				}
 			}
@@ -2358,6 +2359,7 @@ void CameraRenderer::Draw()
 	}
 	// <---sikk
 
+	TexImages::Check();
 	Sky::BeginFrame(matProj, cv.GetOrigin(), cv.GetWidth(), cv.GetHeight());
 	DrawActive();
 	QuickLight::BeginFrame();

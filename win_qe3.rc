@@ -129,6 +129,7 @@ BEGIN
             MENUITEM "Show Grid on &Faces\tShift+G",  ID_VIEW_SHOWFACEGRID, CHECKED
             MENUITEM "Hide Hidden Handles in &Vertex Mode\tCtrl+Alt+H", ID_VIEW_HIDEOCCLUDED, CHECKED
             MENUITEM "Show Alpha Trans&parency",    ID_VIEW_FENCEALPHA, CHECKED
+            MENUITEM "Show &External Textures",     ID_VIEW_TEXIMAGES, CHECKED
             MENUITEM "Gray Box: Te&xture on Selection", ID_VIEW_GRAYSELTEX, CHECKED
             MENUITEM "Gray Box: Live &Lighting", ID_VIEW_GRAYLIGHT
             MENUITEM "Show C&oordinates",           ID_VIEW_SHOWCOORDINATES, CHECKED

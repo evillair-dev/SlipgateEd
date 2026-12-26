@@ -2,6 +2,7 @@
 
 #include "mathlib.h"
 #include "GLTexture.h"
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,9 @@ public:
 	std::string	name;		// must remain limited to the WAD2 spec (16)
 	int			width, height;
 	GLTexture	glTex;		// gl bind
+	std::unique_ptr<GLTexture>	image;	// shown instead: an image from the textures folder (TexImages.h)
+	unsigned	imageStamp = 0;
+	void		Bind();			// what the views show: the image if there is one, else glTex
 	vec3		color;			// for flat shade mode
 	bool		used;			// true = is present on the level
 	unsigned	showflags;

@@ -704,7 +704,7 @@ namespace QuickLight
 				}
 				face->qlDrawn = frame;
 				glActiveTexture(GL_TEXTURE0);
-				Textures::Frame(face->texdef.Tex())->glTex.Bind();
+				Textures::Frame(face->texdef.Tex())->Bind();
 				int boundPage = -1;
 				for (int k = 0; k < face->qlCount; k++)
 				{
@@ -741,7 +741,7 @@ namespace QuickLight
 			for (const LFace *lf : animated)
 			{
 				glActiveTexture(GL_TEXTURE0);
-				Textures::Frame(lf->face->texdef.Tex())->glTex.Bind();
+				Textures::Frame(lf->face->texdef.Tex())->Bind();
 				glActiveTexture(GL_TEXTURE1);
 				for (const StyleLayer &sl : lf->animated)
 				{

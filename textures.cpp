@@ -11,6 +11,7 @@
 #include "IO.h"
 #include "PaletteReader.h"
 #include "Texture.h"
+#include "TexImages.h"
 #include "TextureGroup.h"
 #include "Textures.h"
 #include "Map.h"
@@ -990,6 +991,7 @@ Textures::MenuReloadAll
 void Textures::MenuReloadAll()
 {	// "Reset wads": back to the worldspawn's wads (plus the fallback), read fresh;
 	// wads opened just for browsing go, unless the map uses one of their textures
+	TexImages::Rescan();
 	std::string key = g_map.world ? g_map.world->GetKeyValue("wad") : std::string();
 	std::vector<std::string> keep;
 	if (!g_project.fallbackWad.empty())
@@ -1049,6 +1051,7 @@ Textures::MenuReloadGroup
 */
 void Textures::MenuReloadGroup(TextureGroup* tg)
 {
+	TexImages::Rescan();
 	if (tg && tg->fromBsp)
 	{
 		std::string path = tg->name;
@@ -1370,6 +1373,11 @@ void Textures::SetTextureMode(const int mode)
 	{
 		tmIt->second->glTex.Bind();
 		tmIt->second->glTex.SetMode(mode);
+		if (tmIt->second->image)
+		{
+			tmIt->second->image->Bind();
+			tmIt->second->image->SetMode(mode);
+		}
 	}
 
 	// select the default texture

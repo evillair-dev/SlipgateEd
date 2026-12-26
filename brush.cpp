@@ -1101,7 +1101,7 @@ void Brush::Draw ()
 		{
 			// set the texture for this face
 			tprev = face->texdef.Tex();
-			Textures::Frame(tprev)->glTex.Bind();
+			Textures::Frame(tprev)->Bind();
 			extern bool g_bFenceAlpha;
 			if (g_bFenceAlpha && !tprev->name.empty() && tprev->name[0] == '{')
 			{	// fence texture: cut out the see-through texels
