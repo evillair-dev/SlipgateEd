@@ -25,6 +25,7 @@
 #include <string>
 #include <algorithm>
 
+extern bool g_bFenceAlpha;	// CameraRenderer.cpp: View > Show Alpha Transparency
 extern bool g_bAnimModelsDrawn;	// brush.cpp: keeps the redraw timer repainting the camera
 
 namespace QuickLight
@@ -638,6 +639,17 @@ namespace QuickLight
 	int staleFaces = 0;
 	unsigned staleSince = 0;
 
+	// binds the face's texture; a '{' texture is cut out as in the normal view (View > Show Alpha Transparency)
+	static void BindFace(Face *face)
+	{
+		Texture *tex = face->texdef.Tex();
+		Textures::Frame(tex)->Bind();
+		if (g_bFenceAlpha && !tex->name.empty() && tex->name[0] == '{')
+			glEnable(GL_ALPHA_TEST);
+		else
+			glDisable(GL_ALPHA_TEST);
+	}
+
 	void DrawPass(Brush *list, const glm::vec3 &eye)
 	{
 		if (!loaded || !enabled || !glActiveTexture)
@@ -665,6 +677,7 @@ namespace QuickLight
 		glDisable(GL_BLEND);
 		glEnable(GL_DEPTH_TEST);
 		glDepthFunc(GL_LEQUAL);
+		glAlphaFunc(GL_GREATER, 0.5f);	// BindFace switches the test on for fence textures
 		glEnable(GL_POLYGON_OFFSET_FILL);
 		glPolygonOffset(-1.0f, -1.0f);
 		glColor4f(1, 1, 1, 1);
@@ -704,7 +717,7 @@ namespace QuickLight
 				}
 				face->qlDrawn = frame;
 				glActiveTexture(GL_TEXTURE0);
-				Textures::Frame(face->texdef.Tex())->Bind();
+				BindFace(face);
 				int boundPage = -1;
 				for (int k = 0; k < face->qlCount; k++)
 				{
@@ -741,7 +754,7 @@ namespace QuickLight
 			for (const LFace *lf : animated)
 			{
 				glActiveTexture(GL_TEXTURE0);
-				Textures::Frame(lf->face->texdef.Tex())->Bind();
+				BindFace(lf->face);
 				glActiveTexture(GL_TEXTURE1);
 				for (const StyleLayer &sl : lf->animated)
 				{
