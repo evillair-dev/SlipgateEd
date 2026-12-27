@@ -1426,6 +1426,7 @@ static const KeyRow s_keyRows[] =
 	{ nullptr, "Rotate 1", { K_TEXROT1, K_TEXROTM1 } },
 	{ nullptr, "Rotate 15", { K_TEXROT15, K_TEXROTM15 } },
 	{ nullptr, "Find / replace textures", { ID_TEXTURES_REPLACEALL } },
+	{ nullptr, "Auto Skip outside faces (camera inside the map)", { ID_TEXTURES_AUTOSKIP } },
 	{ "Leaks" },
 	{ nullptr, "Next / previous leak point", { ID_MISC_NEXTLEAKSPOT, ID_MISC_PREVIOUSLEAKSPOT } },
 };

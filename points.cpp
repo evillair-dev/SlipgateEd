@@ -15,6 +15,7 @@
 
 static vec3		s_pointvecs[MAX_POINTFILE];
 static int		s_num_points, s_check_point;
+static bool		s_shown;	// the line came from Pointfile_Show
 
 /*
 ==================
@@ -154,6 +155,7 @@ bool Pointfile_Check ()
 		Log::Print("The pointfile is empty.\n");
 		return false;
 	}
+	s_shown = false;
 	g_qeglobals.d_nPointfileDisplayList = 1;	// only says "a line is loaded": it is drawn point by point, so every view can
 	s_check_point = 0;
 	Pointfile_Next();
@@ -195,5 +197,28 @@ void Pointfile_Clear ()
 	g_qeglobals.d_nPointfileDisplayList = 0;
 	s_num_points = 0;
 
+	WndMain_UpdateWindows(W_SCENE);
+}
+
+/*
+==================
+Pointfile_Show
+==================
+*/
+void Pointfile_Show (const std::vector<dvec3> &line)
+{
+	if (line.size() < 2)
+	{
+		if (s_shown)
+			Pointfile_Clear();
+		return;
+	}
+	s_num_points = 0;
+	for (const dvec3 &p : line)
+		if (s_num_points < MAX_POINTFILE)
+			s_pointvecs[s_num_points++] = vec3(p);
+	s_check_point = 0;
+	s_shown = true;
+	g_qeglobals.d_nPointfileDisplayList = 1;
 	WndMain_UpdateWindows(W_SCENE);
 }

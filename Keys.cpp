@@ -37,7 +37,7 @@ namespace Keys
 		// app-wide (these were the accelerator table in win_qe3.rc)
 		{ ID_VIEW_LIGHTPREVIEW,				VK_F5,			0,		0,	APP },
 		{ ID_FILE_QUICKLIGHT,				VK_F6,			0,		0,	APP },
-	//	{ ID_TEXTURES_AUTOSKIP,				VK_F7,			0,		0,	APP },	// hidden for now
+		{ ID_TEXTURES_AUTOSKIP,				VK_F7,			0,		0,	APP },
 		{ ID_MISC_COMPILEONLY,				VK_F10,			0,		0,	APP },
 		{ ID_MISC_BUILD,					VK_F9,			0,		0,	APP },
 		{ ID_MISC_BUILDSETTINGS,			VK_F9,			S,		0,	APP },

@@ -46,7 +46,7 @@ void	MakeIcosahedron(int detail);	// geodesic sphere, each triangle split in 4 '
 void	UpdateConvertMenu(HMENU menu);	// greys and checks the Convert To items
 void	ConvertTexture(const char *name);	// toggles a tool texture ("clip"...) on the selected faces, else the selected brushes
 void	ConvertEntity(const char *classname);	// toggles the selected brushes between one func_detail / func_group and normal; "worldspawn" = normal, from any class
-void	AutoSkip();				// skip texture on the selection's faces other world brushes hide
+void	AutoSkip();				// skip texture on the faces that can't be seen from inside the map
 
 }
 

@@ -14,6 +14,8 @@ namespace Log
 	const unsigned long AccentColor = 0x0A8DFF;	// the theme orange (Theme::Accent): headers
 	const unsigned long DimColor = 0x8C8C8C;		// gray: detail lines
 
+	const unsigned long SkipColor = 0xDA78E6;		// the skip icon's purple
+
 	void Print(const char* msg);
 	void PrintColor(const char* msg, unsigned long color);
 	void Warning(const char* msg);

@@ -343,8 +343,8 @@ BEGIN
         MENUITEM "&Surface Inspector...\tS",    ID_TEXTURES_INSPECTOR
         MENUITEM "Texture &Lock\tShift+L",      ID_TEXTURES_LOCK
         MENUITEM "Texture &Vertex Lock",        ID_TEXTURES_VERTEXLOCK
-//        MENUITEM "&Auto Skip Selected\tF7",     ID_TEXTURES_AUTOSKIP	// hidden for now (misses some floors)
         MENUITEM "&Find / Replace...\tCtrl+R",  ID_TEXTURES_REPLACEALL
+        MENUITEM "&Auto Skip Outside Faces\tF7", ID_TEXTURES_AUTOSKIP
         POPUP "Selec&t"
         BEGIN
             MENUITEM "&Matching Textures\tCtrl+T", ID_SELECTION_SELECTMATCHINGTEXTURES
@@ -1546,7 +1546,7 @@ BEGIN
     ID_BRUSH_ROCK           "Turn the selected brush into a random rock"
     ID_BRUSH_ICOSAHEDRON    "Turn the selected brush into a geodesic sphere (icosahedron)"
     ID_TEXTURES_VERTEXLOCK  "Keep textures stuck to the faces while moving vertices and edges"
-    ID_TEXTURES_AUTOSKIP    "Put the skip texture on the selected faces that other brushes completely hide (F7)"
+    ID_TEXTURES_AUTOSKIP    "Put the skip texture on faces nobody can see from inside the map: the selection, or the whole map. Fly the camera inside first (F7)"
     ID_VIEW_CUBICCLIP       "Cubic Clip the Camera View (Ctrl+\\)"
     ID_VIEW_CUBICCLIPNEARER "Cubic Clip Nearer (Ctrl+[)"
 END

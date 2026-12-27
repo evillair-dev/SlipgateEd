@@ -17,6 +17,7 @@ bool Pointfile_Exists ();	// quiet: is there a .pts for this map
 bool Pointfile_Check ();	// sikk - return value used for Test Map after BSP
 void Pointfile_Draw ();
 void Pointfile_Clear ();
+void Pointfile_Show (const std::vector<dvec3> &line);	// a leak line that isn't from a file (Auto Skip). empty clears the last one
 //void Pointfile_Load ();	// unused
 
 #endif

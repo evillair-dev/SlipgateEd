@@ -77,6 +77,7 @@ Website: https://evillair.net/SlipgateEd/
 | Group / Ungroup / Rename Group | Ctrl+G / Ctrl+Shift+G / Ctrl+Alt+G |
 | Layers panel | L |
 | Texture Lock | Shift+L |
+| Auto Skip outside faces (camera inside the map) | F7 |
 | Isolate Selection | / |
 | Drop to Floor | Shift+D |
 | Select Connected | Ctrl+Shift+E |

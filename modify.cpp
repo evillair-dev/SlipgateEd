@@ -13,6 +13,10 @@
 #include "ZView.h"
 #include "WndCamera.h"
 #include "Log.h"
+#include "SkipFill.h"
+#include "Notes.h"
+#include "points.h"
+#include "Theme.h"
 
 #include "CmdDelete.h"
 #include "CmdReparentBrush.h"
@@ -1849,46 +1853,24 @@ void Modify::MakeIcosahedron(int detail)
 =============
 Modify::AutoSkip
 
-Puts the skip texture on every face of the selected brushes that can't be seen: a face completely
-covered by other world brushes (touching another face all over, or buried inside other brushes)
+Puts the skip texture on every face that can't be seen from inside the map: fills the open space
+from the camera and from every point entity (rooms only a teleporter leads to), as qbsp does.
+A face with any of that space in front of it stays. The selected faces, else the selected brushes,
+else the whole map. If the fill gets out into the void nothing changes, and the way out is shown
 =============
 */
+Texture *EntDrag_ToolTex(const char *name);	// WndEntity.cpp: finds it in the loaded wads or the wad folder
+
+// the name in the skip icon's color, the rest as normal text
+static void AutoSkip_Say(std::string msg)
+{
+	std::replace(msg.begin(), msg.end(), '\n', ' ');	// one line
+	Log::PrintColor("Auto Skip:", Log::SkipColor);
+	Log::Print((" " + msg + "\n").c_str());
+	WndMain_Status(("Auto Skip: " + msg).c_str(), 0);
+}
+
 namespace {
-typedef std::vector<dvec3> skipPoly_t;
-
-// the part of the polygon on the side of the plane: front (dot > dist) or back (dot <= dist)
-skipPoly_t AutoSkip_Clip(const skipPoly_t &in, const dvec3 n, double dist, bool front)
-{
-	const double eps = 0.1;	// loaded maps' planes can be a little off (float points)
-	skipPoly_t out;
-	const size_t c = in.size();
-	for (size_t i = 0; i < c; i++)
-	{
-		const dvec3 &a = in[i], &b = in[(i + 1) % c];
-		double da = glm::dot(a, n) - dist, db = glm::dot(b, n) - dist;
-		if (!front) { da = -da; db = -db; }
-		// keep: da > eps for front; for back, everything not clearly in front (on counts as back)
-		const double lim = front ? eps : -eps;
-		bool ina = da > lim, inb = db > lim;
-		if (ina)
-			out.push_back(a);
-		if (ina != inb)
-		{
-			double f = (da - lim) / (da - db);
-			out.push_back(a + (b - a) * f);
-		}
-	}
-	return out;
-}
-
-double AutoSkip_Area(const skipPoly_t &p)
-{
-	dvec3 sum(0);
-	for (size_t i = 1; i + 1 < p.size(); i++)
-		sum += glm::cross(p[i] - p[0], p[i + 1] - p[0]);
-	return glm::length(sum) * 0.5;
-}
-
 bool AutoSkip_Special(const std::string &tex)
 {
 	std::string t = tex;
@@ -1898,32 +1880,27 @@ bool AutoSkip_Special(const std::string &tex)
 		|| t.rfind("sky", 0) == 0 || t == "origin" || t == "nodraw";
 }
 
-// a world brush that hides what is behind it: not liquid, and not a brush made only of clip, skip,
-// hint, trigger and such (a solid brush whose hidden faces are already skip or sky still counts)
-bool AutoSkip_Occluder(Brush *b)
+// a brush that is solid world in the compiled map, so it seals and hides what is behind it. not doors
+// and such, liquids, see-through ones, or brushes made only of clip, skip, hint, trigger
+bool AutoSkip_Solid(Brush *b)
 {
-	if (b->IsFiltered() || b->owner->IsPoint())
+	if (b->owner->IsPoint())
 		return false;
 	if (!b->owner->IsWorld())
 	{	// func_group and func_detail brushes are part of the world when compiled
 		std::string cn = b->owner->GetEntClass()->name;
 		for (char &ch : cn)
 			ch = (char)tolower((unsigned char)ch);
-		if (cn != "func_group" && cn.rfind("func_detail", 0) != 0)
-			return false;
-		if (cn == "func_detail_illusionary")
-			return false;
+		if (cn != "func_group" && cn != "func_detail" && cn != "func_detail_wall")
+			return false;	// (func_detail_fence and _illusionary are see-through)
 	}
 	bool solid = false;
 	for (Face *f = b->faces; f; f = f->fnext)
 	{
 		const std::string &t = f->texdef.Name();
-		if (!t.empty() && t[0] == '*')
-			return false;	// water, slime, lava
-		std::string l = t;
-		for (char &ch : l)
-			ch = (char)tolower((unsigned char)ch);
-		solid |= l.rfind("sky", 0) == 0 || !AutoSkip_Special(t);
+		if (!t.empty() && (t[0] == '*' || t[0] == '{'))
+			return false;
+		solid |= !AutoSkip_Special(t) || !_strnicmp(t.c_str(), "sky", 3);
 	}
 	return solid;
 }
@@ -1931,92 +1908,108 @@ bool AutoSkip_Occluder(Brush *b)
 
 void Modify::AutoSkip()
 {
-	std::vector<Brush*> occluders;
-	for (Brush *b = g_map.brActive.Next(); b != &g_map.brActive; b = b->Next())
-		if (AutoSkip_Occluder(b))
-			occluders.push_back(b);
-	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
-		if (AutoSkip_Occluder(b))
-			occluders.push_back(b);
+	const bool someFaces = Selection::NumFaces() > 0, someBrushes = !someFaces && Selection::HasBrushes();
+	HCURSOR oldCursor = SetCursor(LoadCursor(NULL, IDC_WAIT));
 
-	std::vector<Face*> hidden;
-	int checked = 0;
-	for (Brush *b = g_brSelectedBrushes.Next(); b != &g_brSelectedBrushes; b = b->Next())
-	{
-		if (b->owner->IsPoint())
-			continue;
-		for (Face *f = b->faces; f; f = f->fnext)
+	// the solid brushes, hidden ones and those outside the region too: they are in the map all the same
+	SkipFill fill;
+	std::vector<std::pair<Face*, int>> check;	// the faces to look at, their brush's number in the fill
+	for (Brush *list : { &g_map.brActive, &g_brSelectedBrushes, &g_map.brRegioned })
+		for (Brush *b = list->Next(); b != list; b = b->Next())
 		{
-			if (!f->HasWinding() || AutoSkip_Special(f->texdef.Name()))
+			if (!AutoSkip_Solid(b))
 				continue;
-			checked++;
-			Winding &w = f->GetWinding();
-			skipPoly_t poly;
-			vec3 fmins(99999), fmaxs(-99999);
-			for (int i = 0; i < w.Count(); i++)
+			std::vector<dvec3> normals;
+			std::vector<double> dists;
+			for (Face *f = b->faces; f; f = f->fnext)
 			{
-				poly.push_back(dvec3(w[i]->point));
-				fmins = glm::min(fmins, w[i]->point);
-				fmaxs = glm::max(fmaxs, w[i]->point);
+				normals.push_back(f->plane.normal);
+				dists.push_back(f->plane.dist);
 			}
-			const dvec3 fn = f->plane.normal;
-			const double fd = f->plane.dist;
-
-			std::vector<skipPoly_t> left = { poly };	// the parts of the face nothing covers yet
-			for (Brush *o : occluders)
-			{
-				if (o == b)
-					continue;
-				bool apart = false;
-				for (int i = 0; i < 3; i++)
-					apart |= o->mins[i] > fmaxs[i] + 0.1f || o->maxs[i] < fmins[i] - 0.1f;
-				if (apart)
-					continue;
-				// a brush with a face in the same place, facing the same way, sits beside this face, not over it
-				bool beside = false;
-				for (Face *of = o->faces; of && !beside; of = of->fnext)
-					beside = glm::dot(dvec3(of->plane.normal), fn) > 0.999 && fabs(of->plane.dist - fd) < 0.1;
-				if (beside)
-					continue;
-
-				std::vector<skipPoly_t> next;
-				for (const skipPoly_t &part : left)
-				{
-					skipPoly_t inside = part;
-					for (Face *of = o->faces; of && inside.size() >= 3; of = of->fnext)
-					{
-						skipPoly_t out = AutoSkip_Clip(inside, of->plane.normal, of->plane.dist, true);
-						if (out.size() >= 3 && AutoSkip_Area(out) > 1.0)	// slivers from rounding don't count
-							next.push_back(out);
-						inside = AutoSkip_Clip(inside, of->plane.normal, of->plane.dist, false);
-					}
-				}
-				left.swap(next);
-				if (left.empty())
-					break;
-			}
-			if (left.empty())
-				hidden.push_back(f);
+			const int num = fill.AddBrush(normals, dists);
+			if (num < 0 || list == &g_map.brRegioned || (list == &g_map.brActive && (someBrushes || b->IsFiltered())))
+				continue;
+			for (Face *f = b->faces; f; f = f->fnext)
+				if (f->HasWinding() && !AutoSkip_Special(f->texdef.Name()) && (!someFaces || Selection::IsFaceSelected(f)))
+					check.push_back({ f, num });
 		}
-	}
-
-	if (hidden.empty())
+	if (check.empty())
 	{
-		char msg[128];
-		sprintf(msg, "Auto Skip: no hidden faces (%d faces checked against %d world brushes).\n", checked, (int)occluders.size());
-		Log::Print(msg);
+		SetCursor(oldCursor);
+		AutoSkip_Say(someFaces || someBrushes ? "no solid world faces in the selection" : "no solid world faces in the map");
 		return;
 	}
-	TexDef td;
-	td.Set("skip");
+	fill.Build();
+
+	const dvec3 cam = g_vCamera.GetOrigin();
+	std::vector<dvec3> line;
+	SkipFill::result_t res = fill.Flood(cam, &line);
+	bool inside = false;	// some entity is in a sealed room
+	std::string problem;
+	for (Entity *e = g_map.entities.Next(); e != &g_map.entities && problem.empty() && res != SkipFill::INSOLID; e = e->Next())
+	{
+		if (!e->IsPoint() || e->GetEntClass()->name == Notes::ClassName)
+			continue;
+		const dvec3 org = e->GetOrigin();
+		std::vector<dvec3> way;
+		const SkipFill::result_t r = fill.Flood(org, &way);
+		inside |= r == SkipFill::SEALED;
+		if (r == SkipFill::LEAK && org != dvec3(0))	// (the compilers ignore entities at 0 0 0 too)
+		{
+			if (res != SkipFill::LEAK)
+				line = way;
+			char at[96];
+			sprintf(at, " at %g %g %g", org.x, org.y, org.z);
+			problem = e->GetEntClass()->name + at + " is outside the map, or in a room with a leak.\nThe red line shows the way out.";
+		}
+	}
+	if (res == SkipFill::INSOLID)
+		problem = "The camera is inside a brush. Move it into the open space of a room.";
+	else if (res == SkipFill::LEAK && problem.empty() && inside)
+	{	// the rooms are fine, it's only the camera
+		problem = "The camera is outside the map. Move it into a room.";
+		line.clear();
+	}
+	else if (res == SkipFill::LEAK)
+		problem = "The map has a leak, or the camera is outside it.\nThe red line shows the way out from the camera.";
+	if (!problem.empty())
+	{
+		SetCursor(oldCursor);
+		Pointfile_Show(line);
+		AutoSkip_Say("nothing was changed. " + problem);
+		Theme::Message(g_hwndMain, ("Nothing was changed.\n\n" + problem).c_str(), "Slipgate: Auto Skip", MB_OK | MB_ICONINFORMATION);
+		return;
+	}
+	Pointfile_Show({});	// fixed since the last try
+
+	std::vector<Face*> hidden;
+	for (const auto &c : check)
+		if (!fill.FaceReached(c.second, c.first->plane.normal, c.first->plane.dist))
+			hidden.push_back(c.first);
+	SetCursor(oldCursor);
+	const std::string where = someFaces ? "selected faces" : someBrushes ? "faces of the selected brushes" : "faces of the map";
+	if (hidden.empty())
+	{
+		AutoSkip_Say("nothing to do, the " + where + " can all be seen from inside");
+		return;
+	}
+	Texture *t = EntDrag_ToolTex("skip");
+	if (!t)
+	{
+		Theme::Message(g_hwndMain, "Nothing was changed.\n\nThere is no \"skip\" texture in the loaded wads or the wad folder.", "Slipgate: Auto Skip", MB_OK | MB_ICONINFORMATION);
+		return;
+	}
 	CmdTextureApply *cmd = new CmdTextureApply();
-	cmd->UseFaces(hidden);
-	cmd->Apply(td, SFI_ALL & ~SFI_NAME);	// only the name: alignment stays
+	cmd->UseFaces(hidden);	// keeps the old state for undo
+	for (Face *f : hidden)
+	{
+		const std::string before = f->texdef.Name();
+		f->texdef.Set(t);	// only the name: alignment stays
+		f->texdef.SetBefore(before);	// Convert To > skip can put it back
+	}
 	g_cmdQueue.Complete(cmd);
-	char msg[64];
-	sprintf(msg, "Auto Skip: %d hidden faces set to skip.\n", (int)hidden.size());
-	Log::Print(msg);
-	WndMain_UpdateWindows(W_SCENE);
+	AutoSkip_Say(std::to_string(hidden.size()) + " of " + std::to_string(check.size()) + " " + where + " set to skip");
+	WndMain_UpdateWindows(W_SCENE | W_TEXTURE | W_SURF);
 }
 
 /*
@@ -2028,8 +2021,6 @@ Convert To submenus and a right click on the toolbar's filter icons. Each one is
 a toggle: when all of the selection has it already, it goes back to normal
 ===============
 */
-Texture *EntDrag_ToolTex(const char *name);	// WndEntity.cpp: finds it in the loaded wads or the wad folder
-
 static void Convert_Say(const std::string &msg)
 {
 	Log::Print((msg + "\n").c_str());
