@@ -2094,6 +2094,9 @@ void Modify::UpdateConvertMenu(HMENU menu)
 		EnableMenuItem(menu, it.id, (ent ? brushes.empty() : faces.empty()) ? MF_GRAYED : MF_ENABLED);
 		CheckMenuItem(menu, it.id, has ? MF_CHECKED : MF_UNCHECKED);
 	}
+	const bool world = Convert_AllEntity(brushes, "worldspawn");	// not a toggle: greyed when there is nothing to change
+	EnableMenuItem(menu, ID_CONVERT_WORLD, brushes.empty() || world ? MF_GRAYED : MF_ENABLED);
+	CheckMenuItem(menu, ID_CONVERT_WORLD, world ? MF_CHECKED : MF_UNCHECKED);
 }
 
 // back to the textures the faces had, or the current texture where that isn't known (after loading a map)
@@ -2168,14 +2171,20 @@ void Modify::ConvertEntity(const char *classname)
 		return;
 	}
 	std::string msg = std::to_string(brushes.size()) + (brushes.size() == 1 ? " brush" : " brushes");
-	if (Convert_AllEntity(brushes, classname))
-	{	// back to normal world brushes
+	const bool toWorld = cls == "worldspawn", already = Convert_AllEntity(brushes, classname);
+	if (toWorld && already)
+	{
+		Convert_Say("The selected brushes are already worldspawn");
+		return;
+	}
+	if (toWorld || already)
+	{	// back to normal world brushes. an entity that loses its last brush goes, keys and all
 		CmdReparentBrush *cmd = new CmdReparentBrush();
 		cmd->Destination(g_map.world);
 		for (Brush *b : brushes)
 			cmd->AddBrush(b);
 		g_cmdQueue.Complete(cmd);
-		msg += " changed from " + cls + " back to normal";
+		msg += toWorld ? " made worldspawn" : " changed from " + cls + " back to normal";
 	}
 	else
 	{

@@ -841,6 +841,9 @@ LONG WINAPI WndMain_Command(
 	case ID_CONVERT_GROUP:
 		Modify::ConvertEntity("func_group");
 		break;
+	case ID_CONVERT_WORLD:
+		Modify::ConvertEntity("worldspawn");
+		break;
 	case ID_SELECTION_CSGHOLLOW:
 		CSG::Hollow();
 		break;

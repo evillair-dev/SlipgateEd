@@ -408,6 +408,7 @@
 #define ID_CONVERT_SKIP                 41193
 #define ID_CONVERT_DETAIL               41194
 #define ID_CONVERT_GROUP                41195
+#define ID_CONVERT_WORLD                41196
 #define ID_REGION_COMPILE               41200	// Build compiles only the region
 #define ID_SELECTION_CSGROOM            41201	// Hollow outward
 #define ID_SELECTION_CSGINTERSECT       41202

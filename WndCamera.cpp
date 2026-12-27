@@ -605,6 +605,7 @@ void WndCamera::DoPopupMenu(int x, int y)
 		AppendMenuA(convMenu, MF_SEPARATOR, 0, NULL);
 		AppendMenuA(convMenu, MF_STRING, ID_CONVERT_DETAIL, "func_detail\tRMB icon");
 		AppendMenuA(convMenu, MF_STRING, ID_CONVERT_GROUP, "func_group\tCtrl+Shift+RMB detail icon");
+		AppendMenuA(convMenu, MF_STRING, ID_CONVERT_WORLD, "worldspawn");
 		Modify::UpdateConvertMenu(convMenu);
 		AppendMenuA(menu, MF_POPUP, (UINT_PTR)convMenu, "Convert To");
 		HMENU toolMenu = CreatePopupMenu();
