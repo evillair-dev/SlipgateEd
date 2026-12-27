@@ -137,6 +137,8 @@ Brush* CSG_DoSimpleMerge(Brush *a, Brush *b)
 
 	Brush *out = new Brush();
 	out->owner = a->owner;
+	out->layer = a->layer;
+	out->group = a->group;
 	for (auto fIt = faces.begin(); fIt != faces.end(); ++fIt)
 	{
 		f1 = new Face(out, *fIt);
@@ -460,6 +462,8 @@ Brush *CSG::BrushMergeListPairs (Brush *brushlist, bool onlyshape)
 				{
 					a->RemoveFromList();
 					b->RemoveFromList();
+					delete a;
+					delete b;
 					newbrush->AddToListTail(open);
 					merged++;
 					nummerges++;
@@ -485,7 +489,7 @@ Brush *CSG::BrushMergeListPairs (Brush *brushlist, bool onlyshape)
 CSG_BrushSubtract
 
 Returns a list of brushes that remain after B is subtracted from A.
-May by empty if A is contained inside B.
+Returns A itself if they don't intersect, null if A is contained inside B.
 The originals are undisturbed.
 =============
 */
@@ -525,11 +529,12 @@ Brush *CSG_BrushSubtract (Brush *a, Brush *b)
 		delete in;
 	else
 	{	// didn't really intersect
-		for (b = out; b; b = next)
+		// out is a ring with no sentinel: the last one left points to itself
+		while (out)
 		{
-			next = b->Next();
-			//b->next = b->prev = nullptr;
-			delete b;
+			next = out->IsLinked() ? out->Next() : nullptr;
+			delete out;
+			out = next;
 		}
 		return a;
 	}
@@ -548,7 +553,6 @@ void CSG::Subtract ()
 	Brush	*b, *s, *fragments, *nextfragment, *frag, *next, *snext;
 
 	std::vector<Brush*> brCarved;
-	CmdAddRemove *cmdAR = new CmdAddRemove();
 
 	Log::Print("CSG Subtracting...\n");
 
@@ -578,17 +582,16 @@ void CSG::Subtract ()
 			if (fragments == s)
 				continue;
 
-			// try to merge fragments
-			fragments = CSG::BrushMergeListPairs(fragments, true);
-
-			// add the fragments to the list
-			while (fragments->Next() != fragments)
+			// null if the fragment was entirely inside the selected brush
+			if (fragments)
 			{
-				frag = fragments->Next();
-				frag->owner = s->owner;
+				// try to merge fragments
+				fragments = CSG::BrushMergeListPairs(fragments, true);
+
+				// add the fragments to the list
+				fragments->MergeListIntoList(m_fragList);
+				fragments->AddToList(m_fragList);
 			}
-			fragments->MergeListIntoList(m_fragList);
-			fragments->AddToList(m_fragList);
 
 			// free the original brush
 			delete s;
@@ -613,23 +616,29 @@ void CSG::Subtract ()
 			// one extra brush chopped up
 			numbrushes++;
 
-			// try to merge fragments
-			fragments = CSG::BrushMergeListPairs(fragments, true);
+			// null if the brush was entirely inside the selected brush
+			if (fragments)
+			{
+				// try to merge fragments
+				fragments = CSG::BrushMergeListPairs(fragments, true);
 
-			// add the fragments to the list
-			frag = fragments;
-			do {
-				frag->owner = s->owner;
-				frag = frag->Next();
+				// add the fragments to the list
+				fragments->MergeListIntoList(m_fragList);
+				fragments->AddToList(m_fragList);
 			}
-			while (frag != fragments);
-			fragments->MergeListIntoList(m_fragList);
-			fragments->AddToList(m_fragList);
 
 			// free the original brush
 			brCarved.push_back(s);
 		}
 	}
+
+	if (brCarved.empty())
+	{
+		Log::Warning("Selection did not intersect with any other brushes.");
+		return;
+	}
+
+	CmdAddRemove *cmdAR = new CmdAddRemove();
 	cmdAR->RemovedBrushes(brCarved);
 
 	// move all fragments to the active brush list
@@ -641,19 +650,11 @@ void CSG::Subtract ()
 		cmdAR->AddedBrush(frag);
 	}
 
-	if (numfragments == 0)
-	{
-		Log::Warning("Selection did not intersect with any other brushes.");
-		delete cmdAR;
-		return;
-	}
-
 	g_cmdQueue.Complete(cmdAR);
 
 	Log::Print(_S("Done. (created %d fragment%s out of %d brush%s)\n")
-				<< (numfragments, (numfragments == 1) ? "" : "s")
-				<< numbrushes
-				<< (numbrushes == 1) ? "" : "es");
+				<< numfragments << (numfragments == 1 ? "" : "s")
+				<< numbrushes << (numbrushes == 1 ? "" : "es"));
 	WndMain_UpdateWindows(W_SCENE);
 }
 
