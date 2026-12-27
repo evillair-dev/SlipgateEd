@@ -48,7 +48,7 @@ void WndMain_UpdateBrushStatusBar()
 	char		numbrushbuffer[128] = "";
 
 	sprintf(numbrushbuffer, "Brushes: %d\tEntities: %d\tTextures: %d",
-		g_map.numBrushes, g_map.numEntities, g_map.numTextures);
+		g_map.numBrushes, g_map.numEntities, g_map.CountTextures());
 	WndMain_Status(numbrushbuffer, 2);
 }
 

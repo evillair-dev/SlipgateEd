@@ -12,6 +12,7 @@
 #include "points.h"
 #include "winding.h"
 
+#include "strlib.h"
 #include "TextFileReader.h"
 #include "MapParser.h"
 #include "MapWriter.h"
@@ -28,6 +29,7 @@
 #include "CmdPaste.h"
 #include "win_dlg.h"
 #include "WndTexList.h"
+#include <unordered_set>
 #include "WndEntity.h"
 
 #include <fstream>
@@ -761,6 +763,42 @@ Entity* Map::CreateWorldspawn()
 	return w;
 }
 
+
+/*
+==================
+Map::CountTextures
+
+counts the names on the faces, so it can't drift the way a running total does.
+point entities are left out: their boxes only carry a flat color
+==================
+*/
+int Map::CountTextures()
+{
+	std::unordered_set<std::string> names;
+	std::string last, name;	// neighbouring faces mostly share a texture
+
+	for (Brush *list : { &brActive, &g_brSelectedBrushes, &brRegioned })
+	{
+		if (!list->IsLinked())
+			continue;
+		for (Brush *b = list->Next(); b && b != list; b = b->Next())
+		{
+			if (b->owner && b->owner->IsPoint())
+				continue;
+			for (Face *f = b->faces; f; f = f->fnext)
+			{
+				if (f->texdef.Name() == last)
+					continue;
+				last = f->texdef.Name();
+				name = last;
+				strlib::ToLower(name);
+				names.insert(name);
+			}
+		}
+	}
+	numTextures = (int)names.size();
+	return numTextures;
+}
 
 /*
 ==================

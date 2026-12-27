@@ -408,8 +408,6 @@ Textures::RefreshUsedStatus
 */
 void Textures::RefreshUsedStatus()
 {
-	g_map.numTextures = 0;
-
 	// call clearused on all texture groups
 	for (auto tgIt = groups.begin(); tgIt != groups.end(); tgIt++)
 		(*tgIt)->ClearUsed();
@@ -567,8 +565,6 @@ void Textures::RemoveFromNameMap(TextureGroup* tg)
 	for (Texture* q = tg->first; q; q = q->next)
 	{
 		texMap[q->name] = nullptr;
-		if (q->used)
-			g_map.numTextures--;
 	}
 	
 	LibraryChanged();

@@ -57,7 +57,7 @@ static void DumpSelection()
 	out += "map: " + (g_map.name.empty() ? std::string("(unnamed)") : g_map.name)
 		+ (g_map.valve220 ? " [valve220]" : " [quake]") + "\n";
 	snprintf(b, sizeof(b), "brushes %d, entities %d, textures %d, grid %g, undo %s, redo %s\n",
-		g_map.numBrushes, g_map.numEntities, g_map.numTextures, g_qeglobals.d_nGridSize,
+		g_map.numBrushes, g_map.numEntities, g_map.CountTextures(), g_qeglobals.d_nGridSize,
 		g_cmdQueue.CanUndo() ? "yes" : "no", g_cmdQueue.CanRedo() ? "yes" : "no");
 	out += b;
 	out += "camera: origin " + V3(g_vCamera.GetOrigin()) + ", angles " + V3(g_vCamera.GetAngles()) + "\n";

@@ -1898,7 +1898,7 @@ INT_PTR CALLBACK MapInfoDlgProc (
 		SetDialogInt(hwndDlg, IDC_EDIT_TOTALBRUSHENTS, nTotalBrushEnts);
 		SetDialogInt(hwndDlg, IDC_EDIT_TOTALPOINTENTS, nTotalPointEnts);
 		SetDialogInt(hwndDlg, IDC_EDIT_TOTALFACES, nTotalFaces);
-		SetDialogInt(hwndDlg, IDC_EDIT_TOTALTEXTURES, g_map.numTextures);
+		SetDialogInt(hwndDlg, IDC_EDIT_TOTALTEXTURES, g_map.CountTextures());
 		SetDialogInt(hwndDlg, IDC_EDIT_SKYBRUSHES, nSkyBrushes);
 		SetDialogInt(hwndDlg, IDC_EDIT_WATERBRUSHES, nWaterBrushes);
 		SetDialogInt(hwndDlg, IDC_EDIT_CLIPBRUSHES, nClipBrushes);

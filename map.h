@@ -95,6 +95,7 @@ public:
 	Entity* FindEntity(char *pszKey, int iValue);
 
 	bool	IsBrushFiltered(Brush *b);
+	int		CountTextures();	// different textures on the map's brushes; also stored in numTextures
 private:
 	void	RegionAdd();
 	void	RegionRemove();
