@@ -129,13 +129,13 @@ namespace
 			{
 				Log::Print(_S("No portal file found. Looked for:\n%s") << tried);
 				Theme::Message(g_hwndMain, "No portal file found.\n\nqbsp writes a .prt file next to the .bsp when the map has no leaks. Compile the map first.",
-					"SlipgateEd: Portals", MB_OK | MB_ICONINFORMATION);
+					"Slipgate: Portals", MB_OK | MB_ICONINFORMATION);
 				return;
 			}
 			Clear();
 			if (!Load(file, time))
 			{
-				Theme::Message(g_hwndMain, "The portal file could not be read. See the console for the reason.", "SlipgateEd: Portals", MB_OK | MB_ICONWARNING);
+				Theme::Message(g_hwndMain, "The portal file could not be read. See the console for the reason.", "Slipgate: Portals", MB_OK | MB_ICONWARNING);
 				return;
 			}
 			g_map_ = g_map.name;

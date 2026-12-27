@@ -90,7 +90,7 @@ int CrashSave(const char* reason)
 void Terminate(const char* badnews)
 {
 	WndSplash_Destroy();	// a crash during startup: the topmost splash would cover this message
-	MessageBox(g_hwndMain, badnews, "SlipgateEd: Unhandled Exception", MB_OK | MB_ICONERROR);
+	MessageBox(g_hwndMain, badnews, "Slipgate: Unhandled Exception", MB_OK | MB_ICONERROR);
 
 	// we except out of the main loop anyway so this shouldn't be necessary
 	//exit(1);

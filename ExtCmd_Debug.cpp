@@ -53,7 +53,7 @@ static void DumpSelection()
 	std::string out;
 	char b[256];
 
-	out += std::string("SlipgateEd ") + QE_VERSION_STRING + "\n";
+	out += std::string("Slipgate ") + QE_VERSION_STRING + "\n";
 	out += "map: " + (g_map.name.empty() ? std::string("(unnamed)") : g_map.name)
 		+ (g_map.valve220 ? " [valve220]" : " [quake]") + "\n";
 	snprintf(b, sizeof(b), "brushes %d, entities %d, textures %d, grid %g, undo %s, redo %s\n",

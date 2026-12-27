@@ -285,7 +285,7 @@ namespace Keys
 		{ K_ROT45,			"Rotate 45 in View Under Mouse",	[] { Rotate(45); } },
 		{ K_ROTM45,			"Rotate -45 in View Under Mouse",	[] { Rotate(-45); } },
 		{ ID_SELECTION_FLIPVIEW,	"Flip in View Under Mouse" },
-		{ ID_HELP_HELP,		"SlipgateEd Manual" },
+		{ ID_HELP_HELP,		"Slipgate Manual" },
 		{ Prefabs::CMD_SAVE,	"Save Selection as Prefab..." },	// their menu is filled when it opens
 		{ Prefabs::CMD_OPEN,	"Open Prefabs Folder" },
 	};

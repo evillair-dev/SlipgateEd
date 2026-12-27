@@ -365,7 +365,7 @@ void WndCfg_CheckProjectAlteration()
 		{
 			if (Theme::Message(g_hwndMain,
 				"Changes to the configuration require the current map to be reloaded.\nWould you like to do this now? (Map will be saved first.)",
-				"SlipgateEd: Confirm Project Change", MB_YESNO | MB_ICONQUESTION) == IDNO)
+				"Slipgate: Confirm Project Change", MB_YESNO | MB_ICONQUESTION) == IDNO)
 			{
 				return;
 			}
@@ -498,7 +498,7 @@ void WndCfg_DoRenameProject()
 		return;
 	if (Mods::Find(nm) >= 0)
 	{
-		Theme::Message(g_hwndMain, _S("There is already a project named %s.") << nm, "SlipgateEd: Rename", MB_OK | MB_ICONINFORMATION);
+		Theme::Message(g_hwndMain, _S("There is already a project named %s.") << nm, "Slipgate: Rename", MB_OK | MB_ICONINFORMATION);
 		return;
 	}
 	pp[i].name = nm;
@@ -535,7 +535,7 @@ void WndCfg_DoDeleteProject()
 		return;
 	if (Theme::Message(g_hwndMain, 
 		_S("Are you sure you want to delete project %s?") << g_qeconfig.projectPresets[i].name, 
-		"SlipgateEd: Confirm Project Delete", 
+		"Slipgate: Confirm Project Delete", 
 		MB_YESNO | MB_ICONQUESTION) 
 		== IDNO)
 		return;
@@ -724,7 +724,7 @@ void WndCfg_DoDeleteColors()
 	if (i < 1)
 		return;
 	if (Theme::Message(g_hwndMain, _S("Are you sure you want to delete color preset %s?") << g_qeconfig.colorPresets[i - 1].name, 
-		"SlipgateEd: Confirm Preset Delete", MB_YESNO | MB_ICONQUESTION) == IDNO)
+		"Slipgate: Confirm Preset Delete", MB_YESNO | MB_ICONQUESTION) == IDNO)
 		return;
 
 	g_qeconfig.colorPresets.erase(g_qeconfig.colorPresets.begin() + i - 1);
@@ -1794,9 +1794,9 @@ static void Pref_LayoutProject(HWND p)
 		{ IDC_PB_QBSP, "Extra options for qbsp when File > Build > .LIT Preview compiles (no vis is run)." },
 		{ IDC_PB_LIGHT, "Options for light when File > Build > .LIT Preview compiles. Keep -lit to get coloured lightmaps." },
 		{ IDC_PB_SETTINGS, "Profiles and the full qbsp / vis / light command lines." },
-		{ IDC_EDIT_GAMEBASEPATH, "$QUAKE is the Quake Path from the Editor tab. $SGE is the folder SlipgateEd runs from." },
-		{ IDC_EDIT_MAPSDIRECTORY, "$QUAKE is the Quake Path from the Editor tab. $SGE is the folder SlipgateEd runs from." },
-		{ IDC_EDIT_ENTITYFILES, "Takes .fgd files. Use wildcards (*.fgd) or ; between files for several, the first one winning. $QUAKE is the Quake Path, $SGE the folder SlipgateEd runs from." },
+		{ IDC_EDIT_GAMEBASEPATH, "$QUAKE is the Quake Path from the Editor tab. $SGE is the folder Slipgate runs from." },
+		{ IDC_EDIT_MAPSDIRECTORY, "$QUAKE is the Quake Path from the Editor tab. $SGE is the folder Slipgate runs from." },
+		{ IDC_EDIT_ENTITYFILES, "Takes .fgd files. Use wildcards (*.fgd) or ; between files for several, the first one winning. $QUAKE is the Quake Path, $SGE the folder Slipgate runs from." },
 		{ IDC_EDIT_DEFAULTWADS, "Leave blank for none." },
 	});
 }
@@ -2650,7 +2650,7 @@ bool WndCfg_VerifyConfig(cfgContext_t cfgCtx)
 	if (!cfgOK)
 	{
 		DLGERRCOPY(ERR_AREYOUSURE);
-		return (Theme::Message(g_hwndMain, szErrors, "SlipgateEd: Error", MB_YESNO | MB_ICONEXCLAMATION) == IDYES);
+		return (Theme::Message(g_hwndMain, szErrors, "Slipgate: Error", MB_YESNO | MB_ICONEXCLAMATION) == IDYES);
 	}
 	return cfgOK;
 
@@ -3225,7 +3225,7 @@ void WndCfg_CreateWnd(HWND hwndDlg)
 	{
 		SendDlgItemMessage(hwndCfg, IDC_CONFIG_LIST, LB_SETCURSEL, 2, 0);
 		WndCfg_ListSel(2);
-		SelectDir(hwndCfgEditor, IDC_EDIT_GAMEPATH, false, "This is your first time running SlipgateEd. Please select your Quake directory:");
+		SelectDir(hwndCfgEditor, IDC_EDIT_GAMEPATH, false, "This is your first time running Slipgate. Please select your Quake directory:");
 	}
 	else
 	{
@@ -3272,7 +3272,7 @@ bool WndCfg_OnClose()
 	// compare to live config, ask to apply
 	if (g_needApply)
 	{
-		int res = Theme::Message(g_hwndMain, "Apply changes?", "SlipgateEd: Confirm Changes", MB_YESNOCANCEL | MB_ICONQUESTION);
+		int res = Theme::Message(g_hwndMain, "Apply changes?", "Slipgate: Confirm Changes", MB_YESNOCANCEL | MB_ICONQUESTION);
 		if (res == IDCANCEL)
 			return false;
 		if (res == IDNO)

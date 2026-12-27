@@ -153,7 +153,7 @@ namespace
 		if (!r->ok || latest.empty() || !isdigit((unsigned char)latest[0]))
 		{
 			if (r->manual)
-				Theme::Message(g_hwndMain, "Could not check for updates.\nCheck the internet connection and try again.", "SlipgateEd", MB_OK | MB_ICONINFORMATION);
+				Theme::Message(g_hwndMain, "Could not check for updates.\nCheck the internet connection and try again.", "Slipgate", MB_OK | MB_ICONINFORMATION);
 			return;
 		}
 		// same version number, but the zip was re-uploaded with fixes: line 2 holds its build date (YYYY-MM-DD [HH:MM])
@@ -164,7 +164,7 @@ namespace
 		if (cmp <= 0)
 		{
 			if (r->manual)
-				Theme::Message(g_hwndMain, (std::string("SlipgateEd is up to date (") + QE_VERSION_STRING + ").").c_str(), "SlipgateEd", MB_OK | MB_ICONINFORMATION);
+				Theme::Message(g_hwndMain, (std::string("Slipgate is up to date (") + QE_VERSION_STRING + ").").c_str(), "Slipgate", MB_OK | MB_ICONINFORMATION);
 			return;
 		}
 		std::string url = lines.size() > 2 ? lines[2] : "";
@@ -186,7 +186,7 @@ namespace
 		if (!notes.empty())
 			msg += "\n" + notes;
 		msg += "\n\nOpen the download page?";
-		if (Theme::Message(g_hwndMain, msg.c_str(), "SlipgateEd update", MB_YESNO | MB_ICONINFORMATION) == IDYES)
+		if (Theme::Message(g_hwndMain, msg.c_str(), "Slipgate update", MB_YESNO | MB_ICONINFORMATION) == IDYES)
 			ShellExecuteA(NULL, "open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
 	}
 

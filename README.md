@@ -1,6 +1,6 @@
-# SlipgateEd
+# Slipgate
 
-SlipgateEd is a modernized Quake 1 level editor forked from Lunaran's Win32/OpenGL QuakeEd 3.2 (quaked3), itself descended from id Software's QuakeEd.
+Slipgate is a modernized Quake 1 level editor forked from Lunaran's Win32/OpenGL QuakeEd 3.2 (quaked3), itself descended from id Software's QuakeEd.
 
 It keeps the speed and small footprint of classic QuakeEd and adds TrenchBroom-style 3D editing, Radiant selection tools, real-time lighting previews and a customizable dark dockable interface: roughly 150 new features on top of QuakeEd 3.2.
 
@@ -8,7 +8,7 @@ Windows (x64) only. Quake 1 only.
 
 Website: https://evillair.net/SlipgateEd/
 
-![SlipgateEd with Live Lighting, Layers and the Entity panel](docs/screenshots/SGE_01.jpg)
+![Slipgate with Live Lighting, Layers and the Entity panel](docs/screenshots/SGE_01.jpg)
 
 ## Key features
 
@@ -101,7 +101,7 @@ See [BUILDING.md](BUILDING.md).
 
 ## History
 
-id Software released the QuakeEd 4 source (Quake 2 Tools) under the GPL. Around 2007 Basil "eerie" Nikityuk back-ported it to Quake as QuakeEd 3.1. In 2008 "sikkpin" continued it, folding in code from QERadiant and from M. "Incubus" Milley's QuakeEd 5. From 2018 Lunaran rewrote much of it in C++ as QuakeEd 3.2. SlipgateEd continues from QuakeEd 3.2.
+id Software released the QuakeEd 4 source (Quake 2 Tools) under the GPL. Around 2007 Basil "eerie" Nikityuk back-ported it to Quake as QuakeEd 3.1. In 2008 "sikkpin" continued it, folding in code from QERadiant and from M. "Incubus" Milley's QuakeEd 5. From 2018 Lunaran rewrote much of it in C++ as QuakeEd 3.2. Slipgate continues from QuakeEd 3.2.
 
 ## Credits
 
@@ -109,16 +109,16 @@ id Software released the QuakeEd 4 source (Quake 2 Tools) under the GPL. Around 
 - **Basil "eerie" Nikityuk:** QuakeEd 3.1
 - **sikkpin**, with code from **QERadiant** and **QuakeEd 5** (M. "Incubus" Milley)
 - **Lunaran** (itslunaranyo): QuakeEd 3.2
-- **autolycus**, **CZG** and others: the original Quake.fgd that SlipgateEd's Quake.fgd is based on
-- **SlipgateEd:** Yves 'evillair' Allaire
+- **autolycus**, **CZG** and others: the original Quake.fgd that Slipgate's Quake.fgd is based on
+- **Slipgate:** Yves 'evillair' Allaire
 - Development assisted by Claude (Anthropic)
 
 Third-party libraries: Dear ImGui, stb, gl3w, GLEW, GLM and the Source Sans Pro font. See [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
 ## License
 
-SlipgateEd is free software under the **GNU General Public License, version 2**, the license of id Software's original source release. See [LICENSE](LICENSE).
+Slipgate is free software under the **GNU General Public License, version 2**, the license of id Software's original source release. See [LICENSE](LICENSE).
 
 Bundled third-party components keep their own licenses (MIT, BSD, public domain, SIL OFL 1.1), all GPL-compatible. Their notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
-Quake is a trademark of id Software / ZeniMax Media. SlipgateEd is not affiliated with or endorsed by them, and ships no Quake game data: you need your own copy of Quake.
+Quake is a trademark of id Software / ZeniMax Media. Slipgate is not affiliated with or endorsed by them, and ships no Quake game data: you need your own copy of Quake.

@@ -3,6 +3,7 @@
 //==============================
 
 #include "pre.h"
+#include <algorithm>
 #include <dwmapi.h>
 #include "qe3.h"
 #include "Prefabs.h"
@@ -52,6 +53,120 @@ int		g_nInspectorMode;		// W_TEXTURE, W_ENTITY, or W_CONSOLE
 
 /*
 ============
+Splash_Scale
+
+w x h RGBA to ww x wh BGRA with premultiplied alpha, which UpdateLayeredWindow wants. each new pixel averages
+the ones it covers. weighed by their alpha, so the see-through edge gets no fringe
+============
+*/
+static void Splash_Scale(const std::vector<unsigned char> &src, int w, int h, unsigned char *dst, int ww, int wh)
+{
+	struct Span { int first; std::vector<float> weight; };
+	auto spans = [](int from, int to)
+	{
+		std::vector<Span> out(to);
+		const float step = (float)from / to, reach = max(step, 1.0f);
+		for (int i = 0; i < to; i++)
+		{
+			const float mid = (i + 0.5f) * step - 0.5f;
+			const int a = max(0, (int)ceilf(mid - reach)), b = min(from - 1, (int)floorf(mid + reach));
+			float sum = 0;
+			out[i].first = a;
+			for (int k = a; k <= b; k++)
+			{
+				out[i].weight.push_back(max(0.0f, 1.0f - fabsf(k - mid) / reach));
+				sum += out[i].weight.back();
+			}
+			for (float &f : out[i].weight)
+				f /= sum;
+		}
+		return out;
+	};
+	const std::vector<Span> cols = spans(w, ww), rows = spans(h, wh);
+
+	std::vector<float> wide((size_t)ww * h * 4);	// scaled across, then down
+	for (int y = 0; y < h; y++)
+		for (int x = 0; x < ww; x++)
+		{
+			float *o = &wide[((size_t)y * ww + x) * 4];
+			const unsigned char *p = &src[((size_t)y * w + cols[x].first) * 4];
+			for (float f : cols[x].weight)
+			{
+				const float a = f * p[3];
+				o[0] += a * p[2] / 255;
+				o[1] += a * p[1] / 255;
+				o[2] += a * p[0] / 255;
+				o[3] += a;
+				p += 4;
+			}
+		}
+	std::vector<float> line((size_t)ww * 4);
+	for (int y = 0; y < wh; y++)
+	{
+		std::fill(line.begin(), line.end(), 0.0f);
+		for (size_t k = 0; k < rows[y].weight.size(); k++)
+		{
+			const float f = rows[y].weight[k], *p = &wide[(rows[y].first + k) * ww * 4];
+			for (int i = 0; i < ww * 4; i++)
+				line[i] += f * p[i];
+		}
+		for (int i = 0; i < ww * 4; i++)
+			*dst++ = (unsigned char)min(255, (int)(line[i] + 0.5f));
+	}
+}
+
+/*
+============
+Splash_Show
+
+splash.png with its own transparency: a layered window takes its size and pixels from here and needs no WM_PAINT
+============
+*/
+static void Splash_Show(HWND hwnd)
+{
+	SetWindowLong(hwnd, GWL_EXSTYLE, GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_LAYERED);	// nothing shows until it has an image
+
+	HRSRC res = FindResourceA(g_qeglobals.d_hInstance, MAKEINTRESOURCEA(IDB_SPLASH), (LPCSTR)RT_RCDATA);
+	HGLOBAL mem = res ? LoadResource(g_qeglobals.d_hInstance, res) : NULL;
+	std::vector<unsigned char> rgba;
+	int w, h;
+	if (!mem || !TexImages::Decode(LockResource(mem), SizeofResource(g_qeglobals.d_hInstance, res), w, h, rgba))
+		return;
+
+	// the window keeps the template's width (341 dialog units, so it follows the screen's scaling)
+	// and takes the image's aspect for its height
+	RECT rc;
+	GetClientRect(hwnd, &rc);
+	SIZE size = { rc.right, MulDiv(rc.right, h, w) };
+	MONITORINFO mi = { sizeof(mi) };
+	GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+	POINT pos = { (mi.rcWork.left + mi.rcWork.right - size.cx) / 2, (mi.rcWork.top + mi.rcWork.bottom - size.cy) / 2 };
+
+	BITMAPINFO bi = {};
+	bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+	bi.bmiHeader.biWidth = size.cx;
+	bi.bmiHeader.biHeight = -size.cy;	// top row first
+	bi.bmiHeader.biPlanes = 1;
+	bi.bmiHeader.biBitCount = 32;
+	void *bits = NULL;
+	HBITMAP bmp = CreateDIBSection(NULL, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+	if (!bmp)
+		return;
+	Splash_Scale(rgba, w, h, (unsigned char*)bits, size.cx, size.cy);
+
+	HDC dc = CreateCompatibleDC(NULL);
+	HGDIOBJ old = SelectObject(dc, bmp);
+	POINT zero = { 0, 0 };
+	BLENDFUNCTION blend = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+	ShowWindow(hwnd, SW_SHOW);	// first, so the image is on screen at once: no messages are handled while the editor loads
+	UpdateLayeredWindow(hwnd, NULL, &pos, &size, dc, &zero, 0, &blend, ULW_ALPHA);
+	SelectObject(dc, old);
+	DeleteDC(dc);
+	DeleteObject(bmp);
+}
+
+/*
+============
 SplashDlgProc
 ============
 */
@@ -62,30 +177,10 @@ INT_PTR CALLBACK SplashDlgProc(
 	LPARAM	lParam 	// second message parameter
 )
 {
-	static HBITMAP splash = NULL;	// splash.bmp at full size, scaled down to the window when painted
 	switch (uMsg)
 	{
 	case WM_INITDIALOG:
-		// the window keeps the template's width (341 dialog units, so it follows the screen's scaling)
-		// and takes the image's aspect for its height
-		splash = (HBITMAP)LoadImageA(g_qeglobals.d_hInstance, MAKEINTRESOURCEA(IDB_SPLASH), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
-		if (splash)
-		{
-			BITMAP bm;
-			GetObject(splash, sizeof(bm), &bm);
-			RECT rc;
-			GetClientRect(hwndDlg, &rc);
-			RECT wr = { 0, 0, rc.right, MulDiv(rc.right, bm.bmHeight, bm.bmWidth) };
-			AdjustWindowRectEx(&wr, GetWindowLong(hwndDlg, GWL_STYLE), FALSE, GetWindowLong(hwndDlg, GWL_EXSTYLE));
-			const int ww = wr.right - wr.left, wh = wr.bottom - wr.top;
-			MONITORINFO mi = { sizeof(mi) };
-			GetMonitorInfo(MonitorFromWindow(hwndDlg, MONITOR_DEFAULTTONEAREST), &mi);
-			SetWindowPos(hwndDlg, NULL, (mi.rcWork.left + mi.rcWork.right - ww) / 2, (mi.rcWork.top + mi.rcWork.bottom - wh) / 2,
-				ww, wh, SWP_NOZORDER | SWP_NOACTIVATE);
-		}
-		ShowWindow(hwndDlg, SW_SHOW);
-		InvalidateRect(hwndDlg, NULL, FALSE);
-		UpdateWindow(hwndDlg);
+		Splash_Show(hwndDlg);
 		SetTimer(hwndDlg, QE_TIMERSPLASH, 3000, nullptr);
 		return FALSE;
 
@@ -95,36 +190,6 @@ INT_PTR CALLBACK SplashDlgProc(
 		return FALSE;
 	case WM_CLOSE:
 		KillTimer(hwndDlg, QE_TIMERSPLASH);
-		return FALSE;
-
-	case WM_ERASEBKGND:
-		return splash != NULL;	// WM_PAINT covers the whole window
-
-	case WM_PAINT:
-		if (splash)
-		{	// scaled with HALFTONE, which averages the pixels instead of dropping them
-			PAINTSTRUCT ps;
-			HDC dc = BeginPaint(hwndDlg, &ps);
-			RECT rc;
-			GetClientRect(hwndDlg, &rc);
-			BITMAP bm;
-			GetObject(splash, sizeof(bm), &bm);
-			HDC mem = CreateCompatibleDC(dc);
-			HGDIOBJ old = SelectObject(mem, splash);
-			SetStretchBltMode(dc, HALFTONE);
-			SetBrushOrgEx(dc, 0, 0, NULL);
-			StretchBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, bm.bmWidth, bm.bmHeight, SRCCOPY);
-			SelectObject(mem, old);
-			DeleteDC(mem);
-			EndPaint(hwndDlg, &ps);
-			return TRUE;
-		}
-		return FALSE;
-
-	case WM_DESTROY:
-		if (splash)
-			DeleteObject(splash);
-		splash = NULL;
 		return FALSE;
 	}
 	return 0;
@@ -3651,7 +3716,7 @@ static bool WndMain_WriteLayout(const layoutPreset_t &p)
 	FILE *f = fopen(WndMain_LayoutFile(p.name).c_str(), "w");
 	if (!f)
 		return false;
-	fprintf(f, "// SlipgateEd window layout\n");
+	fprintf(f, "// Slipgate window layout\n");
 	fprintf(f, "// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\n");
 	fprintf(f, "name %s\n", p.name);
 	fprintf(f, "floating %d\n", p.floating ? 1 : 0);
@@ -3722,7 +3787,7 @@ static bool WndMain_ParseLayout(const std::string &path, layoutPreset_t &p)
 // the layouts that ship with the editor, written to layouts\ once if missing
 static const char *g_defaultLayouts[][2] = {
 	{ "4 Views",
-		"// SlipgateEd window layout\r\n"
+		"// Slipgate window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
 		"name 4 Views\r\n"
 		"floating 0\r\n"
@@ -3739,7 +3804,7 @@ static const char *g_defaultLayouts[][2] = {
 		"surface   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
 	{ "3D + Side Panel",
-		"// SlipgateEd window layout\r\n"
+		"// Slipgate window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
 		"name 3D + Side Panel\r\n"
 		"floating 0\r\n"
@@ -3756,7 +3821,7 @@ static const char *g_defaultLayouts[][2] = {
 		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
 	{ "4 Views + Panels",
-		"// SlipgateEd window layout\r\n"
+		"// Slipgate window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
 		"name 4 Views + Panels\r\n"
 		"floating 0\r\n"
@@ -3773,7 +3838,7 @@ static const char *g_defaultLayouts[][2] = {
 		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
 	{ "Radiant",
-		"// SlipgateEd window layout\r\n"
+		"// Slipgate window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
 		"name Radiant\r\n"
 		"floating 0\r\n"
@@ -3790,7 +3855,7 @@ static const char *g_defaultLayouts[][2] = {
 		"surface   0 0  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
 	{ "QE3+",
-		"// SlipgateEd window layout\r\n"
+		"// Slipgate window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
 		"name QE3+\r\n"
 		"floating 0\r\n"
@@ -3807,7 +3872,7 @@ static const char *g_defaultLayouts[][2] = {
 		"surface   1 1  0.0000 0.0000 0.0000 0.0000  0 0 0 0\r\n"
 	},
 	{ "QE3.2+",
-		"// SlipgateEd window layout\r\n"
+		"// Slipgate window layout\r\n"
 		"// tree: S v|h share first second, L window. window: shown, floating spot l t r b (screen pixels)\r\n"
 		"name QE3.2+\r\n"
 		"floating 0\r\n"
@@ -4973,7 +5038,7 @@ void WndMain_Create()
 	g_nScreenHeight = GetSystemMetrics(SM_CYFULLSCREEN);
 
 	g_hwndMain = CreateWindow(MAIN_WINDOW_CLASS,		// registered class name
-		"SlipgateEd",													// window name
+		"Slipgate",													// window name
 		QE3_MAIN_STYLE,												// window style
 		0, 0,														// position of window
 		g_nScreenWidth, g_nScreenHeight + GetSystemMetrics(SM_CYSIZE),	// window size

@@ -7,6 +7,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 class Texture;
 
@@ -17,4 +18,5 @@ namespace TexImages
 	void Rescan();				// list the folders again and read the images again
 	void Check();				// once a frame: another map or mod has other images
 	bool Resolve(Texture *t);	// finds and reads a texture's image; false = not now, there is a time limit per frame
+	bool Decode(const void *file, int size, int &w, int &h, std::vector<unsigned char> &rgba);	// an image file in memory
 }

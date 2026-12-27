@@ -47,7 +47,7 @@ bool ConfirmModified()
 
 	switch (Theme::Message(g_hwndMain, 
 		_S("Save Changes to %s?") << (g_map.name.empty() ? "untitled" : g_map.name), 
-		"SlipgateEd",
+		"Slipgate",
 		MB_YESNOCANCEL | MB_ICONEXCLAMATION))
 	{
 	case IDYES:

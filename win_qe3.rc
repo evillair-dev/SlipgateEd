@@ -431,7 +431,7 @@ BEGIN
         MENUITEM "&Mouse Commands...",          ID_HELP_MOUSELIST
         MENUITEM SEPARATOR
         MENUITEM "&ericw-tools Docs",           ID_HELP_ERICWDOCS
-        MENUITEM "SlipgateEd on &GitHub",       ID_HELP_GITHUB
+        MENUITEM "Slipgate on &GitHub",       ID_HELP_GITHUB
         MENUITEM SEPARATOR
         MENUITEM "Check for &Updates...",       ID_HELP_UPDATE
         MENUITEM "Check at &Startup",           ID_HELP_UPDATE_STARTUP, CHECKED
@@ -750,10 +750,10 @@ END
 
 IDD_ABOUT DIALOGEX 0, 0, 280, 152
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "About SlipgateEd"
+CAPTION "About Slipgate"
 FONT 8, "MS Sans Serif", 0, 0, 0x1
 BEGIN
-    CTEXT           "SlipgateEd",IDC_ABOUT_APPNAME,4,6,272,13
+    CTEXT           "Slipgate",IDC_ABOUT_APPNAME,4,6,272,13
     CTEXT           "A fork of QuakeED 3.2 by evillair",IDC_STATIC,4,21,272,9
     CTEXT           "Original QE4 code: id Software",IDC_STATIC,4,34,272,9
     CTEXT           "QuakeEd 3.1: Basil 'eerie' Nikityuk",IDC_STATIC,4,43,272,9
@@ -948,7 +948,7 @@ BEGIN
     LTEXT           "Current Project:",IDC_STATIC,0,0,96,12,SS_CENTERIMAGE
     GROUPBOX        "",IDC_STATIC,108,0,210,198
     LTEXT           "$QUAKE: Path to quake.exe\n   from Editor preferences",IDC_STATIC,5,144,94,18
-    LTEXT           "$SGE: Current working path\n   (the folder SlipgateEd\n   runs from)",IDC_STATIC,5,162,94,27
+    LTEXT           "$SGE: Current working path\n   (the folder Slipgate\n   runs from)",IDC_STATIC,5,162,94,27
     GROUPBOX        "Macro Expansion",IDC_STATIC,0,132,102,66
     LTEXT           "Color Palette (blank for Quake default):",IDC_STATIC,114,168,180,12,SS_CENTERIMAGE
     CONTROL         "Use Extended Targetnames",IDC_CHECK_EXTTARGETS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,114,102,12
@@ -1109,13 +1109,13 @@ BEGIN
         BEGIN
             VALUE "Comments", "Level Editing Software for id Software's Quake™"
             VALUE "CompanyName", "id Software"
-            VALUE "FileDescription", "SlipgateEd"
+            VALUE "FileDescription", "Slipgate"
             VALUE "FileVersion", "1.0 RC1"
             VALUE "InternalName", "SlipgateEd"
             VALUE "LegalCopyright", "Copyright © 1997-2020"
             VALUE "LegalTrademarks", "Quake™ 1996-2020"
             VALUE "OriginalFilename", "SlipgateEd.exe"
-            VALUE "ProductName", "SlipgateEd"
+            VALUE "ProductName", "Slipgate"
             VALUE "ProductVersion", "1.0 RC1"
         END
     END
@@ -1139,7 +1139,7 @@ END
 
 IDB_FIND                BITMAP                  "find.bmp"
 
-IDB_SPLASH              BITMAP                  "splash.bmp"
+IDB_SPLASH              RCDATA                  "splash.png"
 
 IDB_ABOUT               BITMAP                  "about_header.bmp"
 
@@ -1520,11 +1520,11 @@ END
 STRINGTABLE
 BEGIN
     ID_SELECTION_UNGROUPENTITY "Ungroup Selected Entity (Ctrl+U)"
-    ID_HELP_ABOUT           "About SlipgateEd..."
-    ID_HELP_UPDATE          "Check if a newer SlipgateEd version is available"
+    ID_HELP_ABOUT           "About Slipgate..."
+    ID_HELP_UPDATE          "Check if a newer Slipgate version is available"
     ID_HELP_UPDATE_STARTUP  "Check for a new version when the editor starts"
     ID_HELP_ERICWDOCS       "Open the ericw-tools documentation in your browser"
-    ID_HELP_GITHUB          "Open the SlipgateEd GitHub page in your browser"
+    ID_HELP_GITHUB          "Open the Slipgate GitHub page in your browser"
     ID_TEXTURES_INSPECTOR   "Open Surface Inspector (S)"
 END
 
@@ -1572,7 +1572,7 @@ END
 STRINGTABLE
 BEGIN
     ID_VIEW_CENTERONSELECTION "Center Views on Selection (\\)"
-    ID_HELP_HELP            "Open the SlipgateEd Manual (F1)"
+    ID_HELP_HELP            "Open the Slipgate Manual (F1)"
     40997                   "Build and Run (F9)"
     40996                   "Build Settings (Shift+F9)"
     ID_EDIT_PREFERENCES     "Open Preferences Dialog (F4)"

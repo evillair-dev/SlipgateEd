@@ -212,7 +212,7 @@ static bool Style_Save(const ImGuiStyle &s)
 	FILE *f = fopen(Style_Path().c_str(), "w");
 	if (!f)
 		return false;
-	fprintf(f, "; SlipgateEd ImGui style, written by the Style Editor (Window menu)\n");
+	fprintf(f, "; Slipgate ImGui style, written by the Style Editor (Window menu)\n");
 	for (const styleVar_t &v : s_styleVars)
 	{
 		const float *p = (const float *)((const char *)&s + v.offset);
@@ -909,7 +909,7 @@ void ImGuiShell::DrawStyleEditor()
 	if (ImGui::Button("Save"))
 		snprintf(status, sizeof(status), Style_Save(ImGui::GetStyle()) ? "Saved to sge_imgui_style.ini" : "Couldn't write sge_imgui_style.ini");
 	ImGui::SameLine();
-	if (ImGui::Button("SlipgateEd default"))
+	if (ImGui::Button("Slipgate default"))
 	{
 		Style_Builtin(ImGui::GetStyle());
 		status[0] = 0;

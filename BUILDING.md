@@ -1,4 +1,4 @@
-# Building SlipgateEd
+# Building Slipgate
 
 Windows x64, CMake + MSVC.
 

@@ -275,13 +275,13 @@ void Main_Init()
 		if (!GLEW_VERSION_3_0)
 		{
 			const char *rend = (const char*)glGetString(GL_RENDERER), *ver = (const char*)glGetString(GL_VERSION);
-			std::string msg = std::string("SlipgateEd needs OpenGL 3.0 or newer, but this PC gives it:\n\n")
+			std::string msg = std::string("Slipgate needs OpenGL 3.0 or newer, but this PC gives it:\n\n")
 				+ (rend ? rend : "?") + "\nOpenGL " + (ver ? ver : "?")
 				+ "\n\nInstall or update the graphics card driver from NVIDIA, AMD or Intel. On a laptop with two GPUs, "
 				"set SlipgateEd.exe to use the high-performance GPU. Remote Desktop and some virtual machines cannot run it.";
 			Log::Error(msg.c_str());
 			WndSplash_Destroy();
-			Theme::Message(g_hwndMain, msg.c_str(), "SlipgateEd: OpenGL too old", MB_OK | MB_ICONWARNING);
+			Theme::Message(g_hwndMain, msg.c_str(), "Slipgate: OpenGL too old", MB_OK | MB_ICONWARNING);
 		}
 
 		Perf::FirstRun((const char*)glGetString(GL_RENDERER), (const char*)glGetString(GL_VENDOR));	// first run: Low/Medium/High from the GPU

@@ -905,7 +905,7 @@ void Map::SaveBetween(std::string& buf)
 	if (!Selection::HasBrushes())
 		return;
 
-	if (Theme::Message(g_hwndMain, "Copy selection to new map?", "SlipgateEd", MB_YESNO | MB_ICONQUESTION) == IDNO)
+	if (Theme::Message(g_hwndMain, "Copy selection to new map?", "Slipgate", MB_YESNO | MB_ICONQUESTION) == IDNO)
 		return;
 
 	MapWriter mw;

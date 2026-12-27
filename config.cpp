@@ -341,7 +341,7 @@ void Config::ExpandProjectPath(const std::string& src, std::string& dest, const 
 			last = ofs;
 			continue;
 		}
-		// $SGE is the folder SlipgateEd runs from; $EQD and $QE3, its old names, still work in saved projects
+		// $SGE is the folder Slipgate runs from; $EQD and $QE3, its old names, still work in saved projects
 		if (std::strncmp(&src[ofs], "SGE", 3) == 0 || std::strncmp(&src[ofs], "EQD", 3) == 0 || std::strncmp(&src[ofs], "QE3", 3) == 0)
 		{
 			dest.append(g_qePath);

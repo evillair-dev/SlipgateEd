@@ -142,7 +142,7 @@ namespace Mods
 			}
 			if (!missing.empty())
 				Theme::Message(g_hwndMain, _S("Entity definitions not found: %s\nCopy it into the fgds folder next to SlipgateEd.exe (%s\\fgds), or set the path in the Mod settings.") << missing << g_qePath,
-					"SlipgateEd: Mod", MB_OK | MB_ICONWARNING);
+					"Slipgate: Mod", MB_OK | MB_ICONWARNING);
 		}
 		QE_InitProject();	// entity definitions, palette, and a fresh map
 		UpdateStatus();

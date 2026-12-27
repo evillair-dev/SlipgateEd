@@ -29,7 +29,7 @@ void Log::Init()
 			if (g_logFile.fail())
 			{
 				//Dialog::AlertWarning("Failed to create log file.", "Console will not be logged to disk. Check write permissions in your eQuakEd directory.");
-				Theme::Message(g_hwndMain, "Failed to create log file. Console will not be logged to disk. Check write permissions in your SlipgateEd directory.", "SlipgateEd", MB_OK | MB_ICONEXCLAMATION);
+				Theme::Message(g_hwndMain, "Failed to create log file. Console will not be logged to disk. Check write permissions in your Slipgate directory.", "Slipgate", MB_OK | MB_ICONEXCLAMATION);
 
 				return;
 			}

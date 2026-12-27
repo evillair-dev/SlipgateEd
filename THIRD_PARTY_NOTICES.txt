@@ -1,7 +1,7 @@
-SlipgateEd - third-party notices
+Slipgate - third-party notices
 ================================
 
-SlipgateEd itself is licensed under the GNU General Public License, version 2
+Slipgate itself is licensed under the GNU General Public License, version 2
 (see LICENSE). It includes or links the components below, each under its own
 license. Their copyright notices and license texts are reproduced in full.
 

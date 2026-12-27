@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to SlipgateEd (formerly eQuakEd) are listed here, newest first.
+All notable changes to Slipgate (formerly SlipgateEd, and eQuakEd before that) are listed here, newest first.
 Betas are numbered `0.9.bN`; then come the `1.0 RCN` release candidates; the first full release will be `1.0`.
 Betas 2 and 3 were built as `3.3.b2` and `3.3.b3` before the version scheme changed.
 

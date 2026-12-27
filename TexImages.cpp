@@ -249,4 +249,15 @@ namespace TexImages
 		spent += Sys_DoubleTime() - start;
 		return true;
 	}
+
+	bool Decode(const void *file, int size, int &w, int &h, std::vector<unsigned char> &rgba)
+	{
+		int comp = 0;
+		unsigned char *px = stbi_load_from_memory((const unsigned char*)file, size, &w, &h, &comp, 4);
+		if (!px)
+			return false;
+		rgba.assign(px, px + (size_t)w * h * 4);
+		stbi_image_free(px);
+		return true;
+	}
 }

@@ -117,7 +117,7 @@ namespace
 
 	void Fail(const std::string &why)
 	{
-		Theme::Message(g_hwndMain, why.c_str(), "SlipgateEd: Export OBJ", MB_OK | MB_ICONWARNING);
+		Theme::Message(g_hwndMain, why.c_str(), "Slipgate: Export OBJ", MB_OK | MB_ICONWARNING);
 	}
 }
 
@@ -181,7 +181,7 @@ void ObjExport_Dialog()
 	fs::create_directories(obj.parent_path() / texDir, ec);
 	int images = 0;
 	std::ofstream m(mtl);
-	m << "# SlipgateEd\n";
+	m << "# Slipgate\n";
 	for (const auto &u : used)
 	{
 		std::string image = u.first;	// '*' can't be in a file name, a folder in the name (loose textures) must not be one here

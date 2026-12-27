@@ -22,7 +22,7 @@ namespace ObjFile
 	inline void Write(std::ostream &out, const std::string &mtlFile, const std::vector<Part> &parts)
 	{
 		char b[128];
-		out << "# SlipgateEd\nmtllib " << mtlFile << "\n";
+		out << "# Slipgate\nmtllib " << mtlFile << "\n";
 		int nv = 0, nt = 0;
 		for (const Part &part : parts)
 		{

@@ -208,7 +208,7 @@ QE_Init
 */
 void QE_Init ()
 {
-	Log::Print("Initializing SlipgateEd\n");
+	Log::Print("Initializing Slipgate\n");
 
 	// check if registry key exists and do default windows if not
 	HKEY hKey;
@@ -497,7 +497,7 @@ bool QE_InitProject()
 		// a bad or unreadable definitions file: keep whatever classes were loaded before
 		Log::Warning(_S("Entity definitions not loaded: %s\n") << ex.what());
 		WndSplash_Destroy();
-		Theme::Message(g_hwndMain, (std::string("Entity definitions not loaded:\n") + ex.what()).c_str(), "SlipgateEd", MB_OK | MB_ICONWARNING);
+		Theme::Message(g_hwndMain, (std::string("Entity definitions not loaded:\n") + ex.what()).c_str(), "Slipgate", MB_OK | MB_ICONWARNING);
 	}
 	EntFilter::Apply();	// the category filter list comes from the loaded defs
 
