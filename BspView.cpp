@@ -29,8 +29,18 @@
 #include "ExtCmd.h"
 #include "WndFiles.h"
 #include "win_dlg.h"
+#include "FilePick.h"
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#define STBI_ONLY_TGA
+#define STBI_ONLY_PNG
+#define STBI_NO_STDIO
+#include "stb_image.h"
+#include "syslib.h"
+#include "cfgvars.h"
 
 #include <fstream>
+#include <tuple>
 #include <string>
 #include <vector>
 #include <set>
@@ -47,6 +57,52 @@ namespace
 	struct bface16 { short plane, side; int firstedge; short numedges, texinfo; unsigned char styles[4]; int lightofs; };
 	struct bface32 { int plane, side, firstedge, numedges, texinfo; unsigned char styles[4]; int lightofs; };
 	struct bmip { char name[16]; unsigned w, h, ofs[4]; };
+	enum { G_QUAKE, G_HEXEN2, G_HALFLIFE, G_QUAKE2 };
+	int g_game = G_QUAKE;
+
+	// Quake 2 skybox: six pictures from env/<sky>ft, bk, up, dn, rt, lf (the cube map's face order, as in the .LIT Preview)
+	struct SkyImg { int w = 0, h = 0; std::vector<unsigned char> rgb; };	// top row first
+	SkyImg g_skyImg[6];
+	bool g_skyOn = false;
+	GLuint g_skyCube = 0;
+	const char *const g_skySides[6] = { "ft", "bk", "up", "dn", "rt", "lf" };
+
+	bool ReadPcx(const std::vector<unsigned char> &f, SkyImg &im)
+	{	// 8 bit, RLE, palette at the end
+		if (f.size() < 128 + 769 || f[0] != 10 || f[2] != 1 || f[3] != 8 || f[f.size() - 769] != 12)
+			return false;
+		const int w = (f[8] | f[9] << 8) - (f[4] | f[5] << 8) + 1, h = (f[10] | f[11] << 8) - (f[6] | f[7] << 8) + 1;
+		const int bpl = f[66] | f[67] << 8;
+		if (w < 1 || h < 1 || w > 4096 || h > 4096 || bpl < w)
+			return false;
+		std::vector<unsigned char> idx((size_t)bpl * h);
+		size_t pos = 128, o = 0;
+		const size_t end = f.size() - 769;
+		while (o < idx.size() && pos < end)
+		{
+			unsigned char c = f[pos++];
+			int run = 1;
+			if ((c & 0xC0) == 0xC0)
+			{
+				run = c & 0x3F;
+				if (pos >= end)
+					break;
+				c = f[pos++];
+			}
+			while (run-- > 0 && o < idx.size())
+				idx[o++] = c;
+		}
+		const unsigned char *pal = &f[f.size() - 768];
+		im.w = w;
+		im.h = h;
+		im.rgb.resize((size_t)w * h * 3);
+		for (int y = 0; y < h; y++)
+			for (int x = 0; x < w; x++)
+				memcpy(&im.rgb[((size_t)y * w + x) * 3], pal + idx[(size_t)y * bpl + x] * 3, 3);
+		return true;
+	}
+
+	std::string g_gameName = "Quake";
 
 	struct Mesh
 	{
@@ -59,6 +115,10 @@ namespace
 		bool tried = false;
 		std::vector<int> seq;				// animated +0.. / +a.. set: mesh indices of every frame
 		std::vector<float> wuv;				// warped coordinates for liquids
+		std::vector<unsigned char> pal;		// 768 bytes: this texture's own palette (Half-Life, Hexen II, Quake 2); empty = the editor's
+		float alpha = -1;					// >= 0: how opaque (Quake 2 translucent surfaces)
+		bool warp = false;					// the liquid wobble
+		bool additive = false;				// Half-Life rendermode 5: light that adds to what is behind it
 	};
 	struct Ent { std::string cls, name; glm::vec3 org; bool hasOrg = false; int leaf = 0; std::map<std::string, std::string> kv; };
 
@@ -97,6 +157,8 @@ namespace
 	std::vector<Texture*> g_dead;			// freed on the next draw, when the GL context is current
 	glm::vec3 g_mins, g_maxs;
 	int g_numFaces = 0;
+	int g_lmFaces = 0;
+	double g_lmSum = 0, g_lmCount = 0;	// lightmap faces and their mean brightness (for the console line)
 
 	// Visible from Camera: what each drawn face added to the lists above, and the part of them vis lets through
 	struct FaceRef { int face, mesh, first, count, page, pageFirst, edge, edges, flat; glm::vec3 normal; float dist; bool liquid, seen; };
@@ -234,10 +296,18 @@ namespace
 				g_deadTex.push_back(p.id);
 		g_pages.clear();
 		g_haveLight = g_litFile = false;
+		if (g_skyCube)
+			g_deadTex.push_back(g_skyCube);
+		g_skyCube = 0;
+		g_skyOn = false;
+		for (SkyImg &im : g_skyImg)
+			im = SkyImg();
 		g_lines.clear();
 		g_ents.clear();
 		g_loaded = false;
 		g_numFaces = 0;
+		g_lmFaces = 0;
+		g_lmSum = g_lmCount = 0;
 		g_vis = BspVis();
 		g_faceRefs.clear();
 		g_faceEdges.clear();
@@ -310,6 +380,149 @@ namespace
 		}
 	}
 
+	// ---- game files: a game's data folder with its .pak files, for palettes and Quake 2 textures ----
+	struct Pak
+	{
+		std::string path;
+		std::map<std::string, std::pair<unsigned, unsigned>> files;	// lowercase name -> offset, length
+	};
+	struct GameSrc
+	{
+		std::string dir;
+		std::vector<Pak> paks;
+
+		static std::string Slashes(std::string s)
+		{
+			for (char &c : s)
+				if (c == '/')
+					c = '\\';
+			return s;
+		}
+		void Open(const std::string &d)
+		{
+			dir = d;
+			while (dir.size() > 3 && (dir.back() == '\\' || dir.back() == '/'))
+				dir.pop_back();
+			for (int i = 0; i < 10; i++)
+			{
+				Pak pk;
+				pk.path = dir + "\\pak" + std::to_string(i) + ".pak";
+				std::ifstream in(pk.path, std::ios::binary);
+				char head[12];
+				if (!in || !in.read(head, 12) || memcmp(head, "PACK", 4))
+					continue;
+				int ofs, len;
+				memcpy(&ofs, head + 4, 4);
+				memcpy(&len, head + 8, 4);
+				if (ofs < 12 || len < 0 || len > 64 * 262144)
+					continue;
+				std::vector<char> dirData(len);
+				in.seekg(ofs);
+				if (!in.read(dirData.data(), len))
+					continue;
+				for (int o = 0; o + 64 <= len; o += 64)
+				{
+					char nm[57] = {};
+					memcpy(nm, &dirData[o], 56);
+					unsigned pos, sz;
+					memcpy(&pos, &dirData[o + 56], 4);
+					memcpy(&sz, &dirData[o + 60], 4);
+					std::string n = nm;
+					for (char &c : n)
+						c = (char)tolower((unsigned char)c);
+					pk.files[n] = { pos, sz };
+				}
+				paks.push_back(std::move(pk));
+			}
+		}
+		// loose files first, then the paks from the highest number down
+		bool Get(const std::string &rel, std::vector<unsigned char> &out) const
+		{
+			if (ReadAll(dir + "\\" + Slashes(rel), out))
+				return true;
+			std::string n = rel;
+			for (char &c : n)
+				c = c == '\\' ? '/' : (char)tolower((unsigned char)c);
+			for (size_t i = paks.size(); i-- > 0;)
+			{
+				auto it = paks[i].files.find(n);
+				if (it == paks[i].files.end())
+					continue;
+				std::ifstream in(paks[i].path, std::ios::binary);
+				out.resize(it->second.second);
+				in.seekg(it->second.first);
+				if (in.read((char *)out.data(), out.size()))
+					return true;
+			}
+			return false;
+		}
+	};
+
+	std::string RegString(const char *name)
+	{
+		char b[512] = "";
+		long size = sizeof(b) - 1;
+		return Sys_RegistryLoadInfo(name, b, &size) ? std::string(b) : std::string();
+	}
+
+	// a data folder of the game (data1, baseq2): remembered, else found next to the Quake folder, else asked once
+	std::string FindGameDir(int game, const char *what, const char *regName, const char *sub, const char *marker)
+	{
+		auto valid = [&](const std::string &d) {
+			return !d.empty() && (IO::FileExists(d + "\\pak0.pak") || IO::FileExists(d + "\\" + marker));
+		};
+		auto tryRoot = [&](const std::string &root) -> std::string {
+			for (const std::string &d : { root, root + "\\" + sub, root + "\\rerelease\\" + sub })
+				if (valid(d))
+					return d;
+			return std::string();
+		};
+		std::string d = RegString(regName);
+		if (valid(d))
+			return d;
+		std::string q = g_cfgEditor.QuakePath;
+		std::replace(q.begin(), q.end(), '/', '\\');
+		while (q.size() > 3 && q.back() == '\\')
+			q.pop_back();
+		const size_t cut = q.find_last_of('\\');
+		if (cut != std::string::npos)
+		{
+			const std::string parent = q.substr(0, cut);
+			const char *names[2] = { game == G_HEXEN2 ? "Hexen 2" : "Quake 2", game == G_HEXEN2 ? "Hexen II" : "Quake II" };
+			for (const char *n : names)
+			{
+				d = tryRoot(parent + "\\" + n);
+				if (!d.empty())
+					break;
+			}
+		}
+		if (d.empty())
+		{
+			std::string picked;
+			const std::string prompt = std::string("Select the ") + what + " folder (to find its palette / textures)";
+			if (FilePick::Show(g_hwndMain, FilePick::FOLDER, picked, q.c_str(), NULL, prompt.c_str()))
+				d = tryRoot(picked);
+		}
+		if (!d.empty())
+			Sys_RegistrySaveInfo(regName, (void *)d.c_str(), (long)d.size() + 1);
+		return d;
+	}
+
+	bool LoadPalette768(const std::vector<unsigned char> &raw, std::vector<unsigned char> &pal, bool pcx)
+	{
+		if (!pcx)
+		{
+			if (raw.size() < 768)
+				return false;
+			pal.assign(raw.begin(), raw.begin() + 768);
+			return true;
+		}
+		if (raw.size() < 769 || raw[raw.size() - 769] != 0x0C)
+			return false;
+		pal.assign(raw.end() - 768, raw.end());
+		return true;
+	}
+
 	bool Place(int w, int h, int &page, int &x, int &y)
 	{
 		for (size_t i = 0; i < g_pages.size(); i++)
@@ -344,55 +557,191 @@ namespace
 		int version;
 		memcpy(&version, &d[0], 4);
 		const bool wide = version == 0x32505342 || version == 0x42535032;	// "BSP2" / "2PSB"
-		if (version == 30)
+		const bool q2 = version == 0x50534249;								// "IBSP": Quake 2 (version 38) or Quake 3 (46)
+		int nLumps = 15, lumpBase = 4;
+		if (q2)
 		{
-			why = "Half-Life .bsp (version 30) isn't supported";
+			int v2 = 0;
+			memcpy(&v2, &d[4], 4);
+			if (v2 != 38)
+			{
+				why = "this IBSP is version " + std::to_string(v2) + ": only Quake 2 (38) is supported";
+				return false;
+			}
+			nLumps = 19;
+			lumpBase = 8;
+		}
+		else if (version != 29 && version != 30 && !wide)
+		{
+			why = "not a Quake, Hexen II, Half-Life or Quake 2 .bsp";
 			return false;
 		}
-		if (version != 29 && !wide)
+		if (d.size() < (size_t)lumpBase + nLumps * 8)
 		{
-			why = "not a Quake .bsp (BSP29, BSP2 or 2PSB)";
+			why = "the bsp is damaged";
 			return false;
 		}
-		Lump L[15];
-		memcpy(L, &d[4], sizeof(L));
-		for (const Lump &l : L)
-			if (l.ofs < 0 || l.len < 0 || (size_t)l.ofs + l.len > d.size())
+		Lump L[19];
+		memcpy(L, &d[lumpBase], nLumps * sizeof(Lump));
+		for (int i = 0; i < nLumps; i++)
+			if (L[i].ofs < 0 || L[i].len < 0 || (size_t)L[i].ofs + L[i].len > d.size())
 			{
 				why = "the bsp is damaged";
 				return false;
 			}
+		// the lumps by what they hold (Quake 2 orders them differently)
+		const Lump &lEnt = L[0], &lPlanes = L[1], &lVerts = q2 ? L[2] : L[3], &lTexinfo = q2 ? L[5] : L[6], &lFaces = q2 ? L[6] : L[7];
+		const Lump &lLight = q2 ? L[7] : L[8], &lEdges = q2 ? L[11] : L[12], &lSurf = q2 ? L[12] : L[13], &lModels = q2 ? L[13] : L[14];
 
-		auto planes = Get<bplane>(d, L[1]);
-		auto verts = Get<glm::vec3>(d, L[3]);
-		auto texinfo = Get<btexinfo>(d, L[6]);
+		// which game: Hexen II shares Quake's version 29 but its submodels are 80 bytes, not 64
+		g_game = q2 ? G_QUAKE2 : version == 30 ? G_HALFLIFE : G_QUAKE;
+		if (!q2 && version == 29)
+		{
+			const int numFaces = lFaces.len / 20;
+			auto modelsFit = [&](int stride) {
+				if (lModels.len < stride || lModels.len % stride)
+					return false;
+				for (int o = 0; o < lModels.len; o += stride)
+				{
+					int first, count, leafs;
+					memcpy(&leafs, &d[lModels.ofs + o + stride - 12], 4);
+					memcpy(&first, &d[lModels.ofs + o + stride - 8], 4);
+					memcpy(&count, &d[lModels.ofs + o + stride - 4], 4);
+					if (first < 0 || count < 0 || first + count > numFaces || leafs < 0 || leafs > 100000)
+						return false;
+				}
+				return true;
+			};
+			if (!modelsFit(64) && modelsFit(80))
+				g_game = G_HEXEN2;
+		}
+		g_gameName = g_game == G_HEXEN2 ? "Hexen II" : g_game == G_HALFLIFE ? "Half-Life" : g_game == G_QUAKE2 ? "Quake 2" : "Quake";
+
+		auto planes = Get<bplane>(d, lPlanes);
+		auto verts = Get<glm::vec3>(d, lVerts);
+		std::vector<btexinfo> texinfo;
+		if (!q2)
+			texinfo = Get<btexinfo>(d, lTexinfo);
 		std::vector<bface32> faces;
 		struct bedge { unsigned int v[2]; };
 		std::vector<bedge> edges;
 		if (wide)
 		{
-			faces = Get<bface32>(d, L[7]);
-			edges = Get<bedge>(d, L[12]);
+			faces = Get<bface32>(d, lFaces);
+			edges = Get<bedge>(d, lEdges);
 		}
 		else
 		{
-			for (const bface16 &o : Get<bface16>(d, L[7]))
+			for (const bface16 &o : Get<bface16>(d, lFaces))
 			{
 				bface32 f = { o.plane, o.side, o.firstedge, (int)(unsigned short)o.numedges, o.texinfo, { 0, 0, 0, 0 }, o.lightofs };
 				memcpy(f.styles, o.styles, 4);
 				faces.push_back(f);
 			}
 			struct bedge16 { unsigned short v[2]; };
-			for (const bedge16 &o : Get<bedge16>(d, L[12]))
+			for (const bedge16 &o : Get<bedge16>(d, lEdges))
 				edges.push_back({ { o.v[0], o.v[1] } });
 		}
-		auto surfedges = Get<int>(d, L[13]);
+		auto surfedges = Get<int>(d, lSurf);
 
 		Free();
 
+		// the palette the game's textures use (Quake keeps the editor's own)
+		GameSrc src;
+		std::vector<unsigned char> gamePal;
+		if (g_game == G_HEXEN2)
+		{
+			const std::string dir = FindGameDir(G_HEXEN2, "Hexen 2 data (data1)", "BspViewHexen2", "data1", "gfx\\palette.lmp");
+			std::vector<unsigned char> raw;
+			if (!dir.empty())
+				src.Open(dir);
+			if (!dir.empty() && src.Get("gfx/palette.lmp", raw) && LoadPalette768(raw, gamePal, false))
+				Log::Print("BSP reference: Hexen II palette loaded\n");
+			else
+				Log::Warning("BSP reference: no Hexen II palette found: using Quake's colours\n");
+		}
+		else if (g_game == G_QUAKE2)
+		{
+			const std::string dir = FindGameDir(G_QUAKE2, "Quake 2 data (baseq2)", "BspViewQuake2", "baseq2", "pics\\colormap.pcx");
+			std::vector<unsigned char> raw;
+			if (!dir.empty())
+				src.Open(dir);
+			if (!dir.empty() && src.Get("pics/colormap.pcx", raw) && LoadPalette768(raw, gamePal, true))
+				Log::Print("BSP reference: Quake 2 palette loaded\n");
+			else
+				Log::Warning("BSP reference: no Quake 2 colormap.pcx found: textures will be missing\n");
+		}
+
+		// Quake 2: the skybox named by worldspawn "sky"
+		g_skyOn = false;
+		if (g_game == G_QUAKE2 && lEnt.len > 0)
+		{
+			const std::string ents((const char *)&d[lEnt.ofs], (size_t)lEnt.len);
+			const size_t endw = ents.find('}');
+			const size_t k = ents.find("\"sky\"");
+			std::string skyName;
+			if (k != std::string::npos && k < endw)
+			{
+				const size_t a = ents.find('"', k + 5), b = a == std::string::npos ? a : ents.find('"', a + 1);
+				if (b != std::string::npos)
+					skyName = ents.substr(a + 1, b - a - 1);
+			}
+			if (!skyName.empty())
+			{
+				int found = 0;
+				for (int i = 0; i < 6; i++)
+				{
+					std::vector<unsigned char> file;
+					const std::string base = "env/" + skyName + g_skySides[i];
+					int w, h, n;
+					if (src.Get(base + ".tga", file) || src.Get(base + ".png", file))
+					{
+						unsigned char *px = stbi_load_from_memory(file.data(), (int)file.size(), &w, &h, &n, 3);
+						if (px)
+						{
+							g_skyImg[i].w = w;
+							g_skyImg[i].h = h;
+							g_skyImg[i].rgb.assign(px, px + (size_t)w * h * 3);
+							stbi_image_free(px);
+							found++;
+							continue;
+						}
+					}
+					if (src.Get(base + ".pcx", file) && ReadPcx(file, g_skyImg[i]))
+						found++;
+				}
+				g_skyOn = found > 0;
+				if (g_skyOn)
+					Log::Print(("BSP reference: skybox \"" + skyName + "\" (" + std::to_string(found) + " of 6 sides)\n").c_str());
+				else
+				{
+					Log::Warning(("BSP reference: skybox env/" + skyName + "* not found, sky drawn as a plain colour\n").c_str());
+					// what the game folder holds, to see where the sky really lives
+					std::string info = "  folder " + src.dir + ": ";
+					WIN32_FIND_DATAA fd;
+					HANDLE h = FindFirstFileA((src.dir + "\\pak*").c_str(), &fd);
+					if (h != INVALID_HANDLE_VALUE)
+					{
+						do { info += std::string(fd.cFileName) + " "; } while (FindNextFileA(h, &fd));
+						FindClose(h);
+					}
+					info += "| .pak files read: " + std::to_string(src.paks.size());
+					int shown = 0;
+					for (const Pak &pk : src.paks)
+						for (const auto &kv : pk.files)
+							if (shown < 12 && (kv.first.find("env/") == 0 || kv.first.find("unit1") != std::string::npos) && kv.first.find("textures/") != 0)
+							{
+								info += (shown ? ", " : " | e.g. ") + kv.first;
+								shown++;
+							}
+					Log::Print((info + "\n").c_str());
+				}
+			}
+		}
+
 		// textures: the .bsp's own miptex (qbsp leaves external ones empty, those are looked up by name)
 		std::vector<int> meshOf;
-		if (L[2].len >= 4)
+		if (!q2 && L[2].len >= 4)
 		{
 			int num;
 			memcpy(&num, &d[L[2].ofs], 4);
@@ -417,13 +766,76 @@ namespace
 						const long long px = (long long)ofs + mip.ofs[0];
 						if (mip.ofs[0] && px + (long long)mip.w * mip.h <= L[2].len)
 							m.pix.assign(&d[L[2].ofs + px], &d[L[2].ofs + px] + (size_t)mip.w * mip.h);
+						if (g_game == G_HALFLIFE && !m.pix.empty())
+						{	// Half-Life keeps a palette of its own after the last mip
+							const long long pw = mip.w, ph = mip.h;
+							const long long after = px + pw * ph + (pw / 2) * (ph / 2) + (pw / 4) * (ph / 4) + (pw / 8) * (ph / 8) + 2;
+							if (after + 768 <= L[2].len)
+								m.pal.assign(&d[L[2].ofs + after], &d[L[2].ofs + after] + 768);
+						}
+						else if (!m.pix.empty() && !gamePal.empty())
+							m.pal = gamePal;
 					}
 				}
 				for (char &c : m.name)
 					c = (char)tolower((unsigned char)c);
-				m.liquid = !m.name.empty() && m.name[0] == '*';
+				m.liquid = !m.name.empty() && (m.name[0] == '*' || (g_game == G_HALFLIFE && m.name[0] == '!'));
+				m.warp = m.liquid;
+				if (g_game == G_HALFLIFE && m.liquid)
+					m.alpha = 0.5f;
 				g_meshes.push_back(std::move(m));
 			}
+		}
+
+		if (q2)
+		{	// a mesh per texture name and set of surface flags; the .wal comes from the game's folder
+			std::map<std::string, int> byKey;
+			int missing = 0;
+			for (int o = 0; o + 76 <= lTexinfo.len; o += 76)
+			{
+				const unsigned char *p = &d[lTexinfo.ofs + o];
+				btexinfo ti;
+				memcpy(ti.vecs, p, 32);
+				memcpy(&ti.flags, p + 32, 4);
+				char nm[33] = {};
+				memcpy(nm, p + 40, 32);
+				std::string name = nm;
+				for (char &c : name)
+					c = (char)tolower((unsigned char)c);
+				const std::string key = name + "|" + std::to_string(ti.flags);
+				auto it = byKey.find(key);
+				if (it == byKey.end())
+				{
+					Mesh m;
+					m.name = (ti.flags & 4) ? "sky" : name;	// sky faces: plain sky colour, no texture
+					m.warp = (ti.flags & 8) != 0;
+					m.liquid = (ti.flags & (8 | 0x10 | 0x20)) != 0;
+					m.alpha = (ti.flags & 0x20) ? 0.66f : (ti.flags & 0x10) ? 0.33f : (m.warp ? 1.0f : -1.0f);
+					std::vector<unsigned char> wal;
+					if (!(ti.flags & 4) && !gamePal.empty() && src.Get("textures/" + name + ".wal", wal) && wal.size() >= 100)
+					{
+						unsigned w, h, o0;
+						memcpy(&w, &wal[32], 4);
+						memcpy(&h, &wal[36], 4);
+						memcpy(&o0, &wal[40], 4);
+						if (w >= 1 && h >= 1 && w <= 4096 && h <= 4096 && (size_t)o0 + (size_t)w * h <= wal.size())
+						{
+							m.w = w;
+							m.h = h;
+							m.pix.assign(wal.begin() + o0, wal.begin() + o0 + (size_t)w * h);
+							m.pal = gamePal;
+						}
+					}
+					if (m.pix.empty() && !(ti.flags & 4))
+						missing++;
+					it = byKey.emplace(key, (int)g_meshes.size()).first;
+					g_meshes.push_back(std::move(m));
+				}
+				ti.miptex = it->second;
+				texinfo.push_back(ti);
+			}
+			if (missing)
+				Log::Print((std::to_string(missing) + " Quake 2 textures were not found in the game folder\n").c_str());
 		}
 
 		for (size_t i = 0; i < g_meshes.size(); i++)
@@ -449,8 +861,9 @@ namespace
 		g_mins = glm::vec3(1e9f);
 		g_maxs = glm::vec3(-1e9f);
 		std::vector<unsigned char> lit;
-		const unsigned char *lighting = L[8].len ? &d[L[8].ofs] : nullptr;
-		const int lightLen = L[8].len;
+		const unsigned char *lighting = lLight.len ? &d[lLight.ofs] : nullptr;
+		const int lightLen = lLight.len;
+		const bool lightRgb = g_game == G_HALFLIFE || g_game == G_QUAKE2;	// 3 bytes a luxel in the lump itself
 		const unsigned char *litRgb = nullptr;
 		size_t litLen = 0;
 		{
@@ -458,7 +871,7 @@ namespace
 			const size_t dot = lp.find_last_of('.');
 			if (dot != std::string::npos)
 				lp = lp.substr(0, dot);
-			if (ReadAll(lp + ".lit", lit) && lit.size() >= 8 && !memcmp(&lit[0], "QLIT", 4))
+			if (!lightRgb && ReadAll(lp + ".lit", lit) && lit.size() >= 8 && !memcmp(&lit[0], "QLIT", 4))
 			{
 				litRgb = &lit[8];
 				litLen = lit.size() - 8;
@@ -469,6 +882,82 @@ namespace
 		std::vector<bool> edgeUsed(edges.size(), false);
 		const glm::vec3 sun = glm::normalize(glm::vec3(0.35f, 0.25f, 0.9f));
 
+		if (lEnt.len > 0)
+			ParseEntities((const char *)&d[lEnt.ofs], (size_t)lEnt.len);
+
+		// brush entities act on their submodel's faces: triggers are left out, Half-Life's render modes make glass and beams
+		const int modelStride = q2 ? 48 : g_game == G_HEXEN2 ? 80 : 64;
+		std::vector<float> faceAlpha(faces.size(), -1.0f);
+		std::vector<char> faceHide(faces.size(), 0), faceAdd(faces.size(), 0);
+		for (const Ent &e : g_ents)
+		{
+			auto mi = e.kv.find("model");
+			if (mi == e.kv.end() || mi->second.size() < 2 || mi->second[0] != '*')
+				continue;
+			const int idx = atoi(mi->second.c_str() + 1);
+			if (idx < 1 || (idx + 1) * modelStride > lModels.len)
+				continue;
+			int first, count;
+			memcpy(&first, &d[lModels.ofs + idx * modelStride + modelStride - 8], 4);
+			memcpy(&count, &d[lModels.ofs + idx * modelStride + modelStride - 4], 4);
+			if (q2)
+			{
+				memcpy(&first, &d[lModels.ofs + idx * modelStride + 40], 4);
+				memcpy(&count, &d[lModels.ofs + idx * modelStride + 44], 4);
+			}
+			if (first < 0 || count < 0 || (size_t)first + count > faces.size())
+				continue;
+			const bool trig = e.cls.compare(0, 8, "trigger_") == 0;
+			float alpha = -1;
+			bool add = false;
+			if (g_game == G_HALFLIFE)
+			{
+				auto rm = e.kv.find("rendermode");
+				auto ra = e.kv.find("renderamt");
+				const int mode = rm == e.kv.end() ? 0 : atoi(rm->second.c_str());
+				if (mode == 1 || mode == 2 || mode == 5)
+				{
+					alpha = std::min(1.0f, std::max(0.0f, (ra == e.kv.end() ? 255 : atoi(ra->second.c_str())) / 255.0f));
+					add = mode == 5;
+				}
+			}
+			for (int i = first; i < first + count; i++)
+			{
+				if (trig)
+					faceHide[i] = 1;
+				else if (alpha >= 0)
+				{
+					faceAlpha[i] = alpha;
+					faceAdd[i] = add;
+				}
+			}
+		}
+		std::map<std::tuple<int, int, int>, int> variants;
+
+		// Quake 2 Remaster / ericw-tools: "decoupled" lightmaps, their own size and mapping per face, in a BSPX lump
+		const unsigned char *dlm = nullptr;
+		if (q2)
+		{
+			size_t end = 0;
+			for (int i = 0; i < nLumps; i++)
+				end = std::max(end, (size_t)L[i].ofs + L[i].len);
+			end = (end + 3) & ~(size_t)3;
+			if (end + 8 <= d.size() && !memcmp(&d[end], "BSPX", 4))
+			{
+				int num;
+				memcpy(&num, &d[end + 4], 4);
+				for (int i = 0; i < num && end + 8 + (size_t)(i + 1) * 32 <= d.size(); i++)
+				{
+					const unsigned char *e = &d[end + 8 + (size_t)i * 32];
+					int ofs, len;
+					memcpy(&ofs, e + 24, 4);
+					memcpy(&len, e + 28, 4);
+					if (!strncmp((const char *)e, "DECOUPLED_LM", 24) && ofs >= 0 && len >= 0 && (size_t)ofs + len <= d.size() && (size_t)len >= faces.size() * 40)
+						dlm = &d[ofs];
+				}
+			}
+		}
+
 		g_bspFaces = faces.size();
 		for (const bface32 &bf : faces)
 		{
@@ -477,9 +966,36 @@ namespace
 			const btexinfo &ti = texinfo[bf.texinfo];
 			if (ti.miptex < 0 || ti.miptex >= (int)g_meshes.size())
 				continue;
-			Mesh &m = g_meshes[ti.miptex];
-			if (m.name == "trigger" || m.name == "clip" || m.name == "origin" || m.name == "skip" || m.name == "hint")
+			const size_t faceNo = &bf - &faces[0];
+			if (faceHide[faceNo])
 				continue;
+			int mi = ti.miptex;
+			if (faceAlpha[faceNo] >= 0)
+			{	// a copy of the texture's mesh drawn see-through
+				const auto key = std::make_tuple(mi, (int)(faceAlpha[faceNo] * 255), (int)faceAdd[faceNo]);
+				auto vit = variants.find(key);
+				if (vit == variants.end())
+				{
+					Mesh v;
+					const Mesh &src0 = g_meshes[mi];
+					v.name = src0.name;
+					v.w = src0.w;
+					v.h = src0.h;
+					v.pix = src0.pix;
+					v.pal = src0.pal;
+					v.alpha = faceAlpha[faceNo];
+					v.additive = faceAdd[faceNo] != 0;
+					v.liquid = true;
+					vit = variants.emplace(key, (int)g_meshes.size()).first;
+					g_meshes.push_back(std::move(v));
+				}
+				mi = vit->second;
+			}
+			Mesh &m = g_meshes[mi];
+			if (m.name == "trigger" || m.name == "clip" || m.name == "origin" || m.name == "skip" || m.name == "hint" || m.name.compare(0, 7, "trigger") == 0)
+				continue;
+			if (g_game == G_QUAKE2 && (ti.flags & (0x80 | (g_skyOn ? 4 : 0))))
+				continue;	// nodraw faces, and sky when the skybox shows there
 			std::vector<glm::vec3> pts;
 			for (int i = 0; i < bf.numedges; i++)
 			{
@@ -513,7 +1029,7 @@ namespace
 			// its lightmap: one luxel per 16 units of texture space, style 0 only
 			int lmPage = -1, lmx = 0, lmy = 0, lmw = 0, lmh = 0;
 			float mins16s = 0, mins16t = 0;
-			std::vector<float> fs(pts.size()), ft(pts.size());
+			std::vector<float> fs(pts.size()), ft(pts.size()), ls(pts.size()), lt(pts.size());	// ls, lt: luxel coordinates
 			{
 				float mnS = 1e9f, mxS = -1e9f, mnT = 1e9f, mxT = -1e9f;
 				for (size_t i = 0; i < pts.size(); i++)
@@ -529,11 +1045,43 @@ namespace
 				lmh = te - ts + 1;
 				mins16s = bs * 16.0f;
 				mins16t = ts * 16.0f;
-				const bool ok = bf.lightofs >= 0 && bf.styles[0] == 0 && lmw >= 1 && lmh >= 1 && lmw <= 130 && lmh <= 130 && m.name[0] != '{' && m.name[0] != '*' && m.name.compare(0, 3, "sky") != 0;
+				int lofs = bf.lightofs;
+				for (size_t i = 0; i < pts.size(); i++)
+				{
+					ls[i] = (fs[i] - mins16s) / 16.0f;
+					lt[i] = (ft[i] - mins16t) / 16.0f;
+				}
+				if (dlm)
+				{
+					const unsigned char *e = dlm + (size_t)(&bf - &faces[0]) * 40;
+					unsigned short w, h;
+					int off;
+					float v[8];
+					memcpy(&w, e, 2);
+					memcpy(&h, e + 2, 2);
+					memcpy(&off, e + 4, 4);
+					memcpy(v, e + 8, 32);
+					if (w >= 1 && h >= 1 && w <= 512 && h <= 512)
+					{
+						lmw = w;
+						lmh = h;
+						lofs = off;
+						for (size_t i = 0; i < pts.size(); i++)
+						{
+							const glm::vec3 &p = pts[i];
+							ls[i] = p.x * v[0] + p.y * v[1] + p.z * v[2] + v[3];
+							lt[i] = p.x * v[4] + p.y * v[5] + p.z * v[6] + v[7];
+						}
+					}
+					else
+						lofs = -1;
+				}
+				const bool ok = lofs >= 0 && bf.styles[0] == 0 && lmw >= 1 && lmh >= 1 && lmw <= 130 && lmh <= 130 && m.name[0] != '{' && !m.warp && m.alpha < 0 && m.name[0] != '*' && m.name.compare(0, 3, "sky") != 0;
 				const size_t n = (size_t)lmw * lmh;
-				const bool inLit = litRgb && (size_t)bf.lightofs * 3 + n * 3 <= litLen;
-				const bool inMono = !litRgb && lighting && (size_t)bf.lightofs + n <= (size_t)lightLen;
-				if (ok && (inLit || inMono))
+				const bool inLit = litRgb && (size_t)lofs * 3 + n * 3 <= litLen;
+				const bool inMono = !litRgb && !lightRgb && lighting && (size_t)lofs + n <= (size_t)lightLen;
+				const bool inRgb = lightRgb && lighting && (size_t)lofs + n * 3 <= (size_t)lightLen;
+				if (ok && (inLit || inMono || inRgb))
 				{
 					int pg, px, py;
 					Place(lmw, lmh, pg, px, py);
@@ -543,15 +1091,25 @@ namespace
 						{
 							unsigned char *dst = &page.rgb[((size_t)(py + y) * LMSIZE + px + x) * 3];
 							const size_t i = (size_t)y * lmw + x;
-							if (inLit)
-								memcpy(dst, litRgb + (size_t)bf.lightofs * 3 + i * 3, 3);
+							if (inRgb)
+								memcpy(dst, lighting + (size_t)lofs + i * 3, 3);
+							else if (inLit)
+								memcpy(dst, litRgb + (size_t)lofs * 3 + i * 3, 3);
 							else
-								dst[0] = dst[1] = dst[2] = lighting[bf.lightofs + i];
+								dst[0] = dst[1] = dst[2] = lighting[lofs + i];
 						}
 					lmPage = pg; lmx = px; lmy = py;
+					g_lmFaces++;
+					for (int y = 0; y < lmh; y++)
+						for (int x = 0; x < lmw; x++)
+						{
+							const unsigned char *c = &page.rgb[((size_t)(py + y) * LMSIZE + px + x) * 3];
+							g_lmSum += (c[0] + c[1] + c[2]) / 3.0;
+							g_lmCount++;
+						}
 				}
 			}
-			g_faceRefs.push_back({ (int)(&bf - &faces[0]), ti.miptex, (int)(m.pos.size() / 3), (int)(pts.size() - 2) * 3,
+			g_faceRefs.push_back({ (int)(&bf - &faces[0]), mi, (int)(m.pos.size() / 3), (int)(pts.size() - 2) * 3,
 				lmPage, lmPage >= 0 ? (int)(g_pages[lmPage].pos.size() / 3) : 0, (int)g_faceEdges.size(), (int)pts.size() * 6,
 				(int)(g_flatPos.size() / 3), nrm, glm::dot(nrm, pts[0]), m.liquid, true });
 			const glm::vec3 flat = FlatColor(m.name, nrm);
@@ -573,7 +1131,7 @@ namespace
 					{
 						LmPage &pg = g_pages[lmPage];
 						pg.pos.insert(pg.pos.end(), { p->x, p->y, p->z });
-						pg.uv.insert(pg.uv.end(), { (lmx + (s - mins16s) / 16.0f + 0.5f) / LMSIZE, (lmy + (t - mins16t) / 16.0f + 0.5f) / LMSIZE });
+						pg.uv.insert(pg.uv.end(), { (lmx + ls[vi] + 0.5f) / LMSIZE, (lmy + lt[vi] + 0.5f) / LMSIZE });
 					}
 					m.col.insert(m.col.end(), { shade, shade, shade });
 					g_mins = glm::min(g_mins, *p);
@@ -582,9 +1140,10 @@ namespace
 			}
 		}
 
-		if (L[0].len > 0)
-			ParseEntities((const char *)&d[L[0].ofs], (size_t)L[0].len);
-		g_vis.Load(d);
+		if (g_game == G_QUAKE2)
+			g_vis = BspVis();	// its nodes and leafs are laid out differently: no visibility there
+		else
+			g_vis.Load(d, g_game == G_HEXEN2);
 		for (Ent &e : g_ents)
 			if (e.hasOrg)
 				e.leaf = g_vis.LeafAt(&e.org.x);
@@ -605,10 +1164,20 @@ namespace
 			{
 				std::vector<unsigned int> buf(m.pix.size());
 				vec3 color(0);
+				const bool own = m.pal.size() >= 768;
 				for (size_t i = 0; i < m.pix.size(); i++)
 				{
-					buf[i] = g_palette.ColorAsInt(m.pix[i]);
-					color += g_palette.ColorAsVec3(m.pix[i]);
+					if (own)
+					{
+						const unsigned char *c = &m.pal[m.pix[i] * 3];
+						buf[i] = 0xFF000000u | (c[2] << 16) | (c[1] << 8) | c[0];
+						color += vec3(c[0], c[1], c[2]) / 255.0f;
+					}
+					else
+					{
+						buf[i] = g_palette.ColorAsInt(m.pix[i]);
+						color += g_palette.ColorAsVec3(m.pix[i]);
+					}
 				}
 				color /= (float)m.pix.size();
 				if (!m.name.empty() && m.name[0] == '{')
@@ -619,6 +1188,13 @@ namespace
 				m.pix.clear();
 				m.pix.shrink_to_fit();
 			}
+		}
+		if (!m.own && g_game == G_QUAKE2 && m.name == "sky")
+		{	// Quake 2 sky has no texture here: a plain sky colour
+			unsigned int px[4];
+			for (unsigned int &c : px)
+				c = 0xFF000000u | (0xC0u << 16) | (0x80u << 8) | 0x59u;
+			m.own = new Texture(2, 2, m.name, vec3(0.35f, 0.5f, 0.75f), (char *)px);
 		}
 		return m.own ? m.own : Textures::ForName(m.name);
 	}
@@ -652,7 +1228,7 @@ namespace
 	// the point entities' models, as the editor draws its own (same rules, same animation and spin)
 	void DrawModels()
 	{
-		if (!g_showModels || g_bBoxEntities || g_ents.empty() || !g_project.basePath.size())
+		if (g_game != G_QUAKE || !g_showModels || g_bBoxEntities || g_ents.empty() || !g_project.basePath.size())
 			return;
 		int worldtype = 0;
 		{
@@ -739,7 +1315,7 @@ namespace
 		OPENFILENAMEA ofn = {};
 		ofn.lStructSize = sizeof(ofn);
 		ofn.hwndOwner = g_hwndMain;
-		ofn.lpstrFilter = "Quake BSP (*.bsp)\0*.bsp\0All Files (*.*)\0*.*\0";
+		ofn.lpstrFilter = "BSP maps (*.bsp)\0*.bsp\0All Files (*.*)\0*.*\0";
 		ofn.lpstrFile = file;
 		ofn.nMaxFile = sizeof(file);
 		ofn.lpstrInitialDir = dir.c_str();
@@ -776,8 +1352,10 @@ namespace
 			break;
 		}
 		char b[400];
-		snprintf(b, sizeof(b), "BSP reference: %s - %d faces, %d textures, %d entities; bounds %g %g %g to %g %g %g (read-only)\n",
-			file, g_numFaces, (int)g_meshes.size(), (int)g_ents.size(), g_mins.x, g_mins.y, g_mins.z, g_maxs.x, g_maxs.y, g_maxs.z);
+		snprintf(b, sizeof(b), "BSP reference (%s): %s - %d faces, %d textures, %d entities; bounds %g %g %g to %g %g %g (read-only)\n",
+			g_gameName.c_str(), file, g_numFaces, (int)g_meshes.size(), (int)g_ents.size(), g_mins.x, g_mins.y, g_mins.z, g_maxs.x, g_maxs.y, g_maxs.z);
+		Log::Print(b);
+		snprintf(b, sizeof(b), "BSP reference: %d faces with lightmaps, mean brightness %.0f of 255 (%d pages)\n", g_lmFaces, g_lmCount > 0 ? g_lmSum / g_lmCount : 0.0, (int)g_pages.size());
 		Log::Print(b);
 		WndMain_UpdateWindows(W_ALL);
 	}
@@ -1291,6 +1869,86 @@ bool BspView::Visible()
 }
 
 // textured, with the lightmaps over it
+static void DrawSkyBox()
+{
+	if (!g_skyOn)
+		return;
+	if (!g_skyCube)
+	{
+		int n = 1;
+		for (const SkyImg &im : g_skyImg)
+			n = std::max(n, std::max(im.w, im.h));
+		GLint most = 1024;
+		glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE, &most);
+		n = std::min(n, (int)most);
+		glGenTextures(1, &g_skyCube);
+		glBindTexture(GL_TEXTURE_CUBE_MAP, g_skyCube);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		std::vector<unsigned char> scaled;
+		for (int i = 0; i < 6; i++)
+		{
+			const SkyImg &im = g_skyImg[i];
+			scaled.assign((size_t)n * n * 3, 0);
+			if (im.w)
+				for (int y = 0; y < n; y++)
+					for (int x = 0; x < n; x++)
+						memcpy(&scaled[((size_t)y * n + x) * 3], &im.rgb[((size_t)((long long)y * im.h / n) * im.w + (size_t)((long long)x * im.w / n)) * 3], 3);
+			glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, GL_RGB, n, n, 0, GL_RGB, GL_UNSIGNED_BYTE, scaled.data());
+		}
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	}
+	// a cube around the eye, at the far depth: only open space (nothing drawn yet) shows it
+	const glm::vec3 e = g_vCamera.GetOrigin();
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_ALPHA_TEST);
+	glDisable(GL_BLEND);
+	glEnable(GL_TEXTURE_CUBE_MAP);
+	glBindTexture(GL_TEXTURE_CUBE_MAP, g_skyCube);
+	glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+	// the lookup direction is (-y, z, x) of the point relative to the eye
+	const double ps[4] = { 0, -1, 0, e.y }, pt[4] = { 0, 0, 1, -e.z }, pr[4] = { 1, 0, 0, -e.x };
+	glTexGeni(GL_S, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
+	glTexGeni(GL_T, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
+	glTexGeni(GL_R, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
+	glTexGendv(GL_S, GL_OBJECT_PLANE, ps);
+	glTexGendv(GL_T, GL_OBJECT_PLANE, pt);
+	glTexGendv(GL_R, GL_OBJECT_PLANE, pr);
+	glEnable(GL_TEXTURE_GEN_S);
+	glEnable(GL_TEXTURE_GEN_T);
+	glEnable(GL_TEXTURE_GEN_R);
+	glDepthRange(1.0, 1.0);
+	glDepthMask(GL_FALSE);
+	glColor3f(1, 1, 1);
+	const float r = 64.0f;
+	glBegin(GL_QUADS);
+	for (int ax = 0; ax < 3; ax++)
+		for (int sg = -1; sg <= 1; sg += 2)
+		{
+			const int a1 = (ax + 1) % 3, a2 = (ax + 2) % 3;
+			for (int c = 0; c < 4; c++)
+			{
+				float v[3];
+				v[ax] = sg * r;
+				v[a1] = (c == 1 || c == 2) ? r : -r;
+				v[a2] = (c >= 2) ? r : -r;
+				glVertex3f(e.x + v[0], e.y + v[1], e.z + v[2]);
+			}
+		}
+	glEnd();
+	glDepthMask(GL_TRUE);
+	glDepthRange(0.0, 1.0);
+	glDisable(GL_TEXTURE_GEN_S);
+	glDisable(GL_TEXTURE_GEN_T);
+	glDisable(GL_TEXTURE_GEN_R);
+	glDisable(GL_TEXTURE_CUBE_MAP);
+	glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+}
+
 static void DrawFaces(bool lm)
 {
 	glEnable(GL_POLYGON_OFFSET_FILL);
@@ -1314,7 +1972,7 @@ static void DrawFaces(bool lm)
 		{	// the lightmaps: dst * lightmap * 2 (a sample of 128 leaves the texture as it is)
 			glDisable(GL_ALPHA_TEST);
 			glEnable(GL_BLEND);
-			glBlendFunc(GL_DST_COLOR, GL_SRC_COLOR);
+			glBlendFunc(GL_DST_COLOR, g_game == G_QUAKE2 ? GL_ZERO : GL_SRC_COLOR);	// Quake 2 lightmaps do not double
 			glDepthMask(GL_FALSE);
 			glDisableClientState(GL_COLOR_ARRAY);
 			glColor3f(1, 1, 1);
@@ -1368,16 +2026,23 @@ static void DrawFaces(bool lm)
 				glBindTexture(GL_TEXTURE_2D, 0);
 			if (pass == 1)
 			{
+				glBlendFunc(GL_SRC_ALPHA, m.additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
 				const std::string &n = m.name;
-				const float a = n.compare(0, 5, "*lava") == 0 ? g_aLava : n.compare(0, 6, "*slime") == 0 ? g_aSlime : n.compare(0, 5, "*tele") == 0 ? g_aTele : g_aWater;
+				const float a = m.alpha >= 0 ? m.alpha : n.compare(0, 5, "*lava") == 0 ? g_aLava : n.compare(0, 6, "*slime") == 0 ? g_aSlime : n.compare(0, 5, "*tele") == 0 ? g_aTele : g_aWater;
 				glColor4f(1, 1, 1, a);
 			}
 			const float *uv = m.uv.data();
-			if (m.liquid && t && Textures::animate)
+			if (m.warp && Textures::animate)
 			{	// the wobble the editor gives liquids
 				m.wuv.resize(m.uv.size());
+				const float tm = (float)(AnimTick() / 1000.0);
+				Textures::animDrawn = true;
 				for (size_t i = 0; i < m.pos.size() / 3; i++)
-					Textures::WarpST(t, glm::vec3(m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]), &m.uv[i * 2], &m.wuv[i * 2]);
+				{
+					const float px = m.pos[i * 3], py = m.pos[i * 3 + 1], pz = m.pos[i * 3 + 2];
+					m.wuv[i * 2] = m.uv[i * 2] + 0.035f * sinf(py * 0.04f + tm * 1.6f) + 0.02f * sinf(pz * 0.05f + tm * 1.1f);
+					m.wuv[i * 2 + 1] = m.uv[i * 2 + 1] + 0.035f * sinf(px * 0.04f + tm * 1.3f) + 0.02f * sinf(pz * 0.05f + tm * 1.9f);
+				}
 				uv = m.wuv.data();
 			}
 			glVertexPointer(3, GL_FLOAT, 0, m.pos.data());
@@ -1425,7 +2090,11 @@ void BspView::Draw3D()
 	else if (g_dlg && g_drawAs == DRAW_WIRE)
 		DrawWire(false);
 	else
+	{
+		if (g_game == G_QUAKE2)
+			DrawSkyBox();
 		DrawFaces(lm);
+	}
 
 	DrawModels();
 	if (g_visOn && g_locked)

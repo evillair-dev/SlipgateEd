@@ -480,22 +480,19 @@ Texture* Textures::CreateBroken(const std::string& name)
 	byte		data[64 * 64 * 4] = { 0 };
 	int			x, y, ofs;
 
-	// hot programmer pink checkerboard
-	for (x = 0; x < 32; x++) for (y = 0; y < 32; y++)
+	// quiet grey checkerboard (was hot pink)
+	for (x = 0; x < 64; x++) for (y = 0; y < 64; y++)
 	{
+		const byte v = ((x / 16 + y / 16) & 1) ? 104 : 84;
 		ofs = 4 * (x * 64 + y);
-		data[ofs] = 255;
-		data[ofs + 2] = 255;
-		data[ofs + 3] = 255;
-
-		ofs = 4 * ((x+32) * 64 + y + 32);
-		data[ofs] = 255;
-		data[ofs + 2] = 255;
+		data[ofs] = v;
+		data[ofs + 1] = v;
+		data[ofs + 2] = v + 6;
 		data[ofs + 3] = 255;
 	}
-	
-	color[0] = color[2] = 128;
-	color[1] = 0;
+
+	color[0] = color[1] = 94;
+	color[2] = 100;
 
 	return new Texture(64, 64, name, color, (char*)data);
 }

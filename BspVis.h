@@ -16,7 +16,7 @@ public:
 	int NumLeafs() const { return numVisLeafs; }
 
 	// d is the whole file (BSP29, BSP2 or 2PSB), its header already checked against the file's size
-	bool Load(const std::vector<unsigned char> &d)
+	bool Load(const std::vector<unsigned char> &d, bool hexen2 = false)
 	{
 		*this = BspVis();
 		int version, L[15][2];
@@ -69,7 +69,8 @@ public:
 		for (int o = 0; o + ms <= L[11][1]; o += ms)
 			marks.push_back(ms == 4 ? I(base + L[11][0] + o) : U16(base + L[11][0] + o));
 		vis.assign(base + L[4][0], base + L[4][0] + L[4][1]);
-		for (int o = 0; o + 64 <= L[14][1]; o += 64)
+		const int ms2 = hexen2 ? 80 : 64;	// Hexen II's submodels have 8 headnodes
+		for (int o = 0; o + ms2 <= L[14][1]; o += ms2)
 		{
 			const unsigned char *p = base + L[14][0] + o;
 			model_t m;
@@ -79,10 +80,10 @@ public:
 				m.maxs[k] = F(p + 12 + k * 4);
 			}
 			m.head = I(p + 36);
-			m.first = I(p + 56);
-			m.count = I(p + 60);
+			m.first = I(p + ms2 - 8);
+			m.count = I(p + ms2 - 4);
 			if (!o)
-				numVisLeafs = I(p + 52);
+				numVisLeafs = I(p + ms2 - 12);
 			models.push_back(m);
 		}
 		if (numVisLeafs < 0 || numVisLeafs >= (int)leafs.size())
