@@ -436,7 +436,8 @@ void DetectFineGeometry(Brush &list)
 {
 	for (Brush *b = list.Next(); b != &list && !g_fineGeometry; b = b->Next())
 	{
-		if (b->owner && b->owner->IsPoint())
+		// (just parsed for a paste or import, the owner has no class yet)
+		if (b->owner && b->owner->GetEntClass() && b->owner->IsPoint())
 			continue;
 		for (Face *f = b->faces; f; f = f->fnext)
 			for (int i = 0; i < 3; i++)

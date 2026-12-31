@@ -76,6 +76,9 @@ void MapWriter::WriteMap(Map& map, std::ostream& out, const int subset)
 	// (stability/retaining the map brush/entity order aren't really important except
 	// for the full-document save/load)
 
+	if (keepGroups)
+		WriteSelectedGroups(brToWrite, map, out);
+
 	auto brWrIt = brToWrite.begin();
 	while (brWrIt != brToWrite.end())
 	{
@@ -413,6 +416,50 @@ void MapWriter::WriteGroups(Map& map, std::ostream& out)
 	}
 }
 
+/*
+==================
+MapWriter::WriteSelectedGroups
+
+the groups of a selection, in the same form as in a saved map, with only the brushes
+that are selected. they go before the entities, which refer to them by id: a group of
+only entities is written empty. written world brushes are taken off the list
+==================
+*/
+void MapWriter::WriteSelectedGroups(std::vector<Brush*> &brList, Map& map, std::ostream& out)
+{
+	std::map<int, std::vector<Brush*>> groups;
+	std::vector<Brush*> world, ents;
+	for (Brush *b : brList)
+	{
+		if (b->group)
+			groups[b->group];
+		if (!b->owner->IsWorld())
+			ents.push_back(b);
+		else if (b->group)
+			groups[b->group].push_back(b);
+		else
+			world.push_back(b);
+	}
+	if (groups.empty())
+		return;
+
+	if (!world.empty())
+		WritePartialEntity(*map.world, map, out, world.begin(), (int)world.size());
+	for (auto &g : groups)
+	{
+		if (writtenEnts > 0)
+			out << "// entity " << writtenEnts << "\n";
+		out << "{\n\"classname\" \"func_group\"\n\"_tb_type\" \"_tb_group\"\n";
+		out << "\"_tb_name\" \"" << Groups::Name(g.first) << "\"\n";
+		out << "\"_tb_id\" \"" << g.first << "\"\n";
+		writtenEntBrushes = 0;
+		for (Brush *b : g.second)
+			WriteBrush(*b, out);
+		CloseEntity(out);
+	}
+	brList = ents;
+}
+
 void MapWriter::WritePartialEntity(Entity& e, Map& map, std::ostream& out, std::vector<Brush*>::iterator brIt, int count)
 {
 	OpenEntity(e, out);
@@ -447,6 +494,8 @@ void MapWriter::OpenEntity(Entity& e, std::ostream& out)
 		else if (layer)
 			out << "\"_tb_layer\" \"" << layer << "\"\n";
 	}
+	else if (keepGroups && !e.IsWorld() && Groups::EntityGroup(&e))
+		out << "\"_tb_group\" \"" << Groups::EntityGroup(&e) << "\"\n";
 }
 
 void MapWriter::CloseEntity(std::ostream& out)

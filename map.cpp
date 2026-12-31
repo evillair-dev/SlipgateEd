@@ -336,6 +336,14 @@ bool Map::Load(const std::string& filename, const std::string& contentFrom)
 		bool has_brushes = (e->brushes.ENext() != &e->brushes);
 		e->eclass = EntClass::ForName(e->GetKeyValue("classname"), has_brushes, false);
 
+		// an empty layer, or a group of only entities: no box for it, that would stay behind as a world brush
+		const std::string tbType = has_brushes ? std::string() : e->GetKeyValue("_tb_type");
+		if (tbType == "_tb_layer" || tbType == "_tb_group")
+		{
+			numEntities++;
+			continue;
+		}
+
 		if (e->eclass->IsPointClass())
 		{	// create a custom brush
 			e->MakeBrush()->AddToList(brActive);
@@ -1047,6 +1055,7 @@ void Map::Copy()
 	int copylen;
 	std::stringstream sstr;
 	MapWriter mw;
+	mw.keepGroups = true;
 	mw.WriteMap(*this, sstr, (int)MapWriter::BrushListFlag::SELECTED);
 
 	copylen = (int)sstr.tellp();

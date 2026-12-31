@@ -88,19 +88,11 @@ void CmdPaste::Do_Impl()
 	}
 
 	DetectFineGeometry(blist);
-	// (the next one is taken first, as worldspawn is deleted along the way)
 	for (Entity *ent = elist.Next(); ent != &elist; ent = enext)
 	{
 		enext = ent->Next();
-		bool has_brushes = (ent->brushes.ENext() != &ent->brushes);
-		ent->eclass = EntClass::ForName(ent->GetKeyValue("classname"), has_brushes, false);
-
-		if (ent->eclass->IsPointClass())
-		{	// create a custom brush
-			ent->MakeBrush()->AddToList(blist);
-		}
-
-		// TrenchBroom group entities (Quarry pastes, copies from TB) become eQuakEd groups on world brushes
+		// TrenchBroom group entities (Quarry pastes, copies from TB) become groups on world brushes.
+		// all of them first: the list runs backwards, and the entities look their group up by id
 		int grp = Groups::PastedGroup(ent, madeGroups);
 		if (grp)
 		{
@@ -113,10 +105,21 @@ void CmdPaste::Do_Impl()
 				b->group = grp;
 			}
 			delete ent;
-			continue;
+		}
+	}
+	// (the next one is taken first, as worldspawn is deleted along the way)
+	for (Entity *ent = elist.Next(); ent != &elist; ent = enext)
+	{
+		enext = ent->Next();
+		bool has_brushes = (ent->brushes.ENext() != &ent->brushes);
+		ent->eclass = EntClass::ForName(ent->GetKeyValue("classname"), has_brushes, false);
+
+		if (ent->eclass->IsPointClass())
+		{	// create a custom brush
+			ent->MakeBrush()->AddToList(blist);
 		}
 
-		// brush entities tagged into a group (generators' triggers; TrenchBroom's "_tb_group" key)
+		// entities tagged into a group (generators' triggers; TrenchBroom's "_tb_group" key)
 		{
 			const std::string tag = ent->GetKeyValue("_tb_group");
 			if (!tag.empty() && !ent->IsWorld())

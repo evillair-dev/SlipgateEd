@@ -28,6 +28,7 @@ public:
 	// info gets lines for the build log. false: there is nothing to compile
 	bool WriteRegion(Map& map, std::ostream& dest, const vec3 *start, int startYaw, std::string &info);
 	bool forCompile = false;	// leave out layers marked "omit from compile"
+	bool keepGroups = false;	// for a selection: write its groups too (Copy), else their brushes are plain world brushes
 
 
 private:
@@ -36,6 +37,7 @@ private:
 
 	void WriteLayer(int index, Map& map, std::ostream& out);
 	void WriteGroups(Map& map, std::ostream& out);
+	void WriteSelectedGroups(std::vector<Brush*> &brList, Map& map, std::ostream& out);
 	void WriteCompleteEntity(Entity& e, Map& map, std::ostream& out);
 	void WritePartialEntity(Entity& e, Map& map, std::ostream& out, std::vector<Brush*>::iterator brIt, int count);
 	void OpenEntity(Entity& e, std::ostream& out);
